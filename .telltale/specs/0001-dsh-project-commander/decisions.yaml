@@ -1,0 +1,59 @@
+# telltale: the graded decision rows of spec 0001. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 1
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Session log is the only source of truth: per-session state is derived through ctx.sessionProjections (pure apply(state, event)) or the core projections that already fold it, never by rescanning session.events on session/event.
+  paths:
+  - index.js
+- id: 2
+  grade: LOCKED
+  text: |-
+    No new session event types: unknown non-ignorable types are rejected on reopen, so the plugin derives from existing events or keeps its data in its own store.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Registrations are effects owned by a context: per-agent behavior registers on agent.ctx from an agent/created listener, and that disposer is also kept, keyed by agent, in the plugin's own effect.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Weakest mechanism: prompt text via ctx.systemPrompt.section(); per-agent context via agent.inject() (logged as agent/inbox/spliced, does not wake; agent.followup() wakes).
+  paths:
+  - index.js
+- id: 5
+  grade: LOCKED
+  text: |-
+    The client module is a single lazy factory: React and ctx come from the slot injection. No import React, no JSX build, no Vite/bundler, no @deepseek-ai/dsh-client-ui-primitives or any other Harness Client package.
+  paths:
+  - client.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Theme tokens only: client styles use --dsw-alias-* tokens; literal colors only for artwork.
+  paths:
+  - client.js
+- id: 7
+  grade: LOCKED
+  text: |-
+    No hardcoded model/provider strings: an empty threadDefaults.model inherits agentDefaultModel.currentSelection(); an override is validated against the live model catalog at spawn and an unknown id is rejected with a clear error.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Tunable values live in the plugin Config (the user's patch layer survives upgrades).
+  paths:
+  - index.js
+  - cordis.patch.yml
+- id: 9
+  grade: LOCKED
+  text: |-
+    Scope boundary: coordinator, PR polling, routines, reminders, budget, library, and native-list shadowing are out of this spec; fan-out uses core subagent/workflow.
