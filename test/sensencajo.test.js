@@ -104,3 +104,94 @@ test('a session created inside a project dir receives its memory once', async ()
   ctx.dispose()
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects, {})
 })
+
+test('thread spawn: preset, inherited or validated model, worktree, recorded thread, task sent', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const created = []
+  const followups = []
+  let failWorktree = false
+  let disposed = 0
+  let selection = { provider: 'p', model: 'm1' }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        return { agent: { id: options.sessionId, followup: (m) => followups.push(m) }, dispose: async () => { disposed++ } }
+      },
+    },
+    worktrees: {
+      create: async (agent, { name }) => {
+        if (failWorktree) throw new Error('WORKTREE_ALREADY_EXISTS')
+        return { path: `${repo}/.agents/worktrees/${name}`, branch: name, baseCommit: 'a'.repeat(40), repositoryRoot: repo }
+      },
+    },
+    agentDefaultModel: { currentSelection: () => selection },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'm2', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
+  }
+  const ctx = fakeCtx(services)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'caller' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo} preset=implement`)).kind, 'success')
+
+  const first = await run('thread dot fix the bug')
+  assert.equal(first.kind, 'success', first.text)
+  assert.deepEqual(created[0].meta, { cwd: repo, parentSession: 'caller', agentPreset: 'implement' })
+  assert.equal(created[0].agentOptions.model, 'm1')
+  selection = { provider: 'p', model: 'm2' }
+  assert.equal(created[0].agentOptions.model, 'm2', 'an inherited model follows the live default')
+  assert.equal(followups[0].content[0].text, 'fix the bug')
+  assert.match(first.text, /on sensencajo\/dot-1 at .*\.agents\/worktrees\/sensencajo\/dot-1 \(base a{12}\)/)
+
+  assert.match((await run('thread dot second')).text, /sensencajo\/dot-2/)
+
+  failWorktree = true
+  const failed = await run('thread dot third')
+  assert.equal(failed.kind, 'error')
+  assert.equal(disposed, 1)
+  failWorktree = false
+
+  ctx.dispose()
+  const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  assert.deepEqual(Object.values(saved.threads).map((t) => t.branch).sort(), ['sensencajo/dot-1', 'sensencajo/dot-2'])
+  const thread = saved.threads[created[0].sessionId]
+  assert.deepEqual(Object.keys(thread).sort(), ['baseCommit', 'branch', 'createdAt', 'dir', 'projectId', 'task', 'worktree'])
+})
+
+test('a model override is validated against the live catalog at spawn', async () => {
+  const repo = tmp()
+  const cases = [
+    ['provider=p model=nope', /unknown model "nope"/],
+    ['provider=q model=m1', /unknown provider "q"/],
+    ['provider=p model=m2 effort=low', /unknown reasoning effort "low"/],
+    ['model=m1', /without a provider/],
+  ]
+  for (const [options, expected] of cases) {
+    let command
+    let creates = 0
+    const ctx = fakeCtx({
+      commands: { register: (def) => { command = def; return () => {} } },
+      agents: { create: async () => { creates++ } },
+      worktrees: { create: async () => {} },
+      modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'm2', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
+    })
+    apply(ctx, { root: tmp() })
+    await command.handler({ agent: { id: 'c' }, rawInput: `project add Dot ${repo} ${options}` })
+    const result = await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot go' })
+    assert.equal(result.kind, 'error')
+    assert.match(result.text, expected)
+    assert.equal(creates, 0)
+  }
+
+  let command
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: { create: async () => assert.fail('must not create') },
+    worktrees: { create: async () => {} },
+  })
+  apply(ctx, { root: tmp() })
+  await command.handler({ agent: { id: 'c' }, rawInput: `project add Dot ${repo} provider=p model=m1` })
+  assert.match((await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot go' })).text, /no model catalog/)
+})

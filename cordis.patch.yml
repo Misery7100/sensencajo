@@ -3,3 +3,6 @@
       name: sensencajo
       config:
         root: !!js dshHomePath('sensencajo')
+    # Thread spawn needs ctx.worktrees; no bundle in a default web profile mounts it.
+    - id: worktree
+      name: '@deepseek-ai/dsh-experimental-worktree'

@@ -80,3 +80,48 @@ entries:
   - |-
     relative to <root>/projects/<projectId>/: plugin-owned, outside every repo, like Claude Code's per-project memory dir
   lean: "relative to <root>/projects/<projectId>/"
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:28:46Z"
+  attempt: 1
+  claim: |-
+    M2's worktree location <repoParent>/.dsh-worktrees/<repo>/<id>-<n> cannot be produced by ctx.worktrees: its pool is one relative directory without dot segments inside the checkout, default <checkout>/.agents/worktrees/<name>.
+  evidence: |-
+    `grep -n "directory: z.string\|directory must be a relative" $(npm root -g)/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-worktree/src/index.ts` 107:    directory: z.string().default('.agents/worktrees'), 126:    if (!relativePath(this.config.directory)) throw new Error('worktree: directory must be a relative directory without dot segments')
+  action: decided
+  proposal: |-
+    ASSUMED: threads live where ctx.worktrees puts them, <dir>/<worktree pool>/sensencajo/<projectId>-<n> (pool default .agents/worktrees), on branch sensencajo/<projectId>-<n>; store.json records the returned path.
+  options:
+  - |-
+    reimplement worktree creation with git to reach <repoParent>/.dsh-worktrees: matches M2's path, breaks section 9 (no reimplementing git worktrees) and loses the service's sandbox and archive cleanup
+  - |-
+    keep the service pool and record the returned path: one mechanism, path differs from M2
+  lean: keep the service pool and record the returned path
+- n: 6
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T21:28:46Z"
+  attempt: 1
+  claim: |-
+    Section 6 persists thread state (working|idle|resolved) in store.json, but working/idle is the live agent status, which row 1 says to derive rather than keep, and nothing in M0-M3 can set resolved.
+  evidence: ".telltale/specs/0001-dsh-project-commander/design.md:107-114"
+  action: departed
+  proposal: |-
+    ASSUMED: thread state is not stored; the panel derives working when the thread's live agent status is running and idle otherwise. resolved is added with the surface that sets it.
+  options:
+  - |-
+    persist state and update it on agent/status: a second copy of a fact the registry already holds, stale after a restart
+  - |-
+    derive from the agent registry at read time: nothing to keep in sync; a thread whose agent is not live reads idle
+  lean: derive from the agent registry at read time
+- n: 7
+  at: "2026-12-15T21:29:07Z"
+  note: |-
+    Followed section 5 as written: threads are created with ctx.agents.create, the same call the session controller makes (dsh-api-session-controller src/agent.ts:445-453). The handle's lifecycle belongs to this plugin's context, so unloading or reloading sensencajo disposes live thread agents; their sessions stay persisted and the session controller resumes them when opened. Passed over: creating threads through ctx.sessionController.create, which keeps them alive across a plugin reload but is not the contract section 5 names.
+- n: 8
+  at: "2026-12-15T21:29:08Z"
+  note: |-
+    store.json thread records keep section 6's fields except state (p1#6) and lastActivityAt: nothing in M0-M3 updates activity, and a creation-time copy would read as stale activity.

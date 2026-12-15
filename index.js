@@ -4,7 +4,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { memoryPath, openStore, parseCommand, projectForCwd, slugify } from './store.js'
+import { catalogRejects, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, slugify } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -107,8 +107,76 @@ export function apply(ctx, config) {
     return `project ${id} removed; its threads' sessions and worktrees are left in place`
   }
 
+  /**
+   * The thread's AgentOptions: the live default when the project names no model, else its validated override.
+   * @returns {Promise<object | undefined>}
+   */
+  async function threadModel(project) {
+    const wanted = project.threadDefaults
+    if (wanted.model === '') {
+      const defaults = ctx.get('agentDefaultModel')
+      if (defaults === undefined) return undefined
+      // Getters, as the session controller uses: a session that records no selection follows default changes.
+      return {
+        get provider() { return defaults.currentSelection().provider },
+        get model() { return defaults.currentSelection().model },
+        get reasoningEffort() { return defaults.currentSelection().reasoningEffort },
+      }
+    }
+    if (wanted.provider === '') throw new Error(`project ${project.id} sets model "${wanted.model}" without a provider`)
+    const controller = ctx.get('modelController')
+    if (controller === undefined) throw new Error(`project ${project.id} overrides the model, but no model catalog is available to validate it`)
+    const selection = { provider: wanted.provider, model: wanted.model, reasoningEffort: wanted.reasoningEffort || undefined }
+    const reason = catalogRejects(await controller.catalog(), selection)
+    if (reason !== undefined) throw new Error(`project ${project.id} model override rejected: ${reason}`)
+    return selection
+  }
+
+  async function spawnThread(caller, { projectId, dir, task }) {
+    const project = store.data.projects[projectId]
+    if (project === undefined) throw new Error(`unknown project ${projectId}`)
+    const worktrees = ctx.get('worktrees')
+    if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
+    const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
+    if (!project.dirs.includes(source)) throw new Error(`${dir} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
+    const agentOptions = await threadModel(project)
+
+    // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
+    const sessionId = `session-${randomUUID()}`
+    const name = `sensencajo/${nextThreadName(store.data.threads, project.id)}`
+    const createdAt = Date.now()
+    store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, task, createdAt }
+    let handle
+    try {
+      handle = await ctx.agents.create({
+        sessionId,
+        meta: { cwd: source, parentSession: caller.id, ...(project.preset === '' ? {} : { agentPreset: project.preset }) },
+        ...(agentOptions === undefined ? {} : { agentOptions }),
+      })
+      const worktree = await worktrees.create(handle.agent, { name })
+      store.data.threads[sessionId] = {
+        projectId: project.id,
+        dir: source,
+        branch: worktree.branch,
+        worktree: worktree.path,
+        baseCommit: worktree.baseCommit,
+        task,
+        createdAt,
+      }
+    } catch (error) {
+      delete store.data.threads[sessionId]
+      await handle?.dispose().catch(() => {})
+      throw error
+    }
+    store.save()
+    handle.agent.followup(userMessage(task, 'user'))
+    const t = store.data.threads[sessionId]
+    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})`
+  }
+
   async function run(agent, command) {
     switch (command.action) {
+      case 'thread': return spawnThread(agent, command)
       case 'project-add': return addProject(command)
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)

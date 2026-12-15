@@ -145,8 +145,8 @@ export function parseCommand(rawInput) {
 
 /**
  * Check a model override against the catalog's provider groups.
- * @param {{ groups: readonly { id: string, models: readonly { id: string }[] }[] }} catalog
- * @param {{ provider: string, model: string }} selection
+ * @param {{ groups: readonly { id: string, models: readonly { id: string, reasoning?: { efforts: readonly { id: string }[] } }[] }[] }} catalog
+ * @param {{ provider: string, model: string, reasoningEffort?: string }} selection
  * @returns {string | undefined} the reason it is rejected, or undefined when the catalog lists it.
  */
 export function catalogRejects(catalog, selection) {
@@ -154,8 +154,13 @@ export function catalogRejects(catalog, selection) {
   if (group === undefined) {
     return `unknown provider "${selection.provider}"; available: ${catalog.groups.map((g) => g.id).join(', ') || 'none'}`
   }
-  if (!group.models.some((m) => m.id === selection.model)) {
+  const model = group.models.find((m) => m.id === selection.model)
+  if (model === undefined) {
     return `unknown model "${selection.model}" for provider "${selection.provider}"; available: ${group.models.map((m) => m.id).join(', ') || 'none'}`
+  }
+  const efforts = model.reasoning?.efforts?.map((e) => e.id) ?? []
+  if (selection.reasoningEffort && !efforts.includes(selection.reasoningEffort)) {
+    return `unknown reasoning effort "${selection.reasoningEffort}" for ${selection.provider}/${selection.model}; available: ${efforts.join(', ') || 'none'}`
   }
   return undefined
 }
