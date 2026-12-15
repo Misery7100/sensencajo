@@ -1,0 +1,44 @@
+# telltale: the log of phase 1 of spec 0001: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 1
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-15T21:25:46Z"
+  plan: |-
+    Phase p1 = milestones M0-M3 (M4 coordinator excluded: section 1 scope and row 9 put it in a later phase). Commits per milestone.
+
+    Files:
+    - package.json: bundle manifest (dsh.bundle.patch, dsh.client web lazy module, exports ., ./client, ./locale/*.json, ./icon). M0.
+    - cordis.patch.yml: inserts row sensencajo (config root: !!js dshHomePath('sensencajo'), memoryMaxChars, threadPreset) and the shipped @deepseek-ai/dsh-experimental-worktree service row id worktree (row 8, M2).
+    - index.js: apply(ctx, config); optional Config via dynamic import of @deepseek-ai/schemastery (row 8); agent/created listener that agent.inject()s project memory for startup/clear/compact sources when the session cwd is inside a project dir, registered through agent.ctx.effect with the disposer kept keyed by agent in the plugin effect (rows 3, 4); /sensencajo command (project add|list|rm, thread <project> <task>); thread spawn = agents.create({sessionId, meta:{cwd, agentPreset, parentSession}, agentOptions}) then worktrees.create(agent,{name}) (section 5); model: empty threadDefaults inherit agentDefaultModel.currentSelection(), override checked against modelController.catalog() and rejected when unknown or when the catalog is unavailable (row 7); GET /sensencajo/state resource route on webServer for the panel; panel state/model/tokens read live from the agent registry, agent.model and tokenMeter.contextPressure, nothing appended to the log (rows 1, 2).
+    - store.js: store.json load/atomic write (tmp+rename) with 250 ms coalescing, pure helpers (slug ids, project lookup by cwd, next thread name, command parsing).
+    - client.js: one window.__ModuleLoader__.load lazy factory, React via require('react') from the module table, sidebar.panellist entry + main page keyed sensencajo, fetches /sensencajo/state, --dsw-alias-* tokens only (rows 5, 6).
+    - locale/en.json, icon.svg: display checklist. test/store.test.js: node --test over the pure helpers and a fake-ctx smoke of apply().
+
+    Decisions the spec does not settle (each logged as it is taken):
+    1. User surface for create/list/delete project and thread spawn: section 7 names none. Lean: a /sensencajo slash command (plain-object ctx.commands API; avoids importing defineTool from a linked bundle). Load-bearing.
+    2. Memory path base: section 6 shows memory: memory/MEMORY.md, relative to nothing named. Lean: relative paths resolve against <root>/projects/<projectId>/, absolute paths used as is. Load-bearing.
+    3. Worktree location: M2 says <repoParent>/.dsh-worktrees/<repo>/<id>-<n>, but the core service only accepts a relative pool without dot segments (default <checkout>/.agents/worktrees/<name>). Lean: keep the service pool and record the returned path (section 9 forbids reimplementing worktrees). Discovery, not a gap.
+    4. Worktree service is not mounted in the user's web profile although section 3 lists it as core. Lean: insert the shipped row from this bundle.
+    5. Thread state: section 6 stores state in store.json; row 1 says derive. Lean: derive working/idle live from agent status, do not persist state; resolved has no surface in M0-M3.
+    6. Thread agents created via agents.create are owned by this plugin's context, so a plugin reload disposes live thread agents (sessions stay persisted). Lean: follow section 5 as written and note it.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:25:52Z"
+  attempt: 1
+  claim: |-
+    ctx.worktrees is not provided in the user's web profile: it comes from @deepseek-ai/dsh-experimental-worktree, which no installed bundle mounts, although section 3 lists it as core.
+  evidence: "`dsh --profile web --dump-config | grep -c worktree` 0"
+  action: decided
+  proposal: |-
+    ASSUMED: the sensencajo bundle patch inserts the shipped @deepseek-ai/dsh-experimental-worktree row (id worktree) so ctx.worktrees exists; thread spawn fails with a clear error when the service is absent.
+  options:
+  - |-
+    require the user to install a shipped worktree bundle (tool-worktree or forge): one more manual step, M2 fails out of the box
+  - |-
+    insert the worktree service row from this bundle: works out of the box, may collide with a later bundle inserting the same id
+  lean: insert the worktree service row from this bundle

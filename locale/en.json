@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sensencajo",
+    "description": "Registers projects with their directories and memory, injects a project's memory into sessions that work inside it, spawns worktree threads on a chosen preset and model, and lists projects and threads in a sidebar panel."
+  }
+}
