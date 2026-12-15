@@ -41,6 +41,8 @@ lines of `dsh-projects` (5–10% used) or the ~9.6k lines of `dsh-expert-orchest
 
 ## 4. Constraints (extract each as a graded decision row via `telltale row add`)
 
+The decision rows are in [decisions.yaml](decisions.yaml).
+
 1. **Session log is the only source of truth.** Derive per-session state through
    `ctx.sessionProjections` (pure `apply(state, event)`), never by rescanning
    `session.events` on `session/event`.
