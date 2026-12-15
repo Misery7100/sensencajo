@@ -195,3 +195,82 @@ test('a model override is validated against the live catalog at spawn', async ()
   await command.handler({ agent: { id: 'c' }, rawInput: `project add Dot ${repo} provider=p model=m1` })
   assert.match((await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot go' })).text, /no model catalog/)
 })
+
+test('panel state route reports projects, threads, and live state/model/tokens', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  let route
+  const live = {
+    status: 'running',
+    session: {},
+    model: { current: () => ({ provider: 'p', model: 'm1' }) },
+    followup: () => {},
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { route = r; return () => {} } },
+    agents: {
+      create: async (o) => ({ agent: { ...live, id: o.sessionId }, dispose: async () => {} }),
+      get: (id) => (id === liveId ? live : undefined),
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'b'.repeat(40), repositoryRoot: repo }) },
+    tokenMeter: { contextPressure: () => ({ pressureTokens: 1234, contextWindow: 128000 }) },
+  })
+  let liveId
+  apply(ctx, { root, refreshMs: 2000 })
+  await command.handler({ agent: { id: 'c' }, rawInput: `project add Dot ${repo}` })
+  liveId = (await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot one' })).text.split(' ')[1]
+  await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot two' })
+  assert.equal(route.path, '/sensencajo/state')
+  const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal(body.refreshMs, 2000)
+  const [project] = body.projects
+  assert.equal(project.id, 'dot')
+  const byTask = Object.fromEntries(project.threads.map((t) => [t.task, t]))
+  assert.deepEqual([byTask.one.state, byTask.one.model, byTask.one.tokens], ['working', 'p/m1', { used: 1234, window: 128000 }])
+  assert.deepEqual([byTask.two.state, byTask.two.live, byTask.two.model, byTask.two.tokens], ['idle', false, undefined, undefined])
+  ctx.dispose()
+})
+
+test('client module: one lazy factory registering the sidebar entry and the main page', () => {
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  assert.equal(mod.id, 'sensencajo')
+  let panelState
+  const React = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }),
+    useState: (initial) => [panelState ?? initial, () => {}],
+    useEffect: () => {},
+  }
+  const required = []
+  const api = mod.factory((name) => { required.push(name); return React })
+  assert.deepEqual(required, ['react'])
+  const registered = {}
+  api.apply({
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+  })
+  assert.equal(registered['sidebar.panellist'].options.id, 'sensencajo')
+  assert.equal(registered.main.options.key, 'sensencajo')
+
+  const render = (node) => {
+    if (node === null || node === undefined || node === false) return ''
+    if (typeof node !== 'object') return String(node)
+    if (Array.isArray(node)) return node.map(render).join(' ')
+    if (typeof node.type === 'function') return render(node.type(node.props))
+    return node.type === 'style' ? '' : node.children.map(render).join(' ')
+  }
+  const Page = registered.main.component
+  const t = (key) => key
+  panelState = { data: { projects: [] } }
+  assert.match(render(Page({ t })), /empty/)
+  panelState = { data: { projects: [{ id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', model: undefined, threads: [
+    { sessionId: 's1', branch: 'sensencajo/dot-1', task: 'fix it', state: 'working', live: true, model: 'p/m1', tokens: { used: 1234, window: 128000 } },
+  ] }] } }
+  const text = render(Page({ t }))
+  for (const expected of ['Dot', 'fix it', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1']) assert.ok(text.includes(expected), expected)
+  panelState = { error: 'HTTP 503' }
+  assert.match(render(Page({ t })), /loadFailed/)
+})

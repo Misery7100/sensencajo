@@ -12,11 +12,12 @@ try {
   z = (await import('@deepseek-ai/schemastery')).default
 } catch {}
 
-const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000 }
+const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000 }
 
 export const Config = z?.object({
   root: z.string().default(DEFAULTS.root).description('Directory holding store.json and per-project memory files.'),
   memoryMaxChars: z.natural().default(DEFAULTS.memoryMaxChars).description('Longest project memory injected into a session, in characters; longer files are cut.'),
+  refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, in milliseconds.'),
 })
 
 export const inject = ['agents']
@@ -185,6 +186,44 @@ export function apply(ctx, config) {
         throw new Error(`${command.error}\n${command.usage}`)
     }
   }
+
+  /** One read of everything the panel shows; live fields come from the agent registry and token meter. */
+  function panelState() {
+    const label = (s) => (s?.model ? `${s.provider}/${s.model}` : undefined)
+    const threads = Object.entries(store.data.threads).map(([sessionId, thread]) => {
+      const agent = ctx.agents.get(sessionId)
+      const pressure = agent === undefined ? undefined : ctx.get('tokenMeter')?.contextPressure(agent.session)
+      return {
+        sessionId,
+        projectId: thread.projectId,
+        branch: thread.branch,
+        worktree: thread.worktree,
+        task: thread.task,
+        createdAt: thread.createdAt,
+        state: agent?.status === 'running' ? 'working' : 'idle',
+        live: agent !== undefined,
+        model: label(agent?.model.current()),
+        tokens: pressure === undefined ? undefined : { used: pressure.pressureTokens, window: pressure.contextWindow },
+      }
+    })
+    const projects = Object.values(store.data.projects).map((p) => ({
+      id: p.id,
+      name: p.name,
+      dirs: p.dirs,
+      preset: p.preset,
+      model: label(p.threadDefaults),
+      threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
+    }))
+    return { refreshMs: cfg.refreshMs, projects }
+  }
+
+  ctx.inject(['webServer'], (ctx) => {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      path: '/sensencajo/state',
+      resource: async () => Response.json(panelState(), { headers: { 'cache-control': 'no-store' } }),
+    }), 'sensencajo: state route')
+  })
 
   ctx.inject(['commands'], (ctx) => {
     ctx.effect(() => ctx.commands.register({

@@ -125,3 +125,38 @@ entries:
   at: "2026-12-15T21:29:08Z"
   note: |-
     store.json thread records keep section 6's fields except state (p1#6) and lastActivityAt: nothing in M0-M3 updates activity, and a creation-time copy would read as stale activity.
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:30:19Z"
+  attempt: 1
+  claim: |-
+    M3's panel needs host data (projects, threads, live state/model/tokens), and the spec names no host-to-client channel; section 1's related services list webServer.
+  evidence: ".telltale/specs/0001-dsh-project-commander/design.md:8-11"
+  action: decided
+  proposal: |-
+    ASSUMED: the host serves GET /sensencajo/state as a webServer resource route (required auth); the client fetches it on mount and every refreshMs (Config refreshMs, default 5000) while the page is open.
+  options:
+  - |-
+    TypertRemoteService with Remote methods: the host's typed client channel, but Remote needs decorators or a hand-registration shim from @deepseek-ai/dsh-typert-protocol, which a linked bundle may not resolve
+  - |-
+    webServer resource route plus polling: plain fetch, no package import, at most one request per refreshMs while the page is open
+  lean: webServer resource route plus polling
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:30:19Z"
+  attempt: 1
+  claim: |-
+    Section 1 says the panel shows token rate, M3's acceptance says tokens; the token meter offers context pressure (tokens in context and window), not a rate.
+  evidence: ".telltale/specs/0001-dsh-project-commander/design.md:17-19"
+  action: decided
+  proposal: |-
+    ASSUMED: the panel shows each live thread's context tokens as pressureTokens / contextWindow from ctx.tokenMeter.contextPressure; a rate is added when a measurement over time is specified.
+  options:
+  - |-
+    compute a rate from successive polls: the panel then owns a time series the session log does not hold
+  - show context pressure as M3 states
+  lean: show context pressure as M3 states
