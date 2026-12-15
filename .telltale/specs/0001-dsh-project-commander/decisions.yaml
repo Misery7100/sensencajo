@@ -57,3 +57,107 @@ decisions:
   grade: LOCKED
   text: |-
     Scope boundary: coordinator, PR polling, routines, reminders, budget, library, and native-list shadowing are out of this spec; fan-out uses core subagent/workflow.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    the sensencajo bundle patch inserts the shipped @deepseek-ai/dsh-experimental-worktree row (id worktree) so ctx.worktrees exists; thread spawn fails with a clear error when the service is absent.
+  paths:
+  - cordis.patch.yml
+  from: p1#2
+- id: 11
+  grade: ASSUMED
+  text: |-
+    projects and threads are managed through one /sensencajo slash command: 'project add <name> <dir> [key=value...]', 'project list', 'project rm <id>', 'thread <projectId> <task>'; the panel stays read-only.
+  paths:
+  - index.js
+  - store.js
+  from: p1#3
+- id: 12
+  grade: ASSUMED
+  text: |-
+    a relative project memory path resolves against <root>/projects/<projectId>/ (root = Config root, default ~/.dsh/sensencajo); an absolute path is used as is; default memory/MEMORY.md.
+  paths:
+  - store.js
+  from: p1#4
+- id: 13
+  grade: ASSUMED
+  text: |-
+    threads live where ctx.worktrees puts them, <dir>/<worktree pool>/sensencajo/<projectId>-<n> (pool default .agents/worktrees), on branch sensencajo/<projectId>-<n>; store.json records the returned path.
+  paths:
+  - index.js
+  from: p1#5
+- id: 14
+  grade: ASSUMED
+  text: |-
+    thread state is not stored; the panel derives working when the thread's live agent status is running and idle otherwise. resolved is added with the surface that sets it.
+  paths:
+  - index.js
+  from: p1#6
+- id: 15
+  grade: ASSUMED
+  text: |-
+    the host serves GET /sensencajo/state as a webServer resource route (required auth); the client fetches it on mount and every refreshMs (Config refreshMs, default 5000) while the page is open.
+  paths:
+  - index.js
+  - client.js
+  from: p1#9
+- id: 16
+  grade: ASSUMED
+  text: |-
+    the panel shows each live thread's context tokens as pressureTokens / contextWindow from ctx.tokenMeter.contextPressure; a rate is added when a measurement over time is specified.
+  paths:
+  - index.js
+  - client.js
+  from: p1#10
+- id: 17
+  grade: ASSUMED
+  text: |-
+    a thread's preset is resolved with ctx.agentPresets.resolve(project.preset, or the configured default when empty) before the session is created, recorded as meta.agentPreset, and mounted with agentPresets.mount() in the agents.create setup; a preset the registry cannot resolve rejects the spawn.
+  paths:
+  - index.js
+  from: p1#17
+- id: 18
+  grade: ASSUMED
+  text: |-
+    the panel shows model and tokens for loaded threads only and marks the rest not loaded; reading cold sessions through sessionQuery is added when the panel needs history for them.
+  paths:
+  - index.js
+  - client.js
+  from: p1#18
+- id: 19
+  grade: ASSUMED
+  text: |-
+    a session gets a project's memory when its cwd equals or lies under one of the project's registered dirs (longest dir wins); dirs are expected to be repository roots, so no .git lookup is made.
+  paths:
+  - store.js
+  - index.js
+  from: p1#19
+- id: 20
+  grade: ASSUMED
+  text: |-
+    project memory is injected with agent.inject() once per fresh context (agent/created with source startup, clear, or compact), wrapped in <project-memory project="<name>">, cut at memoryMaxChars (default 8000); resume injects nothing because the log already holds it.
+  paths:
+  - index.js
+  from: p1#20
+- id: 21
+  grade: ASSUMED
+  text: |-
+    a thread's preset and model come from its project (preset, threadDefaults); an empty preset resolves to the configured default preset; per-thread overrides are added when a surface asks for them.
+  paths:
+  - index.js
+  - store.js
+  from: p1#21
+- id: 22
+  grade: ASSUMED
+  text: |-
+    project rm removes the registry entry only; thread records, sessions, worktrees, branches, and the memory file stay, so nothing a user wrote is deleted.
+  paths:
+  - index.js
+  from: p1#22
+- id: 23
+  grade: ASSUMED
+  text: |-
+    a store.json with another format or invalid JSON stops activation with an error naming the file; it is never overwritten or reset.
+  paths:
+  - store.js
+  from: p1#23
