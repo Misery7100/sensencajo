@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "gitmoji-conventional": {
+      "commit": "b392a3cbd9fd8ebb7513f63e90209b7677e7fdd4",
+      "computedHash": "9ed70e44c3f7d1222faf7cfc8de48020b8c9271fd2a9fba4fbd2bc5290d828ef",
+      "skillPath": "skills/gitmoji-conventional/SKILL.md",
+      "source": "morzecrew/agent-skills",
+      "sourceType": "github"
+    },
+    "keep-a-changelog": {
+      "commit": "b392a3cbd9fd8ebb7513f63e90209b7677e7fdd4",
+      "computedHash": "0a97494348fc3ad7c08d80c6d10c98d4b658a4f5213f93d6725b107f92ea64b8",
+      "skillPath": "skills/keep-a-changelog/SKILL.md",
+      "source": "morzecrew/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
