@@ -61,6 +61,7 @@ test('catalogRejects names unknown providers and models', () => {
   assert.equal(catalogRejects(catalog, { provider: 'p', model: 'm' }), undefined)
   assert.match(catalogRejects(catalog, { provider: 'q', model: 'm' }), /unknown provider "q"/)
   assert.match(catalogRejects(catalog, { provider: 'p', model: 'x' }), /unknown model "x"/)
+  assert.match(catalogRejects({ ...catalog, failures: [{ id: 'q', message: 'auth expired' }] }, { provider: 'q', model: 'm' }), /could not list its models: auth expired/)
 })
 
 test('openStore coalesces saves and writes format 1 atomically', async () => {
@@ -113,14 +114,23 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   const followups = []
   let failWorktree = false
   let disposed = 0
+  const mounted = []
   let selection = { provider: 'p', model: 'm1' }
   const services = {
     commands: { register: (def) => { command = def; return () => {} } },
     agents: {
       create: async (options) => {
         created.push(options)
+        await options.setup({ id: `ctx-${options.sessionId}` })
         return { agent: { id: options.sessionId, followup: (m) => followups.push(m) }, dispose: async () => { disposed++ } }
       },
+    },
+    agentPresets: {
+      resolve: async (id) => {
+        if (id === 'nope') throw new Error('unknown agent preset "nope"')
+        return { id: id ?? 'configured-default' }
+      },
+      mount: async (agentCtx, id) => { mounted.push([agentCtx.id, id]) },
     },
     worktrees: {
       create: async (agent, { name }) => {
@@ -139,6 +149,7 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   const first = await run('thread dot fix the bug')
   assert.equal(first.kind, 'success', first.text)
   assert.deepEqual(created[0].meta, { cwd: repo, parentSession: 'caller', agentPreset: 'implement' })
+  assert.deepEqual(mounted, [[`ctx-${created[0].sessionId}`, 'implement']], 'the preset is mounted in the create setup')
   assert.equal(created[0].agentOptions.model, 'm1')
   selection = { provider: 'p', model: 'm2' }
   assert.equal(created[0].agentOptions.model, 'm2', 'an inherited model follows the live default')
@@ -153,9 +164,17 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   assert.equal(disposed, 1)
   failWorktree = false
 
+  assert.equal((await run(`project add Plain ${tmp()}`)).kind, 'success')
+  assert.equal((await run('thread plain go')).kind, 'success')
+  assert.equal(created.at(-1).meta.agentPreset, 'configured-default', 'an empty preset resolves to the configured default')
+  const createsBefore = created.length
+  assert.equal((await run(`project add Bad ${tmp()} preset=nope`)).kind, 'success')
+  assert.match((await run('thread bad go')).text, /unknown agent preset "nope"/)
+  assert.equal(created.length, createsBefore, 'an unknown preset rejects the spawn before any session is created')
+
   ctx.dispose()
   const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(Object.values(saved.threads).map((t) => t.branch).sort(), ['sensencajo/dot-1', 'sensencajo/dot-2'])
+  assert.deepEqual(Object.values(saved.threads).filter((t) => t.projectId === 'dot').map((t) => t.branch).sort(), ['sensencajo/dot-1', 'sensencajo/dot-2'])
   const thread = saved.threads[created[0].sessionId]
   assert.deepEqual(Object.keys(thread).sort(), ['baseCommit', 'branch', 'createdAt', 'dir', 'projectId', 'task', 'worktree'])
 })

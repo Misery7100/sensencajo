@@ -151,6 +151,10 @@ export function parseCommand(rawInput) {
  */
 export function catalogRejects(catalog, selection) {
   const group = catalog.groups.find((g) => g.id === selection.provider)
+  const failure = catalog.failures?.find((f) => f.id === selection.provider)
+  if (group === undefined && failure !== undefined) {
+    return `provider "${selection.provider}" could not list its models: ${failure.message}`
+  }
   if (group === undefined) {
     return `unknown provider "${selection.provider}"; available: ${catalog.groups.map((g) => g.id).join(', ') || 'none'}`
   }

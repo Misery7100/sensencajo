@@ -11,6 +11,11 @@ let z
 try {
   z = (await import('@deepseek-ai/schemastery')).default
 } catch {}
+// Adds the model-switch notice core sessions carry; a thread works without it when the package does not resolve.
+let installModelSelection
+try {
+  ({ installModelSelection } = await import('@deepseek-ai/dsh-agent'))
+} catch {}
 
 const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000 }
 
@@ -141,6 +146,10 @@ export function apply(ctx, config) {
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
     if (!project.dirs.includes(source)) throw new Error(`${dir} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
     const agentOptions = await threadModel(project)
+    // As the session controller composes a session: resolve the preset first, mount it before publication.
+    const presets = ctx.get('agentPresets')
+    const preset = presets === undefined ? undefined : (await presets.resolve(project.preset || undefined)).id
+    if (preset === undefined && project.preset !== '') throw new Error(`project ${project.id} sets preset "${project.preset}", but no preset registry is available`)
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
@@ -151,8 +160,12 @@ export function apply(ctx, config) {
     try {
       handle = await ctx.agents.create({
         sessionId,
-        meta: { cwd: source, parentSession: caller.id, ...(project.preset === '' ? {} : { agentPreset: project.preset }) },
+        meta: { cwd: source, parentSession: caller.id, ...(preset === undefined ? {} : { agentPreset: preset }) },
         ...(agentOptions === undefined ? {} : { agentOptions }),
+        setup: async (agentCtx) => {
+          installModelSelection?.(agentCtx)
+          if (preset !== undefined) await presets.mount(agentCtx, preset)
+        },
       })
       const worktree = await worktrees.create(handle.agent, { name })
       store.data.threads[sessionId] = {
