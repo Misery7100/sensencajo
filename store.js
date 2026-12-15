@@ -1,0 +1,161 @@
+/** sensencajo store: store.json persistence and the pure helpers the host uses. */
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join, sep } from 'node:path'
+
+export const FORMAT = 1
+const SAVE_DELAY_MS = 250
+
+/**
+ * Load `<root>/store.json` and return it with a coalescing writer.
+ * @param {string} root - plugin data directory.
+ */
+export function openStore(root) {
+  const file = join(root, 'store.json')
+  let data = { format: FORMAT, projects: {}, threads: {} }
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    if (parsed?.format !== FORMAT) throw new Error(`sensencajo: ${file} has format ${parsed?.format}, expected ${FORMAT}`)
+    data = { format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {} }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+  let timer
+  const write = () => {
+    clearTimeout(timer)
+    timer = undefined
+    mkdirSync(root, { recursive: true })
+    const tmp = `${file}.${process.pid}.tmp`
+    writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n')
+    renameSync(tmp, file)
+  }
+  return {
+    data,
+    /** Schedule one write; calls within 250 ms share it. */
+    save() {
+      timer ??= setTimeout(write, SAVE_DELAY_MS)
+    },
+    /** Write now if a write is pending. */
+    flush() {
+      if (timer !== undefined) write()
+    },
+  }
+}
+
+/** Lowercase slug usable in a branch name. */
+export function slugify(name) {
+  return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+/**
+ * The project whose dir equals or contains `cwd`; the longest dir wins.
+ * @param {Record<string, any>} projects
+ * @param {string | undefined} cwd - absolute, canonical directory.
+ */
+export function projectForCwd(projects, cwd) {
+  if (typeof cwd !== 'string' || cwd === '') return undefined
+  let best
+  let bestLength = -1
+  for (const project of Object.values(projects)) {
+    for (const dir of project.dirs) {
+      if ((cwd === dir || cwd.startsWith(dir.endsWith(sep) ? dir : dir + sep)) && dir.length > bestLength) {
+        best = project
+        bestLength = dir.length
+      }
+    }
+  }
+  return best
+}
+
+/** `<projectId>-<n>` with n one past the largest n any recorded thread of the project used. */
+export function nextThreadName(threads, projectId) {
+  let max = 0
+  const prefix = `${projectId}-`
+  for (const thread of Object.values(threads)) {
+    if (thread.projectId !== projectId) continue
+    const tail = thread.branch.slice(thread.branch.lastIndexOf('/') + 1)
+    if (!tail.startsWith(prefix)) continue
+    const n = Number(tail.slice(prefix.length))
+    if (Number.isInteger(n) && n > max) max = n
+  }
+  return `${projectId}-${max + 1}`
+}
+
+/**
+ * Resolve a project's memory file: absolute as is, relative under `<root>/projects/<id>/`.
+ * @param {string} root @param {{ id: string, memory: string }} project
+ */
+export function memoryPath(root, project) {
+  return isAbsolute(project.memory) ? project.memory : join(root, 'projects', project.id, project.memory)
+}
+
+const USAGE = [
+  'Usage:',
+  '  /sensencajo project add <name> <dir> [<dir>...] [memory=<path>] [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>] [repos=<owner/repo,...>]',
+  '  /sensencajo project list',
+  '  /sensencajo project rm <projectId>',
+  '  /sensencajo thread <projectId> [dir=<dir>] <task>',
+].join('\n')
+
+/**
+ * Parse the /sensencajo command's raw input into one action.
+ * ponytail: whitespace tokens, no quoting, so paths with spaces are not accepted; add a quoted grammar if needed.
+ * @param {string} rawInput
+ * @returns {{ action: string, [key: string]: any } | { action: 'usage', error?: string, usage: string }}
+ */
+export function parseCommand(rawInput) {
+  const tokens = String(rawInput).trim().split(/\s+/).filter(Boolean)
+  const usage = (error) => ({ action: 'usage', error, usage: USAGE })
+  const [group, verb, ...rest] = tokens
+  if (group === 'project' && verb === 'list' && rest.length === 0) return { action: 'project-list' }
+  if (group === 'project' && verb === 'rm') {
+    return rest.length === 1 ? { action: 'project-rm', id: rest[0] } : usage('project rm takes one project id')
+  }
+  if (group === 'project' && verb === 'add') {
+    const [name, ...args] = rest
+    if (name === undefined) return usage('project add needs a name and at least one dir')
+    const dirs = []
+    const options = {}
+    const allowed = new Set(['memory', 'preset', 'provider', 'model', 'effort', 'repos'])
+    for (const arg of args) {
+      const eq = arg.indexOf('=')
+      if (eq === -1) {
+        dirs.push(arg)
+        continue
+      }
+      const key = arg.slice(0, eq)
+      if (!allowed.has(key)) return usage(`unknown option ${key}`)
+      options[key] = arg.slice(eq + 1)
+    }
+    if (dirs.length === 0) return usage('project add needs at least one dir')
+    return { action: 'project-add', name, dirs, options }
+  }
+  if (group === 'thread' && verb !== undefined) {
+    let args = rest
+    let dir
+    if (args[0]?.startsWith('dir=')) {
+      dir = args[0].slice(4)
+      args = args.slice(1)
+    }
+    const task = args.join(' ')
+    if (task === '') return usage('thread needs a task')
+    return { action: 'thread', projectId: verb, dir, task }
+  }
+  return usage(tokens.length === 0 ? undefined : `unknown command: ${tokens.slice(0, 2).join(' ')}`)
+}
+
+/**
+ * Check a model override against the catalog's provider groups.
+ * @param {{ groups: readonly { id: string, models: readonly { id: string }[] }[] }} catalog
+ * @param {{ provider: string, model: string }} selection
+ * @returns {string | undefined} the reason it is rejected, or undefined when the catalog lists it.
+ */
+export function catalogRejects(catalog, selection) {
+  const group = catalog.groups.find((g) => g.id === selection.provider)
+  if (group === undefined) {
+    return `unknown provider "${selection.provider}"; available: ${catalog.groups.map((g) => g.id).join(', ') || 'none'}`
+  }
+  if (!group.models.some((m) => m.id === selection.model)) {
+    return `unknown model "${selection.model}" for provider "${selection.provider}"; available: ${group.models.map((m) => m.id).join(', ') || 'none'}`
+  }
+  return undefined
+}

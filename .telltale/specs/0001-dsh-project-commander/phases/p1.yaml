@@ -42,3 +42,41 @@ entries:
   - |-
     insert the worktree service row from this bundle: works out of the box, may collide with a later bundle inserting the same id
   lean: insert the worktree service row from this bundle
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:26:22Z"
+  attempt: 1
+  claim: |-
+    M1 asks for create/list/delete projects and M2 for thread spawn, but the spec names no surface for either, and M3's panel is read-only.
+  evidence: ".telltale/specs/0001-dsh-project-commander/design.md:121-129"
+  action: decided
+  proposal: |-
+    ASSUMED: projects and threads are managed through one /sensencajo slash command: 'project add <name> <dir> [key=value...]', 'project list', 'project rm <id>', 'thread <projectId> <task>'; the panel stays read-only.
+  options:
+  - |-
+    agent tool via defineTool: the model can call it, but defineTool must be imported from @deepseek-ai/dsh-tools, which a linked local bundle may not resolve
+  - |-
+    panel forms posting to webServer routes: contradicts M3 read-only and adds UI
+  - |-
+    /sensencajo slash command: user-only, plain-object ctx.commands API, no package import
+  lean: /sensencajo slash command
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:26:22Z"
+  attempt: 1
+  claim: |-
+    Section 6 gives memory: memory/MEMORY.md without saying what a relative path is relative to.
+  evidence: ".telltale/specs/0001-dsh-project-commander/design.md:100-117"
+  action: decided
+  proposal: |-
+    ASSUMED: a relative project memory path resolves against <root>/projects/<projectId>/ (root = Config root, default ~/.dsh/sensencajo); an absolute path is used as is; default memory/MEMORY.md.
+  options:
+  - |-
+    relative to the project's first dir: memory lives in the repo next to the code, versioned, but the plugin then reads files the repo owns
+  - |-
+    relative to <root>/projects/<projectId>/: plugin-owned, outside every repo, like Claude Code's per-project memory dir
+  lean: "relative to <root>/projects/<projectId>/"
