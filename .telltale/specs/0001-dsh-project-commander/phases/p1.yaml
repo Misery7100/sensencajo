@@ -160,3 +160,200 @@ entries:
     compute a rate from successive polls: the panel then owns a time series the session log does not hold
   - show context pressure as M3 states
   lean: show context pressure as M3 states
+- n: 11
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T21:31:50Z"
+  attempt: 1
+  claim: |-
+    index.js appends no session event: memory and tasks enter through agent.inject() and agent.followup() (existing inbox events) and plugin data lives in store.json. No test exercises the session log itself; the check is a source scan.
+  evidence: "`grep -cE \"\\.append\\(|appendPluginRecord\" index.js` 0"
+  action: decided
+- n: 12
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T21:31:50Z"
+  attempt: 1
+  claim: |-
+    client.js is one window.__ModuleLoader__.load lazy factory; its only dependency is require('react') from the module table, with no import, JSX, bundler, or Harness Client package; the client test asserts the factory requires exactly ['react'].
+  evidence: "`node --test --test-name-pattern=\"client module\" test/` pass 1 fail 0"
+  action: decided
+- n: 13
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T21:31:50Z"
+  attempt: 1
+  claim: |-
+    index.js names no model or provider: an empty threadDefaults.model passes live getters over agentDefaultModel.currentSelection(); an override is checked against modelController.catalog() at spawn and an unknown provider, model, or effort, a model without provider, or a missing catalog rejects the spawn before any session is created.
+  evidence: |-
+    `node --test --test-name-pattern="model override|thread spawn" test/` pass 2 fail 0
+  action: decided
+- n: 14
+  decision: 9
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T21:31:50Z"
+  attempt: 1
+  claim: |-
+    M4 (coordinator) was not built: section 1 and row 9 put it in a later phase. Nothing for PR polling, routines, reminders, budget, library, or native-list shadowing was added.
+  evidence: ".telltale/specs/0001-dsh-project-commander/design.md:131-132"
+  action: decided
+- n: 15
+  decision: 3
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-15T21:31:50Z"
+  attempt: 1
+  claim: |-
+    The plugin registers nothing per agent: the agent/created listener only calls agent.inject() once, so there is no agent.ctx registration whose disposer needs keeping; every registration (listener, command, route) is owned by the plugin context.
+  evidence: index.js:58-69
+  action: decided
+- n: 16
+  decision: 8
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-15T21:31:50Z"
+  attempt: 1
+  claim: |-
+    Tunables root, memoryMaxChars, and refreshMs are Config fields with defaults; the bundle patch sets only root. When @deepseek-ai/schemastery cannot be resolved (a linked bundle), Config is not exported and apply() applies the same defaults over the row's config.
+  evidence: index.js:15-23
+  action: decided
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: drift
+  at: "2026-12-15T21:38:16Z"
+  attempt: 1
+  claim: |-
+    M2 puts a thread on the chosen preset, but the build passed only meta.agentPreset to agents.create; a preset takes effect only when agentPresets.mount() runs in the create setup, as the session controller does, so threads ran without their preset and an unknown preset was never rejected.
+  evidence: |-
+    `sed -n 263,273p $(npm root -g)/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-session-controller/src/agent.ts` const resolvedId = (await presets.resolve(presetId)).id ... setup: async (agentCtx) => { installModelSelection(agentCtx); await presets.mount(agentCtx, resolvedId) }
+  action: decided
+  proposal: |-
+    ASSUMED: a thread's preset is resolved with ctx.agentPresets.resolve(project.preset, or the configured default when empty) before the session is created, recorded as meta.agentPreset, and mounted with agentPresets.mount() in the agents.create setup; a preset the registry cannot resolve rejects the spawn.
+  options:
+  - |-
+    keep meta.agentPreset only: the thread runs the base composition, not the preset
+  - resolve and mount the preset in setup like the session controller
+  lean: resolve and mount the preset in setup like the session controller
+- n: 18
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-15T21:39:03Z"
+  attempt: 1
+  claim: |-
+    The panel reads a thread's state, model, and tokens from its live agent only; a thread whose agent is not loaded (every thread after a host restart or plugin reload) shows idle with no model or tokens, because reading a cold session needs sessionQuery.observeSession or the projection cache.
+  evidence: index.js:213-226
+  action: departed
+  proposal: |-
+    ASSUMED: the panel shows model and tokens for loaded threads only and marks the rest not loaded; reading cold sessions through sessionQuery is added when the panel needs history for them.
+  options:
+  - |-
+    observe each cold session through sessionQuery and fold its projections: full data after restart, one session observation per thread per poll
+  - "live agents only: no session I/O per poll, cold threads read not loaded"
+  lean: live agents only
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:39:03Z"
+  attempt: 1
+  claim: |-
+    Section 6 matches memory by cwd inside a project dir, with project root = nearest .git ancestor; the build matches by path prefix against the registered dirs (longest wins) and never looks for .git.
+  evidence: store.js:49-67
+  action: decided
+  proposal: |-
+    ASSUMED: a session gets a project's memory when its cwd equals or lies under one of the project's registered dirs (longest dir wins); dirs are expected to be repository roots, so no .git lookup is made.
+  options:
+  - |-
+    walk up from cwd to the nearest .git and compare that root with the dirs: a filesystem walk per session, and a worktree's own .git would stop the walk short of the project dir
+  - prefix match on the registered dirs
+  lean: prefix match on the registered dirs
+- n: 20
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T21:39:03Z"
+  attempt: 1
+  claim: |-
+    Section 6 says memory is injected every turn; agent.inject (row 4) logs it once, after which it stays in the session history, so the build injects once per fresh context (startup, clear, compact), wraps it in <project-memory project=...>, cuts it at Config memoryMaxChars (default 8000), and skips a missing or empty file; a session whose cwd moves into a project later gets nothing.
+  evidence: index.js:30-73
+  action: departed
+  proposal: |-
+    ASSUMED: project memory is injected with agent.inject() once per fresh context (agent/created with source startup, clear, or compact), wrapped in <project-memory project="<name>">, cut at memoryMaxChars (default 8000); resume injects nothing because the log already holds it.
+  options:
+  - |-
+    a systemPrompt.section() per project: present every turn without history growth, but section text is global unless scoped per agent
+  - agent.inject once per fresh context
+  lean: agent.inject once per fresh context
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:39:03Z"
+  attempt: 1
+  claim: |-
+    Section 1 and M2 say a thread runs on a chosen preset and model, without saying who chooses; the build takes both from the project's preset and threadDefaults only, and the thread command takes neither.
+  evidence: index.js:85-90
+  action: decided
+  proposal: |-
+    ASSUMED: a thread's preset and model come from its project (preset, threadDefaults); an empty preset resolves to the configured default preset; per-thread overrides are added when a surface asks for them.
+  options:
+  - |-
+    thread preset=<id> model=<provider/model> options: per-thread choice, more grammar to validate
+  - project-level choice only
+  lean: project-level choice only
+- n: 22
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:39:03Z"
+  attempt: 1
+  claim: |-
+    M1 asks for project deletion without saying what happens to the project's threads and memory; the build removes only the project entry, leaving thread records in store.json (the panel no longer lists them), their sessions, worktrees, and the memory file.
+  evidence: index.js:108-113
+  action: decided
+  proposal: |-
+    ASSUMED: project rm removes the registry entry only; thread records, sessions, worktrees, branches, and the memory file stay, so nothing a user wrote is deleted.
+  options:
+  - |-
+    cascade: delete thread records and memory, maybe worktrees: tidy, destroys work
+  - registry entry only
+  lean: registry entry only
+- n: 23
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:39:03Z"
+  attempt: 1
+  claim: |-
+    Section 6 fixes format 1 but not what a reader does with another format or a corrupt file; the build throws from apply(), so the plugin does not activate rather than overwrite the file.
+  evidence: store.js:15-24
+  action: decided
+  proposal: |-
+    ASSUMED: a store.json with another format or invalid JSON stops activation with an error naming the file; it is never overwritten or reset.
+  options:
+  - |-
+    start empty and overwrite: the plugin keeps working, the user's registry is lost on the next save
+  - refuse to activate
+  lean: refuse to activate
+- n: 24
+  at: "2026-12-15T21:39:03Z"
+  note: |-
+    Review findings held by design, recorded here: store.json keeps worktree, branch, and baseCommit as section 6 lists them, though the core worktree projection also folds them from plugin:worktree/created; the base commit is the source checkout's HEAD at spawn (no from), recorded as baseCommit; the task is sent with agent.followup() as a source.kind user message so the thread starts at once; an inherited model is passed as live getters over agentDefaultModel, so project provider/effort are ignored while model is empty, and no agentOptions are passed when agentDefaultModel is absent.
+- n: 25
+  at: "2026-12-15T21:39:03Z"
+  note: |-
+    Not verified here: section 8's install_bundle, list_plugins fiberPhase active, cordis_inspect, host logs, and the light/dark visual check need a DSH session with plugin_manager, which this run did not have. Verified: node --test over the host with a fake ctx (memory injection, thread spawn with preset mount, model validation, panel route) and the client factory with a stub React.
+- n: 26
+  at: "2026-12-15T21:39:20Z"
+  note: |-
+    Line citations in p1#15 and p1#16 were written before an import was added at the top of index.js; at the phase-end commit the agent/created listener is index.js:63-73 and Config is index.js:20-27. p1#21's project record is index.js:81-95 and p1#22's removeProject is index.js:109-114.
+- n: 27
+  at: "2026-12-15T21:39:20Z"
+  review: |-
+    24 findings: 2 fixed (preset now resolved and mounted in the agents.create setup, logged as drift p1#17; a provider listed only in catalog failures now reports its failure), 12 logged (p1#18-25), 10 already logged (p1#2-10, p1#13, p1#16)
