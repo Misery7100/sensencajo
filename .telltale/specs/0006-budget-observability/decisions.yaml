@@ -1,0 +1,72 @@
+# telltale: the graded decision rows of spec 0006. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 6
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    The ledger's only source is the durable log's assistant/message events read through sessionController.events: provider and model from data.message.source, time from the event's time, counts from data.usage. Each folded call adds miss += inputTokens, hit += cacheReadTokens (0 when absent), write += cacheWriteTokens (0 when absent), out += outputTokens, calls += 1. Not tokenMeter.measure (a reference figure) and not the tokenUsage projection (no model or time split).
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A root is a thread or coordinator in store.json that is not removed. A tracked session is a root, or a session whose subagent/start parentSessionId is a tracked session; its usage counts toward its root. Subagents started before sensencajo first saw them are not counted.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Each root record in store.json carries usage: { '<provider>/<model>': { offPeak: { miss, hit, write, out, calls }, peak: { same } } }; store.json gains usageCursors: { <sessionId>: { root: <root sessionId>, seq: <last folded seq> } }; the store format stays 1.
+  paths:
+  - index.js
+  - store.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    catchUp(sessionId) reads log entries with seq above the session's cursor, newest page first (50 entries a page), stops at the cursor, folds them oldest first and moves the cursor; calls for one session run one after another. It runs for every tracked session at plugin start, for a root at each of its turn/end, and for a subagent at its subagent/end. A removed thread is never caught up.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A call is peak when its time falls inside the peak hours in force when it is folded, store.json defaults.peakHours, default 'Mon-Fri 01:00-04:00, 06:00-10:00' in UTC. Grammar: an optional day range (Mon..Sun, 'A-B' or a single day; absent means every day) then comma-separated HH:MM-HH:MM ranges, end exclusive. Changing it does not reclassify usage already folded. Owner chose a peak setting with a per-model multiplier (2026-12-17).
+  paths:
+  - index.js
+  - store.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state gives each thread and coordinator usage: { total, cachedShare } and each project the same summed over its coordinator and every thread it lists (resolved and archived included); total = miss + hit + write + out, cachedShare = floor(100 * hit / (miss + hit + write)), 0 when no input. A row's meta shows '<total> tokens · <cachedShare>% cached' (total in k/M like the pressure figure) and the project head shows the same; the context-pressure figure stays.
+  paths:
+  - index.js
+  - client.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Prices live in store.json defaults.prices: a list of { provider, model, hit, miss, output, peakFactor }, USD per 1M tokens, numbers >= 0, peakFactor default 1, one entry per provider/model. DSH Settings › Sensencajo edits them in a Prices group (a model dropdown from the live catalog, the three prices, the multiplier; Add and Remove buttons with text labels) and edits defaults.peakHours in a 'Peak hours (UTC)' field; a save with an unparseable peak string is refused with 'peak hours must look like Mon-Fri 01:00-04:00, 06:00-10:00'. No price or model id is written in code (0001 row 7). Owner chose a price list in Settings (2026-12-17).
+  paths:
+  - index.js
+  - client.js
+  - store.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Cost of one bucket set = (miss * price.miss + write * price.miss + hit * price.hit + out * price.output) / 1e6, times peakFactor for the peak set; a ledger's cost is the sum over its models and periods, and a project's the sum of its rows'.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    A row or project head shows '$<cost>' (two decimals; '</usr/bin/zsh.01' below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the figure's title reads 'No price for <provider>/<model>, …'.
+  paths:
+  - client.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Each report gains, after its check lines, 'Usage this turn: <miss> uncached, <hit> cached, <out> out' plus ', $<cost>' when every model in the delta is priced, where the figures are the root's ledger at turn/end minus its ledger at turn/start, so subagents that ended during the turn count. Owner chose the usage line (2026-12-17).
+  paths:
+  - store.js
+  - index.js
