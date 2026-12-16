@@ -16,3 +16,7 @@ entries:
   evidence: |-
     `grep -nE "worktree remove|branch -D|rmSync|rm\(|execFile|spawn\(|child_process" index.js store.js; echo exit=$?` exit=1
   action: decided
+- n: 2
+  at: "2026-12-16T04:39:04Z"
+  audit: |-
+    1 LOCKED row: 1 holds (row 1: archive goes only through workspaceRegistry.archiveSession; the one Git command is a read-only status; nothing deletes a worktree or branch), 0 not built, 0 superseded, 0 contradict
