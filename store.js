@@ -93,6 +93,7 @@ const USAGE = [
   '  /sensencajo project add <name> <dir> [<dir>...] [memory=<path>] [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>] [repos=<owner/repo,...>]',
   '  /sensencajo project list',
   '  /sensencajo project rm <projectId>',
+  '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo thread <projectId> [dir=<dir>] <task>',
 ].join('\n')
 
@@ -113,21 +114,18 @@ export function parseCommand(rawInput) {
   if (group === 'project' && verb === 'add') {
     const [name, ...args] = rest
     if (name === undefined) return usage('project add needs a name and at least one dir')
-    const dirs = []
-    const options = {}
-    const allowed = new Set(['memory', 'preset', 'provider', 'model', 'effort', 'repos'])
-    for (const arg of args) {
-      const eq = arg.indexOf('=')
-      if (eq === -1) {
-        dirs.push(arg)
-        continue
-      }
-      const key = arg.slice(0, eq)
-      if (!allowed.has(key)) return usage(`unknown option ${key}`)
-      options[key] = arg.slice(eq + 1)
-    }
-    if (dirs.length === 0) return usage('project add needs at least one dir')
-    return { action: 'project-add', name, dirs, options }
+    const parsed = keyValues(args, ['memory', 'preset', 'provider', 'model', 'effort', 'repos'])
+    if (parsed.error !== undefined) return usage(parsed.error)
+    if (parsed.positional.length === 0) return usage('project add needs at least one dir')
+    return { action: 'project-add', name, dirs: parsed.positional, options: parsed.options }
+  }
+  if (group === 'project' && verb === 'coordinator') {
+    const [id, ...args] = rest
+    if (id === undefined) return usage('project coordinator needs a project id')
+    const parsed = keyValues(args, ['preset', 'provider', 'model', 'effort'])
+    if (parsed.error !== undefined) return usage(parsed.error)
+    if (parsed.positional.length > 0) return usage(`project coordinator takes only key=value options, not ${parsed.positional[0]}`)
+    return { action: 'project-coordinator', id, options: parsed.options }
   }
   if (group === 'thread' && verb !== undefined) {
     let args = rest
@@ -141,6 +139,44 @@ export function parseCommand(rawInput) {
     return { action: 'thread', projectId: verb, dir, task }
   }
   return usage(tokens.length === 0 ? undefined : `unknown command: ${tokens.slice(0, 2).join(' ')}`)
+}
+
+/** Split tokens into key=value options, limited to `allowed`, and the remaining positional tokens. */
+function keyValues(tokens, allowed) {
+  const positional = []
+  const options = {}
+  for (const token of tokens) {
+    const eq = token.indexOf('=')
+    if (eq === -1) {
+      positional.push(token)
+      continue
+    }
+    const key = token.slice(0, eq)
+    if (!allowed.includes(key)) return { error: `unknown option ${key}` }
+    options[key] = token.slice(eq + 1)
+  }
+  return { positional, options }
+}
+
+/** `text` cut at `max` characters, with a marker naming the cut. */
+function cut(text, max, what) {
+  return text.length > max ? `${text.slice(0, max)}\n[${what} cut at ${max} characters]` : text
+}
+
+const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+
+/**
+ * The wake envelope a coordinator receives when one of its project's threads ends a turn.
+ * @param {{ sessionId: string, projectId: string, turn: number, reason: string, dir: string, branch: string, task: string }} report
+ * @param {string | undefined} summary - the turn's last assistant text.
+ * @param {number} max - longest task and summary, in characters.
+ */
+export function reportText(report, summary, max) {
+  const head = ['session', 'project', 'turn', 'reason', 'dir', 'branch']
+    .map((key) => `${key}="${attr(report[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
+    .join(' ')
+  const body = summary?.trim() ? cut(summary.trim(), max, 'summary') : '(the turn produced no assistant text)'
+  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}\n</thread-report>`
 }
 
 /**

@@ -9,6 +9,8 @@ window.__ModuleLoader__.load({
       summary: '{projects} projects · {threads} threads · {working} working',
       empty: 'No projects yet. Add one in any session with /sensencajo project add <name> <dir>.',
       noThreads: 'No threads. Start one with /sensencajo thread {id} <task>.',
+      coordinator: 'Coordinator',
+      noCoordinator: 'No coordinator: thread results are not reported. Start one with /sensencajo project coordinator {id}.',
       loadFailed: 'Could not load projects: {reason}',
       loading: 'Loading…',
       working: 'working',
@@ -99,6 +101,9 @@ window.__ModuleLoader__.load({
           h('span', { className: 'sensencajo-caption' }, project.dirs.join(', ')),
           h('span', { className: 'sensencajo-chip' }, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
           h('span', { className: 'sensencajo-chip' }, project.model ?? t('modelInherit'))),
+        project.coordinator
+          ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, t })
+          : h('div', { className: 'sensencajo-empty-threads' }, fill(t('noCoordinator'), { id: project.id })),
         project.threads.length === 0
           ? h('div', { className: 'sensencajo-empty-threads' }, fill(t('noThreads'), { id: project.id }))
           : project.threads.map((thread) => h(Thread, { key: thread.sessionId, thread, t })))

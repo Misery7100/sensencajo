@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
-import { catalogRejects, nextThreadName, openStore, parseCommand, projectForCwd } from '../store.js'
+import { catalogRejects, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'sensencajo-')))
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -12,11 +12,15 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /** A minimal stand-in for the Cordis context apply() receives. */
 function fakeCtx(services = {}) {
   const listeners = {}
+  const handlers = {}
   const disposers = []
   const ctx = {
-    logger: { warn: () => {} },
+    logger: { warn: () => {}, info: () => {} },
     effect: (fn) => { disposers.push(fn()) },
-    on: (name, fn) => { listeners[name] = fn },
+    on: (name, fn) => {
+      (handlers[name] ??= []).push(fn)
+      listeners[name] ??= async (...args) => { for (const handler of handlers[name]) await handler(...args) }
+    },
     get: (name) => services[name],
     inject: (names, fn) => { if (names.every((n) => services[n])) fn(ctx) },
     ...services,
@@ -35,6 +39,17 @@ test('parseCommand covers every action and rejects junk', () => {
   assert.equal(parseCommand('thread dot').action, 'usage')
   assert.equal(parseCommand('project add x /a bogus=1').error, 'unknown option bogus')
   assert.equal(parseCommand('').error, undefined)
+  assert.deepEqual(parseCommand('project coordinator dot preset=plan model=m provider=p'),
+    { action: 'project-coordinator', id: 'dot', options: { preset: 'plan', model: 'm', provider: 'p' } })
+  assert.equal(parseCommand('project coordinator dot /a').action, 'usage')
+  assert.equal(parseCommand('project coordinator dot memory=x').error, 'unknown option memory')
+})
+
+test('reportText: structured attributes, task, and a summary cut at the bound', () => {
+  const report = { sessionId: 's1', projectId: 'dot', turn: 3, reason: 'completed', dir: '/r', branch: 'sensencajo/dot-1', task: 'fix "it"' }
+  const text = reportText(report, 'x'.repeat(30), 10)
+  assert.match(text, /^<thread-report session="s1" project="dot" turn="3" reason="completed" dir="\/r" branch="sensencajo\/dot-1">\nTask: fix "it"\n\nx{10}\n\[summary cut at 10 characters\]\n<\/thread-report>$/)
+  assert.match(reportText(report, '  ', 10), /\(the turn produced no assistant text\)/)
 })
 
 test('projectForCwd matches the dir itself and its descendants, longest dir first', () => {
@@ -289,7 +304,135 @@ test('client module: one lazy factory registering the sidebar entry and the main
     { sessionId: 's1', branch: 'sensencajo/dot-1', task: 'fix it', state: 'working', live: true, model: 'p/m1', tokens: { used: 1234, window: 128000 } },
   ] }] } }
   const text = render(Page({ t }))
-  for (const expected of ['Dot', 'fix it', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1']) assert.ok(text.includes(expected), expected)
+  for (const expected of ['Dot', 'fix it', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1', 'noCoordinator']) assert.ok(text.includes(expected), expected)
+  panelState.data.projects[0].coordinator = { sessionId: 'c1', state: 'idle', live: false }
+  const withHub = render(Page({ t }))
+  assert.ok(withHub.includes('coordinator') && withHub.includes('c1') && !withHub.includes('noCoordinator'))
   panelState = { error: 'HTTP 503' }
   assert.match(render(Page({ t })), /loadFailed/)
+})
+
+test('coordinator: created per project, spawns threads by tool, woken once per thread turn', async () => {
+  const root = tmp()
+  const api = tmp()
+  const web = tmp()
+  let command
+  let route
+  const created = []
+  const live = new Map()
+  const resolved = []
+  const infos = []
+  const registered = []
+  const denied = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId,
+      status: 'idle',
+      session: { id: sessionId },
+      model: { current: () => undefined },
+      followups: [],
+      storedAtWake: [],
+      followup(m) {
+        this.followups.push(m)
+        try { this.storedAtWake.push(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads) } catch {}
+      },
+      ctx: {
+        effect: (fn) => fn(),
+        tools: {
+          register: (tool) => { registered.push([sessionId, tool]); return () => {} },
+          restrict: (filter) => { denied.push([sessionId, filter.deny]); return () => {} },
+        },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { route = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => { resolved.push(id); return { agent: live.get(id) ?? newAgent(id) } } },
+    agentPresets: { resolve: async (id) => ({ id: id ?? 'default' }), mount: async () => {} },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: api }) },
+  })
+  ctx.logger.info = (line) => infos.push(line)
+  apply(ctx, { root, wakeSummaryChars: 50 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Shop ${api} ${web} preset=implement`)).kind, 'success')
+
+  // No coordinator: a thread's turn ends without any wake, and the skip is logged once.
+  const lone = (await run('thread shop scaffold')).text.split(' ')[1]
+  const end = (sessionId, turn) => ctx.listeners['session/event']({ id: sessionId }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+  await end(lone, 1)
+  await end(lone, 2)
+  await wait(0)
+  assert.deepEqual(resolved, [])
+  assert.equal(infos.length, 1)
+  assert.match(infos[0], /shop has no coordinator/)
+
+  // Create: in the first dir, on its own preset, not the project's thread preset; a concurrent or later call creates nothing.
+  const [made, raced] = await Promise.all([run('project coordinator shop preset=plan'), run('project coordinator shop')])
+  assert.equal(made.kind, 'success', made.text)
+  assert.match(raced.text, /already has coordinator/)
+  const coordinator = created.at(-1)
+  assert.equal(created.filter((o) => o.meta.parentSession === 'user' && o.meta.cwd === api && o.meta.agentPreset === 'plan').length, 1)
+  assert.deepEqual(coordinator.meta, { cwd: api, parentSession: 'user', agentPreset: 'plan' })
+  assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
+  assert.equal(created.at(-1), coordinator)
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread']], 'only the coordinator gets the spawn tool')
+
+  // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
+  const tool = registered[0][1]
+  assert.deepEqual(tool.parameters.properties.dir.enum, [api, web])
+  const spawned = await tool.execute({ dir: web, task: 'wire the UI' }, { agent: live.get(coordinator.sessionId) })
+  assert.match(spawned, /started on sensencajo\/shop-2/)
+  const follow = created.at(-1)
+  assert.deepEqual(follow.meta, { cwd: web, parentSession: coordinator.sessionId, agentPreset: 'implement' })
+  assert.equal(registered.length, 1)
+  assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
+
+  // Wake: the turn's last assistant text, once per turn, through the session controller.
+  const event = (type, data) => ctx.listeners['session/event']({ id: follow.sessionId }, { type, data })
+  await event('turn/start', { turn: 1 })
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'working on it' }] } })
+  await event('assistant/message', { message: { content: [{ type: 'thinking', text: 'hmm' }, { type: 'text', text: 'UI wired; tests pass.' }] } })
+  await event('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await event('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await wait(0)
+  const hub = live.get(coordinator.sessionId)
+  assert.equal(hub.followups.length, 1, 'one wake per turn')
+  assert.deepEqual(resolved, [coordinator.sessionId])
+  const report = hub.followups[0]
+  assert.equal(report.source.kind, 'sensencajo-report')
+  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n</thread-report>$`))
+  await event('turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'X' } } })
+  await wait(0)
+  assert.equal(hub.followups.length, 2)
+  assert.match(hub.followups[1].content[0].text, /reason="error"[^]*no assistant text/)
+
+  // A coordinator that is not loaded is resumed through the session controller and woken there.
+  live.delete(coordinator.sessionId)
+  await event('turn/end', { turn: 3, reason: { kind: 'completed' } })
+  await wait(0)
+  assert.deepEqual(resolved, [coordinator.sessionId, coordinator.sessionId, coordinator.sessionId])
+  assert.equal(live.get(coordinator.sessionId).followups.length, 1, 'the resumed coordinator gets the report')
+  assert.equal(live.get(coordinator.sessionId).storedAtWake[0][follow.sessionId].lastReportedTurn, 3, 'store.json holds the turn before the wake is sent')
+
+  // The panel shows the coordinator; the store keeps its id, defaults, and each thread's last reported turn.
+  const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal(body.projects[0].coordinator.sessionId, coordinator.sessionId)
+  ctx.dispose()
+  const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  assert.deepEqual(saved.projects.shop.coordinatorDefaults, { preset: 'plan', provider: '', model: '', reasoningEffort: '' })
+  assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 3)
+  assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
 })

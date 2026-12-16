@@ -1,10 +1,10 @@
-/** Host half of sensencajo: project registry, memory injection, and worktree threads. */
+/** Host half of sensencajo: project registry, memory injection, worktree threads, and per-project coordinators. */
 import { randomUUID } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { catalogRejects, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, slugify } from './store.js'
+import { catalogRejects, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, reportText, slugify } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -17,18 +17,21 @@ try {
   ({ installModelSelection } = await import('@deepseek-ai/dsh-agent'))
 } catch {}
 
-const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000 }
+const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000 }
 
 export const Config = z?.object({
   root: z.string().default(DEFAULTS.root).description('Directory holding store.json and per-project memory files.'),
   memoryMaxChars: z.natural().default(DEFAULTS.memoryMaxChars).description('Longest project memory injected into a session, in characters; longer files are cut.'),
   refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, in milliseconds.'),
+  wakeSummaryChars: z.natural().default(DEFAULTS.wakeSummaryChars).description('Longest thread result, and longest task, a coordinator receives in one report, in characters; longer text is cut.'),
 })
 
 export const inject = ['agents']
 
 /** Sources whose context lacks the memory: a new session, or one whose history was cleared or compacted. */
 const MEMORY_SOURCES = new Set(['startup', 'clear', 'compact'])
+
+const SPAWN_TOOL = 'sensencajo_spawn_thread'
 
 /** A frozen user-role message, the shape agent.inject() and agent.followup() take. */
 function userMessage(text, kind) {
@@ -114,11 +117,11 @@ export function apply(ctx, config) {
   }
 
   /**
-   * The thread's AgentOptions: the live default when the project names no model, else its validated override.
+   * AgentOptions for `wanted`: the live default when it names no model, else its validated override.
+   * @param {{ id: string }} project @param {{ provider: string, model: string, reasoningEffort: string }} wanted
    * @returns {Promise<object | undefined>}
    */
-  async function threadModel(project) {
-    const wanted = project.threadDefaults
+  async function modelOptions(project, wanted) {
     if (wanted.model === '') {
       const defaults = ctx.get('agentDefaultModel')
       if (defaults === undefined) return undefined
@@ -138,6 +141,25 @@ export function apply(ctx, config) {
     return selection
   }
 
+  /**
+   * Everything agents.create needs for a session on `wanted`'s model and `presetId` (empty: the configured default).
+   * As the session controller composes a session: resolve the preset first, mount it before publication.
+   */
+  async function compose(project, wanted, presetId) {
+    const agentOptions = await modelOptions(project, wanted)
+    const presets = ctx.get('agentPresets')
+    const preset = presets === undefined ? undefined : (await presets.resolve(presetId || undefined)).id
+    if (preset === undefined && presetId) throw new Error(`project ${project.id} sets preset "${presetId}", but no preset registry is available`)
+    return {
+      ...(agentOptions === undefined ? {} : { agentOptions }),
+      preset,
+      setup: async (agentCtx) => {
+        installModelSelection?.(agentCtx)
+        if (preset !== undefined) await presets.mount(agentCtx, preset)
+      },
+    }
+  }
+
   async function spawnThread(caller, { projectId, dir, task }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
@@ -145,11 +167,7 @@ export function apply(ctx, config) {
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
     if (!project.dirs.includes(source)) throw new Error(`${dir} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
-    const agentOptions = await threadModel(project)
-    // As the session controller composes a session: resolve the preset first, mount it before publication.
-    const presets = ctx.get('agentPresets')
-    const preset = presets === undefined ? undefined : (await presets.resolve(project.preset || undefined)).id
-    if (preset === undefined && project.preset !== '') throw new Error(`project ${project.id} sets preset "${project.preset}", but no preset registry is available`)
+    const { preset, ...composed } = await compose(project, project.threadDefaults, project.preset)
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
@@ -161,11 +179,7 @@ export function apply(ctx, config) {
       handle = await ctx.agents.create({
         sessionId,
         meta: { cwd: source, parentSession: caller.id, ...(preset === undefined ? {} : { agentPreset: preset }) },
-        ...(agentOptions === undefined ? {} : { agentOptions }),
-        setup: async (agentCtx) => {
-          installModelSelection?.(agentCtx)
-          if (preset !== undefined) await presets.mount(agentCtx, preset)
-        },
+        ...composed,
       })
       const worktree = await worktrees.create(handle.agent, { name })
       store.data.threads[sessionId] = {
@@ -188,9 +202,136 @@ export function apply(ctx, config) {
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})`
   }
 
+  /** Projects whose skipped wake was already logged this host run. */
+  const skipLogged = new Set()
+
+  async function createCoordinator(caller, { id, options }) {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    if (project.coordinatorSessionId !== undefined) {
+      const ignored = Object.keys(options).length === 0 ? '' : `; ${Object.keys(options).join(', ')} not applied`
+      return `project ${id} already has coordinator ${project.coordinatorSessionId}${ignored}`
+    }
+    const defaults = { preset: options.preset ?? '', provider: options.provider ?? '', model: options.model ?? '', reasoningEffort: options.effort ?? '' }
+    // Recorded before the first await: a concurrent command sees it and creates nothing,
+    // and the agent/created listener already knows the session as this project's coordinator.
+    const sessionId = `session-${randomUUID()}`
+    project.coordinatorSessionId = sessionId
+    project.coordinatorDefaults = defaults
+    try {
+      const { preset, ...composed } = await compose(project, defaults, defaults.preset)
+      await ctx.agents.create({
+        sessionId,
+        meta: { cwd: project.dirs[0], parentSession: caller.id, ...(preset === undefined ? {} : { agentPreset: preset }) },
+        ...composed,
+      })
+    } catch (error) {
+      if (project.coordinatorSessionId === sessionId) {
+        delete project.coordinatorSessionId
+        delete project.coordinatorDefaults
+      }
+      throw error
+    }
+    project.updatedAt = Date.now()
+    skipLogged.delete(id)
+    store.save()
+    return `coordinator ${sessionId} created for project ${id} in ${project.dirs[0]}; its threads now report to it`
+  }
+
+  /** The project `sessionId` coordinates, if any. */
+  const coordinatedProject = (sessionId) => Object.values(store.data.projects).find((p) => p.coordinatorSessionId === sessionId)
+
+  /** The tool a coordinator starts follow-up threads with: hub and spokes, so threads never get it. */
+  function spawnTool(project) {
+    return {
+      name: SPAWN_TOOL,
+      description: `Start a worktree thread for project ${project.name}: a new session that works on the task on its own git branch, in a worktree of one of the project's repositories. Each turn the thread finishes is reported back to you as a <thread-report>. Start one thread per repository a change touches.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          dir: { type: 'string', enum: project.dirs, description: 'Repository the thread works in.' },
+          task: { type: 'string', description: 'What the thread should do. The thread sees only this text and the project memory.' },
+        },
+        required: ['dir', 'task'],
+        additionalProperties: false,
+      },
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      async execute(args, exec) {
+        if (typeof args?.task !== 'string' || args.task.trim() === '') throw new Error('task must be a non-empty string')
+        if (typeof args.dir !== 'string') throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
+        return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, { projectId: project.id, dir: args.dir, task: args.task.trim() })
+      },
+    }
+  }
+
+  // Per-agent registrations live on agent.ctx; their disposers are also kept here, so unloading the plugin removes them.
+  const toolDisposers = new Map()
+  ctx.effect(() => () => {
+    for (const dispose of toolDisposers.values()) dispose()
+    toolDisposers.clear()
+  }, 'sensencajo: coordinator tools')
+  /** Coordinators get the spawn tool; threads lose the host's session_send_message, so no thread can reach another session. */
+  function equip(agent) {
+    if (toolDisposers.has(agent.id) || ctx.get('tools') === undefined) return
+    const project = coordinatedProject(agent.id)
+    if (project !== undefined) {
+      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.register(spawnTool(project)), 'sensencajo: spawn tool'))
+    } else if (store.data.threads[agent.id] !== undefined) {
+      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: ['session_send_message'] }), 'sensencajo: thread isolation'))
+    }
+  }
+  ctx.on('agent/created', ({ agent }) => equip(agent))
+  ctx.on('agent/disposed', ({ agent }) => toolDisposers.delete(agent.id))
+  for (const sessionId of [...Object.values(store.data.projects).map((p) => p.coordinatorSessionId), ...Object.keys(store.data.threads)]) {
+    const live = sessionId === undefined ? undefined : ctx.agents.get?.(sessionId)
+    if (live !== undefined) equip(live)
+  }
+
+  /** The current turn's last non-empty assistant text, per live thread session. */
+  const lastText = new Map()
+  ctx.on('session/event', (session, event) => {
+    const thread = store.data.threads[session.id]
+    if (thread === undefined) return
+    if (event.type === 'turn/start') lastText.delete(session.id)
+    if (event.type === 'assistant/message') {
+      const text = event.data.message.content.filter((b) => b.type === 'text').map((b) => b.text).join('')
+      if (text.trim() !== '') lastText.set(session.id, text)
+    }
+    if (event.type === 'turn/end') {
+      const summary = lastText.get(session.id)
+      lastText.delete(session.id)
+      wake(session.id, thread, event.data, summary).catch((error) => {
+        ctx.logger?.warn?.(`sensencajo: report of ${session.id} turn ${event.data.turn} not delivered: ${error?.message ?? error}`)
+      })
+    }
+  })
+
+  /** Report one finished thread turn to its project's coordinator, at most once per turn. */
+  async function wake(sessionId, thread, { turn, reason }, summary) {
+    const project = store.data.projects[thread.projectId]
+    if (project?.coordinatorSessionId === undefined) {
+      if (project !== undefined && !skipLogged.has(project.id)) {
+        skipLogged.add(project.id)
+        ctx.logger?.info?.(`sensencajo: ${project.id} has no coordinator; thread reports are skipped`)
+      }
+      return
+    }
+    if (turn <= (thread.lastReportedTurn ?? 0)) return
+    thread.lastReportedTurn = turn
+    store.save()
+    store.flush()
+    const resolver = ctx.get('sessionController')
+    if (resolver === undefined) throw new Error('the sessionController service is unavailable to wake the coordinator')
+    const resolved = await resolver.resolveAgent(project.coordinatorSessionId)
+    if (resolved.error !== undefined) throw resolved.error
+    const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task }, summary, cfg.wakeSummaryChars)
+    resolved.agent.followup(userMessage(text, 'sensencajo-report'))
+  }
+
   async function run(agent, command) {
     switch (command.action) {
       case 'thread': return spawnThread(agent, command)
+      case 'project-coordinator': return createCoordinator(agent, command)
       case 'project-add': return addProject(command)
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)
@@ -203,28 +344,33 @@ export function apply(ctx, config) {
   /** One read of everything the panel shows; live fields come from the agent registry and token meter. */
   function panelState() {
     const label = (s) => (s?.model ? `${s.provider}/${s.model}` : undefined)
-    const threads = Object.entries(store.data.threads).map(([sessionId, thread]) => {
+    /** What the registry and token meter say about one session right now. */
+    const liveFields = (sessionId) => {
       const agent = ctx.agents.get(sessionId)
       const pressure = agent === undefined ? undefined : ctx.get('tokenMeter')?.contextPressure(agent.session)
       return {
-        sessionId,
-        projectId: thread.projectId,
-        branch: thread.branch,
-        worktree: thread.worktree,
-        task: thread.task,
-        createdAt: thread.createdAt,
         state: agent?.status === 'running' ? 'working' : 'idle',
         live: agent !== undefined,
         model: label(agent?.model.current()),
         tokens: pressure === undefined ? undefined : { used: pressure.pressureTokens, window: pressure.contextWindow },
       }
-    })
+    }
+    const threads = Object.entries(store.data.threads).map(([sessionId, thread]) => ({
+      sessionId,
+      projectId: thread.projectId,
+      branch: thread.branch,
+      worktree: thread.worktree,
+      task: thread.task,
+      createdAt: thread.createdAt,
+      ...liveFields(sessionId),
+    }))
     const projects = Object.values(store.data.projects).map((p) => ({
       id: p.id,
       name: p.name,
       dirs: p.dirs,
       preset: p.preset,
       model: label(p.threadDefaults),
+      coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
     }))
     return { refreshMs: cfg.refreshMs, projects }
@@ -241,8 +387,8 @@ export function apply(ctx, config) {
   ctx.inject(['commands'], (ctx) => {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
-      description: 'Manage sensencajo projects and spawn worktree threads',
-      input: { hint: 'project add|list|rm …, thread <projectId> <task>' },
+      description: 'Manage sensencajo projects and coordinators, and spawn worktree threads',
+      input: { hint: 'project add|list|rm|coordinator …, thread <projectId> <task>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }
