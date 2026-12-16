@@ -1,0 +1,36 @@
+# telltale: the graded decision rows of spec 0007. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 7
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Each project card has a gear button that opens a settings modal editing the coordinator model, thread model, preset, memory path, and dirs; saving goes through the host edit path with model validation.
+  paths:
+  - client.js
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The model dropdowns list the live model catalog with an empty inherit option; the client never hardcodes provider or model ids.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A global defaults modal sets the default thread model, coordinator model, and preset for newly created projects and never overwrites an existing project values.
+- id: 4
+  grade: ASSUMED
+  text: The sidebar panel entry label reads Sensencajo, not Projects.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The project card shows a thread summary of total, working, and idle counts and hides resolved or archived threads behind a collapsed section.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    A dir added in the settings modal must be an absolute existing directory; removing a dir leaves existing threads and worktrees in place.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The settings modal reuses the 0003 editProject model validation (catalogRejects) instead of a second validation path.
