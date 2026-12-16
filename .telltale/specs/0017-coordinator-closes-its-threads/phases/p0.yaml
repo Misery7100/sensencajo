@@ -1,0 +1,11 @@
+# telltale: the log of spec 0017 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 17
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-16T21:29:22Z"
+  note: |-
+    Owner's live check of P1 passed (2026-12-17): the coordinator resolved one thread and archived another with the command's replies; archiving a thread mid-turn was refused with 'wait for its report, or ask the owner to stop it' and succeeded after its report; asked to clean up, it archived all ten scratch threads of test-3, flagging the one branch with an empty commit for the owner.
