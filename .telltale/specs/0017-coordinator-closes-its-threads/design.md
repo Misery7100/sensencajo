@@ -77,7 +77,7 @@ the owner's (0015 §5.1).
 
 - Unarchiving: an archived thread is one nothing more is asked of; bringing it back
   is the owner's call, in DSH's sidebar.
-- Stopping a working thread to archive it (row 5, OPEN, lean no).
+- Stopping a working thread to archive it (row 5): nothing is cut off mid-commit.
 - Naming the tool in the cap refusal: that text also reaches the owner's panel,
   where a tool name means nothing (row 7).
 - Panel changes: a closed thread already shows as resolved or archived (row 9).
@@ -88,8 +88,7 @@ the owner's (0015 §5.1).
 
 Registered in `equip` for coordinators, beside `sensencajo_message_thread`, and
 disposed with the other tools. Threads never get it.
-Row 2 is OPEN: should the owner keep archiving to themselves, `action` goes and the
-tool only resolves.
+The owner chose both actions (row 2) and no stop (row 5).
 
 ```
 name: sensencajo_close_thread

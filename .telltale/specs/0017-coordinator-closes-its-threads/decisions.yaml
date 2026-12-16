@@ -11,17 +11,33 @@ decisions:
   paths:
   - index.js
 - id: 2
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    Which closes the coordinator may make: resolve only, or resolve and archive.
+    The coordinator may both resolve and archive its threads: archiving tidies worktrees and the sidebar, removes only a clean worktree, keeps the branch, and only the owner unarchives.
   paths:
   - index.js
-  options:
-  - |-
-    resolve and archive: the coordinator also tidies worktrees and the sidebar; archiving removes a clean worktree (branch kept) and only the owner unarchives
-  - |-
-    resolve only: enough to free cap slots; archiving stays the owner's, and the tool takes no action parameter
-  lean: resolve and archive
+  history:
+  - at: "2026-12-16T20:40:58Z"
+    field: text
+    was: |-
+      Which closes the coordinator may make: resolve only, or resolve and archive.
+    why: Owner chose resolve and archive (2026-12-16).
+  - at: "2026-12-16T20:40:58Z"
+    field: grade
+    was: OPEN
+    why: Owner chose resolve and archive (2026-12-16).
+  - at: "2026-12-16T20:40:58Z"
+    field: options
+    was:
+    - |-
+      resolve and archive: the coordinator also tidies worktrees and the sidebar; archiving removes a clean worktree (branch kept) and only the owner unarchives
+    - |-
+      resolve only: enough to free cap slots; archiving stays the owner's, and the tool takes no action parameter
+    why: Owner chose resolve and archive (2026-12-16).
+  - at: "2026-12-16T20:40:58Z"
+    field: lean
+    was: resolve and archive
+    why: Owner chose resolve and archive (2026-12-16).
 - id: 3
   grade: ASSUMED
   text: |-
@@ -35,17 +51,33 @@ decisions:
   paths:
   - index.js
 - id: 5
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    Whether the coordinator may stop a working thread's activity to archive it.
+    The coordinator never stops a thread's activity: archive passes no stopActivity, and DSH's busy refusal reads 'thread <id> is still working (<activity kinds, comma-separated>); wait for its report, or ask the owner to stop it'.
   paths:
   - index.js
-  options:
-  - |-
-    no stop: archive passes no stopActivity, and DSH's busy refusal reads 'thread <id> is still working (<activity kinds, comma-separated>); wait for its report, or ask the owner to stop it'
-  - |-
-    stop: a stop boolean passes stopActivity: true, so the coordinator can end a looping thread, but also one mid-commit
-  lean: no stop
+  history:
+  - at: "2026-12-16T20:40:58Z"
+    field: text
+    was: |-
+      Whether the coordinator may stop a working thread's activity to archive it.
+    why: "Owner chose no stop (2026-12-16): nothing is cut off mid-commit."
+  - at: "2026-12-16T20:40:58Z"
+    field: grade
+    was: OPEN
+    why: "Owner chose no stop (2026-12-16): nothing is cut off mid-commit."
+  - at: "2026-12-16T20:40:58Z"
+    field: options
+    was:
+    - |-
+      no stop: archive passes no stopActivity, and DSH's busy refusal reads 'thread <id> is still working (<activity kinds, comma-separated>); wait for its report, or ask the owner to stop it'
+    - |-
+      stop: a stop boolean passes stopActivity: true, so the coordinator can end a looping thread, but also one mid-commit
+    why: "Owner chose no stop (2026-12-16): nothing is cut off mid-commit."
+  - at: "2026-12-16T20:40:58Z"
+    field: lean
+    was: no stop
+    why: "Owner chose no stop (2026-12-16): nothing is cut off mid-commit."
 - id: 6
   grade: ASSUMED
   text: |-
