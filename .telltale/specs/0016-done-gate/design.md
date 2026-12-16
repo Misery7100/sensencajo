@@ -1,6 +1,6 @@
 # Spec 0016 — Done gate
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-16 and checked live by the owner: each project folder can carry one check command, set in project Settings; when a thread reports done, sensencajo runs it in the thread's worktree, sends a failure back into the same turn at most twice, and reports check="passed", "failed" or "not-run" to the coordinator; the panel shows a chip.
 - **Scope:** A thread is done only when a check command the owner set for its
   repository exits 0 in the thread's worktree. When a thread ends a turn with
   `Status: done` (0015's report block), sensencajo runs that command itself through

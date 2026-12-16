@@ -19,9 +19,17 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    The gate runs on agent/turn-stopping when the agent is a recorded, not removed thread; reportStatus of the turn's last assistant text is done; project.checks[thread.dir] is not blank; and the turn has used fewer than cfg.checkRetries steers. In every other case it does nothing.
+    The gate runs on agent/turn-stopping when the agent is a recorded, not removed thread; reportStatus of the turn's last assistant text is done; project.checks[thread.dir] is not blank; and the turn has run the check at most checkRetries times so far, so a turn runs it at most checkRetries + 1 times (3 by default). A failed run steers the thread only while the turn's runs, this one included, are at most checkRetries; the last failure is reported, not sent back. In every other case it does nothing.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T21:01:22Z"
+    field: text
+    was: |-
+      The gate runs on agent/turn-stopping when the agent is a recorded, not removed thread; reportStatus of the turn's last assistant text is done; project.checks[thread.dir] is not blank; and the turn has used fewer than cfg.checkRetries steers. In every other case it does nothing.
+    why: |-
+      Owner accepted as built: up to checkRetries + 1 runs a turn, as chosen when the spec was drafted.
+    from: p1#2
 - id: 4
   grade: ASSUMED
   text: |-
@@ -31,9 +39,17 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    A failed check, while the turn has used fewer than checkRetries steers, steers the thread with a user message, source { kind: 'sensencajo-check' }, whose lines are: 'sensencajo ran this project's check, and it failed, so the task is not done yet.', 'Command: <command>', 'In: <worktree>', the exit line ('[exit code: N]', '[timed out after N ms]' or '[killed by <signal>]'), the last 2000 characters of stdout then '[stderr]' and stderr, and 'Fix the cause, then end your turn with Status: done again.'. The count of steers is per thread turn.
+    A failed check, while the turn's runs, this one included, are at most checkRetries, steers the thread with a user message, source { kind: 'sensencajo-check' }, whose lines are: 'sensencajo ran this project's check, and it failed, so the task is not done yet.', 'Command: <command>', 'In: <worktree>', the exit line ('[exit code: N]', '[timed out after N ms]' or '[killed by <signal>]'), the last 2000 characters of stdout, then, when stderr is not empty, '[stderr]' and the last 2000 characters of stderr, and 'Fix the cause, then end your turn with Status: done again.'. The count is per thread turn.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T21:01:22Z"
+    field: text
+    was: |-
+      A failed check, while the turn has used fewer than checkRetries steers, steers the thread with a user message, source { kind: 'sensencajo-check' }, whose lines are: 'sensencajo ran this project's check, and it failed, so the task is not done yet.', 'Command: <command>', 'In: <worktree>', the exit line ('[exit code: N]', '[timed out after N ms]' or '[killed by <signal>]'), the last 2000 characters of stdout then '[stderr]' and stderr, and 'Fix the cause, then end your turn with Status: done again.'. The count of steers is per thread turn.
+    why: |-
+      Owner accepted p1#7: each stream keeps its last 2000 characters, so neither hides the other.
+    from: p1#7
 - id: 6
   grade: ASSUMED
   text: |-
@@ -44,10 +60,18 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    The thread record keeps the last result as check: { at, passed, exitCode }; GET /sensencajo/state carries it, and the panel's thread row shows a chip 'Check passed' or 'Check failed'. The project Settings modal gains a Checks group with one row per folder: the folder path as title, a text input with its command, the hint 'Runs in a thread's worktree when the thread reports done. It must exit 0.', saving only changed keys.
+    The thread record keeps the last result as check: { at, passed, exitCode }; GET /sensencajo/state carries it, and each project's checks. The project Settings modal's Checks group has one row per saved folder still in the form: the folder path as title, a text input with its command (placeholder 'npm test'), and the hint 'Runs in a thread's worktree when the thread reports done. It must exit 0.'. A folder added in the same save gets its row once saved. Saving sends, trimmed, only the commands that differ from the stored ones, for folders the save keeps. The thread row shows 'Check passed' or 'Check failed' after its state, in the error colour when failed.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-16T21:01:23Z"
+    field: text
+    was: |-
+      The thread record keeps the last result as check: { at, passed, exitCode }; GET /sensencajo/state carries it, and the panel's thread row shows a chip 'Check passed' or 'Check failed'. The project Settings modal gains a Checks group with one row per folder: the folder path as title, a text input with its command, the hint 'Runs in a thread's worktree when the thread reports done. It must exit 0.', saving only changed keys.
+    why: |-
+      Owner accepted as built: rows for saved folders only, since only the host settles a new folder's path.
+    from: p1#5
 - id: 8
   grade: ASSUMED
   text: |-
@@ -85,3 +109,18 @@ decisions:
     field: lean
     was: owner per folder only
     why: "Owner chose: one per repo."
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Sending a failed check back clears the thread's last assistant text for the turn: the gate runs again only on a Status: done the thread writes after the failure, and a turn that then ends without text reports status unknown.
+  from: p1#8
+- id: 11
+  grade: ASSUMED
+  text: |-
+    A check whose shell resolve, sandbox policy or execute throws while the turn is not aborted is not-run, with the error's message as its reason ('Check not run: <message>' in the report); nothing is steered. A not-run result leaves the thread record's check, the last real result, unchanged.
+  from: p1#4
+declined:
+- from: p1#3
+  at: "2026-12-16T21:01:23Z"
+  why: |-
+    Superseded by p1#7: cutting both streams together let a long stderr hide stdout.
