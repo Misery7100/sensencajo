@@ -32,6 +32,8 @@ multi-step or multi-repo task cannot hand work between threads. The coordinator 
 
 ## 4. Constraints (extract each as a graded decision row)
 
+The decision rows are in [decisions.yaml](decisions.yaml).
+
 1. **Hub-and-spoke only.** Threads report to the coordinator; no thread↔thread messages.
 2. **At most one wake per thread turn.** Dedup by the thread's last reported turn seq.
 3. **Wake envelope is structured** (`sessionId`, `projectId`, `turn`, a bounded result
