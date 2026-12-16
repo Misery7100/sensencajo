@@ -188,3 +188,7 @@ entries:
   evidence: |-
     `node --test --test-name-pattern 'client module' test/` ℹ pass 1 ℹ fail 0  (the test asserts the factory requires exactly ['react'])
   action: decided
+- n: 19
+  at: "2026-12-16T02:59:04Z"
+  audit: |-
+    4 LOCKED rows: 3 hold (2, 5, 7), 0 not built, 1 superseded in part (row 9's coordinator by spec 0002; the rest holds), 0 contradict
