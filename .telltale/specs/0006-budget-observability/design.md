@@ -121,6 +121,15 @@ Each report gains, after the check lines, `Usage this turn: <miss> uncached, <hi
 cached, <out> out` and `, $<cost>` when priced: the root's ledger at the turn's end
 minus its ledger at the turn's start, so subagents that ended during the turn count.
 
+### 5.5 Revision after the P2 live check (2026-12-17)
+
+The owner found that providers price time differently (DeepSeek doubles weekday
+01:00–04:00 and 06:00–10:00 UTC; Model Studio discounts 22:00–08:00) and that the
+inline editor wrapped badly. Each price line now carries its own hours and multiplier
+(row 5); the global peak-hours field goes away. A change of hours recounts all usage
+from the logs (row 11), since the buckets are split at fold time. Prices show as a list
+of one-line summaries with Edit and Remove, and a dialog edits one line (row 7).
+
 ## 6. Tests
 
 - **P1:** a fake events API with two models, peak and off-peak times, a cache-less
@@ -159,4 +168,5 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 - **P1 — Ledger and token figures.** §5.1–5.2, rows 1–6. About 3 hours.
 - **P2 — Prices and cost.** §5.3, rows 7–9. About 2 hours.
-- **P3 — Usage in reports.** §5.4, row 10. About 45 minutes.
+- **P3 — Per-line windows and the price dialog.** §5.5, rows 5, 7, 11. About 2 hours.
+- **P4 — Usage in reports.** §5.4, row 10. About 45 minutes.

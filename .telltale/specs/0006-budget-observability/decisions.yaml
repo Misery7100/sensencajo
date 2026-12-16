@@ -48,10 +48,16 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    A call is peak when its time falls inside the peak hours in force when it is folded, store.json defaults.peakHours, default 'Mon-Fri 01:00-04:00, 06:00-10:00' in UTC. Grammar: an optional day range (Mon..Sun, 'A-B' or a single day; absent means every day) then comma-separated HH:MM-HH:MM ranges, end exclusive. Changing it does not reclassify usage already folded. Owner chose a peak setting with a per-model multiplier (2026-12-17).
+    Each price line carries its own time window: hours, a string in the grammar an optional day range (Mon..Sun, "A-B" or one day; absent is every day) then comma-separated HH:MM-HH:MM ranges in UTC, where a range whose end is not after its start crosses midnight (22:00-08:00); "" means no window. A call folds into its model's peak bucket when its time falls inside the hours of its model's price line at fold time, else into offPeak; a model with no price line or no hours folds as offPeak. A stored line without hours (saved before this row) takes the old global defaults.peakHours, or "Mon-Fri 01:00-04:00, 06:00-10:00" when unset, so its meaning is kept; the global setting is no longer edited. Owner chose per-line windows (2026-12-17): DeepSeek doubles weekday 01:00-04:00 and 06:00-10:00 UTC, Model Studio discounts 22:00-08:00.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-16T22:56:58Z"
+    field: text
+    was: |-
+      A call is peak when its time falls inside the peak hours in force when it is folded, store.json defaults.peakHours, default 'Mon-Fri 01:00-04:00, 06:00-10:00' in UTC. Grammar: an optional day range (Mon..Sun, 'A-B' or a single day; absent means every day) then comma-separated HH:MM-HH:MM ranges, end exclusive. Changing it does not reclassify usage already folded. Owner chose a peak setting with a per-model multiplier (2026-12-17).
+    why: "Owner chose a window per price line: providers price different hours."
 - id: 6
   grade: ASSUMED
   text: |-
@@ -70,17 +76,39 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    Prices live in store.json defaults.prices: a list of { provider, model, hit, miss, output, peakFactor }, USD per 1M tokens, numbers >= 0, peakFactor default 1, one entry per provider/model. DSH Settings › Sensencajo edits them in a Prices group (a model dropdown from the live catalog, the three prices, the multiplier; Add and Remove buttons with text labels) and edits defaults.peakHours in a 'Peak hours (UTC)' field; a save with an unparseable peak string is refused with 'peak hours must look like Mon-Fri 01:00-04:00, 06:00-10:00'. No price or model id is written in code (0001 row 7). Owner chose a price list in Settings (2026-12-17).
+    Prices live in store.json defaults.prices: a list of { provider, model, hit, miss, output, hours, peakFactor }, USD per 1M tokens, numbers >= 0, peakFactor the multiplier inside hours (1 only when absent; an emptied field is refused), hours per row 5, one entry per provider/model; the host does not check the model against the live catalog. Settings › Sensencajo shows a Prices group: one line per price, its title "<provider> / <model>", its description "$<hit> hit · $<miss> miss · $<output> out" then " · ×<peakFactor> <hours>" when it has hours, and Edit and Remove buttons with text labels; then an Add price button. Add price and Edit open a dialog with stacked labeled fields: Model (a dropdown from the live catalog; a provider/model text field while the catalog is unavailable), Cache hit, Cache miss, Output, Hours (UTC), and × inside hours; its Save posts the whole list to POST /sensencajo/defaults as { changes: { prices } } and shows a refusal in the dialog; Remove posts the list without that line. Refusals: "prices must be a list of { provider, model, hit, miss, output, hours, peakFactor }", "each price names a provider and a model", "two prices for <provider>/<model>", "price for <provider>/<model>: <field> must be a number >= 0", "price for <provider>/<model>: hours must look like Mon-Fri 01:00-04:00, 06:00-10:00". No price or model id is written in code (0001 row 7).
   paths:
   - index.js
   - client.js
   - store.js
+  history:
+  - at: "2026-12-16T22:56:58Z"
+    field: text
+    was: |-
+      Prices live in store.json defaults.prices: a list of { provider, model, hit, miss, output, peakFactor }, USD per 1M tokens, numbers >= 0, peakFactor default 1, one entry per provider/model. DSH Settings › Sensencajo edits them in a Prices group (a model dropdown from the live catalog, the three prices, the multiplier; Add and Remove buttons with text labels) and edits defaults.peakHours in a 'Peak hours (UTC)' field; a save with an unparseable peak string is refused with 'peak hours must look like Mon-Fri 01:00-04:00, 06:00-10:00'. No price or model id is written in code (0001 row 7). Owner chose a price list in Settings (2026-12-17).
+    why: |-
+      Owner accepted as built: retired models keep their price; a catalog outage must not block saves.
+    from: p2#2
+  - at: "2026-12-16T22:56:58Z"
+    field: text
+    was: |-
+      Prices live in store.json defaults.prices: a list of { provider, model, hit, miss, output, peakFactor }, USD per 1M tokens, numbers >= 0, peakFactor 1 only when absent (an emptied field is refused), one entry per provider/model; the host does not check the model against the live catalog, so retired models stay priced. DSH Settings › Sensencajo edits them in a Prices group: per line a model dropdown from the live catalog (a provider/model text field while the catalog is unavailable; a stored model it no longer lists shows as not listed), the three prices and the multiplier, and Remove; then Add price; buttons carry text labels. It edits defaults.peakHours in a 'Peak hours (UTC)' field, stored trimmed; a save with an unparseable or empty string is refused with 'peak hours must look like Mon-Fri 01:00-04:00, 06:00-10:00'. Refusals: 'prices must be a list of { provider, model, hit, miss, output, peakFactor }', 'each price names a provider and a model', 'two prices for <provider>/<model>', 'price for <provider>/<model>: <field> must be a number >= 0'. No price or model id is written in code (0001 row 7).
+    why: |-
+      Owner chose a list with an edit dialog: the inline editor wrapped and cut model names.
 - id: 8
   grade: ASSUMED
   text: |-
-    Cost of one bucket set = (miss * price.miss + write * price.miss + hit * price.hit + out * price.output) / 1e6, times peakFactor for the peak set; a ledger's cost is the sum over its models and periods, and a project's the sum of its rows'.
+    Cost is worked out at each read of GET /sensencajo/state from the prices stored then, so editing a price or multiplier reprices all past usage. Cost of one bucket set = (miss * price.miss + write * price.miss + hit * price.hit + out * price.output) / 1e6, times peakFactor for the peak set; a ledger's cost is the sum over its models and periods; a project's covers its coordinator and every thread not removed, as its token figure does (row 6). Each usage carries cost (USD, unrounded) when every model in it is priced, else unpriced: the sorted '<provider>/<model>' names without a price.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T22:56:58Z"
+    field: text
+    was: |-
+      Cost of one bucket set = (miss * price.miss + write * price.miss + hit * price.hit + out * price.output) / 1e6, times peakFactor for the peak set; a ledger's cost is the sum over its models and periods, and a project's the sum of its rows'.
+    why: |-
+      Owner accepted as built: cost is worked out at each read, so a corrected price fixes history.
+    from: p2#3
 - id: 9
   grade: ASSUMED
   text: |-
@@ -100,6 +128,12 @@ decisions:
     Each report gains, after its check lines, 'Usage this turn: <miss> uncached, <hit> cached, <out> out' plus ', $<cost>' when every model in the delta is priced, where the figures are the root's ledger at turn/end minus its ledger at turn/start, so subagents that ended during the turn count. Owner chose the usage line (2026-12-17).
   paths:
   - store.js
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    A save that changes any price line's hours (or adds or removes a line that has hours) recounts all usage: every ledger is cleared, every usage cursor's seq is set back to -1 keeping its root and parent, and every tracked session is caught up again one after another, so past calls fall into the new windows. A save that changes only prices or multipliers recounts nothing, since cost is worked out at read (row 8).
+  paths:
   - index.js
 declined:
 - from: p1#3

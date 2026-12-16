@@ -9,3 +9,7 @@ entries:
   at: "2026-12-16T22:37:38Z"
   note: |-
     Owner's live check of P1 passed (2026-12-17): after a DSH restart the panel showed usage on the project head, coordinator and thread rows; a smoke thread whose subagent counted .md files was archived by the coordinator, and the subagent was tracked (a cursor with parent in store.json).
+- n: 2
+  at: "2026-12-16T22:55:59Z"
+  note: |-
+    Owner's live check of P2 passed (2026-12-17): four prices saved in Settings › Sensencajo, the panel shows cost. Owner's feedback: the Prices editor wraps badly (truncated model names, fields split over two lines), and peak hours differ by provider: DeepSeek doubles 01:00-04:00 and 06:00-10:00 UTC on weekdays, Qwen's Model Studio discounts 40% from 22:00 to 08:00 daily.
