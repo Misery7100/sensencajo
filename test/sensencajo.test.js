@@ -486,7 +486,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
   assert.match(sections[0][1].text(), /\nStatus: done \| blocked \| question \| working\nChanged: [^\n]*\nDeviations: [^\n]*\nQuestions: [^\n]*\nVerified: /)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
-  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than four at once/]) {
+  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once/]) {
     assert.match(sections[1][1].text(), rule)
   }
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
@@ -966,6 +966,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   const thread = (sessionId, task, state) => ({ sessionId, task, state, branch: `sensencajo/${sessionId}`, live: true })
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    maxOpenThreads: 5,
     threads: [
       { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 } },
       thread('dot-2', 'quiet task', 'idle'), thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
@@ -985,7 +986,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   }
   try {
     const templates = {
-      threadSummary: '{threads}, {working} working, {idle} idle', archivedList: 'archived {count}', summary: '{projects} {threads} {working}w',
+      threadSummary: 'open {open}/{cap}, {working} working, {idle} idle', archivedList: 'archived {count}', summary: '{projects} {threads} {working}w',
       threads: '{n} threads', threadsOne: '{n} thread', projects: '{n}p', projectsOne: '{n}p one',
     }
     const t = (key) => templates[key] ?? key
@@ -995,7 +996,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     let tree = runtime.render(Page, { t })
     const toggles = () => nodes(tree).filter((n) => n.props.className === 'sensencajo-toggle')
     const head = nodes(tree).find((n) => n.props.className === 'sensencajo-project-head')
-    assert.ok(textOf(head).includes('3 threads, 1 working, 2 idle'), 'the card header counts the threads, resolved ones left out')
+    assert.ok(textOf(head).includes('open 3/5, 1 working, 2 idle'), 'the card header counts the open threads against the cap, resolved ones left out')
     assert.ok(textOf(tree).includes('1p one 3 threads 1w'), 'the page caption counts the same threads, singular for one')
     assert.ok(textOf(head).includes('settings'), 'the card has a labelled Settings button')
     assert.deepEqual(toggles().map(textOf), ['threadList', 'archived 1'])
@@ -1386,7 +1387,7 @@ test('thread lifecycle: resolve reopens on the next turn; archive goes through D
   }
   const ctx = fakeCtx(services)
   ctx.logger = services.logger
-  apply(ctx, { root })
+  apply(ctx, { root, maxOpenThreads: 8 })
   const run = (raw) => command.handler({ agent: { id: 'user' }, rawInput: raw })
   const post = async (path, body, owner = true, type = 'application/json') => {
     const req = { method: 'POST', headers: { 'content-type': type }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
@@ -1617,7 +1618,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
     worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
   }
   const ctx = fakeCtx(services)
-  apply(ctx, { root })
+  apply(ctx, { root, maxOpenThreads: 8 })
   await wait(0)
   const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
   assert.equal((await run(`project add Dot ${repo} preset=implement`)).kind, 'success')
@@ -2191,4 +2192,79 @@ test('message tool: the coordinator steers its own threads; others, removed and 
   retired.length = 0
   ctx.dispose()
   assert.deepEqual(retired.sort(), [hub, mine].sort())
+})
+
+test('open-thread cap: a spawn past it is refused on every path before any session; resolved and archived threads free a slot', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const routes = {}
+  const created = []
+  const archived = []
+  const tools = []
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options.sessionId)
+        const agent = {
+          id: options.sessionId, followup: () => {}, session: { header: {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push(tool); return () => {} }, restrict: () => () => {} } },
+        }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  })
+  apply(ctx, { root, maxOpenThreads: 2 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return [res.status, res.body]
+  }
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run(`project add Two ${repo}`)).kind, 'success')
+  // Two at once fill the cap; neither slips past it while the other is being composed.
+  const both = await Promise.all([run('thread dot one'), run('thread dot two'), run('thread dot three')])
+  assert.deepEqual(both.map((r) => r.kind).sort(), ['error', 'success', 'success'])
+  const [a, b] = both.filter((r) => r.kind === 'success').map((r) => r.text.split(' ')[1])
+  const full = 'project dot has 2 open threads, its cap of 2; resolve or archive one first'
+  assert.equal(both.find((r) => r.kind === 'error').text, `sensencajo: ${full}`)
+  const before = created.length
+  assert.equal((await run('thread dot four')).text, `sensencajo: ${full}`)
+  assert.deepEqual(await post('/sensencajo/thread', { projectId: 'dot', task: 'five' }), [400, { error: full }])
+  assert.equal(created.length, before, 'no session was created past the cap')
+  // The coordinator's spawn tool meets the same cap.
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
+  const afterHub = created.length
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'six' }, {}), new RegExp(`^Error: ${full}$`))
+  assert.equal(created.length, afterHub)
+  assert.equal((await run('thread two other')).kind, 'success', 'the cap is per project')
+
+  // A resolved thread and an archived one each free a slot.
+  assert.equal((await run(`thread resolve ${a}`)).kind, 'success')
+  assert.equal((await run('thread dot after resolve')).kind, 'success')
+  archived.push(b)
+  assert.equal((await run('thread dot after archive')).kind, 'success')
+  assert.equal((await run('thread dot over')).text, `sensencajo: ${full}`)
+
+  // The panel carries the cap; a configured value is clamped to 1-8.
+  const state = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
+  assert.deepEqual(state.projects.map((p) => p.maxOpenThreads), [2, 2])
+  ctx.dispose()
+  for (const [value, cap] of [[0, 1], [20, 8], [undefined, 5]]) {
+    const c = fakeCtx({ webServer: { register: (r) => { routes[r.path] = r; return () => {} } }, agents: { get: () => undefined } })
+    apply(c, value === undefined ? { root } : { root, maxOpenThreads: value })
+    const s = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
+    assert.equal(s.projects[0].maxOpenThreads, cap)
+    c.dispose()
+  }
 })

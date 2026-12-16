@@ -92,7 +92,7 @@ window.__ModuleLoader__.load({
       savedWithWarning: 'Saved, but {warning}.',
       defaults: 'Defaults for new projects',
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
-      threadSummary: '{threads} · {working} working · {idle} idle',
+      threadSummary: 'open {open}/{cap} · {working} working · {idle} idle',
       threadList: 'Threads',
       archivedList: 'Archived ({count})',
       archivedProjects: 'Archived projects ({count})',
@@ -876,7 +876,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         h('div', { className: 'sensencajo-project-head' },
           h('div', { className: 'sensencajo-head-line' },
             h('span', { className: 'sensencajo-project-name', title: project.name }, project.name),
-            h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: plural(t, 'threads', threads.length), working, idle: threads.length - working })),
+            h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { open: threads.length, cap: project.maxOpenThreads, working, idle: threads.length - working })),
             // An archived project starts nothing new (0010 row 5): Unarchive takes New thread's place.
             project.archivedAt === undefined
               ? h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread'))

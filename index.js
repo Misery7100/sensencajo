@@ -19,14 +19,18 @@ try {
   ({ installModelSelection } = await import('@deepseek-ai/dsh-agent'))
 } catch {}
 
-const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000 }
+const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000, maxOpenThreads: 5 }
 
 export const Config = z?.object({
   root: z.string().default(DEFAULTS.root).description('Directory holding store.json and per-project memory files.'),
   memoryMaxChars: z.natural().default(DEFAULTS.memoryMaxChars).description('Longest project memory injected into a session, in characters; longer files are cut.'),
   refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, in milliseconds.'),
   wakeSummaryChars: z.natural().default(DEFAULTS.wakeSummaryChars).description('Longest thread result, and longest task, a coordinator receives in one report, in characters; longer text is cut.'),
+  maxOpenThreads: z.natural().default(DEFAULTS.maxOpenThreads).description('Most open threads one project may have; a spawn past it is refused. 1 to 8.'),
 })
+
+/** The open-thread cap, clamped to 1-8 (0015 row 8). */
+const openThreadCap = (cfg) => Math.min(8, Math.max(1, Math.floor(cfg.maxOpenThreads)))
 
 export const inject = ['agents']
 
@@ -49,13 +53,13 @@ function coordinatorBrief(project) {
 }
 
 /** The coordinator's standing protocol, a system prompt section on its own agent (0015 rows 1-2). */
-function coordinatorProtocol(project) {
+function coordinatorProtocol(project, cfg) {
   return `You coordinate the sensencajo project ${project.name} for the owner. You plan, delegate and check; you never edit the project's repositories yourself.
 
 Who does what
 - Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
 - Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself.
-- Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than four at once.
+- Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once.
 
 Before writers start
 - For anything bigger than a one-thread fix, write a short spec in specs/<slug>.md in your working folder: the goal, acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN, and what is out of scope. Show it to the owner and wait until they settle it.
@@ -540,6 +544,7 @@ export function apply(ctx, config) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
+    checkOpenThreads(project)
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
@@ -554,6 +559,8 @@ export function apply(ctx, config) {
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
     const home = await ensureHome(project)
+    // Again here, with no await before the record is stored: two spawns that passed the first check cannot both fit.
+    checkOpenThreads(project)
     const name = `sensencajo/${nextThreadName(store.data.threads, project.id)}`
     const createdAt = Date.now()
     store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, task, createdAt }
@@ -796,7 +803,7 @@ export function apply(ctx, config) {
         let spawn = agent.ctx.tools.register(spawnTool(project, roster))
         const memory = agent.ctx.tools.register(memoryTool(project))
         const message = agent.ctx.tools.register(messageTool(project))
-        const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project) })
+        const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })
         let live = true
         loadRoster().then((fresh) => {
           if (!live || JSON.stringify(fresh) === built) return
@@ -881,6 +888,14 @@ export function apply(ctx, config) {
     if (resolved.error !== undefined) throw resolved.error
     const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task }, summary, cfg.wakeSummaryChars)
     resolved.agent.followup(userMessage(text, 'sensencajo-report'))
+  }
+
+  /** Refuse a spawn past the project's open-thread cap; the owner's threads count too (0015 row 8). */
+  function checkOpenThreads(project) {
+    const archived = archivedIds()
+    const open = Object.entries(store.data.threads).filter(([id, t]) => t.projectId === project.id && t.removedAt === undefined && t.state !== 'resolved' && !archived.has(id)).length
+    const cap = openThreadCap(cfg)
+    if (open >= cap) throw new Error(`project ${project.id} has ${open} open threads, its cap of ${cap}; resolve or archive one first`)
   }
 
   /** Session ids in DSH's archive set; empty without the workspaceRegistry service. */
@@ -1007,6 +1022,7 @@ export function apply(ctx, config) {
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
       coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
+      maxOpenThreads: openThreadCap(cfg),
     }))
     return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), projects }
   }

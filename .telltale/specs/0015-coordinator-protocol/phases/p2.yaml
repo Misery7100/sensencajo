@@ -1,0 +1,49 @@
+# telltale: the log of phase 2 of spec 0015: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 15
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T17:49:14Z"
+  plan: |-
+    index.js: Config maxOpenThreads (row 8); openThreadCap() clamps it to 1-8; openThreads(projectId) counts recorded, not removed, not resolved, not archived threads; spawnThread refuses past the cap before compose and checks again right before reserving the record, since compose awaits and two spawns could both pass (row 8); panelState gives each project maxOpenThreads (row 9); coordinatorProtocol(project, cfg) sizing clause names the cap (row 9). client.js: the card caption reads 'open {open}/{cap} · {working} working · {idle} idle' (row 9). Tests: cap across tool, command and route; resolved and archived free a slot; caption; protocol clause. Unsettled: (a) the second check at reservation (race), (b) the cap travels on each project in the state rather than at the top, since the card reads only its project. Not load-bearing.
+- n: 2
+  decision: 8
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T17:50:03Z"
+  attempt: 1
+  claim: |-
+    spawnThread awaits compose and the home folder between row 8's check and storing the thread record, so concurrent spawns at cap minus one all pass the single check and exceed the cap; a test with three parallel spawns at cap 2 created three threads.
+  evidence: index.js:562
+  action: departed
+  proposal: |-
+    ASSUMED: Config gains maxOpenThreads, default 5, clamped to 1-8. An open thread is a recorded thread of the project that is not removed, not resolved and not in DSH's archive set. spawnThread refuses, before compose and before any session exists, on every path (coordinator tool, command, panel route), with 'project <id> has <n> open threads, its cap of <N>; resolve or archive one first', and checks again immediately before storing the new thread's record, with no await between, so concurrent spawns cannot exceed the cap. Threads the owner starts count, since they report to the same coordinator.
+  options:
+  - "one check before compose: concurrent spawns overshoot the cap"
+  lean: check again at reservation
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:53:12Z"
+  attempt: 1
+  claim: |-
+    Row 9 says the state carries maxOpenThreads without saying where, and the caption 'gains' the count while the card's old thread count is the same number (open threads leave out resolved and archived ones).
+  evidence: index.js:1025
+  action: departed
+  proposal: |-
+    ASSUMED: GET /sensencajo/state carries maxOpenThreads on each project, the same global value, since a card reads only its own project; a project card's caption reads 'open <n>/<N> · <w> working · <i> idle', replacing the former '<n> threads' count, which was the same number; coordinatorProtocol's sizing clause reads 'never more than <maxOpenThreads> open at once'.
+  options:
+  - "top-level field beside refreshMs: the page must pass it to every card"
+  - "keep '<n> threads' and add 'open n/N': the same number twice"
+  lean: per project, one count
+- n: 4
+  at: "2026-12-16T17:53:12Z"
+  note: |-
+    Review: 8 findings. Fixed: the cap test now drives the coordinator's spawn tool too, and checks the default of 5 and the clamp. Logged: p2#2 (second check at reservation; a spawn refused there may already have made the project's home folder, which project add made anyway), p2#3 (cap on each project; caption replaces the count). Kept as built: only spawns are capped, as §5.4 says; a resolved thread reopened by a message or its own turn, or one unarchived in DSH, can take a project past the cap until threads close again; the cap check runs after the unknown and archived project checks and before the worktree service, folder and routing checks. Relied-on: rows 1 and 3 still name agent.ctx.get; p1#2 proposes the inject form and waits for the owner. Live check of P2 is the owner's, pending.
+- n: 5
+  at: "2026-12-16T17:53:12Z"
+  review: |-
+    8 findings: 2 fixed (spawn-tool cap test, default-5 test), 2 logged (p2#2, p2#3), 3 kept as built and noted (p2#4), 1 relied-on waits on p1#2
