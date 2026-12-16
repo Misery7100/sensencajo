@@ -1,0 +1,65 @@
+# telltale: the graded decision rows of spec 0013. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 13
+decisions:
+- id: 1
+  grade: OPEN
+  text: |-
+    Where a project's home folder lives. It is fixed for the project's life: a session's starting folder never changes, so a home that moved would strand every session already made there in the old workspace.
+  paths:
+  - store.js
+  - index.js
+  options:
+  - |-
+    A: join(root, 'projects', <id>), by default ~/.dsh/sensencajo/projects/<id>/, the folder that already holds a relative memory file; no owner input, derived from the id, never moves; hidden under ~/.dsh
+  - |-
+    B: a folder the owner picks in the Add project dialog, A by default, fixed after add; one more field and path to validate, and a project folder the owner can browse and put AGENTS.md in
+  - |-
+    C: a visible fixed default, ~/sensencajo/<id>/; easy to find, but a new top-level folder in the owner's home
+  lean: A
+- id: 2
+  grade: ASSUMED
+  text: |-
+    store.js::projectHome(root, project) returns the project's home folder (row 1). index.js::ensureHome(project) runs mkdir(home, { recursive: true }) in addProject and before every agents.create for the project; a failure fails that add or spawn with 'project <id> home folder <home> not created: <reason>'.
+  paths:
+  - store.js
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Supersedes 0010 row 2. addProject creates or reuses DSH's workspace at the project's home folder only, through ensureWorkspaces([home]), with 0010 row 2's warning 'DSH workspace for <home> not created: <reason>' and the same dialog behaviour; neither project add nor project edit creates a workspace at the project's folders any more. Workspaces 0010 made at those folders are kept (0010 row 1).
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Supersedes the coordinator half of 0010 row 4 and 0002 row 15's 'runs in the project's first dir'. createCoordinator creates the coordinator with meta.cwd set to the project's home folder, leaves its working directory there, and attaches it to the home folder's workspace right after agents.create returns, as 0010 row 4 does today. Its brief (0010 row 18) is unchanged.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Supersedes the thread half of 0010 row 4. spawnThread creates the thread with meta.cwd set to the project's home folder, then calls ctx.get('workingDirectory').set(agent, source) with the thread's source folder before worktrees.create, which finds the repository from that working directory. A failure of set fails the spawn as a failed worktrees.create does: the record is dropped and the session disposed. Once the worktree exists and the record is stored, the thread joins the home folder's workspace, before its task is sent. The thread record is unchanged; its dir stays the source folder.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    projectForCwd matches a project's home folder and any folder under it, besides the project's folders as today, so the memory injection on agent/created, which runs while a new session is still in its starting folder, reaches coordinators and threads born in the home folder.
+  paths:
+  - store.js
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Sessions created before this spec are not moved: DSH admits a session only to the workspace at its header's starting folder, which never changes. backfillWorkspaces is unchanged and attaches an unattached session at its header's starting folder, the home folder for sessions made under this spec.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The project Settings modal's Project group shows 'Project folder' with the home folder's path as text, no control, and the hint 'Its DSH workspace holds the project's coordinator and threads.'; GET /sensencajo/state carries each project's home.
+  paths:
+  - client.js
