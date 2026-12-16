@@ -301,6 +301,9 @@ test('client module: one lazy factory registering the sidebar entry and the main
   assert.equal(registered['sidebar.panellist'].options.label(), 'title')
   assert.equal(dictionary.en.title, 'Sensencajo', 'the sidebar label reads Sensencajo')
   assert.equal(registered.main.options.key, 'sensencajo')
+  const section = registered['settings.section'].options
+  assert.deepEqual([section.id, section.label(), section.order > 25], ['sensencajo', 'title', true], 'a DSH Settings page after the built-in ones')
+  assert.equal(registered['settings.section.icon'].options.id, 'sensencajo')
 
   const render = (node) => {
     if (node === null || node === undefined || node === false) return ''
@@ -617,6 +620,10 @@ const nodes = (tree) => (tree === null || typeof tree !== 'object' ? [] : Array.
 const textOf = (tree) => (tree === null || tree === undefined || tree === false ? '' : typeof tree !== 'object' ? String(tree)
   : Array.isArray(tree) ? tree.map(textOf).join(' ') : tree.type === 'style' ? '' : tree.children.map(textOf).join(' '))
 const settle = () => new Promise((resolve) => setImmediate(resolve))
+/** A click on a dropdown pill: the menu opens under the pill's rect. */
+const pillClick = { currentTarget: { getBoundingClientRect: () => ({ bottom: 40, right: 300 }) } }
+const pills = (tree) => nodes(tree).filter((n) => n.props['aria-haspopup'] === 'menu')
+const menuItems = (tree) => nodes(tree).filter((n) => n.props.role === 'menuitemradio')
 
 test('settings modal: gear opens it prefilled, dropdowns from the catalog, text fallback, saves only what changed', async () => {
   const runtime = hookRuntime()
@@ -665,27 +672,70 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
     assert.equal(dialog.props['aria-modal'], 'true')
     const text = textOf(dialog)
-    for (const expected of ['threadModel', 'coordinatorModel', 'presetLabel', 'memoryPath', 'dirsLabel', '/r', '/s', 'inheritModel', 'p / flash']) {
+    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir']) {
       assert.ok(text.includes(expected), expected)
     }
     assert.ok(text.includes('presetsUnavailable'), 'an unavailable preset list falls back to a text field')
-    const selects = nodes(dialog).filter((n) => n.type === 'select')
-    assert.equal(selects.length, 2, 'two model dropdowns')
-    assert.equal(selects[0].props.value, JSON.stringify(['p', 'm1']), 'the thread model is prefilled')
-    assert.equal(selects[1].props.value, '', 'an unset coordinator model shows inherit')
+    const memoryRow = nodes(dialog).find((n) => n.props.className === 'sensencajo-srow' && textOf(n).includes('memoryPath'))
+    assert.deepEqual([textOf(memoryRow).includes('memoryHint'), nodes(memoryRow).some((n) => n.type === 'input' && n.props.value === 'MEMORY.md')], [true, true],
+      'a settings row holds its label, its hint and its control')
+    assert.deepEqual(pills(dialog).map((n) => n.props['aria-label']), ['threadModel: p / m1', 'coordinatorModel: inheritModel'],
+      'two model dropdowns, prefilled; an unset coordinator model shows inherit')
+    assert.equal(menuItems(tree).length, 0, 'menus start closed')
 
-    // Pick a coordinator model and drop a dir, then save: only those changes go out, each model change clearing its effort.
-    selects[1].props.onChange({ target: { value: JSON.stringify(['p', 'flash']) } })
+    // Open the coordinator dropdown: inherit first, then the catalog, the current choice checked; picking closes it.
+    pills(dialog)[1].props.onClick(pillClick)
     tree = runtime.render(Page, { t })
+    assert.deepEqual(menuItems(tree).map((n) => [textOf(n).trim(), n.props['aria-checked']]), [['inheritModel', 'true'], ['p / m1', 'false'], ['p / flash', 'false']])
+
+    // Keys in the menu: arrows wrap, Home and End jump, Escape closes back to the pill and stops there, so the dialog stays.
+    const focused = []
+    const fakeItems = [0, 1, 2].map((i) => ({
+      focus: () => { focused.push(i); globalThis.document.activeElement = fakeItems[i] },
+      click: () => focused.push(`click ${i}`),
+    }))
+    const menu = nodes(tree).find((n) => n.props.role === 'menu')
+    menu.props.ref.current = { querySelectorAll: () => fakeItems }
+    pills(tree)[1].props.ref.current = { focus: () => focused.push('pill') }
+    const key = (name, shiftKey = false) => {
+      const event = { key: name, shiftKey, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true } }
+      menu.props.onKeyDown(event)
+      return event
+    }
+    globalThis.document.activeElement = fakeItems[0]
+    for (const name of ['ArrowUp', 'ArrowDown', 'End', 'Home', 'ArrowDown']) key(name)
+    key('Tab')
+    assert.deepEqual(focused, [2, 0, 2, 0, 1, 'click 1'], 'Tab picks the focused row')
+    assert.equal(key('Escape', true).stopped, false, 'Shift+Escape is not the menu\'s')
+    assert.equal(key('Escape').stopped, true)
+    assert.equal(focused.at(-1), 'pill')
+    tree = runtime.render(Page, { t })
+    assert.equal(menuItems(tree).length, 0, 'Escape closes the menu')
+    assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'and only the menu')
+    pills(tree)[1].props.onClick(pillClick)
+    tree = runtime.render(Page, { t })
+    nodes(tree).find((n) => n.props.role === 'menu').props.ref.current = { querySelectorAll: () => fakeItems }
+    assert.equal(key('Tab', true).stopped, true)
+    tree = runtime.render(Page, { t })
+    assert.equal(menuItems(tree).length, 0, 'Shift+Tab closes the menu back to the pill')
+
+    pills(tree)[1].props.onClick(pillClick)
+    tree = runtime.render(Page, { t })
+    menuItems(tree)[2].props.onClick()
+    tree = runtime.render(Page, { t })
+    assert.equal(menuItems(tree).length, 0, 'picking closes the menu')
+    assert.equal(pills(tree)[1].props['aria-label'], 'coordinatorModel: p / flash')
+
+    // Drop a dir, then save: only those changes go out, each model change clearing its effort.
     nodes(tree).find((n) => n.props['aria-label'] === 'removeDir').props.onClick()
     tree = runtime.render(Page, { t })
-    await nodes(tree).find((n) => n.props['data-primary'] === '').props.onClick()
+    await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
     const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', dirs: ['/s'] } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
     assert.match(textOf(nodes(tree).find((n) => n.props.role === 'alert')), /savedWithWarning/)
-    await nodes(tree).find((n) => n.props['data-primary'] === '').props.onClick()
+    await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
     assert.deepEqual(posted, [change, change])
     tree = runtime.render(Page, { t })
     assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined, 'a successful save closes the modal')
@@ -785,7 +835,7 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.equal((await read('/sensencajo/models'))[0], 503, 'no catalog: the modal falls back to text fields')
 })
 
-test('panel: thread summary per card, collapsed lists, archived threads apart; the defaults modal saves only what changed', async () => {
+test('panel: thread summary per card, collapsed lists, archived threads apart; the Settings page saves only the defaults that changed', async () => {
   const runtime = hookRuntime()
   let mod
   new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
@@ -842,23 +892,26 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     tree = runtime.render(Page, { t })
     assert.ok(textOf(tree).includes('old task'))
 
-    // The defaults gear sits in the page header; only a changed default goes out.
-    nodes(tree).find((n) => n.props.className === 'sensencajo-icon-button' && textOf(n).includes('globalSettings')).props.onClick()
-    runtime.render(Page, { t })
+    // The defaults live in DSH Settings › Sensencajo: no header button, a caption says where they are.
+    assert.ok(textOf(tree).includes('defaultsWhere') && !textOf(tree).includes('globalSettings'))
+    const Section = registered['settings.section'].component
+    runtime.render(Section, { t })
     await settle()
-    tree = runtime.render(Page, { t })
-    const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
-    assert.ok(textOf(dialog).includes('defaultsHint'))
-    const selects = nodes(dialog).filter((n) => n.type === 'select')
-    assert.deepEqual(selects.map((n) => n.props.value), ['', JSON.stringify(['p', 'm1']), ''])
-    const first = selects[0].children.find((n) => n && n.type === 'option')
-    assert.deepEqual([first.props.value, textOf(first)], ['', 'inheritModel'], 'inherit comes first')
-    selects[0].props.onChange({ target: { value: JSON.stringify(['p', 'flash']) } })
-    tree = runtime.render(Page, { t })
-    await nodes(tree).find((n) => n.props['data-primary'] === '').props.onClick()
+    tree = runtime.render(Section, { t })
+    assert.ok(textOf(tree).includes('defaultsHint'))
+    assert.deepEqual(pills(tree).map((n) => n.props['aria-label']), ['threadModel: inheritModel', 'coordinatorModel: p / m1', 'presetLabel: inheritPreset'])
+    const save = () => nodes(tree).find((n) => n.props['data-variant'] === 'primary')
+    assert.equal(save().props.disabled, true, 'nothing to save yet')
+    pills(tree)[0].props.onClick(pillClick)
+    tree = runtime.render(Section, { t })
+    assert.equal(textOf(menuItems(tree)[0]).trim(), 'inheritModel', 'inherit comes first')
+    menuItems(tree).find((n) => textOf(n).includes('p / flash')).props.onClick()
+    tree = runtime.render(Section, { t })
+    await save().props.onClick()
     assert.deepEqual(posted, [{ changes: { defaultThreadModel: { provider: 'p', model: 'flash' } } }])
-    tree = runtime.render(Page, { t })
-    assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined)
+    tree = runtime.render(Section, { t })
+    assert.equal(save().props.disabled, true, 'a saved page has nothing left to save')
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'status')), 'saved')
   } finally {
     runtime.unmount()
     ;[globalThis.fetch, globalThis.document] = saved

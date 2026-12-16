@@ -144,3 +144,14 @@ entries:
   at: "2026-12-16T02:14:43Z"
   note: |-
     Fix (owner report, 2026-12-16): the panel printed 'undefined / undefined tokens' for a session with no finished turn, because the token meter returns no counts yet. tokens is now sent only when pressureTokens and contextWindow are both numbers (index.js liveFields). Checked by the 'settings routes' test.
+- n: 15
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:30:47Z"
+  attempt: 1
+  claim: |-
+    0008 p1 rewrote client.js with controls copied from dsh-client-ui-primitives into sensencajo- CSS; it is still one lazy factory that requires only react, with no JSX, no build step and no Harness Client package.
+  evidence: |-
+    `node --test --test-name-pattern 'client module' test/` ℹ pass 1 ℹ fail 0  (the test asserts the factory requires exactly ['react']); `grep -c 'require(' client.js` 1
+  action: decided

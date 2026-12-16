@@ -1,0 +1,111 @@
+# telltale: the log of phase 1 of spec 0008: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 8
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T02:21:18Z"
+  plan: |-
+    Phase 1 (design 10, P1): DSH look. Covers 5.1-5.3, rows 1-5.
+    Files:
+    - client.js: copies of the host controls under sensencajo- classes with --dsw-* tokens only (row 1): Button variants (primary, outline, ghost; md, sm) from Button.module.css; Input from settings-form fields.module.css; dialog chrome (mask, title row with close, body, footer) from Modal.module.css; a Dropdown copied from Menu/MenuSurface (pill trigger from PermissionRow.module.css .selector, menu list with menuitemradio rows, arrow/Home/End/Enter/Escape/Tab, focus return) for row 2. Settings Row and Group from GeneralSection.module.css (.card with settings-card tokens) and PermissionRow.module.css (.row/.rowText/.title/.desc) for row 3. The project Settings modal is rebuilt from these. Global settings becomes a settings.section page (id sensencajo, label Sensencajo, icon = the panel's own glyph) rendering the three defaults as rows (row 4); DefaultsModal and the header button go (row 5).
+    - test/sensencajo.test.js: client tests move from select/option to the dropdown; a test for the settings page and its registration.
+    Unsettled (logged as reached): the dropdown without a portal or react-dom (row 2); no plugin opener for DSH Settings at a section (row 5); whether the settings page saves per change or with a Save button (row 4); keyboard behaviour cannot be unit-tested without a DOM. None load-bearing beyond row 5's fallback: ready.
+- n: 2
+  decision: 2
+  grade: OPEN
+  class: discovery
+  at: "2026-12-16T02:29:14Z"
+  attempt: 1
+  claim: |-
+    The host Menu places its list with a portal and CSS anchor positioning; the bundle has only React (no react-dom for a portal), and a list positioned absolute inside the dialog body or a settings page would be clipped by their scroll boxes.
+  evidence: client.js:270-337
+  action: decided
+  proposal: |-
+    ASSUMED: Model and preset dropdowns copy the host Menu behind the host pill selector: a button with aria-haspopup=menu opens a role=menu list of menuitemradio rows (aria-checked, trailing check), placed position: fixed under the pill with right edges aligned, computed from the pill's rect when it opens; ArrowUp/ArrowDown/Home/End move focus, Enter or a click picks and returns focus to the pill, Escape closes back to the pill without closing the dialog, Tab, a click outside, a scroll outside the list or a resize closes it.
+  options:
+  - |-
+    a native select styled as the host pill: little code, but the open list is drawn by the OS and ignores the theme
+  - |-
+    an absolutely positioned list inside a wrapper: no rect maths, but clipped by the dialog body's and the settings page's scroll boxes
+  lean: copy the host Menu, fixed-positioned
+- n: 3
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:29:23Z"
+  attempt: 1
+  claim: |-
+    The settings page needs a save model and an icon: DSH's own pages save each control as it changes, but the host SettingsForm primitive that plugin pages use has a Save button, and §5.3's cog is the icon DSH Settings already falls back to for General.
+  evidence: |-
+    `grep -n 'return <IconSettingsOutlineMedium' dsh-client-ui-settings-general/src/client/SettingsRoot.tsx` 40: return <IconSettingsOutlineMedium size={16} />
+  action: departed
+  proposal: |-
+    ASSUMED: The Sensencajo settings page (settings.section order 50, after the built-in pages) loads the defaults from GET /sensencajo/state, shows the three as rows in one group 'Defaults for new projects', and saves the changed ones with a Save button like the host SettingsForm (disabled until something changed, 'Saved.' after a save, 'Not saved: <reason>' on a refusal). Its settings.section.icon is the panel's own sidebar glyph, not the cog General already uses.
+  options:
+  - |-
+    save each control as it changes, as DSH's General page does: no button, but a typed model (no catalog) would save on every keystroke
+  - |-
+    the settings cog as the icon, as §5.3 says: the same icon as General in the Settings list
+  lean: a Save button and the panel glyph
+- n: 4
+  decision: 5
+  grade: OPEN
+  class: discovery
+  at: "2026-12-16T02:29:23Z"
+  attempt: 1
+  claim: |-
+    No client service lets a plugin open DSH Settings at a section: openSettings(sectionId) is passed only to the settings.launcher, settings.notice and onboarding slots, which the account package already fills, and the settings.open shortcut opens the default section.
+  evidence: |-
+    `grep -n 'openSettings\|actions.open()' dsh-client-ui-settings-general/src/client/{SettingsRoot.tsx,index.ts}` SettingsRoot.tsx:228: const openSettings = (sectionId?: string): void => {;SettingsRoot.tsx:229: if (sectionId === undefined) actions.open();SettingsRoot.tsx:235: <div className={css.noticeRow} hidden={!wide}><div className={css.notice}>{renderSlot('settings.notice', { openSettings })}</div></div>;SettingsRoot.tsx:238: wide, settingsOpen: open, openSettings,;SettingsRoot.tsx:249: onClick={() => { actions.open() }};index.ts:274: else shellInstance.actions.open();
+  action: decided
+  proposal: |-
+    ASSUMED: The panel header has no Global settings button; under the summary a caption reads 'Defaults for new projects are in Settings › Sensencajo.' until DSH gives plugins a way to open Settings at a section.
+  options:
+  - |-
+    remove the button and say nothing: the defaults are found only by browsing DSH Settings
+  - |-
+    open Settings with a synthetic settings.open shortcut: lands on the default section, and depends on the user's binding
+  lean: remove the button and add the caption
+- n: 5
+  at: "2026-12-16T02:31:08Z"
+  note: |-
+    Escape: the host modal layer (useModalLayer.ts) closes the top modal from a document bubble listener that skips defaultPrevented events, so the menu's Escape and the dialog's Escape both preventDefault and stopPropagation; inside DSH Settings an Escape on an open Sensencajo menu closes only the menu. Keyboard handling is tested with fake refs (no DOM); positioning and the look in light and dark are left to the §6 visual check.
+- n: 6
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T02:36:37Z"
+  attempt: 1
+  claim: |-
+    The sources §5.1 names do not all fit the settings layout of row 3: settings-form/fields.module.css stacks the label over the control, and Input.module.css is the 32px search-style field, so rows, groups and inputs come from the host's own settings pages, and the dialog is widened to hold rows.
+  evidence: client.js:84-150
+  action: departed
+  proposal: |-
+    ASSUMED: The copied controls are: Button.module.css (primary, outline as secondary, ghost; md and sm; plus the host focus ring); the settings-form .input (34px, bg-layer-3, 240px wide in a row, growing in the add-dir row); Modal.module.css for mask, card, title row, close and footer, but 560px wide with a scrolling body; GeneralSection.module.css for the section, group and card and PermissionRow.module.css for the row and the pill, from @deepseek-ai/dsh-client-ui-settings-general and dsh-client-ui-permission-presets; the page Save is the copied primary Button. Host --dsh-* and --ds-* references are replaced by their literal values (0.15s, 0.5px, 24px), so only --dsw-* tokens remain.
+  options:
+  - |-
+    copy settings-form fields as named: the label sits over the control, against row 3's row layout
+  - "the 380px host dialog: model pills and dir rows wrap in it"
+  lean: the settings-page sources, a 560px dialog
+- n: 7
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T02:36:37Z"
+  attempt: 1
+  claim: |-
+    Two focus rules differ from the host: the copied menu focuses the checked row when it opens (the host leaves focus on the pill until an arrow key), and the dialog focuses its first body control rather than the close button; key handling otherwise follows Menu.tsx and useModalLayer.ts.
+  evidence: client.js:236-322
+  action: departed
+  proposal: |-
+    ASSUMED: Opening a dropdown moves focus to its checked row (else the first row); arrows wrap, Home and End jump, Enter, a click or Tab picks the focused row, Escape or Shift+Tab closes back to the pill, Shift+Escape is left alone. A dialog focuses its first body control when it opens and returns focus to its opener; a plain Escape (no modifier, not mid-composition) closes it once, ignoring key repeat.
+  options:
+  - |-
+    the host's focus: the pill keeps focus until ArrowDown, and the dialog starts on its close button: one more key press before a choice
+  lean: focus the checked row and the first body control
+- n: 8
+  at: "2026-12-16T02:36:37Z"
+  review: |-
+    15 findings: 3 fixed (menu Tab picks and Shift+Tab closes to the pill, arrows no longer open a closed pill; dialog Escape ignores modifiers, composition and repeat; tests for menu keys and a row's label, hint and control), 2 logged (p1#6 sources, sizes and tokens, 5 findings; p1#7 focus rules), 4 already logged (p1#2-4), 3 for phase 2 (rows 6-11, not built in phase 1)

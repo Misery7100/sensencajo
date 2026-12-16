@@ -25,6 +25,9 @@ window.__ModuleLoader__.load({
       modelInherit: 'default model',
       settings: 'Settings',
       settingsOf: 'Settings for {name}',
+      close: 'Close',
+      models: 'Models',
+      projectGroup: 'Project',
       threadModel: 'Thread model',
       coordinatorModel: 'Coordinator model',
       inheritModel: 'Default model',
@@ -35,6 +38,7 @@ window.__ModuleLoader__.load({
       dirsLabel: 'Directories',
       dirPlaceholder: '/absolute/path/to/repository',
       addDir: 'Add',
+      remove: 'Remove',
       removeDir: 'Remove {dir}',
       modelText: 'provider/model, empty for the default model',
       catalogUnavailable: 'Model list unavailable ({reason}); type provider/model.',
@@ -42,17 +46,20 @@ window.__ModuleLoader__.load({
       notInList: '{value} (not listed)',
       save: 'Save',
       saving: 'Saving…',
+      saved: 'Saved.',
       cancel: 'Cancel',
       saveFailed: 'Not saved: {reason}',
       savedWithWarning: 'Saved, but {warning}.',
-      globalSettings: 'Global settings',
       defaults: 'Defaults for new projects',
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
+      defaultsWhere: 'Defaults for new projects are in Settings › Sensencajo.',
       threadSummary: '{threads} · {working} working · {idle} idle',
       threadList: 'Threads',
       archived: 'Archived ({count})',
     }
 
+    // Controls copy their host primitive (@deepseek-ai/dsh-client-ui-primitives/src/client), named under sensencajo-
+    // and reading only --dsw-* tokens; no Harness Client package is loaded (0001 row 5).
     const CSS = `
 .sensencajo-page { height: 100%; overflow: auto; padding: 24px 32px; box-sizing: border-box; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font-size: 14px; }
 .sensencajo-page h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
@@ -60,7 +67,8 @@ window.__ModuleLoader__.load({
 .sensencajo-note { color: var(--dsw-alias-label-secondary); margin: 16px 0; }
 .sensencajo-error { color: var(--dsw-alias-state-error-primary); margin: 16px 0; }
 .sensencajo-project { margin-top: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); overflow: hidden; }
-.sensencajo-project-head { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.sensencajo-project-head { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.sensencajo-project-head > .sensencajo-button { margin-left: auto; }
 .sensencajo-project-name { font-weight: 600; }
 .sensencajo-chip { font-size: 12px; color: var(--dsw-alias-label-secondary); border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; padding: 1px 8px; }
 .sensencajo-thread { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 16px; }
@@ -72,32 +80,70 @@ window.__ModuleLoader__.load({
 .sensencajo-meta { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 .sensencajo-state { font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
-.sensencajo-icon-button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.sensencajo-icon-button:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
-.sensencajo-icon-button:focus-visible, .sensencajo-button:focus-visible, .sensencajo-field input:focus-visible, .sensencajo-field select:focus-visible { outline: 2px solid var(--dsw-alias-border-selected); outline-offset: 1px; }
-.sensencajo-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--dsw-alias-bg-mask-1); }
-.sensencajo-modal { box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; width: min(480px, 100%); max-height: 100%; overflow: auto; padding: 20px 24px 24px; border-radius: 16px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent); }
-.sensencajo-modal h2 { font-size: 16px; font-weight: 600; margin: 0; }
-.sensencajo-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dsw-alias-label-secondary); }
-.sensencajo-field input, .sensencajo-field select { box-sizing: border-box; height: 32px; padding: 0 8px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; }
-.sensencajo-hint { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
-.sensencajo-dir { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-primary); font-size: 13px; }
-.sensencajo-dir span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sensencajo-row { display: flex; gap: 8px; }
-.sensencajo-row input { flex: 1; }
-.sensencajo-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.sensencajo-button { height: 32px; padding: 0 14px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; color: var(--dsw-alias-label-primary); background: transparent; box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); }
-.sensencajo-button:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.sensencajo-button[data-primary] { box-shadow: none; background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
-.sensencajo-button[data-primary]:hover { background: var(--dsw-alias-button-primary-hover); }
-.sensencajo-button:disabled { opacity: 0.5; cursor: default; }
-.sensencajo-header { display: flex; align-items: center; gap: 8px; }
 .sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.sensencajo-toggle:focus-visible { outline: 2px solid var(--dsw-alias-border-selected); outline-offset: -2px; }
-.sensencajo-toggle::before { content: '▸'; display: inline-block; transition: transform var(--ds-transition-duration, 0.15s); }
+.sensencajo-toggle::before { content: '▸'; display: inline-block; transition: transform 0.15s; }
 .sensencajo-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .sensencajo-toggle::before { transition: none; } }
+
+/* Button.module.css */
+.sensencajo-button { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; height: 36px; padding: 0 14px; border: none; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px; white-space: nowrap; cursor: pointer; }
+.sensencajo-button[data-size="sm"] { height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-sm); font-size: 12px; line-height: 18px; }
+.sensencajo-button[data-variant="primary"] { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
+.sensencajo-button[data-variant="outline"] { box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); }
+.sensencajo-button:disabled { cursor: not-allowed; opacity: 0.4; }
+@media (hover: hover) {
+  .sensencajo-button[data-variant="primary"]:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
+  .sensencajo-button:not([data-variant="primary"]):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.sensencajo-button[data-variant="ghost"]:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
+.sensencajo-button:focus-visible, .sensencajo-selector:focus-visible, .sensencajo-modal-close:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.sensencajo-toggle:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
+
+/* settings-form/fields.module.css .input */
+.sensencajo-input { box-sizing: border-box; width: 240px; min-width: 0; height: 34px; padding: 0 12px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 1.5; }
+.sensencajo-input[data-grow] { flex: 1; width: auto; }
+.sensencajo-input::placeholder { color: var(--dsw-alias-label-tertiary); }
+.sensencajo-input:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); }
+
+/* Modal.module.css */
+.sensencajo-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.sensencajo-modal-mask { position: absolute; inset: 0; backdrop-filter: var(--dsw-mask-blur); }
+.sensencajo-modal-mask::after { content: ''; position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); }
+.sensencajo-modal { box-sizing: border-box; position: relative; z-index: 1; display: flex; flex-direction: column; gap: 20px; width: min(560px, 100%); max-height: 100%; padding: 0 0 24px; overflow: hidden; border-radius: var(--dsw-radius-panel); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent); animation: sensencajo-enter 0.15s ease-in-out; }
+@keyframes sensencajo-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sensencajo-modal { animation: none; } }
+.sensencajo-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 24px 0; }
+.sensencajo-modal-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.sensencajo-modal-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+@media (hover: hover) { .sensencajo-modal-close:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.sensencajo-modal-body { display: flex; flex-direction: column; gap: 20px; min-height: 0; overflow: auto; padding: 0 24px; }
+.sensencajo-modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 24px; }
+.sensencajo-modal-footer > .sensencajo-failed { flex: 1; }
+
+/* Settings pages: GeneralSection.module.css (section, group, card) and PermissionRow.module.css (row). */
+.sensencajo-section { display: flex; flex-direction: column; gap: 28px; width: 100%; min-width: 0; padding: 8px 0; color: var(--dsw-alias-label-primary); }
+.sensencajo-section-title { margin: 0 0 -4px; font-size: 18px; line-height: 28px; font-weight: 500; }
+.sensencajo-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sensencajo-group-title { margin: 0; font-size: 13px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.sensencajo-card { min-width: 0; padding: 0 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); }
+.sensencajo-srow { display: flex; align-items: center; gap: 8px; padding: 16px 0; }
+.sensencajo-srow + .sensencajo-srow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.sensencajo-srow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 16px; }
+.sensencajo-srow-title { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.sensencajo-srow-desc, .sensencajo-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
+.sensencajo-footer { display: flex; align-items: center; gap: 8px; }
+.sensencajo-failed { margin: 0; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }
+
+/* PermissionRow.module.css .selector, opening Menu.module.css .list and .item */
+.sensencajo-selector { display: inline-flex; flex: none; align-items: center; gap: 12px; max-width: 280px; height: 36px; padding: 0 14px; border: none; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px; cursor: pointer; }
+.sensencajo-selector > span, .sensencajo-menu-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.sensencajo-selector > svg, .sensencajo-menu-item > svg { flex: none; }
+@media (hover: hover) { .sensencajo-selector:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); } }
+.sensencajo-menu { position: fixed; z-index: 1100; box-sizing: border-box; display: flex; flex-direction: column; min-width: 144px; max-width: min(360px, calc(100vw - 24px)); overflow: auto; padding: 4px; border-radius: var(--dsw-radius-lg); background: var(--dsw-menu-surface-fill); backdrop-filter: var(--dsw-menu-backdrop-filter); box-shadow: var(--dsw-elevation-prominent); }
+.sensencajo-menu-item { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 6px 8px; border: none; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; cursor: pointer; }
+.sensencajo-menu-item:focus-visible { outline: none; background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) { .sensencajo-menu-item:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 `
 
     const fill = (template, vars) => String(template).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
@@ -107,6 +153,8 @@ window.__ModuleLoader__.load({
       return fill(t(one ? `${key}One` : key), { n })
     }
     const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
+    /** A component's children as separate arguments, so React checks no keys it would not check in JSX. */
+    const kids = (children) => [].concat(children ?? [])
 
     function Icon(props) {
       const size = props?.size ?? 16
@@ -115,15 +163,32 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M5 6v4.5M5 8c0-1.5 1.5-2 3-2h3M5 8c2 0 4 0 6 2.5' }))
     }
 
-    /** The host's settings-outline artwork (dsh-client-ui-primitives icons/artwork.ts). */
-    function GearIcon() {
-      return h('svg', { viewBox: '.5 .5 15 15', width: 16, height: 16, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 },
-        h('path', { vectorEffect: 'non-scaling-stroke', d: 'M8 9.75C8.97 9.75 9.75 8.97 9.75 8C9.75 7.03 8.97 6.25 8 6.25C7.03 6.25 6.25 7.03 6.25 8C6.25 8.97 7.03 9.75 8 9.75Z' }),
-        h('path', {
-          vectorEffect: 'non-scaling-stroke', strokeMiterlimit: 10,
-          d: 'M13.01 7.79C12.95 7.89 12.92 7.94 12.92 8C12.92 8.05 12.95 8.1 13.01 8.21L13.98 9.83C14.05 9.93 14.08 9.98 14.08 10.04C14.08 10.09 14.05 10.14 13.98 10.24L13 11.88C12.95 11.97 12.92 12.02 12.87 12.05C12.83 12.07 12.77 12.07 12.66 12.07H10.67C10.56 12.07 10.5 12.07 10.46 12.1C10.41 12.12 10.38 12.17 10.33 12.27L9.34 13.91C9.28 14.01 9.25 14.06 9.21 14.08C9.16 14.11 9.11 14.11 9 14.11H7C6.89 14.11 6.84 14.11 6.79 14.08C6.75 14.06 6.72 14.01 6.66 13.91L5.67 12.27C5.62 12.17 5.59 12.12 5.54 12.1C5.5 12.07 5.44 12.07 5.33 12.07H3.34C3.23 12.07 3.17 12.07 3.13 12.05C3.08 12.02 3.05 11.97 3 11.88L2.02 10.24C1.96 10.14 1.93 10.09 1.93 10.04C1.93 9.98 1.96 9.93 2.02 9.83L2.99 8.21C3.05 8.1 3.08 8.05 3.08 8C3.08 7.94 3.05 7.89 2.99 7.79L2.02 6.17C1.96 6.07 1.93 6.02 1.93 5.96C1.93 5.91 1.96 5.86 2.02 5.76L3 4.12C3.05 4.03 3.08 3.98 3.13 3.95C3.17 3.93 3.23 3.93 3.34 3.93H5.33C5.44 3.93 5.5 3.93 5.54 3.9C5.59 3.88 5.62 3.83 5.67 3.73L6.66 2.09C6.72 1.99 6.75 1.94 6.79 1.92C6.84 1.89 6.89 1.89 7 1.89H9C9.11 1.89 9.16 1.89 9.21 1.92C9.25 1.94 9.28 1.99 9.34 2.09L10.33 3.73C10.38 3.83 10.41 3.88 10.46 3.9C10.5 3.93 10.56 3.93 10.67 3.93H12.66C12.77 3.93 12.83 3.93 12.87 3.95C12.92 3.98 12.95 4.03 13 4.12L13.98 5.76C14.05 5.86 14.08 5.91 14.08 5.96C14.08 6.02 14.05 6.07 13.98 6.17L13.01 7.79Z',
-        }))
-    }
+    // Host artwork from dsh-client-ui-primitives icons/artwork.ts.
+    const outline = (viewBox, size, ...d) => h('svg', { viewBox, width: size, height: size, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 },
+      d.map((path) => h('path', { key: path, vectorEffect: 'non-scaling-stroke', d: path })))
+    const CloseIcon = () => outline('0 0 16 16', 14, 'M2.5 2.5L13.5 13.5', 'M13.5 2.5L2.5 13.5')
+    const ChevronIcon = () => outline('1 1 14 14', 14, 'M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6')
+    const CheckIcon = () => outline('0 0 16 16', 14, 'M2.25 8.5L5.49732 11.7473C5.90519 12.1552 6.57263 12.1344 6.95426 11.7018L13.75 4')
+    const GearIcon = () => outline('.5 .5 15 15', 16,
+      'M8 9.75C8.97 9.75 9.75 8.97 9.75 8C9.75 7.03 8.97 6.25 8 6.25C7.03 6.25 6.25 7.03 6.25 8C6.25 8.97 7.03 9.75 8 9.75Z',
+      'M13.01 7.79C12.95 7.89 12.92 7.94 12.92 8C12.92 8.05 12.95 8.1 13.01 8.21L13.98 9.83C14.05 9.93 14.08 9.98 14.08 10.04C14.08 10.09 14.05 10.14 13.98 10.24L13 11.88C12.95 11.97 12.92 12.02 12.87 12.05C12.83 12.07 12.77 12.07 12.66 12.07H10.67C10.56 12.07 10.5 12.07 10.46 12.1C10.41 12.12 10.38 12.17 10.33 12.27L9.34 13.91C9.28 14.01 9.25 14.06 9.21 14.08C9.16 14.11 9.11 14.11 9 14.11H7C6.89 14.11 6.84 14.11 6.79 14.08C6.75 14.06 6.72 14.01 6.66 13.91L5.67 12.27C5.62 12.17 5.59 12.12 5.54 12.1C5.5 12.07 5.44 12.07 5.33 12.07H3.34C3.23 12.07 3.17 12.07 3.13 12.05C3.08 12.02 3.05 11.97 3 11.88L2.02 10.24C1.96 10.14 1.93 10.09 1.93 10.04C1.93 9.98 1.96 9.93 2.02 9.83L2.99 8.21C3.05 8.1 3.08 8.05 3.08 8C3.08 7.94 3.05 7.89 2.99 7.79L2.02 6.17C1.96 6.07 1.93 6.02 1.93 5.96C1.93 5.91 1.96 5.86 2.02 5.76L3 4.12C3.05 4.03 3.08 3.98 3.13 3.95C3.17 3.93 3.23 3.93 3.34 3.93H5.33C5.44 3.93 5.5 3.93 5.54 3.9C5.59 3.88 5.62 3.83 5.67 3.73L6.66 2.09C6.72 1.99 6.75 1.94 6.79 1.92C6.84 1.89 6.89 1.89 7 1.89H9C9.11 1.89 9.16 1.89 9.21 1.92C9.25 1.94 9.28 1.99 9.34 2.09L10.33 3.73C10.38 3.83 10.41 3.88 10.46 3.9C10.5 3.93 10.56 3.93 10.67 3.93H12.66C12.77 3.93 12.83 3.93 12.87 3.95C12.92 3.98 12.95 4.03 13 4.12L13.98 5.76C14.05 5.86 14.08 5.91 14.08 5.96C14.08 6.02 14.05 6.07 13.98 6.17L13.01 7.79Z')
+
+    /** Button.tsx: variant primary, outline or ghost; size md or sm. */
+    const Button = ({ variant = 'ghost', size, children, ...rest }) =>
+      h('button', { type: 'button', className: 'sensencajo-button', 'data-variant': variant, 'data-size': size, ...rest }, ...kids(children))
+
+    /** A settings row: the title and an optional hint on the left, the control on the right. */
+    const Row = ({ title, hint, children }) => h('div', { className: 'sensencajo-srow' },
+      h('div', { className: 'sensencajo-srow-text' },
+        h('div', { className: 'sensencajo-srow-title' }, title),
+        hint && h('p', { className: 'sensencajo-srow-desc' }, hint)),
+      ...kids(children))
+
+    /** A headed group of rows in a bordered card. */
+    const Group = ({ title, hint, children }) => h('section', { className: 'sensencajo-group' },
+      h('h3', { className: 'sensencajo-group-title' }, title),
+      hint && h('p', { className: 'sensencajo-hint' }, hint),
+      h('div', { className: 'sensencajo-card' }, ...kids(children)))
 
     /** Fetch the host's panel state now and every refreshMs while mounted; reload() fetches again now. */
     function usePanelState() {
@@ -164,22 +229,27 @@ window.__ModuleLoader__.load({
       return body
     }
 
-    /** A modal dialog inside the page: focus moves in and back, Tab stays inside, Escape or the backdrop closes it. */
-    function Modal({ titleId, title, onClose, children }) {
+    const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), textarea:not([disabled])'
+
+    /** Modal.tsx: title row with a close button, content, footer; focus moves in and back, Tab stays inside, Escape or the mask closes it. */
+    function Modal({ title, onClose, footer, children, t }) {
       const dialog = React.useRef(null)
       React.useEffect(() => {
         const opener = document.activeElement
-        dialog.current?.querySelector('select, input, button')?.focus()
+        dialog.current?.querySelector(`.sensencajo-modal-body :is(${FOCUSABLE})`)?.focus()
         return () => opener?.focus?.()
       }, [])
       const onKeyDown = (event) => {
-        if (event.key === 'Escape') {
+        // As the host's modal layer: a plain Escape closes once (not on key repeat, not mid-composition) and is
+        // prevented, so no document listener closes something else too.
+        if (event.key === 'Escape' && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent?.isComposing)) {
+          event.preventDefault()
           event.stopPropagation()
-          onClose()
+          if (!event.repeat) onClose()
           return
         }
         if (event.key !== 'Tab' || dialog.current === null) return
-        const items = [...dialog.current.querySelectorAll('button:not([disabled]), input, select')]
+        const items = [...dialog.current.querySelectorAll(FOCUSABLE)]
         if (items.length === 0) return
         const [first, last] = [items[0], items[items.length - 1]]
         if (event.shiftKey && document.activeElement === first) {
@@ -190,10 +260,78 @@ window.__ModuleLoader__.load({
           first.focus()
         }
       }
-      return h('div', { className: 'sensencajo-modal-root', onKeyDown, onMouseDown: (event) => { if (event.target === event.currentTarget) onClose() } },
-        h('div', { className: 'sensencajo-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, ref: dialog },
-          h('h2', { id: titleId }, title),
-          children))
+      return h('div', { className: 'sensencajo-modal-root', role: 'presentation', onKeyDown },
+        h('div', { className: 'sensencajo-modal-mask', 'aria-hidden': true, onClick: onClose }),
+        h('div', { className: 'sensencajo-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, ref: dialog },
+          h('div', { className: 'sensencajo-modal-header' },
+            h('h2', { className: 'sensencajo-modal-title' }, title),
+            h('button', { type: 'button', className: 'sensencajo-modal-close', 'aria-label': t('close'), onClick: onClose }, h(CloseIcon))),
+          h('div', { className: 'sensencajo-modal-body' }, ...kids(children)),
+          h('div', { className: 'sensencajo-modal-footer' }, ...kids(footer))))
+    }
+
+    /** Menu.tsx behind the host's pill selector: arrows, Home and End move, Enter or Tab picks, Escape or Shift+Tab closes back to the pill. */
+    function Dropdown({ label, value, options, onChange }) {
+      const [place, setPlace] = React.useState(null)
+      const trigger = React.useRef(null)
+      const list = React.useRef(null)
+      const close = (refocus) => {
+        setPlace(null)
+        if (refocus) trigger.current?.focus()
+      }
+      const open = (event) => {
+        // Fixed under the pill, right edges aligned: a dialog's or a settings page's scroll box cannot clip it.
+        const rect = event.currentTarget.getBoundingClientRect()
+        setPlace({ top: rect.bottom + 4, right: Math.max(12, window.innerWidth - rect.right), maxHeight: Math.max(120, window.innerHeight - rect.bottom - 16) })
+      }
+      const isOpen = place !== null
+      React.useEffect(() => {
+        if (!isOpen) return undefined
+        ;(list.current?.querySelector('[aria-checked="true"]') ?? list.current?.querySelector('button'))?.focus()
+        const away = (event) => { if (!list.current?.contains(event.target) && !trigger.current?.contains(event.target)) close(false) }
+        const moved = (event) => { if (!list.current?.contains(event.target)) close(false) }
+        document.addEventListener('mousedown', away, true)
+        document.addEventListener('scroll', moved, true)
+        window.addEventListener('resize', moved)
+        return () => {
+          document.removeEventListener('mousedown', away, true)
+          document.removeEventListener('scroll', moved, true)
+          window.removeEventListener('resize', moved)
+        }
+      }, [isOpen])
+      const onMenuKey = (event) => {
+        const items = [...list.current.querySelectorAll('[role="menuitemradio"]')]
+        const at = items.indexOf(document.activeElement)
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key]
+        if (to !== undefined) {
+          event.preventDefault()
+          items.at(to % items.length)?.focus()
+        } else if ((event.key === 'Escape' && !event.shiftKey) || (event.key === 'Tab' && event.shiftKey)) {
+          event.preventDefault()
+          event.stopPropagation()
+          close(true)
+        } else if (event.key === 'Tab') {
+          event.preventDefault()
+          items[at]?.click()
+        }
+      }
+      const current = options.find((option) => option.id === value)
+      return [
+        h('button', {
+          key: 'pill', type: 'button', className: 'sensencajo-selector', ref: trigger,
+          'aria-haspopup': 'menu', 'aria-expanded': String(isOpen), 'aria-label': `${label}: ${current?.label ?? ''}`,
+          onClick: (event) => (isOpen ? close(false) : open(event)),
+        }, h('span', null, current?.label ?? ''), h(ChevronIcon)),
+        isOpen && h('div', { key: 'menu', className: 'sensencajo-menu', role: 'menu', 'aria-label': label, ref: list, style: place, onKeyDown: onMenuKey },
+          options.map((option) => h('button', {
+            key: `option:${option.id}`, type: 'button', role: 'menuitemradio', 'aria-checked': String(option.id === value), tabIndex: -1,
+            className: 'sensencajo-menu-item',
+            onClick: () => {
+              close(true)
+              if (option.id !== value) onChange(option.id)
+            },
+          }, h('span', null, option.label), option.id === value && h(CheckIcon)))),
+      ]
     }
 
     const modelKey = (selection) => (selection?.model ? JSON.stringify([selection.provider, selection.model]) : '')
@@ -205,35 +343,33 @@ window.__ModuleLoader__.load({
       return trimmed === '' ? { provider: '', model: '' } : { provider: slash === -1 ? '' : trimmed.slice(0, slash), model: slash === -1 ? trimmed : trimmed.slice(slash + 1) }
     }
 
-    /** A model picker over the live catalog with an inherit option, or a text field when the catalog is unavailable. */
+    /** A model row: a dropdown over the live catalog with an inherit option, or a text field when the catalog is unavailable. */
     function ModelField({ label, value, models, onChange, t }) {
       if (models?.error !== undefined) {
-        return h('label', { className: 'sensencajo-field' }, label,
-          h('input', { value: value.model ? `${value.provider}/${value.model}` : '', placeholder: t('modelText'), onChange: (event) => onChange(parseModelText(event.target.value)) }),
-          h('span', { className: 'sensencajo-hint' }, fill(t('catalogUnavailable'), { reason: models.error })))
+        return h(Row, { title: label, hint: fill(t('catalogUnavailable'), { reason: models.error }) },
+          h('input', {
+            className: 'sensencajo-input', 'aria-label': label, value: value.model ? `${value.provider}/${value.model}` : '', placeholder: t('modelText'),
+            onChange: (event) => onChange(parseModelText(event.target.value)),
+          }))
       }
       const listed = Array.isArray(models) ? models : []
       const current = modelKey(value)
-      const missing = current !== '' && !listed.some((m) => modelKey(m) === current)
-      return h('label', { className: 'sensencajo-field' }, label,
-        h('select', { value: current, onChange: (event) => onChange(parseModelKey(event.target.value)) },
-          h('option', { value: '' }, t('inheritModel')),
-          missing && h('option', { value: current }, fill(t('notInList'), { value: `${value.provider} / ${value.model}` })),
-          listed.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, `${m.provider} / ${m.model}`))))
+      const options = [{ id: '', label: t('inheritModel') }]
+      if (current !== '' && !listed.some((m) => modelKey(m) === current)) options.push({ id: current, label: fill(t('notInList'), { value: `${value.provider} / ${value.model}` }) })
+      for (const m of listed) options.push({ id: modelKey(m), label: `${m.provider} / ${m.model}` })
+      return h(Row, { title: label }, h(Dropdown, { label, value: current, options, onChange: (key) => onChange(parseModelKey(key)) }))
     }
 
     function PresetField({ value, presets, onChange, t }) {
       if (presets?.error !== undefined) {
-        return h('label', { className: 'sensencajo-field' }, t('presetLabel'),
-          h('input', { value, onChange: (event) => onChange(event.target.value.trim()) }),
-          h('span', { className: 'sensencajo-hint' }, fill(t('presetsUnavailable'), { reason: presets.error })))
+        return h(Row, { title: t('presetLabel'), hint: fill(t('presetsUnavailable'), { reason: presets.error }) },
+          h('input', { className: 'sensencajo-input', 'aria-label': t('presetLabel'), value, onChange: (event) => onChange(event.target.value.trim()) }))
       }
       const listed = Array.isArray(presets) ? presets : []
-      return h('label', { className: 'sensencajo-field' }, t('presetLabel'),
-        h('select', { value, onChange: (event) => onChange(event.target.value) },
-          h('option', { value: '' }, t('inheritPreset')),
-          value !== '' && !listed.some((p) => p.id === value) && h('option', { value }, fill(t('notInList'), { value })),
-          listed.map((p) => h('option', { key: p.id, value: p.id }, p.name))))
+      const options = [{ id: '', label: t('inheritPreset') }]
+      if (value !== '' && !listed.some((p) => p.id === value)) options.push({ id: value, label: fill(t('notInList'), { value }) })
+      for (const p of listed) options.push({ id: p.id, label: p.name })
+      return h(Row, { title: t('presetLabel') }, h(Dropdown, { label: t('presetLabel'), value, options, onChange }))
     }
 
     const sameModel = (a, b) => (a?.provider ?? '') === (b?.provider ?? '') && (a?.model ?? '') === (b?.model ?? '')
@@ -251,6 +387,10 @@ window.__ModuleLoader__.load({
       return changes
     }
 
+    /** The defaults that differ from `before`. */
+    const defaultChanges = (before, form) => Object.fromEntries(Object.entries(form).filter(([key, value]) =>
+      (key === 'defaultPreset' ? value !== before[key] : !sameModel(value, before[key]))))
+
     /** The model catalog and preset list for the dropdowns; each is { error } when its route fails. */
     function useChoices() {
       const [models, setModels] = React.useState(undefined)
@@ -262,43 +402,25 @@ window.__ModuleLoader__.load({
       return { models, presets }
     }
 
-    /** POST `body(changes)` to `url`: closes on success, stays open on a failure or a warning so the reason is seen. */
-    function useSave(url, onSaved, onClose) {
-      const [saving, setSaving] = React.useState(false)
-      const [error, setError] = React.useState(undefined)
-      const save = async (changes, body) => {
-        if (Object.keys(changes).length === 0) return onClose()
-        setSaving(true)
-        setError(undefined)
+    /** POST `body` as JSON to `url`; resolves to the reply, or undefined after a refusal, which `state.error` holds. */
+    function useSave(url) {
+      const [state, setState] = React.useState({ saving: false })
+      const save = async (body) => {
+        setState({ saving: true })
         try {
           const response = await fetch(url, {
             method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
           })
           const reply = await response.json().catch(() => ({}))
           if (!response.ok) throw new Error(reply.error ?? `HTTP ${response.status}`)
-          onSaved()
-          if (reply.warning !== undefined) {
-            setError({ warning: reply.warning })
-            setSaving(false)
-            return
-          }
-          onClose()
+          setState({ saving: false, done: true, warning: reply.warning })
+          return reply
         } catch (e) {
-          setError(String(e?.message ?? e))
-          setSaving(false)
+          setState({ saving: false, error: String(e?.message ?? e) })
+          return undefined
         }
       }
-      return { saving, error, save }
-    }
-
-    function Footer({ saving, error, onClose, onSave, t }) {
-      return [
-        error && h('div', { key: 'error', className: 'sensencajo-error', role: 'alert' },
-          error.warning === undefined ? fill(t('saveFailed'), { reason: error }) : fill(t('savedWithWarning'), { warning: error.warning })),
-        h('div', { key: 'actions', className: 'sensencajo-actions' },
-          h('button', { type: 'button', className: 'sensencajo-button', onClick: onClose }, t('cancel')),
-          h('button', { type: 'button', className: 'sensencajo-button', 'data-primary': '', disabled: saving, onClick: onSave }, saving ? t('saving') : t('save'))),
-      ]
+      return [state, save]
     }
 
     function SettingsModal({ project: polled, onClose, onSaved, t }) {
@@ -308,58 +430,82 @@ window.__ModuleLoader__.load({
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, memory: project.memory, dirs: project.dirs, newDir: '',
       }))
-      const { saving, error, save } = useSave('/sensencajo/project', onSaved, onClose)
+      const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
       const addDir = () => {
         const dir = form.newDir.trim()
         if (dir !== '' && !form.dirs.includes(dir)) set({ dirs: [...form.dirs, dir], newDir: '' })
       }
-      const onSave = () => {
+      const onSave = async () => {
         const changes = changesOf(project, form)
-        return save(changes, { id: project.id, changes })
+        if (Object.keys(changes).length === 0) return onClose()
+        const reply = await save({ id: project.id, changes })
+        if (reply === undefined) return undefined
+        onSaved()
+        // A warning (the coordinator kept its model) keeps the dialog open so it is read.
+        return reply.warning === undefined ? onClose() : undefined
       }
-      return h(Modal, { titleId: `sensencajo-settings-${project.id}`, title: fill(t('settingsOf'), { name: project.name }), onClose },
-        h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
-        h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, onChange: (coordinatorModel) => set({ coordinatorModel }), t }),
-        h(PresetField, { value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
-        h('label', { className: 'sensencajo-field' }, t('memoryPath'),
-          h('input', { value: form.memory, onChange: (event) => set({ memory: event.target.value }) }),
-          h('span', { className: 'sensencajo-hint' }, t('memoryHint'))),
-        h('div', { className: 'sensencajo-field', role: 'group', 'aria-label': t('dirsLabel') }, t('dirsLabel'),
-          form.dirs.map((dir) => h('div', { key: dir, className: 'sensencajo-dir' },
-            h('span', { title: dir }, dir),
-            h('button', {
-              type: 'button', className: 'sensencajo-button', disabled: form.dirs.length === 1, 'aria-label': fill(t('removeDir'), { dir }),
+      const message = state.error !== undefined ? fill(t('saveFailed'), { reason: state.error })
+        : state.warning !== undefined ? fill(t('savedWithWarning'), { warning: state.warning }) : undefined
+      const footer = [
+        message && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, message),
+        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
+        h(Button, { key: 'save', variant: 'primary', disabled: state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),
+      ]
+      return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, t },
+        h(Group, { title: t('models') },
+          h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
+          h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, onChange: (coordinatorModel) => set({ coordinatorModel }), t })),
+        h(Group, { title: t('projectGroup') },
+          h(PresetField, { value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
+          h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
+        h(Group, { title: t('dirsLabel') },
+          form.dirs.map((dir) => h(Row, { key: dir, title: dir },
+            h(Button, {
+              size: 'sm', variant: 'outline', disabled: form.dirs.length === 1, 'aria-label': fill(t('removeDir'), { dir }),
               onClick: () => set({ dirs: form.dirs.filter((d) => d !== dir) }),
-            }, '×'))),
-          h('div', { className: 'sensencajo-row' },
+            }, t('remove')))),
+          h('div', { key: 'add', className: 'sensencajo-srow' },
             h('input', {
-              value: form.newDir, placeholder: t('dirPlaceholder'), 'aria-label': t('dirPlaceholder'),
+              className: 'sensencajo-input', 'data-grow': '', value: form.newDir, placeholder: t('dirPlaceholder'), 'aria-label': t('dirPlaceholder'),
               onChange: (event) => set({ newDir: event.target.value }),
               onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); addDir() } },
             }),
-            h('button', { type: 'button', className: 'sensencajo-button', onClick: addDir }, t('addDir')))),
-        h(Footer, { saving, error, onClose, onSave, t }))
+            h(Button, { size: 'sm', variant: 'outline', onClick: addDir }, t('addDir')))))
     }
 
-    /** The values new projects copy; existing projects keep theirs. */
-    function DefaultsModal({ defaults: polled, onClose, onSaved, t }) {
-      const [defaults] = React.useState(polled)
+    /** DSH Settings › Sensencajo: the values new projects copy; existing projects keep theirs. */
+    function DefaultsSection({ t }) {
+      const [loaded, setLoaded] = React.useState({})
+      const [form, setForm] = React.useState(undefined)
       const { models, presets } = useChoices()
-      const [form, setForm] = React.useState(() => ({ ...defaults }))
-      const { saving, error, save } = useSave('/sensencajo/defaults', onSaved, onClose)
+      const [state, save] = useSave('/sensencajo/defaults')
+      React.useEffect(() => {
+        getJson('/sensencajo/state').then(
+          (data) => { setLoaded({ defaults: data.defaults }); setForm(data.defaults) },
+          (e) => setLoaded({ error: String(e?.message ?? e) }))
+      }, [])
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
-      const onSave = () => {
-        const changes = Object.fromEntries(Object.entries(form).filter(([key, value]) =>
-          (key === 'defaultPreset' ? value !== defaults[key] : !sameModel(value, defaults[key]))))
-        return save(changes, { changes })
+      const changes = form === undefined ? {} : defaultChanges(loaded.defaults, form)
+      const dirty = Object.keys(changes).length > 0
+      const onSave = async () => {
+        const saved = form
+        if (await save({ changes }) !== undefined) setLoaded({ defaults: saved })
       }
-      return h(Modal, { titleId: 'sensencajo-defaults', title: t('defaults'), onClose },
-        h('span', { className: 'sensencajo-hint' }, t('defaultsHint')),
-        h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
-        h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
-        h(PresetField, { value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t }),
-        h(Footer, { saving, error, onClose, onSave, t }))
+      return h('div', { className: 'sensencajo-section' },
+        h('style', null, CSS),
+        h('h2', { className: 'sensencajo-section-title' }, t('title')),
+        loaded.error !== undefined && h('p', { className: 'sensencajo-failed', role: 'alert' }, fill(t('loadFailed'), { reason: loaded.error })),
+        loaded.error === undefined && form === undefined && h('p', { className: 'sensencajo-hint' }, t('loading')),
+        form !== undefined && h(Group, { title: t('defaults'), hint: t('defaultsHint') },
+          h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
+          h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
+          h(PresetField, { value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t })),
+        form !== undefined && h('div', { className: 'sensencajo-footer' },
+          h(Button, { variant: 'primary', disabled: !dirty || state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),
+          state.error !== undefined && h('p', { className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
+          state.done && !dirty && h('p', { className: 'sensencajo-hint', role: 'status' }, t('saved'))))
     }
 
     function Thread({ thread, t }) {
@@ -380,7 +526,7 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = React.useState(false)
       return [
         h('button', { key: 'toggle', type: 'button', className: 'sensencajo-toggle', 'aria-expanded': String(open), onClick: () => setOpen(!open) }, label),
-        open && h('div', { key: 'list' }, children),
+        open && h('div', { key: 'list' }, ...kids(children)),
       ]
     }
 
@@ -397,9 +543,8 @@ window.__ModuleLoader__.load({
           h('span', { className: 'sensencajo-chip' }, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
           h('span', { className: 'sensencajo-chip' }, project.model ?? t('modelInherit')),
           h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: plural(t, 'threads', threads.length), working, idle: threads.length - working })),
-          h('button', {
-            type: 'button', className: 'sensencajo-icon-button', 'aria-label': fill(t('settingsOf'), { name: project.name }),
-            'aria-haspopup': 'dialog', onClick: () => setEditing(true),
+          h(Button, {
+            size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setEditing(true),
           }, h(GearIcon), t('settings'))),
         editing && h(SettingsModal, { project, onClose: () => setEditing(false), onSaved: reload, t }),
         project.coordinator
@@ -415,20 +560,16 @@ window.__ModuleLoader__.load({
 
     function Page({ t }) {
       const { data, error, loading, reload } = usePanelState()
-      const [editingDefaults, setEditingDefaults] = React.useState(false)
       const projects = data?.projects ?? []
       const threads = projects.flatMap((p) => p.threads).filter((thread) => !ARCHIVED.has(thread.state))
       return h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
-        h('div', { className: 'sensencajo-header' },
-          h('h1', null, t('title')),
-          data && h('button', {
-            type: 'button', className: 'sensencajo-icon-button', 'aria-haspopup': 'dialog', onClick: () => setEditingDefaults(true),
-          }, h(GearIcon), t('globalSettings'))),
-        editingDefaults && h(DefaultsModal, { defaults: data.defaults, onClose: () => setEditingDefaults(false), onSaved: reload, t }),
+        h('h1', null, t('title')),
         data && h('div', { className: 'sensencajo-caption' }, fill(t('summary'), {
           projects: plural(t, 'projects', projects.length), threads: plural(t, 'threads', threads.length), working: threads.filter((x) => x.state === 'working').length,
         })),
+        // No client service opens DSH Settings at a section (0008 row 5), so the page says where the defaults live.
+        data && h('div', { className: 'sensencajo-caption' }, t('defaultsWhere')),
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
         loading && !data && !error && h('div', { className: 'sensencajo-note' }, t('loading')),
         data && projects.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
@@ -446,6 +587,11 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main', key: NS, locale: NS, inject: () => ({ t }),
         }, Page))
+        // After the built-in pages (account -10 to remote-connection 25).
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section', id: NS, order: 50, label: () => t('title'), locale: NS, inject: () => ({ t }),
+        }, DefaultsSection))
+        ctx.slots.inject('settings.section.icon', () => ctx.slots.register({ name: 'settings.section.icon', id: NS }, Icon))
       },
     }
   },
