@@ -1,0 +1,173 @@
+# telltale: the log of phase 1 of spec 0003: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 3
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T00:59:52Z"
+  plan: |-
+    Files:
+    - store.js: export writeAtomic(file, text) (mkdir parent, temporary file, rename), used by openStore and the memory writes (row 2). parseCommand gains 'project edit <projectId> [name=] [provider=] [model=] [effort=] [preset=] [memory=]' (row 6: key=value) and 'memory set|append <projectId> <text>', the text taken verbatim from the raw input so newlines survive (rows 3, 4). Pure datedLine(text, date) builds the appended line (row 4).
+    - index.js: editProject merges the named fields over the project and threadDefaults, validates a non-empty model through modelOptions (catalogRejects, row 1; 0001 row 7 LOCKED), then saves (row 2). setMemory writes the text cut at memoryMaxChars with the injection marker (row 3); appendMemory reads the file (missing: empty), adds one dated line, writes, and warns when the file passes memoryMaxChars (rows 4, 7). Coordinators get sensencajo_memory_append {text} beside the spawn tool, through the same equip path (row 5; 0002 rows 1, 8).
+    - test/sensencajo.test.js: parse, edit (fields kept, model refused, new thread on the edited model), memory set/append (cut, dated line, next session's injection), coordinator tool.
+    Unsettled by the spec (logged as reached): a renamed project keeps its id, so branches and thread records stay valid; editing memory= points at another file and moves nothing; effort is editable with the model; preset is checked at spawn, as for project add; the dated line is '- YYYY-MM-DD: text' with a UTC date and the text's newlines joined by spaces; coordinatorDefaults are not edited here although 0002 row 17 points at this spec. None is load-bearing: ready.
+- n: 2
+  decision: 5
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T01:00:09Z"
+  attempt: 1
+  claim: |-
+    The summary has a thread persist its outcome into memory, but slash commands are user-only and a memory tool on threads would make memory a channel from one thread to the next, against spec 0002 row 1 (LOCKED); the coordinator already receives every thread's result
+  evidence: ".telltale/specs/0003-project-management/design.md:14-16"
+  action: decided
+  proposal: |-
+    ASSUMED: users write memory with '/sensencajo memory set|append <projectId> <text>'; agents write it only through sensencajo_memory_append {text}, registered on coordinator sessions beside the spawn tool, which appends one dated line to its project's memory.
+  options:
+  - |-
+    the tool on every session inside a project dir, threads included: matches the summary's wording, against 0002 row 1
+  - "commands only: no agent writes memory"
+  lean: an append-only tool on coordinator sessions only
+- n: 3
+  decision: 6
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T01:00:09Z"
+  attempt: 1
+  claim: |-
+    M5a writes '--model deepseek-flash --provider deepseek-account', but project add, which the same command family uses, takes key=value
+  evidence: ".telltale/specs/0003-project-management/design.md:35-36"
+  action: decided
+  proposal: |-
+    ASSUMED: project edit takes key=value options like project add: '/sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]'; an empty value clears model, provider, effort or preset.
+  options:
+  - "--key value, as M5a shows: a second grammar beside project add's"
+  - "both spellings: two grammars to parse and document"
+  lean: "key=value, as project add"
+- n: 4
+  decision: 7
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T01:00:09Z"
+  attempt: 1
+  claim: |-
+    Injection keeps the first memoryMaxChars characters, so once appends push the file past that bound the newest lines are the ones left out
+  evidence: index.js:48-63
+  action: decided
+  proposal: |-
+    ASSUMED: memory append writes the line even when the file is then longer than memoryMaxChars, and its reply says the injected memory is cut there and the newest lines are not injected until memory set condenses the file.
+  options:
+  - |-
+    refuse the append past the limit: an agent cannot record more until a user condenses
+  - "inject the tail instead of the head: changes 0001 row 20"
+  lean: append anyway and say so in the reply
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:00:09Z"
+  attempt: 1
+  claim: |-
+    The spec lists name, model, provider, preset and memory for project edit without saying what a rename or a new memory path does to existing data
+  evidence: ".telltale/specs/0003-project-management/design.md:4-6"
+  action: decided
+  proposal: |-
+    ASSUMED: project edit changes name, provider, model, effort, preset and memory; a renamed project keeps its id, so branches, thread records and the memory directory stay valid; a new memory path is only recorded, and no file is moved or created.
+  options:
+  - |-
+    rename the id with the name: breaks recorded threads, branches and the memory directory
+  - |-
+    move the memory file to the new path: a file operation the user did not ask for
+  lean: "keep the id; record the path only"
+- n: 6
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:00:09Z"
+  attempt: 1
+  claim: The spec asks for a dated line without its format
+  evidence: ".telltale/specs/0003-project-management/design.md:31"
+  action: departed
+  proposal: |-
+    ASSUMED: memory append adds '- YYYY-MM-DD: <text>' with the UTC date, the text's line breaks joined by spaces, on a line of its own at the end of the file.
+  options:
+  - |-
+    keep the text's line breaks: one entry spans several lines and is no longer a line
+  lean: one markdown list line with a UTC date
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:00:09Z"
+  attempt: 1
+  claim: |-
+    Spec 0002 row 17 sends changing or clearing a coordinator to this spec, but this spec's scope names only name, model, preset and memory
+  evidence: ".telltale/specs/0002-coordinator/decisions.yaml:234"
+  action: decided
+  proposal: |-
+    ASSUMED: project edit does not change coordinatorDefaults or the coordinator session; a running coordinator keeps the model and preset its session recorded, and replacing a coordinator waits for a spec that owns coordinator lifecycle.
+  options:
+  - |-
+    coordinator-model=, coordinator-preset= and coordinator=none on project edit: changes nothing in a running session, and clearing orphans it
+  lean: leave coordinators out of project edit
+- n: 8
+  decision: 1
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-16T01:05:25Z"
+  attempt: 1
+  claim: |-
+    project edit broke row 1 three ways: with an empty model, modelOptions returned before catalogRejects, so provider=nope and effort=bogus were stored; every edit re-validated the stored model, so a rename alone was refused once the catalog dropped it; and the write merged threadDefaults again after the catalog await, so two concurrent edits could store a pair nobody checked
+  evidence: index.js:112-130
+  action: departed
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:05:25Z"
+  attempt: 1
+  claim: |-
+    The memory file may be a link into a repository; replacing it by rename turned the link into a regular file, left its target stale, and reset the file mode
+  evidence: store.js:8-14
+  action: decided
+  proposal: |-
+    ASSUMED: memory and store writes go to the file's real path, keep an existing file's mode, and stay atomic (temporary file beside the target, then rename); a symlinked memory file stays a link and its target receives the text.
+  options:
+  - "write in place without rename: a crash mid-write leaves a torn file"
+  lean: resolve the link, keep the mode, rename
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:05:25Z"
+  attempt: 1
+  claim: |-
+    Row 1 refuses an unknown provider or effort, but with no model those fields select nothing; and the edit grammar left provider and effort stored beside an empty model
+  evidence: index.js:112-130
+  action: decided
+  proposal: |-
+    ASSUMED: project edit validates provider, model and effort only when one of them is named; model= returns to the default model and clears provider and effort; naming a provider or effort with an empty model is refused; two edits that overlap on these fields refuse the later one instead of storing an unchecked pair.
+  options:
+  - |-
+    validate the stored selection on every edit: a rename fails once the catalog drops the model
+  lean: validate only what the edit names
+- n: 11
+  decision: 1
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-16T01:06:28Z"
+  attempt: 1
+  claim: |-
+    after the review fix, project edit validates provider, model and effort only when the edit names one, refuses a provider or effort beside an empty model, and refuses the later of two overlapping edits; the test refuses effort=bogus and provider=nope, accepts a rename after the catalog drops the stored model, and fails when either guard is removed
+  evidence: |-
+    `node --test --test-name-pattern='project edit' test/` ✔ project edit changes only named fields and refuses an unknown model; memory set/append feed the next session (9.206583ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 12
+  at: "2026-12-16T01:06:28Z"
+  note: |-
+    Review findings kept as built: (a) an empty name= or memory= is refused, since a project needs both; (b) refusals that are not the catalog's own, 'sets model without a provider' and 'no model catalog is available', keep their messages, and the catalog's message is prefixed with the project id; (c) names are whitespace tokens like every option, so a name with spaces cannot be set, and a name is not slug-checked because the id never changes; (d) the memory tool's description names the project as it was when the coordinator was equipped, so a rename shows there only after the coordinator is next created or resumed. Fixed alongside: the over-limit reply no longer tells a coordinator to run memory set, which no agent can; it says a user condenses it with /sensencajo memory set.
+- n: 13
+  at: "2026-12-16T01:06:28Z"
+  review: |-
+    17 findings: 7 fixed (row 1 refuses provider/effort and validates only named fields p1#8/p1#10/p1#11, overlapping edits refused p1#10, symlinked memory kept p1#9, over-limit reply wording, edit tests for provider/effort, M5b test through a spawned thread), 4 logged (note p1#12), 6 already logged (p1#2, p1#3, p1#5, p1#6, p1#7)

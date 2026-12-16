@@ -57,3 +57,24 @@ entries:
   at: "2026-12-16T00:51:12Z"
   note: |-
     Correction to p0#4: the in-memory capture is index.js:290-307 (the session/event listener), not 302-318.
+- n: 6
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:02:04Z"
+  attempt: 1
+  claim: |-
+    spec 0003 phase 1 changed index.js and appends no session event: project edits go to store.json and memory writes to the memory file
+  evidence: "`grep -c 'append(\\|appendPluginRecord' index.js` 0"
+  action: decided
+- n: 7
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:02:04Z"
+  attempt: 1
+  claim: |-
+    spec 0003 phase 1's project edit validates the merged threadDefaults through modelOptions (catalogRejects for an override, the live default for an empty model); the test refuses model=nope, spawns on the edited model, and returns to the default after model=
+  evidence: |-
+    `node --test --test-name-pattern='project edit|model override' test/` ✔ a model override is validated against the live catalog at spawn (3.041266ms) ✔ project edit changes only named fields and refuses an unknown model; memory set/append feed the next session (5.034117ms) ℹ pass 2 ℹ fail 0
+  action: decided

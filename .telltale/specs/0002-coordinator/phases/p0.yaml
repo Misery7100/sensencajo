@@ -1,0 +1,29 @@
+# telltale: the log of spec 0002 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 2
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:02:04Z"
+  attempt: 1
+  claim: |-
+    spec 0003 phase 1 added sensencajo_memory_append beside the spawn tool on coordinator sessions only; threads still get no tool and stay denied session_send_message, so memory is written by the hub, not passed from thread to thread
+  evidence: |-
+    `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (27.52859ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 2
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:02:05Z"
+  attempt: 1
+  claim: |-
+    spec 0003 phase 1 left the wake path unchanged; the coordinator test still sends one report per turn and finds lastReportedTurn in store.json at the moment of the wake
+  evidence: |-
+    `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (27.52859ms) ℹ pass 1 ℹ fail 0
+  action: decided
