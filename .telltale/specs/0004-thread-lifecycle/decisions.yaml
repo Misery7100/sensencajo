@@ -1,0 +1,108 @@
+# telltale: the graded decision rows of spec 0004. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 4
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    Sensencajo never removes a thread's worktree or branch itself and never runs a Git command that deletes one. Reclaiming a worktree is DSH's archive cleanup (@deepseek-ai/dsh-experimental-worktree), which removes the checkout the session created only when its retainOnArchive config is false, no other live session uses the checkout, and git status shows no tracked changes or untracked files; it never forces and never deletes the branch.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    thread archive calls ctx.get('workspaceRegistry').archiveSession(sessionId, options), the same archive as DSH's sidebar action: the session then takes no model step until unarchived, and its agent is not disposed. Without the workspaceRegistry service, archive is refused with 'archiving a thread needs the workspaceRegistry service'.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A thread's archived state is not stored: it reads archived while its session id is in workspaceRegistry.archivedSessionIds, so archiving or unarchiving from DSH's sidebar shows in the panel. The thread record stays in store.json after archive, so nextThreadName never reuses its branch name.
+  paths:
+  - index.js
+  - store.js
+- id: 4
+  grade: OPEN
+  text: What resolve means.
+  paths:
+  - index.js
+  options:
+  - |-
+    label until reopen: store state 'resolved'; it stays until a 'thread reopen <id>' verb clears it. A third verb, and the row reads 'resolved' even while the thread runs again
+  - |-
+    label that clears itself: store state 'resolved' (session and worktree untouched); the thread's next turn start deletes it, so messaging a resolved thread reopens it. One branch in the existing agent event listener, no reopen verb
+  - |-
+    no resolve: archive only. Nothing to mark a thread done while keeping its worktree for review
+  lean: label that clears itself
+- id: 5
+  grade: OPEN
+  text: Archiving a thread that is still working.
+  paths:
+  - index.js
+  - client.js
+  options:
+  - |-
+    refuse unless stop: archiveSession without stopActivity; DSH's refusal is replied as 'thread <id> is still working (<activity>); add stop to stop it and archive'; 'thread archive <id> stop' and the panel's 'Stop and archive' pass stopActivity: true
+  - |-
+    always stop: every archive passes stopActivity: true, so one click cancels a running turn and discards queued input
+  - "always refuse: the user stops the turn in DSH first"
+  lean: refuse unless stop
+- id: 6
+  grade: OPEN
+  text: "How archive reports what DSH's cleanup did with the worktree."
+  paths:
+  - index.js
+  options:
+  - |-
+    status only: wait up to 10 s on worktrees.cleanupOf for the attempt to settle and reply 'worktree removed', 'worktree kept at <path>', 'worktree cleanup failed; branch <branch> kept' or 'worktree cleanup still running'
+  - |-
+    status and reason: as status only, and when kept run one read-only 'git -C <worktree> status --porcelain': output adds 'it has uncommitted changes', none adds 'retainOnArchive is on or another session uses it'. One subprocess per kept archive
+  - |-
+    background only: reply at once 'worktree cleanup runs in the background'; only the panel shows the result
+  lean: status and reason
+- id: 7
+  grade: OPEN
+  text: Who can resolve and archive a thread.
+  paths:
+  - index.js
+  - client.js
+  options:
+  - |-
+    command and panel: '/sensencajo thread resolve|archive' and the panel's buttons (owner only); the coordinator gets no tool
+  - |-
+    also the coordinator: a sensencajo_close_thread tool beside its spawn tool. Widens 0002 row 1's hub-and-spoke contract
+  - "panel only: no command verbs"
+  lean: command and panel
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Command grammar: '/sensencajo thread resolve <sessionId>' and '/sensencajo thread archive <sessionId> [stop]'. resolve and archive as the word after thread are verbs, so a project whose id is resolve or archive cannot receive threads through the command (the panel's New thread still works). Only a session id is accepted; an id that is not a thread is refused with 'unknown thread <id>', and a coordinator's id with 'session <id> is a coordinator, not a thread'.
+  paths:
+  - store.js
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    Each open thread row has 'Resolve' and 'Archive' ghost buttons with text labels beside Copy ID, shown the same way (hover, keyboard focus, always on touch screens). Archive opens a confirm dialog: 'Archive <task>? Its worktree is removed if it has no uncommitted changes; the branch <branch> is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.' with Cancel and Archive, plus 'Stop and archive' while the thread is working. Resolved and archived rows sit in the card's collapsed section; an archived row's line 2 reads 'archived · worktree removed' or 'archived · worktree kept'.
+  paths:
+  - client.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/thread/resolve takes { sessionId } and POST /sensencajo/thread/archive takes { sessionId, stop? }, both through jsonPost (owner only, JSON only, 64 KiB), and answer { ok, text } with the command's reply or 400 { error }; any other body shape is refused with 'body must be { sessionId }' or 'body must be { sessionId, stop? }'.
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    wake treats an archived coordinator (its id in workspaceRegistry.archivedSessionIds) like a missing one: it skips the report and logs once per project per host run, since DSH's archived-session gate would block the follow-up without a sound.
+  paths:
+  - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    panelState reports each archived thread's worktree as kept or removed from whether its worktree directory exists on disk (existsSync), not from worktrees.cleanupOf, whose attempts do not survive a host restart.
+  paths:
+  - index.js
