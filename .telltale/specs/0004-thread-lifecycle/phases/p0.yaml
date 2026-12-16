@@ -28,3 +28,7 @@ entries:
   at: "2026-12-16T15:00:51Z"
   audit: |-
     1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict. Row 1: the only git call is read-only 'git -C <worktree> status --porcelain' (index.js:758); thread and project archive go through archiveSession, never archiveAllSessions; project delete only edits store.json; the Start coordinator route touches no worktree.
+- n: 5
+  at: "2026-12-16T15:30:38Z"
+  audit: |-
+    1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict. Row 1: the only git call is read-only 'git -C <worktree> status --porcelain' (index.js:777); thread and project archive go through archiveSession one session at a time (index.js:749, 364), never archiveAllSessions; phase 4's model record and coordinator brief touch no worktree or branch.
