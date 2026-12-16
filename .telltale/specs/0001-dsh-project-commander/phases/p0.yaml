@@ -240,3 +240,7 @@ entries:
   at: "2026-12-16T21:33:54Z"
   audit: |-
     rows 2, 5, 7 and 9 hold after 0016 and 0017: sessions are reached only through DSH's inject, followup, steer and archive; custom source kinds are message fields, not event types; client is one module loader factory; no hardcoded model ids; no own fan-out engine
+- n: 29
+  at: "2026-12-16T22:02:22Z"
+  audit: |-
+    rows 2, 5, 7 and 9 hold after 0018: client.js is still one module loader factory with React from require('react'), no imports, JSX or build; no session event types; no hardcoded model ids; nothing out of scope built
