@@ -1,0 +1,24 @@
+# telltale: the graded decision rows of spec 0014. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 14
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    client.js::DirsGroup, used by the Add project dialog and the project Settings modal, shows a 'Browse…' button (DSH's folder-open-outline artwork and the text) between its typed-path field and Add, only when the page received DSH's renderFactorySlot. Browse… opens DSH's folder picker by rendering the directory.browser Factory with { open, busy: false, onPicked, onCancel, onError } and { fallback: null }, DSH's directory-flow contract. Typing a path and Add stay as they are.
+  paths:
+  - client.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A folder picked in DSH's picker is added to the directories at once unless already listed, and the picker closes; Cancel closes it; an error closes it and shows 'Folder picker failed: <message>' under the Directories group until the next pick or Add. The host checks folders on save as today.
+  paths:
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Page passes the renderFactorySlot it receives as a DSH slot component to DirsGroup through a React context, so both dialogs reach it without new props on ProjectCard or SettingsModal. DSH Settings › Sensencajo has no folder field and is unchanged.
+  paths:
+  - client.js

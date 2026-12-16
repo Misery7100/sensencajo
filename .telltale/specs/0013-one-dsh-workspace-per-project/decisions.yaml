@@ -5,20 +5,36 @@
 spec: 13
 decisions:
 - id: 1
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    Where a project's home folder lives. It is fixed for the project's life: a session's starting folder never changes, so a home that moved would strand every session already made there in the old workspace.
+    A project's home folder is store.js::projectHome(root, project) = join(root, 'projects', <id>), by default ~/.dsh/sensencajo/projects/<id>/, the folder that already holds a relative memory file. It is derived from the id, which never changes, so it is fixed for the project's life: a session's starting folder never changes, and a home that moved would strand the sessions already made there.
   paths:
   - store.js
   - index.js
-  options:
-  - |-
-    A: join(root, 'projects', <id>), by default ~/.dsh/sensencajo/projects/<id>/, the folder that already holds a relative memory file; no owner input, derived from the id, never moves; hidden under ~/.dsh
-  - |-
-    B: a folder the owner picks in the Add project dialog, A by default, fixed after add; one more field and path to validate, and a project folder the owner can browse and put AGENTS.md in
-  - |-
-    C: a visible fixed default, ~/sensencajo/<id>/; easy to find, but a new top-level folder in the owner's home
-  lean: A
+  history:
+  - at: "2026-12-16T16:48:42Z"
+    field: grade
+    was: OPEN
+    why: "Owner chose the data folder: no input, derived from the id, never moves."
+  - at: "2026-12-16T16:48:42Z"
+    field: options
+    was:
+    - |-
+      A: join(root, 'projects', <id>), by default ~/.dsh/sensencajo/projects/<id>/, the folder that already holds a relative memory file; no owner input, derived from the id, never moves; hidden under ~/.dsh
+    - |-
+      B: a folder the owner picks in the Add project dialog, A by default, fixed after add; one more field and path to validate, and a project folder the owner can browse and put AGENTS.md in
+    - |-
+      C: a visible fixed default, ~/sensencajo/<id>/; easy to find, but a new top-level folder in the owner's home
+    why: "Owner chose the data folder: no input, derived from the id, never moves."
+  - at: "2026-12-16T16:48:42Z"
+    field: lean
+    was: A
+    why: "Owner chose the data folder: no input, derived from the id, never moves."
+  - at: "2026-12-16T16:48:42Z"
+    field: text
+    was: |-
+      Where a project's home folder lives. It is fixed for the project's life: a session's starting folder never changes, so a home that moved would strand every session already made there in the old workspace.
+    why: "Owner chose the data folder (option A); the row states the value."
 - id: 2
   grade: ASSUMED
   text: |-
