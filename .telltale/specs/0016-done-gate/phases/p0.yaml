@@ -20,3 +20,13 @@ entries:
   at: "2026-12-16T20:58:02Z"
   note: |-
     Owner's live check of P1 passed (2026-12-16): a failing check went back into the same turn, the thread fixed it, and the report read check="passed"; with exit 1 the thread was sent back twice and the report read check="failed" with 'Check failed: exit 1' and '[exit code: 1]'.
+- n: 3
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T21:16:23Z"
+  attempt: 1
+  claim: |-
+    The re-send fix in ee97a61 touched only the report path; check commands still come only from project.checks, and every shell run in the gate test receives the stored command.
+  evidence: "`node --test --test-name-pattern=\"done gate\" test/` pass 1, fail 0"
+  action: decided
