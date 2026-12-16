@@ -1,0 +1,78 @@
+# telltale: the log of spec 0008 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 8
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-16T02:52:09Z"
+  note: |-
+    Owner review of the live panel, 2026-12-16 (screenshots): the defaults caption is not wanted; line 2 of a card cannot tell folders from the preset and the model; the New thread dialog's task field does not fill its row and the dialog repeats its title; full paths in the directory dropdown are too long, and two dirs ending in the same folder name must still be told apart; a row's state sits misaligned at the top right and belongs under the task. Fixed outside a phase in the entries below.
+- n: 2
+  decision: 5
+  grade: OPEN
+  class: drift
+  at: "2026-12-16T02:52:09Z"
+  attempt: 1
+  claim: |-
+    The owner does not want the caption p1#4 added in place of the Global settings button.
+  evidence: client.js:685-686
+  action: decided
+  proposal: |-
+    ASSUMED: The panel header has no Global settings button and no caption about the defaults; they are reached through DSH Settings › Sensencajo only.
+  options:
+  - |-
+    keep the caption: says where the defaults went, at the cost of a line the owner finds noise
+  lean: no caption
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:52:09Z"
+  attempt: 1
+  claim: |-
+    Row 6's muted line 2 prints folder names, the preset and the model as bare words, so nothing tells them apart, and a bare folder name repeats when two dirs end in the same folder.
+  evidence: client.js:656-659
+  action: departed
+  proposal: |-
+    ASSUMED: A card's line 2 reads 'Folders <names>', 'Preset <id or default>', 'Model <provider/model or default>', each label dimmer than its value. A dir is named by the shortest tail of its path no other dir of the project shares (/a/b/c and /a/d/c read b/c and d/c), with the full path as a tooltip.
+  options:
+  - |-
+    the host's folder, agent-preset and data icons before each value: matches DSH Settings' nav, but an icon still has to be learnt
+  lean: text labels
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:52:09Z"
+  attempt: 1
+  claim: |-
+    With the state at the end of line 1 it sits alone at the top right of a two-line row, apart from the task it describes.
+  evidence: client.js:614-623
+  action: departed
+  proposal: |-
+    ASSUMED: A thread or coordinator row's line 1 holds the status dot and the task (or 'Coordinator'); line 2, muted, starts with the state ('working' in the business-primary colour, 'idle'), then the branch, the model and the tokens.
+  options:
+  - |-
+    the state on line 1 at the right: the layout row 7 drew, which reads as misaligned
+  lean: the state first on line 2
+- n: 5
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:52:09Z"
+  attempt: 1
+  claim: |-
+    The New thread dialog shows its task field at the 240px input width, repeats its title as a group heading, and lists dirs by full path, which the pill cuts off.
+  evidence: client.js:521-540
+  action: departed
+  proposal: |-
+    ASSUMED: The New thread dialog has one untitled group: the Directory dropdown lists each dir by the shortest path tail no other dir of the project shares (full path as its tooltip), and the Task textarea spans the row under its label.
+  options:
+  - "full paths in the dropdown: unambiguous but cut off in the pill"
+  lean: shortest unique tails
+- n: 6
+  at: "2026-12-16T02:53:03Z"
+  note: |-
+    p0#2 is classed drift by mistake: the caption was a builder's choice (p1#4) the owner flipped, not a departure from a written row; read it as discovery.

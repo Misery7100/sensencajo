@@ -893,8 +893,8 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     tree = runtime.render(Page, { t })
     assert.ok(textOf(tree).includes('old task'))
 
-    // The defaults live in DSH Settings › Sensencajo: no header button, a caption says where they are.
-    assert.ok(textOf(tree).includes('defaultsWhere') && !textOf(tree).includes('globalSettings'))
+    // The defaults live in DSH Settings › Sensencajo: no header button and no caption about them.
+    assert.ok(!textOf(tree).includes('globalSettings') && !textOf(tree).includes('defaultsWhere'))
     const Section = registered['settings.section'].component
     runtime.render(Section, { t })
     await settle()
@@ -1045,7 +1045,7 @@ test('panel: two-line card, rows that open their session and copy its id, New th
   assert.ok(api.inject.includes('uiWorkspace'))
   api.apply(ctx)
   const project = {
-    id: 'dot', name: 'Dot', dirs: ['/w/api', '/w/web'], preset: 'plan', memory: 'MEMORY.md', model: 'p/m1',
+    id: 'dot', name: 'Dot', dirs: ['/w/a/app', '/w/b/app'], preset: 'plan', memory: 'MEMORY.md', model: 'p/m1',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' },
     coordinator: { sessionId: 'c1', state: 'idle', live: false },
     threads: [{ sessionId: 's1', task: 'busy task', state: 'working', live: true, branch: 'sensencajo/dot-1', model: 'p/m1', tokens: { used: 1234, window: 128000 } }],
@@ -1071,9 +1071,10 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     const head = nodes(tree).find((n) => n.props.className === 'sensencajo-project-head')
     const [line1, line2] = head.children
     for (const expected of ['Dot', 'threadSummary', 'newThread', 'settings']) assert.ok(textOf(line1).includes(expected), expected)
-    assert.deepEqual(nodes(line2).filter((n) => n.props.title).map((n) => [textOf(n), n.props.title]), [['api', '/w/api'], ['web', '/w/web']],
-      'line 2 shows each dir by its folder name, the full path as a tooltip')
-    for (const expected of ['preset', 'p/m1']) assert.ok(textOf(line2).includes(expected), expected)
+    assert.deepEqual(nodes(line2).filter((n) => n.props.title).map((n) => [textOf(n), n.props.title]), [['a/app', '/w/a/app'], ['b/app', '/w/b/app']],
+      'line 2 names each dir by the shortest tail no other dir shares, the full path as a tooltip')
+    assert.deepEqual(nodes(line2).filter((n) => n.props.className === 'sensencajo-meta-label').map(textOf), ['metaFolders', 'metaPreset', 'metaModel'])
+    for (const expected of ['plan', 'p/m1']) assert.ok(textOf(line2).includes(expected), expected)
 
     // The coordinator row: a button named Coordinator, a hollow dot when not loaded, no printed id; a click opens the session.
     const rows = () => nodes(tree).filter((n) => n.props.className === 'sensencajo-thread-open')
@@ -1088,7 +1089,9 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     tree = runtime.render(Page, props)
     const busy = rows().find((n) => n.props['aria-label'] === 'busy task')
     assert.equal(nodes(busy).find((n) => n.props.className === 'sensencajo-dot').props['data-state'], 'working')
-    for (const shown of ['busy task', 'working', 'sensencajo/dot-1', 'p/m1', '1.2k / 128k tokens']) assert.ok(textOf(busy).includes(shown), shown)
+    const busyMeta = nodes(busy).find((n) => n.props.className === 'sensencajo-meta')
+    assert.equal(textOf(busyMeta.children[0]), 'working', 'the state leads line 2')
+    for (const shown of ['sensencajo/dot-1', 'p/m1', '1.2k / 128k tokens']) assert.ok(textOf(busyMeta).includes(shown), shown)
     busy.props.onClick()
     assert.deepEqual(opened, ['c1', 's1'])
     await nodes(tree).filter((n) => n.props['aria-label'] === 'copyIdOf').at(-1).props.onClick()
@@ -1106,15 +1109,17 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     tree = runtime.render(Page, props)
     const start = () => nodes(tree).find((n) => n.props['data-variant'] === 'primary')
     assert.equal(start().props.disabled, true)
-    assert.equal(pills(tree)[0].props['aria-label'], 'dirLabel: /w/api')
+    assert.ok(!nodes(nodes(tree).find((n) => n.props.role === 'dialog')).some((n) => n.type === 'h3'), 'no group heading repeats the title')
+    assert.deepEqual([pills(tree)[0].props['aria-label'], pills(tree)[0].props.title], ['dirLabel: a/app', '/w/a/app'])
     pills(tree)[0].props.onClick(pillClick)
     tree = runtime.render(Page, props)
-    menuItems(tree).find((n) => textOf(n).includes('/w/web')).props.onClick()
+    assert.deepEqual(menuItems(tree).map((n) => [textOf(n).trim(), n.props.title]), [['a/app', '/w/a/app'], ['b/app', '/w/b/app']])
+    menuItems(tree).find((n) => textOf(n).includes('b/app')).props.onClick()
     tree = runtime.render(Page, props)
     nodes(tree).find((n) => n.type === 'textarea').props.onChange({ target: { value: 'do it' } })
     tree = runtime.render(Page, props)
     await start().props.onClick()
-    assert.deepEqual(posted, [['/sensencajo/thread', { projectId: 'dot', dir: '/w/web', task: 'do it' }]])
+    assert.deepEqual(posted, [['/sensencajo/thread', { projectId: 'dot', dir: '/w/b/app', task: 'do it' }]])
     tree = runtime.render(Page, props)
     assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined, 'a started thread closes the dialog')
 

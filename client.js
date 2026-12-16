@@ -36,9 +36,10 @@ window.__ModuleLoader__.load({
       nameLabel: 'Name',
       add: 'Add',
       adding: 'Adding…',
-      preset: 'preset {value}',
-      presetDefault: 'default preset',
-      modelInherit: 'default model',
+      metaFolders: 'Folders',
+      metaPreset: 'Preset',
+      metaModel: 'Model',
+      metaDefault: 'default',
       settings: 'Settings',
       settingsOf: 'Settings for {name}',
       close: 'Close',
@@ -68,7 +69,6 @@ window.__ModuleLoader__.load({
       savedWithWarning: 'Saved, but {warning}.',
       defaults: 'Defaults for new projects',
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
-      defaultsWhere: 'Defaults for new projects are in Settings › Sensencajo.',
       threadSummary: '{threads} · {working} working · {idle} idle',
       threadList: 'Threads',
       archived: 'Archived ({count})',
@@ -89,18 +89,20 @@ window.__ModuleLoader__.load({
 .sensencajo-head-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .sensencajo-head-line > .sensencajo-caption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensencajo-project-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.sensencajo-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.sensencajo-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.sensencajo-meta-label { margin-right: 4px; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-thread { display: flex; align-items: center; gap: 4px; padding-right: 12px; }
 .sensencajo-thread + .sensencajo-thread { border-top: 0.5px solid var(--dsw-alias-border-l1); }
 @media (hover: hover) { .sensencajo-thread:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-.sensencajo-thread-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 0 10px 16px; border: none; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: left; cursor: pointer; }
+.sensencajo-thread-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 10px 0 10px 16px; border: none; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: left; cursor: pointer; }
 .sensencajo-thread-open:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
-.sensencajo-thread-open > .sensencajo-meta { grid-column: 2 / 4; }
+.sensencajo-thread-open > .sensencajo-meta { grid-column: 2; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-thread > .sensencajo-button { opacity: 0; }
 .sensencajo-thread:hover > .sensencajo-button, .sensencajo-thread:focus-within > .sensencajo-button { opacity: 1; }
 @media (hover: none) { .sensencajo-thread > .sensencajo-button { opacity: 1; } }
 .sensencajo-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sensencajo-state { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.sensencajo-state { color: var(--dsw-alias-label-secondary); }
+.sensencajo-state[data-state="working"] { color: var(--dsw-alias-state-business-primary); }
 .sensencajo-dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
 .sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-business-primary); animation: sensencajo-pulse 1.6s ease-in-out infinite; }
 .sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
@@ -130,7 +132,7 @@ window.__ModuleLoader__.load({
 /* settings-form/fields.module.css .input */
 .sensencajo-input { box-sizing: border-box; width: 240px; min-width: 0; height: 34px; padding: 0 12px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 1.5; }
 .sensencajo-input[data-grow] { flex: 1; width: auto; }
-textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; resize: vertical; }
+textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding: 8px 12px; resize: vertical; }
 .sensencajo-srow[data-column] { flex-direction: column; align-items: stretch; }
 .sensencajo-input::placeholder { color: var(--dsw-alias-label-tertiary); }
 .sensencajo-input:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); }
@@ -215,7 +217,7 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
 
     /** A headed group of rows in a bordered card. */
     const Group = ({ title, hint, children }) => h('section', { className: 'sensencajo-group' },
-      h('h3', { className: 'sensencajo-group-title' }, title),
+      title && h('h3', { className: 'sensencajo-group-title' }, title),
       hint && h('p', { className: 'sensencajo-hint' }, hint),
       h('div', { className: 'sensencajo-card' }, ...kids(children)))
 
@@ -348,12 +350,12 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
       return [
         h('button', {
           key: 'pill', type: 'button', className: 'sensencajo-selector', ref: trigger,
-          'aria-haspopup': 'menu', 'aria-expanded': String(isOpen), 'aria-label': `${label}: ${current?.label ?? ''}`,
+          'aria-haspopup': 'menu', 'aria-expanded': String(isOpen), 'aria-label': `${label}: ${current?.label ?? ''}`, title: current?.title,
           onClick: (event) => (isOpen ? close(false) : open(event)),
         }, h('span', null, current?.label ?? ''), h(ChevronIcon)),
         isOpen && h('div', { key: 'menu', className: 'sensencajo-menu', role: 'menu', 'aria-label': label, ref: list, style: place, onKeyDown: onMenuKey },
           options.map((option) => h('button', {
-            key: `option:${option.id}`, type: 'button', role: 'menuitemradio', 'aria-checked': String(option.id === value), tabIndex: -1,
+            key: `option:${option.id}`, type: 'button', role: 'menuitemradio', 'aria-checked': String(option.id === value), tabIndex: -1, title: option.title,
             className: 'sensencajo-menu-item',
             onClick: () => {
               close(true)
@@ -529,9 +531,9 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
       }
       const footer = footerOf({ state, onClose, onSubmit: onStart, idle: t('start'), busy: t('starting'), disabled: task.trim() === '', t })
       return h(Modal, { title: fill(t('newThreadIn'), { name: project.name }), onClose, footer, t },
-        h(Group, { title: t('newThread') },
+        h(Group, {},
           project.dirs.length > 1 && h(Row, { title: t('dirLabel') },
-            h(Dropdown, { label: t('dirLabel'), value: dir, options: project.dirs.map((d) => ({ id: d, label: d })), onChange: setDir })),
+            h(Dropdown, { label: t('dirLabel'), value: dir, options: shortNames(project.dirs).map((label, i) => ({ id: project.dirs[i], label, title: project.dirs[i] })), onChange: setDir })),
           h('label', { className: 'sensencajo-srow', 'data-column': '' },
             h('span', { className: 'sensencajo-srow-title' }, t('taskLabel')),
             h('textarea', {
@@ -618,8 +620,9 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
         h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
           h('span', { className: 'sensencajo-dot', 'data-state': thread.state, 'data-live': String(thread.live), title: thread.live ? undefined : t('notLoaded') }),
           h('span', { className: 'sensencajo-task', title: thread.task }, thread.task),
-          h('span', { className: 'sensencajo-state' }, t(thread.state)),
-          h('span', { className: 'sensencajo-meta' }, meta.filter(Boolean).map((m) => h('span', { key: m }, m)))),
+          h('span', { className: 'sensencajo-meta' },
+            h('span', { className: 'sensencajo-state', 'data-state': thread.state }, t(thread.state)),
+            meta.filter(Boolean).map((m) => h('span', { key: m }, m)))),
         h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }))
     }
 
@@ -634,7 +637,17 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
       ]
     }
 
-    const folder = (dir) => dir.split('/').filter(Boolean).pop() ?? dir
+    /** Each dir by the shortest tail of its path that no other dir shares: /a/b/c and /a/d/c read b/c and d/c. */
+    const shortNames = (dirs) => {
+      const parts = dirs.map((dir) => dir.split('/').filter(Boolean))
+      const tail = (i, k) => parts[i].slice(-k).join('/')
+      return dirs.map((dir, i) => {
+        for (let k = 1; k <= parts[i].length; k++) {
+          if (!parts.some((_, j) => j !== i && tail(j, k) === tail(i, k))) return tail(i, k)
+        }
+        return dir
+      })
+    }
 
     function Project({ project, reload, openSession, t }) {
       const [dialog, setDialog] = React.useState(undefined)
@@ -654,9 +667,10 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
               size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setDialog('settings'),
             }, h(GearIcon), t('settings'))),
           h('div', { className: 'sensencajo-meta' },
-            project.dirs.map((dir) => h('span', { key: dir, title: dir }, folder(dir))),
-            h('span', null, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
-            h('span', null, project.model ?? t('modelInherit')))),
+            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaFolders')),
+              shortNames(project.dirs).flatMap((name, i) => [i > 0 && ', ', h('span', { key: project.dirs[i], title: project.dirs[i] }, name)])),
+            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaPreset')), project.preset || t('metaDefault')),
+            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')))),
         dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, t }),
         dialog === 'thread' && h(NewThreadModal, { project, onClose: close, onSaved: reload, t }),
         project.coordinator
@@ -682,8 +696,6 @@ textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; r
         data && h('div', { className: 'sensencajo-caption' }, fill(t('summary'), {
           projects: plural(t, 'projects', projects.length), threads: plural(t, 'threads', threads.length), working: threads.filter((x) => x.state === 'working').length,
         })),
-        // No client service opens DSH Settings at a section (0008 row 5), so the page says where the defaults live.
-        data && h('div', { className: 'sensencajo-caption' }, t('defaultsWhere')),
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
         loading && !data && !error && h('div', { className: 'sensencajo-note' }, t('loading')),
         data && projects.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
