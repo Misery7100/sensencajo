@@ -205,11 +205,19 @@ decisions:
 - id: 30
   grade: ASSUMED
   text: |-
-    threads whose stored state is resolved or archived show under a collapsed 'Archived (n)' toggle and are never omitted; a card whose threads are all closed shows the no-threads hint above that toggle; 0004 may omit them later.
+    Threads that are resolved (stored state) or archived (in DSH's archive set, per 0004 row 3) show under a collapsed 'Archived (n)' toggle and are never left out. A card whose threads are all closed shows the no-threads hint above that toggle.
   paths:
   - client.js
   - index.js
   from: p2#9
+  history:
+  - at: "2026-12-16T03:41:38Z"
+    field: text
+    was: |-
+      threads whose stored state is resolved or archived show under a collapsed 'Archived (n)' toggle and are never omitted; a card whose threads are all closed shows the no-threads hint above that toggle; 0004 may omit them later.
+    why: |-
+      Owner: DSH's archive set is the only source of archived, so the sidebar's Unarchive is always reflected.
+    from: p0#2
 - id: 31
   grade: ASSUMED
   text: |-
