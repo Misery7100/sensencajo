@@ -25,24 +25,72 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    The tool's preset enum is built from ctx.agentPresets.list() ids when the tool is registered; without a preset registry the property is omitted and a named preset is refused with a clear error.
+    The plugin caches the roster of non-broken presets from agentPresets.list() at start. A coordinator's spawn tool is registered at once from the cache, with the preset enum built from its ids; the roster is then read again, and if it differs the spawn tool is re-registered from the fresh one. Without a preset registry, or with an empty roster, the preset property is omitted, and a named preset is refused by compose with 'sensencajo_spawn_thread sets preset "<id>", but no preset registry is available'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T04:37:11Z"
+    field: text
+    was: |-
+      The tool's preset enum is built from ctx.agentPresets.list() ids when the tool is registered; without a preset registry the property is omitted and a named preset is refused with a clear error.
+    why: |-
+      Owner: a woken coordinator must have the spawn tool on its first turn, so register from a cache and swap on change.
+    from: p1#2
 - id: 5
   grade: ASSUMED
   text: |-
-    The tool description ends with one sentence per preset, taken from the registry's descriptions, so the coordinator routes a task without guessing what a preset does.
+    The spawn tool's description ends with 'Presets a thread can run on:' and one line per roster preset, '- <id> — <description>' from the description its config declares, or '- <id>' when it declares none; with no roster the section is left out. DSH's built-in presets are listed by id alone, since their copy lives in client-side locale files the host does not load.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T04:37:11Z"
+    field: text
+    was: |-
+      The tool description ends with one sentence per preset, taken from the registry's descriptions, so the coordinator routes a task without guessing what a preset does.
+    why: |-
+      Owner: list every preset; descriptions come from each preset's own config.
+    from: p2#4
 - id: 6
   grade: ASSUMED
   text: |-
-    The slash command thread <projectId> accepts --preset <id>, --provider <id> and --model <id> beside --dir, and parseCommand rejects a lone --provider or --model.
+    The slash command reads '/sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] <task>': leading dir=, preset=, provider= and model= tokens in any order, the rest is the task, as key=value like every other /sensencajo verb. A lone provider= or model= is refused with 'thread takes provider= and model= together; <half>= is missing'. An empty value is unset.
   paths:
   - store.js
+  history:
+  - at: "2026-12-16T04:37:11Z"
+    field: text
+    was: |-
+      The slash command thread <projectId> accepts --preset <id>, --provider <id> and --model <id> beside --dir, and parseCommand rejects a lone --provider or --model.
+    why: |-
+      Owner: one grammar across the command; thread always took dir=, not --dir.
+    from: p2#2
 - id: 7
   grade: ASSUMED
   text: |-
     A refused spawn leaves no session and no thread record: the thread reservation made before agents.create is released in the existing catch.
   paths:
   - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A routed model that the catalog refuses reads 'sensencajo_spawn_thread model override rejected: <catalog reason>', and a routed preset the registry refuses reads 'sensencajo_spawn_thread preset rejected: <registry error>'. A project value used beside a routed one, and every unrouted spawn, fails with the wording it had before 0009.
+  paths:
+  - index.js
+  from: p1#6
+- id: 9
+  grade: ASSUMED
+  text: |-
+    An empty preset, provider or model argument is treated as unset, so provider: '' and model: '' fall back to the project model; a non-string value is refused with '<key> must be a string'.
+  paths:
+  - index.js
+  - store.js
+  from: p1#3
+declined:
+- from: p1#4
+  at: "2026-12-16T04:37:11Z"
+  why: |-
+    Owner: superseded by p1#6, which names only the routed value and keeps the project's own wording.
+- from: p2#5
+  at: "2026-12-16T04:37:11Z"
+  why: |-
+    Owner: folded into row 5 through p2#4, whose amended text states the id-only rule for built-ins.

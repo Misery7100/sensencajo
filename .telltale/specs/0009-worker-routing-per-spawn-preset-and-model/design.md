@@ -1,6 +1,6 @@
 # Spec 0009 — Worker routing: per-spawn preset and model
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phases 1–2 built 2026-12-16: the coordinator's spawn tool and the slash thread command route one thread to its own preset and provider/model, checked like the project values, with the preset roster in the tool description; live check with a coordinator pending.
 - **Scope:** The coordinator's `sensencajo_spawn_thread` tool gains optional `preset`,
   `provider` and `model` arguments, so one spawn can route a task to a different preset
   and model than the project's `threadDefaults` and `preset`. Unset arguments fall back
