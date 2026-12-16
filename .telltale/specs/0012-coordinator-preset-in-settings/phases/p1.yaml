@@ -1,0 +1,49 @@
+# telltale: the log of phase 1 of spec 0012: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 12
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T15:38:12Z"
+  plan: |-
+    Files: index.js: globalDefaults reads defaultCoordinatorPreset; setDefaults checks it like defaultPreset (row 1); addProject stores coordinatorDefaults when the coordinator model or preset is set, preset from the default (row 2); EDITABLE gains coordinatorPreset; editProject refuses it with a coordinator, checks it with the registry, and stores it after any coordinator model change (row 3); panelState adds coordinatorPreset (row 3). client.js: PresetField takes a label and, when locked, renders the stored preset as text with a hint; changesOf sends coordinatorPreset when changed; SettingsModal shows it after Thread preset (row 4); defaultChanges compares string defaults by value, and DefaultsSection shows Coordinator preset after Thread preset (row 4). test/sensencajo.test.js: extend the settings routes and global defaults tests, and the settings modal and settings page client tests. Unsettled: none load-bearing; the locked text uses the preset's listed name when the registry lists it, else the id.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T15:43:20Z"
+  attempt: 1
+  claim: |-
+    Row 3 does not say what else a refused coordinatorPreset takes with it, or when the check runs; review found a coordinator started while the edit awaited the registry slipped past a check made before the awaits.
+  evidence: index.js:256
+  action: departed
+  proposal: |-
+    ASSUMED: POST /sensencajo/project accepts coordinatorPreset (a string). A non-empty id is checked with the preset registry (with no registry it is stored unchecked, as the thread preset is); the value is stored in coordinatorDefaults.preset, keeping its provider, model and effort (empty when there were none). A project that has a coordinator, checked after every await and right before anything is written, refuses the whole request, whatever else it changes, with 'project <id> already has a coordinator; its preset is set when it starts', since DSH changes a session's preset only while it is blank. GET /sensencajo/state carries each project's coordinatorPreset (coordinatorDefaults.preset, '' when unset). '/sensencajo project edit' does not take it; '/sensencajo project coordinator <id> preset=<id>' still overrides it at creation.
+  options:
+  - |-
+    apply the other changes and skip the preset: a save half-applied with no clear message
+  lean: refuse the whole request, checked last
+- n: 3
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T15:43:20Z"
+  attempt: 1
+  claim: |-
+    Row 4 says the locked row shows the stored preset as text but not whether as its id or its listed name.
+  evidence: client.js:438
+  action: departed
+  proposal: |-
+    ASSUMED: The project Settings modal's Project group shows 'Coordinator preset' right after 'Thread preset': the same dropdown, 'Default preset' first, sent as coordinatorPreset only when changed. When the project has a coordinator, the row shows its stored preset as text, the preset's listed name when the registry lists it, else its id ('Default preset' when empty), with the hint 'The running coordinator keeps the preset it started with.' and no dropdown. DSH Settings › Sensencajo shows 'Coordinator preset' after 'Thread preset' in its 'Defaults for new projects' group, saved with the others. This supersedes 0007 row 18's 'the coordinator's preset is set only by project coordinator preset=' and 0008 row 19's three rows (now four).
+  options:
+  - "always the raw id: unlike the dropdowns, which show names"
+  lean: the listed name, as the dropdowns show
+- n: 4
+  at: "2026-12-16T15:43:20Z"
+  note: |-
+    Review findings: (1) race: the coordinator check moved after every await, right before the writes (p1#2). (2) whole request refused, checked last: p1#2. (3) the locked text uses the listed name: p1#3; the name path has no test, the archive test's preset list is empty. (4) a test now saves the Settings modal of a project with a coordinator unchanged and checks nothing is sent. (5) no preset registry: the id is stored unchecked, as the thread preset and defaultPreset are (stated in p1#2's proposal).
+- n: 5
+  at: "2026-12-16T15:43:20Z"
+  review: |-
+    5 findings: 2 fixed (1 race: check moved after the awaits; 4 unchanged save tested), 2 logged (2: p1#2, 3: p1#3), 1 settled in a proposal (5: p1#2)

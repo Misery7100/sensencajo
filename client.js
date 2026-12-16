@@ -66,6 +66,8 @@ window.__ModuleLoader__.load({
       coordinatorModel: 'Coordinator model',
       inheritModel: 'Default model',
       presetLabel: 'Thread preset',
+      coordinatorPresetLabel: 'Coordinator preset',
+      coordinatorPresetLocked: 'The running coordinator keeps the preset it started with.',
       inheritPreset: 'Default preset',
       memoryPath: 'Memory file',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
@@ -430,16 +432,20 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return h(Row, { title: label }, h(Dropdown, { label, value: current, options, onChange: (key) => onChange(parseModelKey(key)) }))
     }
 
-    function PresetField({ value, presets, onChange, t }) {
-      if (presets?.error !== undefined) {
-        return h(Row, { title: t('presetLabel'), hint: fill(t('presetsUnavailable'), { reason: presets.error }) },
-          h('input', { className: 'sensencajo-input', 'aria-label': t('presetLabel'), value, onChange: (event) => onChange(event.target.value.trim()) }))
-      }
+    /** A preset dropdown, 'Default preset' first; `locked` (a hint) shows the value as text instead (0012 row 4). */
+    function PresetField({ label, value, presets, onChange, locked, t }) {
       const listed = Array.isArray(presets) ? presets : []
+      if (locked !== undefined) {
+        return h(Row, { title: label, hint: locked }, h('span', null, value === '' ? t('inheritPreset') : listed.find((p) => p.id === value)?.name ?? value))
+      }
+      if (presets?.error !== undefined) {
+        return h(Row, { title: label, hint: fill(t('presetsUnavailable'), { reason: presets.error }) },
+          h('input', { className: 'sensencajo-input', 'aria-label': label, value, onChange: (event) => onChange(event.target.value.trim()) }))
+      }
       const options = [{ id: '', label: t('inheritPreset') }]
       if (value !== '' && !listed.some((p) => p.id === value)) options.push({ id: value, label: fill(t('notInList'), { value }) })
       for (const p of listed) options.push({ id: p.id, label: p.name })
-      return h(Row, { title: t('presetLabel') }, h(Dropdown, { label: t('presetLabel'), value, options, onChange }))
+      return h(Row, { title: label }, h(Dropdown, { label, value, options, onChange }))
     }
 
     const sameModel = (a, b) => (a?.provider ?? '') === (b?.provider ?? '') && (a?.model ?? '') === (b?.model ?? '')
@@ -452,6 +458,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         Object.assign(changes, { coordinatorProvider: form.coordinatorModel.provider, coordinatorModel: form.coordinatorModel.model, coordinatorEffort: '' })
       }
       if (form.preset !== project.preset) changes.preset = form.preset
+      if (form.coordinatorPreset !== (project.coordinatorPreset ?? '')) changes.coordinatorPreset = form.coordinatorPreset
       if (form.memory.trim() !== project.memory) changes.memory = form.memory.trim()
       if (form.dirs.join('\n') !== project.dirs.join('\n')) changes.dirs = form.dirs
       return changes
@@ -459,7 +466,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 
     /** The defaults that differ from `before`. */
     const defaultChanges = (before, form) => Object.fromEntries(Object.entries(form).filter(([key, value]) =>
-      (key === 'defaultPreset' ? value !== before[key] : !sameModel(value, before[key]))))
+      (typeof value === 'string' ? value !== (before[key] ?? '') : !sameModel(value, before[key]))))
 
     /** The model catalog and preset list for the dropdowns; each is { error } when its route fails. */
     function useChoices() {
@@ -533,7 +540,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [project] = React.useState(polled)
       const { models, presets } = useChoices()
       const [form, setForm] = React.useState(() => ({
-        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, memory: project.memory, dirs: project.dirs,
+        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
+        memory: project.memory, dirs: project.dirs,
       }))
       const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
@@ -566,7 +574,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
           h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, onChange: (coordinatorModel) => set({ coordinatorModel }), t })),
         h(Group, { title: t('projectGroup') },
-          h(PresetField, { value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
+          h(PresetField, { label: t('presetLabel'), value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
+          h(PresetField, {
+            label: t('coordinatorPresetLabel'), value: form.coordinatorPreset, presets, onChange: (coordinatorPreset) => set({ coordinatorPreset }),
+            locked: project.coordinator ? t('coordinatorPresetLocked') : undefined, t,
+          }),
           h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
         h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }))
@@ -640,7 +652,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         form !== undefined && h(Group, { title: t('defaults'), hint: t('defaultsHint') },
           h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
           h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
-          h(PresetField, { value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t })),
+          h(PresetField, { label: t('presetLabel'), value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t }),
+          h(PresetField, {
+            label: t('coordinatorPresetLabel'), value: form.defaultCoordinatorPreset ?? '', presets,
+            onChange: (defaultCoordinatorPreset) => set({ defaultCoordinatorPreset }), t,
+          })),
         form !== undefined && h('div', { className: 'sensencajo-footer' },
           h(Button, { variant: 'primary', disabled: !dirty || state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),
           state.error !== undefined && h('p', { className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),

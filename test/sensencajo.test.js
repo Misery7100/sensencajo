@@ -700,7 +700,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
     assert.equal(dialog.props['aria-modal'], 'true')
     const text = textOf(dialog)
-    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir']) {
+    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir']) {
       assert.ok(text.includes(expected), expected)
     }
     assert.ok(text.includes('presetsUnavailable'), 'an unavailable preset list falls back to a text field')
@@ -754,11 +754,14 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     assert.equal(menuItems(tree).length, 0, 'picking closes the menu')
     assert.equal(pills(tree)[1].props['aria-label'], 'coordinatorModel: p / flash')
 
-    // Drop a dir, then save: only those changes go out, each model change clearing its effort.
+    // Set the coordinator preset (a text field while the preset list is unavailable) and drop a dir, then save:
+    // only those changes go out, each model change clearing its effort.
+    nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'coordinatorPresetLabel').props.onChange({ target: { value: ' review ' } })
+    tree = runtime.render(Page, { t })
     nodes(tree).find((n) => n.props['aria-label'] === 'removeDir').props.onClick()
     tree = runtime.render(Page, { t })
     await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', dirs: ['/s'] } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', coordinatorPreset: 'review', dirs: ['/s'] } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -788,6 +791,9 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
     id: 'dot', name: 'Dot', dirs: [repo], repos: [], memory: 'MEMORY.md', preset: '',
     threadDefaults: { provider: 'p', model: 'flash', reasoningEffort: 'high' },
     coordinatorSessionId: 'c1', coordinatorDefaults: { preset: 'plan', provider: '', model: '', reasoningEffort: '' }, createdAt: now, updatedAt: now,
+  }, bare: {
+    id: 'bare', name: 'Bare', dirs: [other], repos: [], memory: 'MEMORY.md', preset: '',
+    threadDefaults: { provider: '', model: '', reasoningEffort: '' }, createdAt: now, updatedAt: now,
   } } }))
   const services = {
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
@@ -807,7 +813,8 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.deepEqual(await read('/sensencajo/models'), [200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }]])
   assert.deepEqual(await read('/sensencajo/presets'), [200, [{ id: 'implement', name: 'Implement' }, { id: 'plan', name: 'plan' }]])
   const project = (await read('/sensencajo/state'))[1].projects[0]
-  assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }])
+  assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel, project.coordinatorPreset], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }, 'plan'])
+  assert.equal((await read('/sensencajo/state'))[1].projects[1].coordinatorPreset, '', 'no coordinator defaults: the default preset')
   assert.deepEqual(project.threads.map((x) => x.state), ['idle', 'idle'], 'a stored archived state is ignored: DSH\'s archive set decides (0004 row 3)')
   assert.equal(project.coordinator.tokens, undefined, 'no token figure before the first turn')
 
@@ -832,6 +839,13 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.match((await post({ id: 'dot', changes: { dirs: [] } }))[1].error, /at least one dir/)
   assert.match((await post({ id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'nope', coordinatorEffort: '' } }))[1].error, /unknown model "nope"/)
   assert.deepEqual(selected, [], 'a refused model selects nothing')
+  // A coordinator preset is set before the coordinator starts: DSH cannot change a running session's preset.
+  assert.deepEqual(await post({ id: 'dot', changes: { coordinatorPreset: 'implement' } }), [400, { error: 'project dot already has a coordinator; its preset is set when it starts' }])
+  assert.match((await post({ id: 'bare', changes: { coordinatorPreset: 'gone' } }))[1].error, /Unknown agent preset: gone/)
+  assert.match((await post({ id: 'bare', changes: { coordinatorPreset: 7 } }))[1].error, /coordinatorPreset must be a string/)
+  assert.equal((await post({ id: 'bare', changes: { coordinatorPreset: 'implement' } }))[0], 200)
+  const bare = (await read('/sensencajo/state'))[1].projects[1]
+  assert.deepEqual([bare.coordinatorPreset, bare.coordinatorModel], ['implement', { provider: '', model: '' }], 'stored with an empty model')
 
   // One save: a dir added through a link and a duplicate, the coordinator on flash, the thread model back to inherit.
   const link = join(tmp(), 'link')
@@ -927,7 +941,8 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     await settle()
     tree = runtime.render(Section, { t })
     assert.ok(textOf(tree).includes('defaultsHint'))
-    assert.deepEqual(pills(tree).map((n) => n.props['aria-label']), ['threadModel: inheritModel', 'coordinatorModel: p / m1', 'presetLabel: inheritPreset'])
+    assert.deepEqual(pills(tree).map((n) => n.props['aria-label']),
+      ['threadModel: inheritModel', 'coordinatorModel: p / m1', 'presetLabel: inheritPreset', 'coordinatorPresetLabel: inheritPreset'])
     const save = () => nodes(tree).find((n) => n.props['data-variant'] === 'primary')
     assert.equal(save().props.disabled, true, 'nothing to save yet')
     pills(tree)[0].props.onClick(pillClick)
@@ -935,8 +950,12 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     assert.equal(textOf(menuItems(tree)[0]).trim(), 'inheritModel', 'inherit comes first')
     menuItems(tree).find((n) => textOf(n).includes('p / flash')).props.onClick()
     tree = runtime.render(Section, { t })
+    pills(tree)[3].props.onClick(pillClick)
+    tree = runtime.render(Section, { t })
+    menuItems(tree).find((n) => textOf(n).includes('Plan')).props.onClick()
+    tree = runtime.render(Section, { t })
     await save().props.onClick()
-    assert.deepEqual(posted, [{ changes: { defaultThreadModel: { provider: 'p', model: 'flash' } } }])
+    assert.deepEqual(posted, [{ changes: { defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorPreset: 'plan' } }])
     tree = runtime.render(Section, { t })
     assert.equal(save().props.disabled, true, 'a saved page has nothing left to save')
     assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'status')), 'saved')
@@ -970,14 +989,16 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
   assert.deepEqual((await state()).defaults,
-    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '' })
+    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '' })
   await run(`project add Old ${repo}`)
 
   assert.match((await post({ defaultThreadModel: { provider: 'p', model: 'nope' } }))[1].error, /default thread model model override rejected: unknown model "nope"/)
   assert.match((await post({ defaultPreset: 'gone' }))[1].error, /Unknown agent preset: gone/)
+  assert.match((await post({ defaultCoordinatorPreset: 'gone' }))[1].error, /Unknown agent preset: gone/)
+  assert.match((await post({ defaultCoordinatorPreset: 7 }))[1].error, /defaultCoordinatorPreset must be a string/)
   assert.match((await post({ bogus: 1 }))[1].error, /unknown change bogus/)
   assert.match((await post({ defaultCoordinatorModel: 'p/m1' }))[1].error, /must be \{ provider, model \}/)
-  const [status, body] = await post({ defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: 'plan' })
+  const [status, body] = await post({ defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
   assert.equal(status, 200, body.error)
   const [one, two] = await Promise.all([post({ defaultThreadModel: { provider: 'p', model: 'm1' } }), post({ defaultThreadModel: { provider: 'p', model: 'flash' } })])
   assert.equal(one[0], 200)
@@ -986,13 +1007,16 @@ test('global defaults: checked like a project, copied into new projects only, ne
 
   await run(`project add New ${repo}`)
   await run(`project add Own ${repo} provider=p model=m1 preset=implement`)
+  assert.equal((await post({ defaultCoordinatorModel: { provider: '', model: '' } }))[0], 200)
+  await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: 'plan' })
-  const { old, new: fresh, own } = stored.projects
+  assert.deepEqual(stored.defaults, { defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
+  const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],
-    [{ provider: 'p', model: 'flash', reasoningEffort: '' }, 'plan', { preset: '', provider: 'p', model: 'm1', reasoningEffort: '' }], 'a new project copies them')
+    [{ provider: 'p', model: 'flash', reasoningEffort: '' }, 'plan', { preset: 'plan', provider: 'p', model: 'm1', reasoningEffort: '' }], 'a new project copies them')
+  assert.deepEqual(bare.coordinatorDefaults, { preset: 'plan', provider: '', model: '', reasoningEffort: '' }, 'a coordinator preset alone is copied too')
   assert.deepEqual([own.threadDefaults.model, own.preset], ['m1', 'implement'], 'a value the command names wins')
   // Defaults survive a reload of the store.
   const again = fakeCtx({ webServer: { register: (r) => { routes[r.path] = r; return () => {} } }, agents: { get: () => undefined } })
@@ -1060,6 +1084,7 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.match(JSON.stringify(followups[0]), /fix it/)
 
   // Start coordinator: an owner-only route that runs the command's createCoordinator with no options.
+  assert.equal((await post('/sensencajo/project', { id: 'dot', changes: { coordinatorPreset: 'review' } }))[0], 200)
   const coordinator = '/sensencajo/project/coordinator'
   assert.equal(routes[coordinator].auth, 'required')
   assert.equal((await post(coordinator, { projectId: 'dot' }, false))[0], 403)
@@ -1070,6 +1095,7 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.match(made.text, /^coordinator session-\S+ created for project dot in /)
   assert.equal(created.length, 2)
   assert.equal(created[1].meta.cwd, repo, 'in the project\'s first folder')
+  assert.equal(created[1].meta.agentPreset, 'review', 'on the coordinator preset set in Settings')
   assert.equal('parentSession' in created[1].meta, false, 'a coordinator started from the panel is a top-level session')
   assert.deepEqual([created[1].agentOptions.provider, created[1].agentOptions.model], ['p', 'm1'], 'on the coordinator model the project stored')
   assert.deepEqual([created[1].recorded?.provider, created[1].recorded?.model], ['p', 'm1'], 'recorded in the session, so DSH\'s picker shows it')
@@ -1909,6 +1935,14 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     assert.deepEqual(posted.at(-1), ['/sensencajo/project/coordinator', { projectId: 'dot' }])
     assert.equal(button('Start a coordinator for Dot'), undefined, 'the reloaded card has a Coordinator row instead')
     assert.ok(find((n) => n.type === 'button' && n.props['aria-label'] === 'coordinator'), 'the Coordinator row opens the new session')
+    // With a coordinator, Settings shows its preset as text: DSH cannot change a running session's preset.
+    await click('Settings for Dot')
+    const presetRow = nodes(dialog()).find((n) => n.props.className === 'sensencajo-srow' && textOf(n).includes('coordinatorPresetLabel'))
+    assert.ok(textOf(presetRow).includes('coordinatorPresetLocked') && textOf(presetRow).includes('inheritPreset'))
+    assert.equal(nodes(presetRow).some((n) => n.type === 'button' || n.type === 'input'), false, 'no control')
+    const before = posted.length
+    await click('save')
+    assert.deepEqual([posted.length, dialog()], [before, undefined], 'nothing changed: nothing is sent, and the dialog closes')
   } finally {
     [globalThis.fetch, globalThis.document] = saved
     runtime.unmount()

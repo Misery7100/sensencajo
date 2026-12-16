@@ -139,7 +139,9 @@ export function apply(ctx, config) {
       memory: options.memory ?? 'memory/MEMORY.md',
       threadDefaults: { provider: thread.provider ?? '', model: thread.model ?? '', reasoningEffort: options.effort ?? '' },
       preset: options.preset ?? defaults.defaultPreset,
-      ...(coordinator.model === '' ? {} : { coordinatorDefaults: { preset: '', provider: coordinator.provider, model: coordinator.model, reasoningEffort: '' } }),
+      ...(coordinator.model === '' && defaults.defaultCoordinatorPreset === ''
+        ? {}
+        : { coordinatorDefaults: { preset: defaults.defaultCoordinatorPreset, provider: coordinator.provider, model: coordinator.model, reasoningEffort: '' } }),
       createdAt: now,
       updatedAt: now,
     }
@@ -160,6 +162,7 @@ export function apply(ctx, config) {
       defaultThreadModel: stored.defaultThreadModel ?? NO_MODEL,
       defaultCoordinatorModel: stored.defaultCoordinatorModel ?? NO_MODEL,
       defaultPreset: stored.defaultPreset ?? '',
+      defaultCoordinatorPreset: stored.defaultCoordinatorPreset ?? '',
     }
   }
 
@@ -169,10 +172,10 @@ export function apply(ctx, config) {
     const before = store.data.defaults
     const next = globalDefaults()
     for (const [key, value] of Object.entries(changes)) {
-      if (key === 'defaultPreset') {
-        if (typeof value !== 'string') throw new Error('defaultPreset must be a string')
+      if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
+        if (typeof value !== 'string') throw new Error(`${key} must be a string`)
         if (value !== '') await ctx.get('agentPresets')?.resolve(value)
-        next.defaultPreset = value
+        next[key] = value
         continue
       }
       if (key !== 'defaultThreadModel' && key !== 'defaultCoordinatorModel') throw new Error(`unknown change ${key}`)
@@ -238,6 +241,7 @@ export function apply(ctx, config) {
     const addedDirs = dirs?.filter((dir) => !project.dirs.includes(dir)) ?? []
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
+    if (options.coordinatorPreset) await ctx.get('agentPresets')?.resolve(options.coordinatorPreset)
     const threadBefore = project.threadDefaults
     const coordinatorBefore = project.coordinatorDefaults
     // Validated before anything is written; a rejected override writes nothing.
@@ -247,8 +251,15 @@ export function apply(ctx, config) {
     if (project.threadDefaults !== threadBefore || project.coordinatorDefaults !== coordinatorBefore) {
       throw new Error(`project ${id} changed while this edit was checked; run it again`)
     }
+    // After every await: a coordinator started meanwhile has its preset. DSH changes a session's preset only while it is blank (0012 row 3).
+    if (options.coordinatorPreset !== undefined && project.coordinatorSessionId !== undefined) {
+      throw new Error(`project ${id} already has a coordinator; its preset is set when it starts`)
+    }
     if (thread !== undefined) project.threadDefaults = thread
     if (coordinator !== undefined) project.coordinatorDefaults = { preset: coordinatorBefore?.preset ?? '', ...coordinator }
+    if (options.coordinatorPreset !== undefined) {
+      project.coordinatorDefaults = { provider: '', model: '', reasoningEffort: '', ...project.coordinatorDefaults, preset: options.coordinatorPreset }
+    }
     if (dirs !== undefined) project.dirs = dirs
     if (options.name !== undefined) project.name = options.name
     if (options.preset !== undefined) project.preset = options.preset
@@ -840,6 +851,7 @@ export function apply(ctx, config) {
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
+      coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
       coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
     }))
@@ -870,7 +882,7 @@ export function apply(ctx, config) {
   const EDITABLE = {
     memory: 'string', preset: 'string', dirs: 'array',
     provider: 'string', model: 'string', effort: 'string',
-    coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string',
+    coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
   }
 
   /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
