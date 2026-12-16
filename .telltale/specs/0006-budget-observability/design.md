@@ -115,7 +115,7 @@ cache write is priced as a miss. With every model in a ledger priced, the panel 
 `$<cost>` to that row and to the project head; otherwise it shows tokens only and names
 the unpriced models in the figure's tooltip.
 
-### 5.4 Usage in reports (P3)
+### 5.4 Usage in reports (P4)
 
 Each report gains, after the check lines, `Usage this turn: <miss> uncached, <hit>
 cached, <out> out` and `, $<cost>` when priced: the root's ledger at the turn's end
@@ -138,7 +138,7 @@ of one-line summaries with Edit and Remove, and a dialog edits one line (row 7).
   thread, the coordinator and the project.
 - **P2:** prices edit and validate (non-negative numbers, a listed model, a valid peak
   string); cost sums per period with the multiplier; one unpriced model hides cost.
-- **P3:** a report carries the turn's usage line with and without prices.
+- **P4:** a report carries the turn's usage line with and without prices.
 - **Live, each phase:** a ready-to-copy scratch prompt; compare one thread's figures
   with the provider's usage page or a log tally.
 
