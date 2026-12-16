@@ -17,7 +17,6 @@ window.__ModuleLoader__.load({
       noCoordinator: 'No coordinator: thread results are not reported.',
       startCoordinator: 'Start coordinator',
       startCoordinatorOf: 'Start a coordinator for {name}',
-      starting: 'Starting…',
       startFailed: 'Not started: {reason}',
       loadFailed: 'Could not load projects: {reason}',
       loading: 'Loading…',

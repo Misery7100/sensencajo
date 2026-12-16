@@ -204,3 +204,7 @@ entries:
   at: "2026-12-16T13:24:36Z"
   audit: |-
     4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict. Row 2: no new event types; writes only through agent.inject/followup with user-role messages, data in store.json. Row 5: client.js is one __ModuleLoader__.load with React from require('react'), no import, JSX or build step. Row 7: no hardcoded model ids; overrides checked against modelController.catalog() before agents.create. Row 9: no PR polling, routines, reminders, budget or native-list shadowing; the coordinator is 0002's.
+- n: 23
+  at: "2026-12-16T15:02:30Z"
+  audit: |-
+    4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict. Row 2: no new event types or projections; sessions reached only through agent.inject, agent.followup and agents.create with no seed; the panel coordinator route writes no events. Row 5: client.js is one __ModuleLoader__.load with React from require('react'), no import, JSX or build step. Row 7: no hardcoded model ids; every path, the panel Start coordinator included, runs compose and the live catalog check before agents.create. Row 9: no PR polling, routines, reminders, budget or native-list shadowing; the coordinator is 0002's.

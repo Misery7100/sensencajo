@@ -20,3 +20,7 @@ entries:
   at: "2026-12-16T04:59:11Z"
   note: |-
     Correction to 0010 p1#7 and p1#8: the backfill fix is p1#5 (not p1#6), the panel warning is p1#6 (not p1#7), and the settled-in-a-note findings are in p1#7 (not p1#8).
+- n: 3
+  at: "2026-12-16T15:02:30Z"
+  note: |-
+    Fix outside any phase: client.js's EN table defined 'starting' twice after p3 added it beside the coordinator strings; the later copy, same value 'Starting…', is kept and the duplicate removed. Found by the 0001 audit.
