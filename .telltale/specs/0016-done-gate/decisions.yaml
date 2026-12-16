@@ -1,2 +1,70 @@
+# telltale: the graded decision rows of spec 0016. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
 spec: 16
-decisions: []
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    sensencajo runs a check command only from project.checks, which the owner sets through the owner-only project edit route (the project Settings modal); no tool a model can call sets, changes or supplies a check command, and no thread, coordinator or report text is ever passed to the shell.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A project's checks are project.checks: { [dir]: string }, keyed by entries of project.dirs and absent by default. The project edit route accepts changes.checks as an object of strings (EDITABLE.checks: 'object'; otherwise 'checks must be an object of commands'); editProject merges it: a blank string deletes the key; a key that is not one of the project's folders after the edit is refused with '<dir> is not a dir of project <id>'; a folder removed from dirs loses its check.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The gate runs on agent/turn-stopping when the agent is a recorded, not removed thread; reportStatus of the turn's last assistant text is done; project.checks[thread.dir] is not blank; and the turn has used fewer than cfg.checkRetries steers. In every other case it does nothing.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The gate runs the command through ctx.get('shell'): execute(resolve({ command, workdir: thread.worktree, timeoutMs: cfg.checkTimeoutMs, signal: the turn's signal, sandboxPolicy: ctx.get('sandboxPolicy')?.resolve({ session: agent.session }) })), then result(); never node:child_process. Config gains checkTimeoutMs (default 600000) and checkRetries (default 2). It passes when exitCode is 0 and the run did not time out. Without the shell service the result is not-run with the reason 'no shell service'; an aborted run records and steers nothing.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A failed check, while the turn has used fewer than checkRetries steers, steers the thread with a user message, source { kind: 'sensencajo-check' }, whose lines are: 'sensencajo ran this project's check, and it failed, so the task is not done yet.', 'Command: <command>', 'In: <worktree>', the exit line ('[exit code: N]', '[timed out after N ms]' or '[killed by <signal>]'), the last 2000 characters of stdout then '[stderr]' and stderr, and 'Fix the cause, then end your turn with Status: done again.'. The count of steers is per thread turn.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The turn's last gate result goes into the report: reportText puts check="passed" | "failed" | "not-run" after status, and no check attribute when no gate ran; a failed check appends after the summary 'Check failed: <command>', its exit line and the last 2000 characters of output; not-run appends 'Check not run: <reason>'.
+  paths:
+  - store.js
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The thread record keeps the last result as check: { at, passed, exitCode }; GET /sensencajo/state carries it, and the panel's thread row shows a chip 'Check passed' or 'Check failed'. The project Settings modal gains a Checks group with one row per folder: the folder path as title, a text input with its command, the hint 'Runs in a thread's worktree when the thread reports done. It must exit 0.', saving only changed keys.
+  paths:
+  - index.js
+  - client.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol (0015 row 2) gains, under Reports: 'A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.'
+  paths:
+  - index.js
+- id: 9
+  grade: OPEN
+  text: |-
+    Whether the coordinator may choose which check runs for a thread it spawns.
+  paths:
+  - index.js
+  options:
+  - |-
+    owner per folder only (lean): one command per repository, set by the owner; simplest and row 1 holds trivially
+  - |-
+    named checks: the owner stores several named commands per folder and sensencajo_spawn_thread takes a check name from that list; the coordinator picks, never writes, the command
+  - |-
+    free text from the coordinator: runs a model-written command outside the approval flow; contradicts row 1
+  lean: owner per folder only

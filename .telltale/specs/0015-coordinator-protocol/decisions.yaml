@@ -1,2 +1,87 @@
+# telltale: the graded decision rows of spec 0015. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
 spec: 15
-decisions: []
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Supersedes 0002 row 15's 'beyond that it has its tools' descriptions and the reports'. equip registers on each coordinator, inside the same agent.ctx.effect as its tools, agent.ctx.get('systemPrompt')?.section({ name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) }), so the section is disposed with the tools and a coordinator that already exists receives it as one system update at its next step. The brief (0010 row 18) is unchanged.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    index.js::coordinatorProtocol(project, cfg) returns the text in 0015 design §5.1 with the project's name filled in. It tells the coordinator: threads write and it never edits the repositories itself; read-only work goes to spawned (never forked) subagents and a lookup of three tool calls or fewer it does itself; size work as no thread, one, or two to four, never more than the open-thread cap (until P2: four); write specs/<slug>.md in its working folder (goal, acceptance criteria, graded decisions, out of scope) and wait for the owner before writers start on anything bigger than a one-thread fix; brief a thread with goal, context, constraints, definition of done naming the command that must pass, and when to stop; review a done report with a fresh read-only reviewer subagent told to skip style; at most two rework rounds through sensencajo_message_thread, then the owner; a task that failed twice goes to the owner; never push, merge, release, run migrations or touch secrets or payments, nor tell a thread to; no Agent Teams or workflow tool unless the owner asks; memory holds decisions and conventions, not progress.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    equip registers on every recorded, not removed thread, when it is created or resumed, agent.ctx.get('systemPrompt')?.section({ name: 'sensencajo-thread', order: 9500, text: () => threadProtocol(project, thread) }) beside the session_send_message restriction (0002 row 12). threadProtocol returns the text in 0015 design §5.2 with the project name and the thread's branch: stay inside the task and ask rather than guess; read-only subagents spawned, never forked; commit on the branch, never push, merge, release or touch secrets; end every turn with the five-line report block; use working when stopping mid-task.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The report block a thread ends every turn with is these five lines, last, in this order: 'Status: done | blocked | question | working', 'Changed: the commits or files, or nothing', 'Deviations: where you departed from the task, or none', 'Questions: what you need answered, or none', 'Verified: the command you ran and its result, or not run'.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Supersedes 0002 row 3's attribute list. store.js::reportStatus(text) returns the lowercased value of the last line of text matching /^Status:\s*(done|blocked|question|working)\b/im, or 'unknown' when none does or text is empty. reportText puts status="<value>" after reason in the <thread-report> element; the summary keeps the report block as the thread wrote it.
+  paths:
+  - store.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Coordinators, never threads, get the tool sensencajo_message_thread { thread: session id, text }, registered in equip with the other coordinator tools. It refuses, in this order: 'text must be a non-empty string'; '<thread> is not a thread of project <projectId>' for a thread not recorded for the coordinator's project or removed; 'thread <thread> is archived; unarchive it or start a new thread' for one in workspaceRegistry.archivedSessionIds, checked again after resolving. It delivers through sessionController.resolveAgent(thread) and agent.steer(message), message being a user message with text 'Your coordinator sent a message:\n' + text.trim() and source { kind: 'agent-message', form: 'relay', senderSessionId: <coordinator session id> }, and replies 'message sent to thread <thread>'.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    sensencajo_message_thread uses steer, not followup: a working thread takes the message at its next step, inside the current turn, and an idle one starts a turn, which reopens a resolved thread by the existing turn/start rule.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Config gains maxOpenThreads, default 5, clamped to 1-8. An open thread is a recorded thread of the project that is not removed, not resolved and not in DSH's archive set. spawnThread refuses, before compose and before any session exists, on every path (coordinator tool, command, panel route), with 'project <id> has <n> open threads, its cap of <N>; resolve or archive one first'. Threads the owner starts count, since they report to the same coordinator.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state carries maxOpenThreads; a project card's caption shows 'open <n>/<N>'; coordinatorProtocol's sizing clause reads 'never more than <maxOpenThreads> open at once'.
+  paths:
+  - index.js
+  - client.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    At a thread's turn/end, sensencajo sends no report for that turn and leaves lastReportedTurn unchanged when reportStatus(summary) is working, or when it is unknown and ctx.get('subagents')?.capacityOf(ctx.agents.get(sessionId)).running > 0. The turn DSH starts when the children settle reports as usual.
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    A report reaching a working coordinator is queued by followup and read at its next turn (0002 row 4 unchanged); sensencajo neither steers a coordinator nor batches reports itself.
+  paths:
+  - index.js
+- id: 12
+  grade: OPEN
+  text: |-
+    Whether and how a report lost to a host crash between recording lastReportedTurn and the coordinator's followup is re-sent. 0002 row 2 (LOCKED) requires at most one wake per thread turn, recorded before the wake.
+  paths:
+  - index.js
+  options:
+  - |-
+    log check (lean): wake stores pendingReport { turn, id: 'sensencajo-report-<sessionId>-<turn>', text } with lastReportedTurn, sends with that message id, then deletes it; at start, a pendingReport whose id is absent from the coordinator's stored events is sent once; costs a paging read of the coordinator's log per pending report, after crashes only
+  - |-
+    do nothing: keep at-most-once as today; a crash in that window loses the report for good
+  - |-
+    at-least-once: re-send every pendingReport at start without checking; needs the owner to amend LOCKED 0002 row 2, and a coordinator may get a report twice
+  lean: log check
