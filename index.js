@@ -436,7 +436,9 @@ export function apply(ctx, config) {
     const offered = presets?.length ? presets : undefined
     return {
       name: SPAWN_TOOL,
-      description: `Start a worktree thread for project ${project.name}: a new session that works on the task on its own git branch, in a worktree of one of the project's repositories. Each turn the thread finishes is reported back to you as a <thread-report>. Start one thread per repository a change touches.`,
+      // One line per preset, from the registry, so the coordinator routes without guessing (0009 row 5).
+      description: `Start a worktree thread for project ${project.name}: a new session that works on the task on its own git branch, in a worktree of one of the project's repositories. Each turn the thread finishes is reported back to you as a <thread-report>. Start one thread per repository a change touches.`
+        + (offered === undefined ? '' : `\nPresets a thread can run on:\n${offered.map((p) => `- ${p.id}${p.description ? ` — ${p.description}` : ''}`).join('\n')}`),
       parameters: {
         type: 'object',
         properties: {

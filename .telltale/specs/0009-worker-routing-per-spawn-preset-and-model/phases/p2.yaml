@@ -1,0 +1,81 @@
+# telltale: the log of phase 2 of spec 0009: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 9
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T04:30:18Z"
+  plan: |-
+    Files:
+    - store.js: parseCommand peels leading preset=, provider= and model= tokens beside dir=, in any order, before the task (row 6, departing to key=value, see below). A lone provider= or model= is a usage error (row 6). USAGE lists them.
+    - index.js: the run path already passes the command's preset, provider and model to spawnThread, whose errors name 'thread' (p1#6). spawnTool's description ends with one line per roster preset: '<id> — <description>', or '<id>' when the registry gives no description (row 5).
+    - test/sensencajo.test.js: parser cases, a routed slash spawn, the description lines.
+    Unsettled, decided in build:
+    - Row 6 writes --preset <id> beside --dir, but the command has never had --flags: thread takes dir=<dir>, and every other verb takes key=value (0003 row 6). The build uses preset=, provider= and model= and logs the departure.
+    - A preset without a description is listed by its id alone.
+    None load-bearing.
+- n: 2
+  decision: 6
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-16T04:30:51Z"
+  attempt: 1
+  claim: |-
+    Row 6 (and §3, §5.4) write the thread command as '--dir <path>' with --preset/--provider/--model flags, but the command has always taken dir=<dir>, and every other verb takes key=value options (0003 row 6); the spec described the grammar wrongly, so --flags would be a second grammar on one command.
+  evidence: store.js:180
+  action: departed
+  proposal: |-
+    ASSUMED: The slash command reads '/sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] <task>': leading dir=, preset=, provider= and model= tokens in any order, the rest is the task. A lone provider= or model= is refused with 'thread takes provider= and model= together; <half>= is missing'. An empty value is unset.
+  options:
+  - |-
+    --flag <value> as row 6 says: a second grammar beside dir= and every key=value verb
+  - "accept both spellings: two grammars to parse and document"
+  lean: "key=value like dir= and the other verbs"
+- n: 3
+  at: "2026-12-16T04:30:51Z"
+  note: |-
+    Drift class on p2#2: the spec was written against a grammar the code never had (§3 says thread takes --dir <path>; it took dir=<dir> since 0001). Classed drift because the spec covered it and the build differs; the build follows the code's existing grammar, which 0003 row 6 settled as key=value.
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T04:30:51Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say how a preset without a registry description is listed, or how the lines are laid out.
+  evidence: index.js:439
+  action: departed
+  proposal: |-
+    ASSUMED: The spawn tool's description ends with 'Presets a thread can run on:' and one line per roster preset, '- <id> — <description>', or '- <id>' when the registry gives none; with no roster the section is left out.
+  options:
+  - |-
+    leave out presets without a description: the coordinator cannot route to them knowingly, but the enum still offers them
+  lean: list every preset, the id alone when undescribed
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T04:35:05Z"
+  attempt: 1
+  claim: |-
+    Review: agentPresets.list() returns only a description written in a preset's own config. DSH's built-in presets (standard, chat, ptc, minimal, cordis) keep their copy in client-side locale keys (presetDisplayText), which the host cannot read, so they reach the tool description as bare ids. The mode presets the spec targets (research, plan, implement, review-loop) are config presets and carry their descriptions.
+  evidence: |-
+    `grep -n "description" ~/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-agent-preset-registry/src/index.ts | sed -n 3p` 225:        ...(record.config.description === undefined ? {} : { description: record.config.description }),
+  action: departed
+  proposal: |-
+    ASSUMED: Row 5's sentence per preset holds for presets that declare a description in their own config; DSH's built-in presets are listed by id alone, since their copy lives in client-side locale files the host does not load.
+  options:
+  - |-
+    copy the built-in descriptions into sensencajo: a second copy of DSH's text that drifts with each release
+  - |-
+    leave built-ins out of the section: the enum still offers them, unexplained
+  lean: list built-ins by id alone
+- n: 6
+  at: "2026-12-16T04:35:05Z"
+  note: |-
+    Review findings fixed: (7) a lone provider= or model= is now named before a missing task (thread dot provider=p reads the lone-half error). (8) an empty dir= is now unset like the other options, so it no longer resolves to the host's working directory; this predated 0009. (11) the tests now cover the id-alone line and the section left out without a roster. Settled without a row: (5) a repeated leading key keeps its last value; (6) an unknown leading key= such as effort= stays part of the task, since a task may itself start with a=b and 0009 names effort a non-goal; (9) a lone half on the slash path is a usage error carrying the usage text, as every parse error does. (1, 2) logged p2#2 and p2#3; (4) p2#4; (10) row 7's mechanism, noted in p1#7.
+- n: 7
+  at: "2026-12-16T04:35:05Z"
+  review: |-
+    11 findings: 3 fixed (7 lone half named first, 8 empty dir unset, 11 tests), 1 logged (3, built-in presets by id: p2#5), 3 already logged (1, 2: p2#2-3; 4: p2#4), 4 settled in a note (5, 6, 9, 10: p2#6)

@@ -36,7 +36,15 @@ test('parseCommand covers every action and rejects junk', () => {
     { action: 'project-add', name: 'Dot', dirs: ['Dash', '/a', '/b'], options: { model: 'm', provider: 'p' } })
   assert.deepEqual(parseCommand('project list'), { action: 'project-list' })
   assert.deepEqual(parseCommand('project rm dot'), { action: 'project-rm', id: 'dot' })
-  assert.deepEqual(parseCommand('thread dot dir=/a fix the bug'), { action: 'thread', projectId: 'dot', dir: '/a', task: 'fix the bug' })
+  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, ...fields })
+  assert.deepEqual(parseCommand('thread dot dir=/a fix the bug'), thread({ dir: '/a', task: 'fix the bug' }))
+  assert.deepEqual(parseCommand('thread dot model=strong preset=review-loop provider=p dir=/a review x=1'),
+    thread({ dir: '/a', preset: 'review-loop', provider: 'p', model: 'strong', task: 'review x=1' }), 'leading options in any order; the rest is the task')
+  assert.equal(parseCommand('thread dot provider=p fix').error, 'thread takes provider= and model= together; model= is missing')
+  assert.equal(parseCommand('thread dot model=m fix').error, 'thread takes provider= and model= together; provider= is missing')
+  assert.equal(parseCommand('thread dot preset=plan').error, 'thread needs a task')
+  assert.equal(parseCommand('thread dot provider=p').error, 'thread takes provider= and model= together; model= is missing', 'the lone half is named before the missing task')
+  assert.equal(parseCommand('thread dot dir= fix').dir, undefined, 'an empty dir is unset')
   assert.equal(parseCommand('thread dot').action, 'usage')
   assert.equal(parseCommand('project add x /a bogus=1').error, 'unknown option bogus')
   assert.equal(parseCommand('').error, undefined)
@@ -1440,6 +1448,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread' && !t.gone).at(-1)[1]
   assert.deepEqual(tool().parameters.properties.preset.enum, ['implement', 'review-loop'], 'the enum is the roster, broken presets left out')
   assert.deepEqual(tool().parameters.required, ['dir', 'task'])
+  assert.match(tool().description, /\nPresets a thread can run on:\n- implement — implement work\n- review-loop — review-loop work$/, 'one line per preset, from the registry')
   const spawn = (args) => tool().execute({ dir: repo, task: 'x', ...args }, { agent: { id: hub } })
 
   // No routing argument: the project's preset and the default model, as before.
@@ -1456,6 +1465,11 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   await spawn({ preset: 'review-loop', provider: '', model: '' })
   assert.equal(created.at(-1).agentOptions.model, 'cheap', 'empty provider and model are unset')
 
+  // The slash command routes the same way, and its refusals name 'thread'.
+  assert.equal((await run('thread dot preset=review-loop provider=p model=strong check the diff')).kind, 'success')
+  assert.deepEqual([created.at(-1).meta.agentPreset, created.at(-1).agentOptions.model], ['review-loop', 'strong'])
+  assert.deepEqual(await run('thread dot provider=p model=huge x'), { kind: 'error', text: 'sensencajo: thread model override rejected: unknown model "huge" for provider "p"; available: cheap, strong' })
+
   // Refusals happen before any session or thread exists.
   const before = created.length
   await assert.rejects(spawn({ provider: 'p' }), /provider and model go together; model is missing/)
@@ -1467,7 +1481,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   await assert.rejects(spawn({ provider: 'p', model: 'strong' }), /^Error: Unknown agent preset: implement$/, 'the project\'s own preset keeps the registry\'s wording')
   presetIds = ['implement']
   assert.equal(created.length, before, 'no session was created')
-  assert.equal((await run(`thread dot again`)).text.match(/sensencajo\/dot-(\d+)/)[1], '4', 'no thread record was reserved: the next branch number follows the three spawned')
+  assert.equal((await run(`thread dot again`)).text.match(/sensencajo\/dot-(\d+)/)[1], '5', 'no thread record was reserved: the next branch number follows the four spawned')
 
   // A roster that changes by the next load swaps the tool; without a registry there is no preset to name.
   services.agentPresets = undefined
@@ -1480,10 +1494,12 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   await wait(0)
   const enums = registered.slice(mark).filter(([, t]) => t.name === 'sensencajo_spawn_thread').map(([, t]) => [t.parameters.properties.preset.enum, Boolean(t.gone)])
   assert.deepEqual(enums, [[['implement', 'review-loop'], true], [['plan'], false]], 'registered at once from the cached roster, then swapped for the fresh one')
+  assert.match(tool().description, /\nPresets a thread can run on:\n- plan$/, 'a preset the registry gives no description is listed by its id')
   services.agentPresets = undefined
   await ctx.listeners['agent/disposed']({ agent: { id: hub } })
   await ctx.listeners['agent/created']({ agent, source: 'startup' })
   await wait(0)
   assert.equal(tool().parameters.properties.preset, undefined)
+  assert.doesNotMatch(tool().description, /Presets a thread can run on/, 'no roster, no preset section')
   await assert.rejects(spawn({ preset: 'plan' }), /sensencajo_spawn_thread sets preset "plan", but no preset registry is available/)
 })
