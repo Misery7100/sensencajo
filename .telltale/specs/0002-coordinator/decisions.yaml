@@ -19,9 +19,17 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    The wake envelope is structured: sessionId, projectId, turn, and a bounded result summary; it never carries raw message bodies.
+    the wake envelope is a <thread-report> element with attributes session, project, turn, reason, dir and branch, then the thread's task and the bounded result summary; it never carries raw message bodies.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T00:57:08Z"
+    field: text
+    was: |-
+      The wake envelope is structured: sessionId, projectId, turn, and a bounded result summary; it never carries raw message bodies.
+    why: |-
+      Owner: the coordinator needs to know which repository, branch and task a report is about, and why the turn ended.
+    from: p1#9
 - id: 4
   grade: ASSUMED
   text: |-
@@ -42,68 +50,188 @@ decisions:
   paths:
   - index.js
 - id: 7
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    How a skipped wake is recorded: at most one wake/skipped record per project per window. Spec 0001 row 2 rules out a session event for it.
+    a turn end with no coordinator writes one info line 'sensencajo: <projectId> has no coordinator; thread reports are skipped' per project per host run; creating the project's coordinator resets it.
   paths:
   - index.js
-  options:
-  - |-
-    logger line once per project per host run, reset when the project gets a coordinator: no Config value, silent after the first
-  - |-
-    logger line once per project per Config window (wakeSkipWindowMs): one more tunable
-  lean: logger line once per project per host run
+  history:
+  - at: "2026-12-16T00:57:08Z"
+    field: text
+    was: |-
+      How a skipped wake is recorded: at most one wake/skipped record per project per window. Spec 0001 row 2 rules out a session event for it.
+    why: Owner kept the choice made in phase 1.
+    from: p1#6
+  - at: "2026-12-16T00:57:08Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:57:08Z"
+    field: options
+    was:
+    - |-
+      logger line once per project per host run, reset when the project gets a coordinator: no Config value, silent after the first
+    - |-
+      logger line once per project per Config window (wakeSkipWindowMs): one more tunable
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:57:08Z"
+    field: lean
+    was: logger line once per project per host run
+    why: Owner kept the choice made in phase 1.
 - id: 8
-  grade: OPEN
-  text: How the coordinator starts follow-up threads (M4c).
-  paths:
-  - index.js
-  options:
-  - |-
-    a model tool sensencajo_spawn_thread {dir, task} registered on each coordinator's agent context only, written as a plain tool definition with no dsh-tools import: only coordinators can spawn
-  - |-
-    the same tool registered for every session under a project dir: threads could spawn threads, against row 1
-  - |-
-    the coordinator writes a structured text block the plugin parses: fragile, and invisible to the tool pipeline
-  lean: "a model tool registered on each coordinator's agent context only"
-- id: 9
-  grade: OPEN
-  text: How a coordinator that is not loaded (after a host restart) is woken.
-  paths:
-  - index.js
-  options:
-  - |-
-    ctx.sessionController.resolveAgent(id): resumes with the session's recorded preset and deduplicates concurrent resumes
-  - |-
-    ctx.agents.resume directly: re-implements preset composition and the already-owned race the session controller handles
-  - |-
-    skip the wake while it is not loaded: reports are lost after every restart
-  lean: ctx.sessionController.resolveAgent(id)
-- id: 10
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    How a project's coordinator is created (M4a accepts a command or auto-create).
+    coordinators start follow-up threads with the model tool sensencajo_spawn_thread {dir: one of the project's dirs, task}, a plain tool definition registered on each coordinator's agent context only (from agent/created, and at activation for coordinators already live); threads never see it.
+  paths:
+  - index.js
+  history:
+  - at: "2026-12-16T00:56:02Z"
+    field: text
+    was: How the coordinator starts follow-up threads (M4c).
+    why: Owner kept the choice made in phase 1.
+    from: p1#2
+  - at: "2026-12-16T00:56:02Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: options
+    was:
+    - |-
+      a model tool sensencajo_spawn_thread {dir, task} registered on each coordinator's agent context only, written as a plain tool definition with no dsh-tools import: only coordinators can spawn
+    - |-
+      the same tool registered for every session under a project dir: threads could spawn threads, against row 1
+    - |-
+      the coordinator writes a structured text block the plugin parses: fragile, and invisible to the tool pipeline
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: lean
+    was: "a model tool registered on each coordinator's agent context only"
+    why: Owner kept the choice made in phase 1.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    a coordinator is woken through ctx.sessionController.resolveAgent(coordinatorSessionId), which returns the live agent or resumes the stored session; without the sessionController service, or when it returns an error, the wake is dropped with a logger warning.
+  paths:
+  - index.js
+  history:
+  - at: "2026-12-16T00:56:02Z"
+    field: text
+    was: How a coordinator that is not loaded (after a host restart) is woken.
+    why: Owner kept the choice made in phase 1.
+    from: p1#3
+  - at: "2026-12-16T00:56:02Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: options
+    was:
+    - |-
+      ctx.sessionController.resolveAgent(id): resumes with the session's recorded preset and deduplicates concurrent resumes
+    - |-
+      ctx.agents.resume directly: re-implements preset composition and the already-owned race the session controller handles
+    - |-
+      skip the wake while it is not loaded: reports are lost after every restart
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: lean
+    was: ctx.sessionController.resolveAgent(id)
+    why: Owner kept the choice made in phase 1.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    '/sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]' records coordinatorDefaults and creates the coordinator session in the project's first dir with no worktree; a project that already has one gets its id back and nothing is created.
   paths:
   - index.js
   - store.js
-  options:
-  - |-
-    /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]: explicit; records coordinatorDefaults and creates the session in the project's first dir
-  - |-
-    auto-create on a thread's first turn end: conflicts with row 6 unless a separate opt-in flag exists
-  lean: "/sensencajo project coordinator <projectId> [key=value...]"
+  history:
+  - at: "2026-12-16T00:56:02Z"
+    field: text
+    was: |-
+      How a project's coordinator is created (M4a accepts a command or auto-create).
+    why: Owner kept the choice made in phase 1.
+    from: p1#4
+  - at: "2026-12-16T00:56:02Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: options
+    was:
+    - |-
+      /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]: explicit; records coordinatorDefaults and creates the session in the project's first dir
+    - |-
+      auto-create on a thread's first turn end: conflicts with row 6 unless a separate opt-in flag exists
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: lean
+    was: "/sensencajo project coordinator <projectId> [key=value...]"
+    why: Owner kept the choice made in phase 1.
 - id: 11
-  grade: OPEN
-  text: What the bounded result summary holds and its bound.
+  grade: ASSUMED
+  text: |-
+    the result summary is the turn's last non-empty assistant text, cut at Config wakeSummaryChars (default 2000) with '[summary cut at N characters]' appended.
   paths:
   - index.js
-  options:
-  - |-
-    the turn's last non-empty assistant text, cut at Config wakeSummaryChars (default 2000) with a cut marker
-  - "all assistant text of the turn: longer, repeats progress chatter"
-  lean: "the turn's last non-empty assistant text, cut at Config wakeSummaryChars"
+  history:
+  - at: "2026-12-16T00:56:02Z"
+    field: text
+    was: What the bounded result summary holds and its bound.
+    why: Owner kept the choice made in phase 1.
+    from: p1#5
+  - at: "2026-12-16T00:56:02Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: options
+    was:
+    - |-
+      the turn's last non-empty assistant text, cut at Config wakeSummaryChars (default 2000) with a cut marker
+    - "all assistant text of the turn: longer, repeats progress chatter"
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T00:56:02Z"
+    field: lean
+    was: "the turn's last non-empty assistant text, cut at Config wakeSummaryChars"
+    why: Owner kept the choice made in phase 1.
 - id: 12
   grade: ASSUMED
   text: |-
     thread sessions get agent.ctx.tools.restrict({ deny: ['session_send_message'] }) when created or resumed, so no host tool gives a thread a path to another session.
   from: p1#16
+- id: 13
+  grade: ASSUMED
+  text: |-
+    the wake reads turn/end data { turn, reason } where reason is an object; the envelope carries reason.kind (completed, aborted, blocked, error, max-tokens, interrupted).
+  paths:
+  - index.js
+  from: p1#8
+- id: 14
+  grade: ASSUMED
+  text: |-
+    the turn's last assistant text is captured live from session/event for thread sessions only and held in memory; a turn that spans a host restart reports with an empty summary.
+  paths:
+  - index.js
+  from: p1#10
+- id: 15
+  grade: ASSUMED
+  text: |-
+    every thread recorded for a project reports to its coordinator, whoever spawned it; the coordinator session runs in the project's first dir with no worktree and gets no role briefing beyond its tool's description and the reports.
+  paths:
+  - index.js
+  from: p1#11
+- id: 16
+  grade: ASSUMED
+  text: |-
+    a project has at most one coordinator: its session id is recorded before the first await of creation, so a concurrent command sees it and creates nothing, and a failed creation removes only its own id.
+  paths:
+  - index.js
+  from: p1#14
+- id: 17
+  grade: ASSUMED
+  text: |-
+    'project coordinator' on a project that has a coordinator creates nothing and says so; options given with it are reported as not applied. Changing or clearing a coordinator belongs to project editing (spec 0003).
+  paths:
+  - index.js
+  from: p1#17
