@@ -1,0 +1,91 @@
+# telltale: the graded decision rows of spec 0008. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 8
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Panel controls copy the markup, CSS and keyboard behaviour of their DSH primitives from @deepseek-ai/dsh-client-ui-primitives/src/client (Modal, Button, Input, Menu/MenuSurface, settings-form) into sensencajo- classes that reference only --dsw-* tokens; no Harness Client package is loaded at runtime, so 0001 row 5 holds.
+  paths:
+  - client.js
+- id: 2
+  grade: OPEN
+  text: How the model and preset dropdowns are built.
+  paths:
+  - client.js
+  options:
+  - |-
+    copy the host Menu/MenuSurface as a pill trigger with a listbox menu (arrow keys, Enter, Escape, focus return): the exact host look, about 150 lines
+  - |-
+    a native select styled as the host pill (appearance none, chevron icon): little code, but the opened list is drawn by the OS and ignores the theme
+  lean: copy the host Menu
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Settings surfaces use the DSH row layout: label and an optional one-line hint on the left, the control on the right, rows in a bordered group card separated by dividers, groups under section headings; directories are a group of rows, each with a remove button, closed by an add row.
+  paths:
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Global settings is a page in DSH Settings: the client registers settings.section id 'sensencajo' with label 'Sensencajo' and a settings.section.icon with the same id; the page edits the three defaults through POST /sensencajo/defaults, and replaces the defaults modal of 0007 row 31.
+  paths:
+  - client.js
+- id: 5
+  grade: OPEN
+  text: |-
+    What the panel header's Global settings button does once the defaults live in DSH Settings.
+  paths:
+  - client.js
+  options:
+  - |-
+    open DSH Settings at the sensencajo section through a client opener, if the shell exposes one to plugins
+  - "remove the button; the page is reached through DSH Settings only"
+  lean: |-
+    open Settings at the section when an opener exists, otherwise remove the button
+- id: 6
+  grade: ASSUMED
+  text: |-
+    A project card header has two lines: line 1 the name, the thread summary of 0007 row 29 and the Settings button; line 2, muted, each dir as its folder name with the full path as a tooltip, then the preset and the thread model.
+  paths:
+  - client.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A thread row has two lines: line 1 the status dot, the task on one line cut with an ellipsis (full text as a tooltip) and the state; line 2, muted, the branch, the model and the tokens. The session id is not shown as text; a row action copies it. A session that is not loaded shows a hollow dot with the tooltip 'Not loaded' instead of text; the coordinator row reads 'Coordinator' in place of a task.
+  paths:
+  - client.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The status dot is --dsw-alias-state-business-primary with a pulse while working (no pulse under prefers-reduced-motion), --dsw-alias-label-tertiary when idle, and a hollow ring when the session is not loaded.
+  paths:
+  - client.js
+- id: 9
+  grade: OPEN
+  text: |-
+    How a click (or Enter) on a thread or coordinator row opens that session in DSH's main view; each row is a button named by its task, and this is the only route to a new coordinator because DSH hides blank sessions.
+  paths:
+  - client.js
+  options:
+  - |-
+    call the client's own session-selection service, found in the shipped client packages during the build
+  - |-
+    navigate to the session's web URL, if the web client routes sessions by URL
+  lean: "the session-selection service; the URL if none is exposed"
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Each card has a 'New thread' button opening a dialog (a dir dropdown only when the project has more than one dir, and a multi-line task); it posts { projectId, dir, task } to POST /sensencajo/thread, which calls spawnThread with the user as caller through jsonPost (owner only, JSON only, 64 KiB); a blank task is refused with 'task must not be empty'.
+  paths:
+  - client.js
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    The page header has an 'Add project' button opening a dialog (name and dirs); it posts { name, dirs } to POST /sensencajo/projects, which calls addProject with no options through jsonPost (owner only, JSON only, 64 KiB), so the global defaults are copied as 0007 row 23 says.
+  paths:
+  - client.js
+  - index.js
