@@ -19,12 +19,28 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    POST /sensencajo/project accepts coordinatorPreset (a string). A non-empty id is checked with the preset registry before anything is written; the value is stored in coordinatorDefaults.preset, keeping its provider, model and effort (empty when there were none). A project that has a coordinator refuses it with 'project <id> already has a coordinator; its preset is set when it starts', since DSH changes a session's preset only while it is blank. GET /sensencajo/state carries each project's coordinatorPreset (coordinatorDefaults.preset, '' when unset). '/sensencajo project edit' does not take it; '/sensencajo project coordinator <id> preset=<id>' still overrides it at creation.
+    POST /sensencajo/project accepts coordinatorPreset (a string). A non-empty id is checked with the preset registry (with no registry it is stored unchecked, as the thread preset is); the value is stored in coordinatorDefaults.preset, keeping its provider, model and effort (empty when there were none). A project that has a coordinator, checked after every await and right before anything is written, refuses the whole request, whatever else it changes, with 'project <id> already has a coordinator; its preset is set when it starts', since DSH changes a session's preset only while it is blank. GET /sensencajo/state carries each project's coordinatorPreset (coordinatorDefaults.preset, '' when unset). '/sensencajo project edit' does not take it; '/sensencajo project coordinator <id> preset=<id>' still overrides it at creation.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T15:49:10Z"
+    field: text
+    was: |-
+      POST /sensencajo/project accepts coordinatorPreset (a string). A non-empty id is checked with the preset registry before anything is written; the value is stored in coordinatorDefaults.preset, keeping its provider, model and effort (empty when there were none). A project that has a coordinator refuses it with 'project <id> already has a coordinator; its preset is set when it starts', since DSH changes a session's preset only while it is blank. GET /sensencajo/state carries each project's coordinatorPreset (coordinatorDefaults.preset, '' when unset). '/sensencajo project edit' does not take it; '/sensencajo project coordinator <id> preset=<id>' still overrides it at creation.
+    why: |-
+      Owner: amend row 3 as built; a save that changes a running coordinator's preset is refused whole, checked last.
+    from: p1#2
 - id: 4
   grade: ASSUMED
   text: |-
-    The project Settings modal's Project group shows 'Coordinator preset' right after 'Thread preset': the same dropdown, 'Default preset' first, sent as coordinatorPreset only when changed. When the project has a coordinator, the row shows its stored preset as text ('Default preset' when empty) with the hint 'The running coordinator keeps the preset it started with.' and no dropdown. DSH Settings › Sensencajo shows 'Coordinator preset' after 'Thread preset' in its 'Defaults for new projects' group, saved with the others. This supersedes 0007 row 18's 'the coordinator's preset is set only by project coordinator preset=' and 0008 row 19's three rows (now four).
+    The project Settings modal's Project group shows 'Coordinator preset' right after 'Thread preset': the same dropdown, 'Default preset' first, sent as coordinatorPreset only when changed. When the project has a coordinator, the row shows its stored preset as text, the preset's listed name when the registry lists it, else its id ('Default preset' when empty), with the hint 'The running coordinator keeps the preset it started with.' and no dropdown. DSH Settings › Sensencajo shows 'Coordinator preset' after 'Thread preset' in its 'Defaults for new projects' group, saved with the others. This supersedes 0007 row 18's 'the coordinator's preset is set only by project coordinator preset=' and 0008 row 19's three rows (now four).
   paths:
   - client.js
+  history:
+  - at: "2026-12-16T15:49:10Z"
+    field: text
+    was: |-
+      The project Settings modal's Project group shows 'Coordinator preset' right after 'Thread preset': the same dropdown, 'Default preset' first, sent as coordinatorPreset only when changed. When the project has a coordinator, the row shows its stored preset as text ('Default preset' when empty) with the hint 'The running coordinator keeps the preset it started with.' and no dropdown. DSH Settings › Sensencajo shows 'Coordinator preset' after 'Thread preset' in its 'Defaults for new projects' group, saved with the others. This supersedes 0007 row 18's 'the coordinator's preset is set only by project coordinator preset=' and 0008 row 19's three rows (now four).
+    why: |-
+      Owner: amend row 4 as built; the locked row shows the listed name, like the dropdowns.
+    from: p1#3

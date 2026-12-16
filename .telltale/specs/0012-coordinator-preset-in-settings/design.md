@@ -1,6 +1,6 @@
 # Spec 0012 — Coordinator preset in settings
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-16 and checked live by the owner: a Coordinator preset in the project Settings dialog and a default for it in DSH Settings › Sensencajo; a running coordinator keeps the preset it started with.
 - **Scope:** A coordinator's agent preset becomes a setting: a global default in DSH
   Settings › Sensencajo that new projects copy, and a per-project field in the project
   Settings modal, both read when a coordinator starts. Touches `index.js`
