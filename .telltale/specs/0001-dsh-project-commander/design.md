@@ -1,6 +1,6 @@
 # Spec 0001 — DSH project commander (sensencajo)
 
-- **Status:** 🚧 In progress — phase 1 (M0–M3) built 2026-12-16: bundle skeleton, project registry and memory injection, worktree threads, read-only panel; M4 (coordinator) not started; live DSH verification (§8) pending.
+- **Status:** 🚧 In progress — phase 1 (M0–M3) built 2026-12-16: bundle skeleton, project registry and memory injection, worktree threads, read-only panel; M4 (coordinator) built under spec 0002; live DSH verification (§8) pending.
 - **Scope:** A DSH host+client plugin (the repo itself is the bundle) that gives each
   product a project registry, per-project memory injection, isolated worktree threads,
   and one lean panel. Touches this repo only. Not in scope: the coordinator (a later
