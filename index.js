@@ -19,7 +19,7 @@ try {
   ({ installModelSelection } = await import('@deepseek-ai/dsh-agent'))
 } catch {}
 
-const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000, maxOpenThreads: 5 }
+const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000, maxOpenThreads: 5, checkTimeoutMs: 600000, checkRetries: 2 }
 
 export const Config = z?.object({
   root: z.string().default(DEFAULTS.root).description('Directory holding store.json and per-project memory files.'),
@@ -27,6 +27,8 @@ export const Config = z?.object({
   refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, in milliseconds.'),
   wakeSummaryChars: z.natural().default(DEFAULTS.wakeSummaryChars).description('Longest thread result, and longest task, a coordinator receives in one report, in characters; longer text is cut.'),
   maxOpenThreads: z.natural().default(DEFAULTS.maxOpenThreads).description('Most open threads one project may have; a spawn past it is refused. 1 to 8.'),
+  checkTimeoutMs: z.natural().default(DEFAULTS.checkTimeoutMs).description("Longest a project's check command may run when a thread reports done, in milliseconds."),
+  checkRetries: z.natural().default(DEFAULTS.checkRetries).description('How many times one thread turn is sent back to fix a failed check before it reports the failure.'),
 })
 
 /** The open-thread cap, clamped to 1-8 (0015 row 8). */
@@ -72,6 +74,7 @@ Reports
 - done: check the change against the spec with a fresh read-only reviewer subagent told to skip style. Send rework to the same thread with ${MESSAGE_TOOL}, at most two rounds, then ask the owner.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - A task that failed twice goes to the owner, not to a new thread.
+- A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.
 
 Never
 - Push, merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
@@ -329,6 +332,7 @@ export function apply(ctx, config) {
     if (options.name === '') throw new Error('name cannot be empty')
     if (options.memory === '') throw new Error('memory path cannot be empty')
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
+    const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
     if (options.coordinatorPreset) await ctx.get('agentPresets')?.resolve(options.coordinatorPreset)
@@ -351,6 +355,10 @@ export function apply(ctx, config) {
       project.coordinatorDefaults = { provider: '', model: '', reasoningEffort: '', ...project.coordinatorDefaults, preset: options.coordinatorPreset }
     }
     if (dirs !== undefined) project.dirs = dirs
+    if (checks !== undefined) {
+      if (Object.keys(checks).length === 0) delete project.checks
+      else project.checks = checks
+    }
     if (options.name !== undefined) project.name = options.name
     if (options.preset !== undefined) project.preset = options.preset
     if (options.memory !== undefined) project.memory = options.memory
@@ -365,6 +373,20 @@ export function apply(ctx, config) {
       if (!selected.ok) warning = selected.text
     }
     return { text: notes.join('; '), warning }
+  }
+
+  /**
+   * The project's checks after an edit (0016 row 2): `changes` merged in, a blank command deleting its folder's
+   * check; a folder no longer among `dirs` loses its check, and a change naming one is refused.
+   */
+  function nextChecks(project, dirs, changes = {}) {
+    const next = Object.fromEntries(Object.entries(project.checks ?? {}).filter(([dir]) => dirs.includes(dir)))
+    for (const [dir, command] of Object.entries(changes)) {
+      if (!dirs.includes(dir)) throw new Error(`${dir} is not a dir of project ${project.id}`)
+      if (command.trim() === '') delete next[dir]
+      else next[dir] = command.trim()
+    }
+    return next
   }
 
   /** Put the stored coordinator model on the running coordinator session; inherit selects today's default. */
@@ -860,14 +882,74 @@ export function apply(ctx, config) {
     if (event.type === 'turn/end') {
       const summary = lastText.get(session.id)
       lastText.delete(session.id)
-      wake(session.id, thread, event.data, summary).catch((error) => {
+      const gate = gates.get(session.id)
+      gates.delete(session.id)
+      wake(session.id, thread, event.data, summary, gate?.turn === event.data.turn ? gate.result : undefined).catch((error) => {
         ctx.logger?.warn?.(`sensencajo: report of ${session.id} turn ${event.data.turn} not delivered: ${error?.message ?? error}`)
       })
     }
   })
 
+  /**
+   * The done gate (0016): when a thread is about to end a turn whose last text reports done, run its folder's check
+   * command, and send a failure back into the same turn. A turn runs the check at most checkRetries + 1 times; the
+   * last result goes into its report. Per thread: { turn, runs, result } of the current turn.
+   */
+  const gates = new Map()
+  ctx.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
+    const thread = store.data.threads[agent.id]
+    if (thread === undefined || thread.removedAt !== undefined) return
+    // Only the owner's stored command ever reaches the shell (0016 row 1).
+    const command = store.data.projects[thread.projectId]?.checks?.[thread.dir]
+    if (typeof command !== 'string' || command.trim() === '' || reportStatus(lastText.get(agent.id)) !== 'done') return
+    let gate = gates.get(agent.id)
+    if (gate?.turn !== turn) gates.set(agent.id, gate = { turn, runs: 0 })
+    if (gate.runs > cfg.checkRetries) return
+    const result = await runCheck(agent, thread, command, signal)
+    if (result === undefined) return
+    gate.runs += 1
+    gate.result = result
+    if (result.status !== 'not-run') {
+      thread.check = { at: Date.now(), passed: result.status === 'passed', exitCode: result.exitCode }
+      store.save()
+    }
+    if (result.status === 'failed' && gate.runs <= cfg.checkRetries) {
+      // The done that failed is spent: only text the thread writes after this counts for the next stop.
+      lastText.delete(agent.id)
+      agent.steer(userMessage([
+        "sensencajo ran this project's check, and it failed, so the task is not done yet.",
+        `Command: ${command}`, `In: ${thread.worktree}`, result.exit, result.output,
+        'Fix the cause, then end your turn with Status: done again.',
+      ].join('\n'), 'sensencajo-check'))
+    }
+  })
+
+  /**
+   * Run a check through DSH's shell, in the thread's worktree under its session's sandbox, never node:child_process
+   * (0016 row 4). Undefined when the turn was aborted: nothing is recorded or sent.
+   */
+  async function runCheck(agent, thread, command, signal) {
+    const shell = ctx.get('shell')
+    if (shell === undefined) return { status: 'not-run', command, reason: 'no shell service' }
+    let result
+    try {
+      const sandboxPolicy = ctx.get('sandboxPolicy')?.resolve({ session: agent.session })
+      const run = await shell.execute(shell.resolve({ command, workdir: thread.worktree, timeoutMs: cfg.checkTimeoutMs, signal, sandboxPolicy }))
+      result = await run.result()
+    } catch (error) {
+      if (signal?.aborted) return undefined
+      return { status: 'not-run', command, reason: error?.message ?? String(error) }
+    }
+    if (result.aborted || signal?.aborted) return undefined
+    const exit = result.timedOut ? `[timed out after ${result.timeoutMs} ms]` : result.signal ? `[killed by ${result.signal}]` : `[exit code: ${result.exitCode}]`
+    // The last 2000 characters of each stream (0016 row 5): a long stderr never hides stdout's end.
+    const stderr = (result.stderr?.text ?? '').slice(-2000)
+    const output = `${(result.stdout?.text ?? '').slice(-2000)}${stderr === '' ? '' : `\n[stderr]\n${stderr}`}`
+    return { status: result.exitCode === 0 && !result.timedOut ? 'passed' : 'failed', command, exitCode: result.exitCode, exit, output }
+  }
+
   /** Report one finished thread turn to its project's coordinator, at most once per turn. */
-  async function wake(sessionId, thread, { turn, reason }, summary) {
+  async function wake(sessionId, thread, { turn, reason }, summary, check) {
     const project = store.data.projects[thread.projectId]
     // DSH's archived-session gate would block a follow-up to an archived coordinator without a sound.
     const archived = project?.coordinatorSessionId !== undefined && archivedIds().has(project.coordinatorSessionId)
@@ -882,7 +964,7 @@ export function apply(ctx, config) {
     // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
     const status = reportStatus(summary)
     if (status === 'working' || (status === 'unknown' && runningChildren(sessionId) > 0)) return
-    const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task }, summary, cfg.wakeSummaryChars)
+    const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check }, summary, cfg.wakeSummaryChars)
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
@@ -1071,6 +1153,7 @@ export function apply(ctx, config) {
       worktree: thread.worktree,
       task: thread.task,
       createdAt: thread.createdAt,
+      ...(thread.check === undefined ? {} : { check: thread.check }),
       ...liveFields(sessionId),
       // Archived is DSH's archive set (0004 row 3); resolved is stored. The disk says whether DSH kept the worktree.
       ...(archived.has(sessionId) ? { state: 'archived', worktreeKept: existsSync(thread.worktree) }
@@ -1080,6 +1163,7 @@ export function apply(ctx, config) {
       id: p.id,
       name: p.name,
       dirs: p.dirs,
+      checks: p.checks ?? {},
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
@@ -1120,6 +1204,7 @@ export function apply(ctx, config) {
     memory: 'string', preset: 'string', dirs: 'array',
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
+    checks: 'object',
   }
 
   /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
@@ -1128,8 +1213,10 @@ export function apply(ctx, config) {
     for (const [key, value] of Object.entries(body.changes)) {
       const type = EDITABLE[key]
       if (type === undefined) throw new Error(`unknown change ${key}`)
-      const ok = type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string') : typeof value === type
-      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : 'a string'}`)
+      const ok = type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string')
+        : type === 'object' ? typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((v) => typeof v === 'string')
+          : typeof value === type
+      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : type === 'object' ? 'an object of commands' : 'a string'}`)
     }
     return { id: body.id, options: body.changes }
   }

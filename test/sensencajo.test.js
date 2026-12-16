@@ -741,7 +741,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
   })
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
-    threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [],
+    threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [], checks: { '/r': 'npm test', '/s': 'make' },
   }
   const posted = []
   let warning = 'the running coordinator keeps its model: gone'
@@ -776,7 +776,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
     assert.equal(dialog.props['aria-modal'], 'true')
     const text = textOf(dialog)
-    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'projectFolder', 'projectFolderHint', '/h/dot', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir']) {
+    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'projectFolder', 'projectFolderHint', '/h/dot', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir', 'checksLabel', 'checksHint']) {
       assert.ok(text.includes(expected), expected)
     }
     assert.ok(text.includes('presetsUnavailable'), 'an unavailable preset list falls back to a text field')
@@ -834,10 +834,18 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     // only those changes go out, each model change clearing its effort.
     nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'coordinatorPresetLabel').props.onChange({ target: { value: ' review ' } })
     tree = runtime.render(Page, { t })
+    // Checks: one prefilled input per folder; an edit to /r is dropped with the folder, a padded edit to /s is trimmed.
+    const checkInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `checksLabel: ${dir}`)
+    assert.deepEqual([checkInput('/r').props.value, checkInput('/s').props.value], ['npm test', 'make'])
+    checkInput('/r').props.onChange({ target: { value: 'npm run lint' } })
+    tree = runtime.render(Page, { t })
+    checkInput('/s').props.onChange({ target: { value: ' make check ' } })
+    tree = runtime.render(Page, { t })
     nodes(tree).find((n) => n.props['aria-label'] === 'removeDir').props.onClick()
     tree = runtime.render(Page, { t })
+    assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', coordinatorPreset: 'review', dirs: ['/s'] } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' } } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -968,8 +976,8 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
     maxOpenThreads: 5,
     threads: [
-      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 } },
-      thread('dot-2', 'quiet task', 'idle'), thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
+      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 } },
+      { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
     ],
   }
   const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '' }
@@ -1006,6 +1014,8 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     toggles()[0].props.onClick()
     tree = runtime.render(Page, { t })
     for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1']) assert.ok(textOf(tree).includes(shown), shown)
+    assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-check').map((n) => [textOf(n), n.props['data-passed']]),
+      [['checkFailed', 'false'], ['checkPassed', 'true']], 'a chip on each checked thread, none on the others')
     assert.ok(!textOf(tree).includes('old task'), 'a resolved thread stays under the archived toggle')
     toggles()[1].props.onClick()
     tree = runtime.render(Page, { t })
@@ -2416,5 +2426,175 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
   live.delete(thread)
   await turn(7, 'Back after a restart.')
   assert.deepEqual(live.get(hubId).followups.map((m) => m.id), [`sensencajo-report-${thread}-7`])
+  ctx.dispose()
+})
+
+test('done gate: the owner\'s check runs in the worktree when a thread reports done, a failure goes back into the same turn, and the report carries the verdict', async () => {
+  const root = tmp()
+  const repoA = realpathSync(tmp())
+  const repoB = realpathSync(tmp())
+  let command
+  const routes = {}
+  const live = new Map()
+  const runs = []
+  const results = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) },
+      steer(m) { this.steers.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    sandboxPolicy: { resolve: ({ session }) => `policy of ${session.id}` },
+    shell: {
+      resolve: (request) => ({ ...request, resolved: true }),
+      execute: async (spec) => { runs.push(spec); const next = results.shift(); return { result: async () => next } },
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repoA }) },
+  }
+  const ctx = fakeCtx(services)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const edit = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  assert.equal((await run(`project add Dot ${repoA} ${repoB}`)).kind, 'success')
+
+  // Editing checks (row 2): objects of strings only, the project's folders only, trimmed, blank deletes.
+  for (const bad of [['npm test'], 'npm test', { [repoA]: 1 }]) assert.equal((await edit({ checks: bad })).error, 'checks must be an object of commands')
+  assert.equal((await edit({ checks: { '/elsewhere': 'x' } })).error, '/elsewhere is not a dir of project dot')
+  assert.equal((await edit({ checks: { [repoA]: ' npm test ', [repoB]: 'make' } })).ok, true)
+  assert.deepEqual((await state()).checks, { [repoA]: 'npm test', [repoB]: 'make' })
+  assert.equal((await edit({ checks: { [repoB]: 'make check' } })).ok, true)
+  assert.deepEqual((await state()).checks, { [repoA]: 'npm test', [repoB]: 'make check' }, 'a command changes')
+  await edit({ checks: { [repoB]: '  ' } })
+  assert.deepEqual((await state()).checks, { [repoA]: 'npm test' })
+
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const thread = (await run('thread dot build it')).text.split(' ')[1]
+  const agent = live.get(thread)
+  const worktree = `/w/sensencajo/dot-1`
+  const say = (text) => ctx.listeners['session/event']({ id: thread }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+  const stopping = (turn, signal = new AbortController().signal) => ctx.listeners['agent/turn-stopping']({ agent, turn, signal })
+  const end = async (turn) => { await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } }); await wait(0) }
+  const out = (exitCode, extra = {}) => ({ exitCode, signal: null, timedOut: false, aborted: false, timeoutMs: 600000, stdout: { text: 'ok 1\nnot ok 2' }, stderr: { text: '' }, ...extra })
+
+  // Turn 1: three failures. Two go back into the turn; the third is reported; a fourth stop runs nothing (rows 3, 5).
+  await ctx.listeners['session/event']({ id: thread }, { type: 'turn/start', data: { turn: 1 } })
+  results.push(out(1), out(1, { stderr: { text: 'boom' } }), out(2))
+  await say('Built it.\nStatus: done')
+  await stopping(1)
+  await stopping(1)
+  assert.equal(runs.length, 1, 'after a failure is sent back, the old done does not count: the thread must say it again')
+  for (let i = 0; i < 3; i++) {
+    await say('Built it.\nStatus: done')
+    await stopping(1)
+  }
+  assert.equal(runs.length, 3, 'checkRetries + 1 runs a turn')
+  assert.deepEqual(Object.entries(runs[0]).filter(([k]) => k !== 'signal'), [['command', 'npm test'], ['workdir', worktree], ['timeoutMs', 600000], ['sandboxPolicy', `policy of ${thread}`], ['resolved', true]])
+  assert.ok(runs[0].signal instanceof AbortSignal, 'the turn\'s signal stops the check')
+  assert.equal(agent.steers.length, 2)
+  assert.deepEqual([agent.steers[0].role, agent.steers[0].source], ['user', { kind: 'sensencajo-check' }])
+  assert.equal(agent.steers[1].content[0].text, [
+    "sensencajo ran this project's check, and it failed, so the task is not done yet.",
+    'Command: npm test', `In: ${worktree}`, '[exit code: 1]', 'ok 1\nnot ok 2\n[stderr]\nboom',
+    'Fix the cause, then end your turn with Status: done again.',
+  ].join('\n'))
+  await end(1)
+  const report1 = hub.followups.at(-1).content[0].text
+  assert.match(report1, /status="done" check="failed" dir=/)
+  assert.match(report1, /\n\nCheck failed: npm test\n\[exit code: 2\]\nok 1\nnot ok 2\n<\/thread-report>$/)
+  assert.deepEqual((await state()).threads[0].check.exitCode, 2)
+
+  // Turn 2: a pass steers nothing and reports passed; other statuses and other agents run nothing.
+  results.push(out(0))
+  await say('Status: question')
+  await stopping(2)
+  await ctx.listeners['agent/turn-stopping']({ agent: hub, turn: 2, signal: new AbortController().signal })
+  assert.equal(runs.length, 3, 'no run for a question, nor for the coordinator')
+  await say('Fixed.\nStatus: done')
+  await stopping(2)
+  await end(2)
+  assert.equal(agent.steers.length, 2)
+  assert.match(hub.followups.at(-1).content[0].text, /check="passed"/)
+  assert.doesNotMatch(hub.followups.at(-1).content[0].text, /Check failed/)
+  assert.deepEqual([(await state()).threads[0].check.passed, (await state()).threads[0].check.exitCode], [true, 0])
+
+  // Turn 3: a timeout reads as one; an aborted run records and sends nothing, and the report has no check.
+  results.push(out(null, { timedOut: true, timeoutMs: 5 }))
+  await say('Status: done')
+  await stopping(3)
+  assert.match(agent.steers.at(-1).content[0].text, /\n\[timed out after 5 ms\]\n/)
+  const aborted = new AbortController()
+  aborted.abort()
+  results.push(out(null, { aborted: true }))
+  await say('Status: done')
+  await stopping(4, aborted.signal)
+  assert.equal(results.length, 0, 'the aborted run was made')
+  await end(4)
+  assert.doesNotMatch(hub.followups.at(-1).content[0].text, / check=/)
+
+  // Turn 5: without DSH's shell, the check is not run, and the record keeps its last result.
+  const shell = services.shell
+  delete services.shell
+  await say('Status: done')
+  await stopping(5)
+  await end(5)
+  assert.match(hub.followups.at(-1).content[0].text, /check="not-run"[^]*\n\nCheck not run: no shell service\n<\/thread-report>$/)
+  assert.equal((await state()).threads[0].check.exitCode, null, 'the timed-out run is still the last result')
+  services.shell = shell
+
+  // A shell that throws is not-run with its reason; a killed run reads as one.
+  services.shell = { resolve: () => { throw new Error('sandbox refused') }, execute: async () => {} }
+  await say('Status: done')
+  await stopping(6)
+  await end(6)
+  assert.match(hub.followups.at(-1).content[0].text, /\n\nCheck not run: sandbox refused\n<\/thread-report>$/)
+  services.shell = shell
+  results.push(out(null, { signal: 'SIGKILL', stdout: { text: 'x'.repeat(2500) }, stderr: { text: 'y'.repeat(2500) } }))
+  await say('Status: done')
+  await stopping(7)
+  const killed = agent.steers.at(-1).content[0].text
+  assert.match(killed, /\n\[killed by SIGKILL\]\nx{2000}\n\[stderr\]\ny{2000}\nFix the cause/, 'each stream keeps its last 2000 characters')
+  await end(7)
+
+  // No run for a removed thread, nor for a folder without a check.
+  const before = runs.length
+  const other = (await run(`thread dot dir=${repoB} other`)).text.split(' ')[1]
+  ctx.listeners['session/event']({ id: other }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done' }] } } })
+  await ctx.listeners['agent/turn-stopping']({ agent: live.get(other), turn: 1, signal: new AbortController().signal })
+  assert.equal(runs.length, before, 'repoB has no check')
+
+  // Row 1 (LOCKED): only the owner's stored command reaches the shell, and no tool takes one.
+  assert.deepEqual([...new Set(runs.map((r) => r.command))], ['npm test'])
+  // A folder dropped from the project drops its check.
+  assert.equal((await edit({ dirs: [repoB] })).ok, true)
+  assert.deepEqual((await state()).checks, {})
+  // A removed thread runs nothing, whatever its project's checks.
+  assert.equal((await edit({ dirs: [repoA, repoB], checks: { [repoA]: 'npm test' } })).ok, true)
+  assert.equal((await run('project rm dot')).kind, 'success')
+  await say('Status: done')
+  await stopping(8)
+  assert.equal(runs.length, before)
   ctx.dispose()
 })

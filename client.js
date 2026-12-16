@@ -30,6 +30,8 @@ window.__ModuleLoader__.load({
       resolved: 'resolved',
       archived: 'archived',
       worktreeRemoved: 'worktree removed',
+      checkPassed: 'Check passed',
+      checkFailed: 'Check failed',
       worktreeKept: 'worktree kept',
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
@@ -74,6 +76,9 @@ window.__ModuleLoader__.load({
       projectFolderHint: 'Its DSH workspace holds the project\'s coordinator and threads.',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
+      checksLabel: 'Checks',
+      checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
+      checkPlaceholder: 'npm test',
       dirPlaceholder: '/absolute/path/to/repository',
       addDir: 'Add',
       browse: 'Browse…',
@@ -141,6 +146,8 @@ window.__ModuleLoader__.load({
 .sensencajo-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensencajo-state { color: var(--dsw-alias-label-secondary); }
 .sensencajo-state[data-state="working"] { color: var(--dsw-alias-state-business-primary); }
+.sensencajo-check { color: var(--dsw-alias-label-secondary); }
+.sensencajo-check[data-passed="false"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
 .sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-business-primary); animation: sensencajo-pulse 1.6s ease-in-out infinite; }
 .sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
@@ -473,6 +480,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       if (form.coordinatorPreset !== (project.coordinatorPreset ?? '')) changes.coordinatorPreset = form.coordinatorPreset
       if (form.memory.trim() !== project.memory) changes.memory = form.memory.trim()
       if (form.dirs.join('\n') !== project.dirs.join('\n')) changes.dirs = form.dirs
+      // Only the checks that changed, of folders the save keeps (0016 row 7).
+      const checks = Object.fromEntries(Object.entries(form.checks ?? {}).map(([dir, command]) => [dir, command.trim()])
+        .filter(([dir, command]) => form.dirs.includes(dir) && command !== (project.checks?.[dir] ?? '')))
+      if (Object.keys(checks).length > 0) changes.checks = checks
       return changes
     }
 
@@ -580,7 +591,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const { models, presets } = useChoices()
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
-        memory: project.memory, dirs: project.dirs,
+        memory: project.memory, dirs: project.dirs, checks: project.checks ?? {},
       }))
       const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
@@ -622,7 +633,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', null, project.home)),
           h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
-        h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }))
+        h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }),
+        // One check per saved folder; a folder added in this save gets its row once saved.
+        h(Group, { title: t('checksLabel'), hint: t('checksHint') },
+          project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => h(Row, { key: dir, title: dir },
+            h('input', {
+              className: 'sensencajo-input', 'aria-label': `${t('checksLabel')}: ${dir}`, placeholder: t('checkPlaceholder'),
+              value: form.checks[dir] ?? '', onChange: (event) => set({ checks: { ...form.checks, [dir]: event.target.value } }),
+            })))))
     }
 
     /** Start a thread from the panel: a directory when the project has several, and the task. */
@@ -834,6 +852,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h('span', { className: 'sensencajo-task', title: thread.task }, thread.task),
           h('span', { className: 'sensencajo-meta' },
             h('span', { className: 'sensencajo-state', 'data-state': thread.state }, t(thread.state)),
+            ...(thread.check === undefined ? [] : [h('span', { key: 'check', className: 'sensencajo-check', 'data-passed': String(thread.check.passed) },
+              t(thread.check.passed ? 'checkPassed' : 'checkFailed'))]),
             meta.filter(Boolean).map((m) => h('span', { key: m }, m)))),
         h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }),
         onArchive !== undefined && thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t }))

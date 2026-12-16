@@ -252,11 +252,15 @@ const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quo
  */
 export function reportText(report, summary, max) {
   const fields = { ...report, status: reportStatus(summary) }
-  const head = ['session', 'project', 'turn', 'reason', 'status', 'dir', 'branch']
-    .map((key) => `${key}="${attr(fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
+  const check = report.check
+  const head = ['session', 'project', 'turn', 'reason', 'status', ...(check === undefined ? [] : ['check']), 'dir', 'branch']
+    .map((key) => `${key}="${attr(key === 'check' ? check.status : fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
     .join(' ')
   const body = summary?.trim() ? cutSummary(summary.trim(), max) : '(the turn produced no assistant text)'
-  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}\n</thread-report>`
+  // The done gate's verdict follows the summary (0016 row 6).
+  const verdict = check?.status === 'failed' ? `\n\nCheck failed: ${check.command}\n${check.exit}\n${check.output}`
+    : check?.status === 'not-run' ? `\n\nCheck not run: ${check.reason}` : ''
+  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${verdict}\n</thread-report>`
 }
 
 /** A summary cut to `max`, keeping its report block whole: the prose before the last Status line is what gives way. */

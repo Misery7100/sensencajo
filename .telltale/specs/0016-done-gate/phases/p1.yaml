@@ -1,0 +1,121 @@
+# telltale: the log of phase 1 of spec 0016: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 16
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T20:42:58Z"
+  plan: |-
+    index.js: Config checkTimeoutMs (600000) and checkRetries (2) (row 4); EDITABLE.checks 'object' with editRequest refusing non-objects of strings (row 2); editProject merges checks after dirs, blank deletes, a key not in the final dirs refused, removed dirs drop theirs (row 2); ctx.on('agent/turn-stopping') runs the gate for a recorded, not removed thread whose lastText reads done and whose dir has a check (row 3), through ctx.get('shell') with the worktree, timeout, the turn's signal and the session's sandbox policy (row 4); a failure steers with the row 5 text while steers remain (row 5); the gate keeps { turn, steers, result } per thread; wake passes the turn's result to reportText (row 6); the thread record keeps check { at, passed, exitCode } and panel state carries it and project.checks (row 7); coordinatorProtocol gains the Reports sentence (row 8); the spawn tool gets no check parameter (rows 1, 9). store.js: reportText puts check= after status and appends the failure or not-run lines (row 6). client.js: a Check passed/failed chip on the thread row; a Checks group in project Settings sending only changed keys (row 7). Tests for each. Unsettled: (a) row 3 runs the gate only while steers < checkRetries, but the owner chose 'up to 3 runs per turn' for retries 2, so the gate runs while steers <= checkRetries and steers only while fewer; (b) the output tail is the last 2000 characters of stdout + '[stderr]' + stderr together; (c) a not-run result leaves the record's check alone, and a shell that throws, not aborted, is not-run with its message; (d) the Checks group lists the saved folders, so a folder added in the same save gets its check after saving. (a) is load-bearing; the rest are not.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T20:46:03Z"
+  attempt: 1
+  claim: |-
+    Row 3 runs the gate only while the turn has used fewer than checkRetries steers, so with the default 2 a turn's third attempt is never checked and the report carries the second run's failure; the owner chose retries 2 as 'up to 3 runs of the check per turn'.
+  evidence: index.js:899-927
+  action: departed
+  proposal: |-
+    ASSUMED: The gate runs on agent/turn-stopping when the agent is a recorded, not removed thread; reportStatus of the turn's last assistant text is done; project.checks[thread.dir] is not blank; and the turn has run the check at most checkRetries times so far, so a turn runs it at most checkRetries + 1 times (3 by default). A failed run steers the thread only while the turn's runs, this one included, are at most checkRetries; the last failure is reported, not sent back. In every other case it does nothing.
+  options:
+  - |-
+    row 3 as written: at most checkRetries runs, the fix after the last steer goes unchecked
+  lean: checkRetries + 1 runs, as the owner chose
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T20:46:03Z"
+  attempt: 1
+  claim: |-
+    Row 5 gives 'the last 2000 characters of stdout then [stderr] and stderr' without saying whether stderr has its own bound.
+  evidence: index.js:929-947
+  action: departed
+  proposal: |-
+    ASSUMED: The output shown in a failed check's steer and in the report is the last 2000 characters of stdout's text, followed, when stderr is not empty, by a line '[stderr]' and stderr's text, taken together, so the two never exceed 2000 characters and the end of the run, where the failure usually is, is kept.
+  options:
+  - |-
+    2000 of each: up to 4000 characters, and a long stdout pushes stderr far down
+  lean: "2000 together"
+- n: 4
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T20:46:03Z"
+  attempt: 1
+  claim: |-
+    Row 4 covers a missing shell service and an aborted run, but not a shell or sandbox policy that throws for another reason.
+  evidence: index.js:929-940
+  action: departed
+  proposal: |-
+    ASSUMED: A check whose shell resolve, sandbox policy or execute throws while the turn is not aborted is not-run, with the error's message as its reason ('Check not run: <message>' in the report); nothing is steered. A not-run result leaves the thread record's check, the last real result, unchanged.
+  options:
+  - "treat it as failed and steer the thread: it cannot fix the host"
+  lean: not-run
+- n: 5
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T20:46:03Z"
+  attempt: 1
+  claim: |-
+    Row 7's Checks group has one row per folder, but the Settings form can add and remove folders in the same save, and a new folder's path is only made canonical by the host.
+  evidence: client.js:483-487
+  action: departed
+  proposal: |-
+    ASSUMED: The project Settings modal's Checks group has one row per saved folder still in the form: the folder path as title, a text input with its command (placeholder 'npm test'), and the hint 'Runs in a thread's worktree when the thread reports done. It must exit 0.'. A folder added in the same save gets its row once saved. Saving sends, trimmed, only the commands that differ from the stored ones, for folders the save keeps. The thread row shows 'Check passed' or 'Check failed' after its state, in the error colour when failed.
+  options:
+  - |-
+    rows for unsaved folders too: their keys would not match the host's canonical paths
+  lean: saved folders only
+- n: 6
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T20:46:03Z"
+  attempt: 1
+  claim: |-
+    The gate takes its command only from project.checks, set through the owner-only edit route; the spawn tool's parameters stay closed (additionalProperties: false, no check), and the test asserts every shell run received only the stored command.
+  evidence: "`node --test --test-name-pattern=\"done gate\" test/` pass 1, fail 0"
+  action: decided
+- n: 7
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T20:50:53Z"
+  attempt: 1
+  claim: |-
+    Review: cutting stdout and stderr together (p1#3) lets a long stderr push out all of stdout and the '[stderr]' marker; this replaces p1#3's proposal.
+  evidence: index.js:945-947
+  action: departed
+  proposal: |-
+    ASSUMED: The output shown in a failed check's steer and in the report is the last 2000 characters of stdout, then, when stderr is not empty, a line '[stderr]' and the last 2000 characters of stderr, so neither stream hides the other's end.
+  options:
+  - "2000 together (p1#3): a long stderr hides stdout and the marker"
+  lean: "2000 of each"
+- n: 8
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T20:50:53Z"
+  attempt: 1
+  claim: |-
+    lastText keeps the last non-empty assistant text, so after a failed check is sent back, a step that ends with no text would leave the old 'Status: done' in place and run the check again on a done the thread never repeated.
+  evidence: index.js:917-918
+  action: departed
+  proposal: |-
+    ASSUMED: Sending a failed check back clears the thread's last assistant text for the turn: the gate runs again only on a Status: done the thread writes after the failure, and a turn that then ends without text reports status unknown.
+  options:
+  - "keep the old text: the check reruns on a stale done"
+  lean: clear it
+- n: 9
+  at: "2026-12-16T20:50:54Z"
+  note: |-
+    Review: 12 findings. Fixed: each stream keeps its own last 2000 characters (p1#7 replaces p1#3, which should be declined); a failed done is spent once sent back (p1#8); tests now cover changing a command, a folder without a check, a removed thread, a shell that throws, a killed run, and a failure needing a fresh done. Already logged: runs (p1#2), throws as not-run and the record kept on not-run (p1#4), the Checks group rows, placeholder and error colour (p1#5). Kept as built: GET /sensencajo/state carries each project's checks, to prefill the modal (the route is behind DSH's auth, like the rest of the state); commands are stored trimmed; the verdict is appended outside the wakeSummaryChars cut, so a failed report can run about 4000 characters plus the command past it, which is the output the coordinator needs to send rework. checkRetries 0 runs the check once and reports, never sending back. Live check of P1 is the owner's, pending.
+- n: 10
+  at: "2026-12-16T20:50:54Z"
+  review: |-
+    12 findings: 3 fixed (per-stream bound, spent done, 6 missing tests), 5 already logged (p1#2-5), 3 kept as built and noted (p1#9), live check owed to the owner
