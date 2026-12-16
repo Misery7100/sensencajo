@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Session log is the only source of truth: per-session state is derived through ctx.sessionProjections (pure apply(state, event)) or the core projections that already fold it, never by rescanning session.events on session/event.
+    per-session state is derived through ctx.sessionProjections or the core projections, never by rescanning session.events; a one-shot capture read at turn/end, for thread sessions only, may be held in memory from session/event.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T00:58:05Z"
+    field: text
+    was: |-
+      Session log is the only source of truth: per-session state is derived through ctx.sessionProjections (pure apply(state, event)) or the core projections that already fold it, never by rescanning session.events on session/event.
+    why: |-
+      Owner: the coordinator report needs the thread's last assistant text once, at turn end; a projection over every session is not worth it for that (0002 row 14).
+    from: p0#4
 - id: 2
   grade: LOCKED
   text: |-
