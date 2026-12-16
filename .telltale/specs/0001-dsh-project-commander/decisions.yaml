@@ -33,9 +33,17 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    Weakest mechanism: prompt text via ctx.systemPrompt.section(); per-agent context via agent.inject() (logged as agent/inbox/spliced, does not wake; agent.followup() wakes).
+    Weakest mechanism: prompt text via ctx.systemPrompt.section(); per-agent context via agent.inject() (logged as agent/inbox/spliced, does not wake; agent.followup() wakes). A message that must start a turn, a thread's task or a new coordinator's brief (0010 row 18), goes through agent.followup().
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T15:29:31Z"
+    field: text
+    was: |-
+      Weakest mechanism: prompt text via ctx.systemPrompt.section(); per-agent context via agent.inject() (logged as agent/inbox/spliced, does not wake; agent.followup() wakes).
+    why: |-
+      Owner: amend row 4; the coordinator brief must start a turn, so it goes through followup.
+    from: p0#24
 - id: 5
   grade: LOCKED
   text: |-
