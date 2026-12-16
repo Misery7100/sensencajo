@@ -27,44 +27,135 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    memory append adds one dated line to the end of the project's memory file and never replaces what is there.
+    memory append adds '- YYYY-MM-DD: <text>' with the UTC date, the text's line breaks joined by spaces, on a line of its own at the end of the file.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-16T01:10:13Z"
+    field: text
+    was: |-
+      memory append adds one dated line to the end of the project's memory file and never replaces what is there.
+    why: "Owner: the row states the line format the build writes."
+    from: p1#6
 - id: 5
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    How an agent writes project memory: the spec's summary has a thread persist its outcome, but slash commands are user-only.
+    users write memory with '/sensencajo memory set|append <projectId> <text>'; agents write it only through sensencajo_memory_append {text}, registered on coordinator sessions beside the spawn tool, which appends one dated line to its project's memory.
   paths:
   - index.js
-  options:
-  - |-
-    an append-only tool sensencajo_memory_append {text} on coordinator sessions only: the hub curates memory from thread reports, and spec 0002 row 1 (LOCKED, no thread-to-thread path) holds
-  - |-
-    the same tool on every session inside a project dir, threads included: matches the summary's wording, but memory becomes a channel from one thread to the next, against 0002 row 1
-  - "commands only: no agent writes memory"
-  lean: an append-only tool on coordinator sessions only
+  history:
+  - at: "2026-12-16T01:10:13Z"
+    field: text
+    was: |-
+      How an agent writes project memory: the spec's summary has a thread persist its outcome, but slash commands are user-only.
+    why: Owner kept the choice made in phase 1.
+    from: p1#2
+  - at: "2026-12-16T01:10:13Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T01:10:13Z"
+    field: options
+    was:
+    - |-
+      an append-only tool sensencajo_memory_append {text} on coordinator sessions only: the hub curates memory from thread reports, and spec 0002 row 1 (LOCKED, no thread-to-thread path) holds
+    - |-
+      the same tool on every session inside a project dir, threads included: matches the summary's wording, but memory becomes a channel from one thread to the next, against 0002 row 1
+    - "commands only: no agent writes memory"
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T01:10:13Z"
+    field: lean
+    was: an append-only tool on coordinator sessions only
+    why: Owner kept the choice made in phase 1.
 - id: 6
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    The option syntax of project edit: M5a writes --model <id>, project add takes key=value (0001 row 11).
+    project edit takes key=value options like project add: '/sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]'; an empty value clears model, provider, effort or preset.
   paths:
   - store.js
-  options:
-  - "key=value, as project add: one grammar"
-  - "--key value, as M5a shows: a second grammar beside project add's"
-  - "both: two spellings to parse and document"
-  lean: "key=value, as project add"
+  history:
+  - at: "2026-12-16T01:10:13Z"
+    field: text
+    was: |-
+      The option syntax of project edit: M5a writes --model <id>, project add takes key=value (0001 row 11).
+    why: Owner kept the choice made in phase 1.
+    from: p1#3
+  - at: "2026-12-16T01:10:13Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T01:10:13Z"
+    field: options
+    was:
+    - "key=value, as project add: one grammar"
+    - "--key value, as M5a shows: a second grammar beside project add's"
+    - "both: two spellings to parse and document"
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T01:10:13Z"
+    field: lean
+    was: "key=value, as project add"
+    why: Owner kept the choice made in phase 1.
 - id: 7
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    What memory append does once the file is longer than memoryMaxChars: injection keeps the first memoryMaxChars, so the newest appended lines are the ones cut.
+    memory append writes the line even when the file is then longer than memoryMaxChars, and its reply says the injected memory is cut there and the newest lines are not injected until memory set condenses the file.
   paths:
   - index.js
-  options:
-  - |-
-    append anyway, and the reply says the injected memory is cut and the newest lines are not injected until memory set condenses it
-  - |-
-    refuse the append past the limit: nothing is lost, but an agent cannot record more until a user condenses
-  - "inject the tail instead of the head: changes 0001 row 20"
-  lean: append anyway and say so in the reply
+  history:
+  - at: "2026-12-16T01:10:13Z"
+    field: text
+    was: |-
+      What memory append does once the file is longer than memoryMaxChars: injection keeps the first memoryMaxChars, so the newest appended lines are the ones cut.
+    why: Owner kept the choice made in phase 1.
+    from: p1#4
+  - at: "2026-12-16T01:10:13Z"
+    field: grade
+    was: OPEN
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T01:10:13Z"
+    field: options
+    was:
+    - |-
+      append anyway, and the reply says the injected memory is cut and the newest lines are not injected until memory set condenses it
+    - |-
+      refuse the append past the limit: nothing is lost, but an agent cannot record more until a user condenses
+    - "inject the tail instead of the head: changes 0001 row 20"
+    why: Owner kept the choice made in phase 1.
+  - at: "2026-12-16T01:10:13Z"
+    field: lean
+    was: append anyway and say so in the reply
+    why: Owner kept the choice made in phase 1.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    project edit changes name, provider, model, effort, preset and memory; a renamed project keeps its id, so branches, thread records and the memory directory stay valid; a new memory path is only recorded, and no file is moved or created.
+  paths:
+  - index.js
+  from: p1#5
+- id: 9
+  grade: ASSUMED
+  text: |-
+    project edit does not change coordinatorDefaults or the coordinator session; a running coordinator keeps the model and preset its session recorded, and replacing a coordinator waits for a spec that owns coordinator lifecycle.
+  paths:
+  - index.js
+  from: p1#7
+- id: 10
+  grade: ASSUMED
+  text: |-
+    memory and store writes go to the file's real path, keep an existing file's mode, and stay atomic (temporary file beside the target, then rename); a symlinked memory file stays a link and its target receives the text.
+  paths:
+  - store.js
+  from: p1#9
+- id: 11
+  grade: ASSUMED
+  text: |-
+    project edit validates provider, model and effort only when one of them is named; model= returns to the default model and clears provider and effort; naming a provider or effort with an empty model is refused; two edits that overlap on these fields refuse the later one instead of storing an unchecked pair.
+  paths:
+  - index.js
+  from: p1#10
+declined:
+- from: p1#8
+  at: "2026-12-16T01:19:19Z"
+  why: |-
+    Owner: row 1 holds as written; the drift was fixed in phase 1 and row 11 records how validation works.

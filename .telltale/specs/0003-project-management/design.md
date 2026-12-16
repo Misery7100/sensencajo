@@ -1,6 +1,6 @@
 # Spec 0003 — Project edit and memory write-back
 
-- **Status:** 🚧 Draft — not started. Depends on 0001.
+- **Status:** 🚧 In progress — phase 1 (M5a–M5b) built 2026-12-16: project edit with key=value options and catalog-checked model fields, memory set/append for users, sensencajo_memory_append for coordinators; live DSH smoke (§5) pending.
 - **Scope:** Two small registry/memory commands: `project edit` (change name/model/preset/memory
   of an existing project) and `memory set`/`memory append` (the agent writes the project's
   `MEMORY.md`). Touches `index.js`, `store.js`, `parseCommand`.
