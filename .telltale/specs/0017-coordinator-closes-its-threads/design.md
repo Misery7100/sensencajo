@@ -1,6 +1,6 @@
 # Spec 0017 — Coordinator closes its threads
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-16 and checked live by the owner: coordinators resolve and archive their own project's threads with sensencajo_close_thread, through the owner's resolve and archive, never stopping a working thread; their protocol says when to resolve and when to archive.
 - **Scope:** A coordinator-only tool, `sensencajo_close_thread`, through which a
   project's coordinator resolves or archives its own threads, and the protocol line
   telling it when. It reuses the owner's resolve and archive paths unchanged
