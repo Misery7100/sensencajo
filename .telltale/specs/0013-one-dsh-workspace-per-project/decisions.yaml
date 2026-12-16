@@ -79,3 +79,21 @@ decisions:
     The project Settings modal's Project group shows 'Project folder' with the home folder's path as text, no control, and the hint 'Its DSH workspace holds the project's coordinator and threads.'; GET /sensencajo/state carries each project's home.
   paths:
   - client.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    createCoordinator pins the coordinator with ctx.get('workspaceRegistry').pinSession(sessionId) right after it joins the project home's workspace and before its brief is sent, so it leads the project's group in DSH's sidebar. A refused pin is logged as 'sensencajo: coordinator <sessionId> not pinned: <reason>' and the coordinator still starts; with no workspaceRegistry nothing is pinned.
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Project unarchive pins the coordinator it unarchives (0010 row 5), with the same warning on refusal, because DSH's archive dropped its pin; the reply stays 'project <id> unarchived, and its coordinator with it'.
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    sensencajo pins a coordinator only when it creates or unarchives one: never at plugin start, never a coordinator created before 0013 P2, and never again one the owner unpinned, so the owner's unpin stands.
+  paths:
+  - index.js

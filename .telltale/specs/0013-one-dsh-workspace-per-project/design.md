@@ -164,6 +164,23 @@ starting folder, which for a new session is `home`, so the same pass serves both
 The project Settings modal's Project group shows "Project folder" with the home path
 as text and the hint "Its DSH workspace holds the project's coordinator and threads."
 
+### 5.8 Pinning the coordinator (P2)
+
+The owner asked, after P1's live check, for the coordinator to lead its project's
+sidebar group. DSH keeps one registry-wide pin set, and a pinned row leads its
+workspace section (`dsh-client-ui-workspace/src/client/tree.ts:74`); plugins reach it
+through `workspaceRegistry.pinSession(sessionId)`, which needs a live or stored,
+unarchived session (`dsh-workspace/src/index.ts:573-589`). Archiving a session drops
+its pin (`dsh-workspace/src/index.ts:486`).
+
+- `createCoordinator` pins the coordinator right after it joins the home workspace,
+  before its brief. A refused pin is a warning in the host log; the coordinator still
+  starts.
+- Project unarchive pins the coordinator it unarchives, since its archive dropped the
+  pin.
+- Nothing else pins: not plugin start, not a coordinator made before P2, not one the
+  owner unpinned. The owner's unpin stands.
+
 ## 6. Tests
 
 Host, with the fake agents and registry the suite has:
@@ -178,6 +195,10 @@ Host, with the fake agents and registry the suite has:
 - `projectForCwd` matches the home and a folder under it.
 
 Client: the Settings modal shows the Project folder row with the path.
+
+P2: a new coordinator is pinned after it joins the home workspace and before its
+brief; a refused pin warns and the coordinator still starts; project unarchive pins
+the coordinator it unarchives; plugin start pins nothing.
 
 Live, in DSH: start a coordinator and a thread for a two-folder project; both show
 under the project's workspace; the thread commits a file in its worktree (the spike
@@ -215,3 +236,5 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 - **P1 — Home folder and its workspace.** Everything in §5, rows 1–8, with the tests
   in §6. Waits on row 1.
+- **P2 — Pinned coordinator.** §5.8, rows 9–11, with P2's tests in §6. Live: start a
+  coordinator and see it lead its project's group.
