@@ -127,3 +127,7 @@ entries:
   at: "2026-12-16T15:53:34Z"
   audit: |-
     2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict. Row 1: every recorded thread, removed ones included, is denied session_send_message (index.js:673); a report goes only to the thread's own project's coordinator; the coordinator preset change touches no wake or isolation code. Row 2: index.js:722-725 marks the turn reported and flushes before the wake.
+- n: 15
+  at: "2026-12-16T17:29:27Z"
+  audit: |-
+    Rows 1-2 hold: threads get session_send_message denied at create and resume (index.js:720-723) and report only to their project's coordinator; wake checks turn > lastReportedTurn and records it on disk before followup (index.js:771-780; test 513-522).

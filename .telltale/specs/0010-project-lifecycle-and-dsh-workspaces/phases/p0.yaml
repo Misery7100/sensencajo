@@ -28,3 +28,7 @@ entries:
   at: "2026-12-16T15:52:32Z"
   audit: |-
     1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict. Row 1: workspaces are reached only through ensureWorkspaces (create) and joinWorkspace (create, then attach a session sensencajo made); other registry calls read, or archive and unarchive one session at a time; nothing deletes, retitles or reorders a workspace or calls archiveAllSessions.
+- n: 5
+  at: "2026-12-16T17:29:37Z"
+  audit: |-
+    Row 1 holds: sensencajo only calls registry.create(dir) without a title and attaches its own sessions; no setTitle, workspace delete, reorder or archiveAllSessions; pinSession (0013 row 9) changes the pin set, not workspace accounting.
