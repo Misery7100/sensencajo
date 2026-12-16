@@ -1,0 +1,33 @@
+# telltale: the log of phase 1 of spec 0018: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 18
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T21:54:03Z"
+  plan: |-
+    client.js only: Project splits threads into open, resolved and kept (archived with worktreeKept), drops other archived (rows 1, 2); toggles 'Resolved (n)' and 'Kept worktrees (n)' replace 'Archived (n)' (row 1); Thread puts the worktree path after 'worktree kept' (row 2); the noThreads string and its condition change (row 3). Host untouched (row 4). Tests: the two panel tests that assert the Archived toggle and archived rows. Unsettled: none.
+- n: 2
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T21:56:55Z"
+  attempt: 1
+  claim: |-
+    Every thread row's meta starts with its state label, so a kept row reads 'archived', then 'worktree kept', its path, branch, model and, for a loaded session, its tokens; row 2 lists the meta from 'worktree kept'.
+  evidence: client.js:846-858
+  action: departed
+  proposal: |-
+    ASSUMED: Archived threads (state archived, from DSH's archive set) are left off the card, except those with worktreeKept true, which show under 'Kept worktrees (n)'; their meta reads 'archived', 'worktree kept', the worktree path, then the branch, model and, when the session is loaded, its tokens, as every row starts with its state. The 'worktree removed' label and string are gone: no card shows such a thread.
+  options:
+  - "drop the state label on kept rows: one row shape differs from the rest"
+  lean: keep the state label
+- n: 3
+  at: "2026-12-16T21:56:55Z"
+  note: |-
+    Review: 5 findings. Fixed: the 'worktree removed' meta and string were dead once those threads left the card. Logged: the kept row keeps its state label first (p1#2). Kept as built: a card with only kept worktrees shows the hint above 'Kept worktrees (n)', as row 3 reads; an archived project's card says 'Start one with New thread.' though it shows Unarchive, as the old hint did (not this spec's). The live check prompt is in the phase report.
+- n: 4
+  at: "2026-12-16T21:56:55Z"
+  review: |-
+    5 findings: 1 fixed (dead worktree-removed label), 1 logged (p1#2), 2 kept as built (hint above kept toggle, archived project hint predates 0018), live prompt in the report

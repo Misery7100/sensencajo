@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
       threads: '{n} threads',
       threadsOne: '{n} thread',
       empty: 'No projects yet. Add one with Add project.',
-      noThreads: 'No threads yet. Start one with New thread.',
+      noThreads: 'No open threads. Start one with New thread.',
       coordinator: 'Coordinator',
       noCoordinator: 'No coordinator: thread results are not reported.',
       startCoordinator: 'Start coordinator',
@@ -29,7 +29,6 @@ window.__ModuleLoader__.load({
       copyFailed: 'Copy failed',
       resolved: 'resolved',
       archived: 'archived',
-      worktreeRemoved: 'worktree removed',
       checkPassed: 'Check passed',
       checkFailed: 'Check failed',
       worktreeKept: 'worktree kept',
@@ -99,7 +98,8 @@ window.__ModuleLoader__.load({
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
       threadSummary: 'open {open}/{cap} · {working} working · {idle} idle',
       threadList: 'Threads',
-      archivedList: 'Archived ({count})',
+      resolvedList: 'Resolved ({count})',
+      keptList: 'Kept worktrees ({count})',
       archivedProjects: 'Archived projects ({count})',
       archiveProject: 'Archive project',
       unarchiveProject: 'Unarchive project',
@@ -844,7 +844,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     /** One session: a button named by its task that opens it in DSH, Copy ID, and on a thread its close actions. */
     function Thread({ thread, openSession, reload, onArchive, t }) {
       const meta = [thread.branch, thread.model]
-      if (thread.state === 'archived') meta.unshift(t(thread.worktreeKept ? 'worktreeKept' : 'worktreeRemoved'))
+      // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
+      if (thread.state === 'archived') meta.unshift(t('worktreeKept'), thread.worktree)
       if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)
       return h('div', { className: 'sensencajo-thread' },
         h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
@@ -886,8 +887,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [dialog, setDialog] = React.useState(undefined)
       // The thread being archived, held here: its row loses the actions once the archive lands, and the report must outlive that.
       const [archiving, setArchiving] = React.useState(undefined)
-      // Resolved and archived threads (spec 0004 sets these states) stay out of the counts and the main list.
-      const archived = project.threads.filter((thread) => ARCHIVED.has(thread.state))
+      // Resolved and archived threads (spec 0004 sets these states) stay out of the counts and the main list; an archived
+      // thread shows only while DSH kept its worktree, and DSH's sidebar lists the rest (0018 rows 1-2).
+      const resolved = project.threads.filter((thread) => thread.state === 'resolved')
+      const kept = project.threads.filter((thread) => thread.state === 'archived' && thread.worktreeKept)
       const threads = project.threads.filter((thread) => !ARCHIVED.has(thread.state))
       const working = threads.filter((thread) => thread.state === 'working').length
       const close = () => setDialog(undefined)
@@ -918,10 +921,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, openSession, t })
           : h('div', { className: 'sensencajo-empty-threads sensencajo-no-coordinator' }, t('noCoordinator'),
             project.archivedAt === undefined && h(StartCoordinator, { project, reload, t })),
-        threads.length === 0
-          ? h('div', { className: 'sensencajo-empty-threads' }, t('noThreads'))
-          : h(Collapsible, { label: t('threadList') }, threads.map(row)),
-        archived.length > 0 && h(Collapsible, { label: fill(t('archivedList'), { count: archived.length }) }, archived.map(row)))
+        threads.length > 0 ? h(Collapsible, { label: t('threadList') }, threads.map(row))
+          : resolved.length === 0 && h('div', { className: 'sensencajo-empty-threads' }, t('noThreads')),
+        resolved.length > 0 && h(Collapsible, { label: fill(t('resolvedList'), { count: resolved.length }) }, resolved.map(row)),
+        kept.length > 0 && h(Collapsible, { label: fill(t('keptList'), { count: kept.length }) }, kept.map(row)))
     }
 
     function Page({ t, openSession, renderFactorySlot }) {

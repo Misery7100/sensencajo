@@ -995,7 +995,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   }
   try {
     const templates = {
-      threadSummary: 'open {open}/{cap}, {working} working, {idle} idle', archivedList: 'archived {count}', summary: '{projects} {threads} {working}w',
+      threadSummary: 'open {open}/{cap}, {working} working, {idle} idle', resolvedList: 'resolved {count}', keptList: 'kept {count}', summary: '{projects} {threads} {working}w',
       threads: '{n} threads', threadsOne: '{n} thread', projects: '{n}p', projectsOne: '{n}p one',
     }
     const t = (key) => templates[key] ?? key
@@ -1008,7 +1008,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     assert.ok(textOf(head).includes('open 3/5, 1 working, 2 idle'), 'the card header counts the open threads against the cap, resolved ones left out')
     assert.ok(textOf(tree).includes('1p one 3 threads 1w'), 'the page caption counts the same threads, singular for one')
     assert.ok(textOf(head).includes('settings'), 'the card has a labelled Settings button')
-    assert.deepEqual(toggles().map(textOf), ['threadList', 'archived 1'])
+    assert.deepEqual(toggles().map(textOf), ['threadList', 'resolved 1'], 'no kept toggle without a kept worktree')
     assert.deepEqual(toggles().map((n) => n.props['aria-expanded']), ['false', 'false'])
     for (const hidden of ['busy task', 'quiet task', 'old task']) assert.ok(!textOf(tree).includes(hidden), `${hidden} starts hidden`)
 
@@ -1017,7 +1017,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1']) assert.ok(textOf(tree).includes(shown), shown)
     assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-check').map((n) => [textOf(n), n.props['data-passed']]),
       [['checkFailed', 'false'], ['checkPassed', 'true']], 'a chip on each checked thread, none on the others')
-    assert.ok(!textOf(tree).includes('old task'), 'a resolved thread stays under the archived toggle')
+    assert.ok(!textOf(tree).includes('old task'), 'a resolved thread stays under the resolved toggle')
     toggles()[1].props.onClick()
     tree = runtime.render(Page, { t })
     assert.ok(textOf(tree).includes('old task'))
@@ -1515,7 +1515,7 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
     coordinator: { sessionId: 'c1', state: 'idle', live: true },
     threads: [
       thread('s1', 'busy', 'working'), thread('s2', 'quiet', 'idle'), thread('s3', 'done', 'resolved'),
-      thread('s4', 'dirty', 'archived', { worktreeKept: true }), thread('s5', 'clean', 'archived', { worktreeKept: false }),
+      thread('s4', 'dirty', 'archived', { worktreeKept: true, worktree: '/w/s4' }), thread('s5', 'clean', 'archived', { worktreeKept: false }),
     ],
   }
   const posted = []
@@ -1534,7 +1534,7 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
   try {
     const texts = {
       resolveOf: 'Resolve {task}', archiveOf: 'Archive {task}', resolveFailed: 'Not resolved: {reason}',
-      archiveConfirm: 'Archive {task}? branch {branch} kept', archivedList: 'Archived ({count})',
+      archiveConfirm: 'Archive {task}? branch {branch} kept', resolvedList: 'Resolved ({count})', keptList: 'Kept ({count})',
     }
     const t = (key) => texts[key] ?? key
     const props = { ...registered.main.options.inject(), t }
@@ -1548,8 +1548,9 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
     assert.deepEqual(labels(), ['Archive busy', 'Resolve quiet', 'Archive quiet', 'Archive done'],
       'no actions on the coordinator or archived rows; no Resolve while working or once resolved')
     const metaOf = (task) => textOf(nodes(nodes(tree).find((n) => n.props['aria-label'] === task)).find((n) => n.props.className === 'sensencajo-meta'))
-    assert.ok(metaOf('dirty').startsWith('archived worktreeKept'), metaOf('dirty'))
-    assert.ok(metaOf('clean').startsWith('archived worktreeRemoved'), metaOf('clean'))
+    assert.ok(metaOf('dirty').startsWith('archived worktreeKept /w/s4 sensencajo/s4'), metaOf('dirty'))
+    assert.equal(nodes(tree).find((n) => n.props['aria-label'] === 'clean'), undefined, 'an archived thread whose worktree is gone leaves the card')
+    assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-toggle').map(textOf), ['threadList', 'Resolved (1)', 'Kept (1)'])
 
     // Resolve posts the session id; a refusal shows on the row.
     const click = async (label) => { await nodes(tree).find((n) => n.props['aria-label'] === label).props.onClick(); await settle(); tree = runtime.render(Page, props) }
@@ -2747,4 +2748,42 @@ test('close tool: the coordinator resolves and archives its own threads as the o
   assert.equal(close.gone, true, 'unloading disposes the tool with the others')
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads
   assert.deepEqual([stored[a].state, stored[foreign].state], ['resolved', undefined], 'resolve stores resolved; a refused call changed nothing')
+})
+
+test('panel: the open-threads hint shows only when a card has nothing open and nothing resolved', async () => {
+  const runtime = hookRuntime()
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const registered = {}
+  mod.factory(() => runtime.React).apply({
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+  })
+  const thread = (sessionId, state, extra = {}) => ({ sessionId, task: sessionId, state, live: true, branch: `sensencajo/${sessionId}`, ...extra })
+  const card = (id, threads) => ({
+    id, name: id, dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    maxOpenThreads: 5, threads,
+  })
+  const projects = [
+    card('gone', [thread('g1', 'archived', { worktreeKept: false })]),
+    card('done', [thread('d1', 'resolved'), thread('d2', 'archived', { worktreeKept: false })]),
+  ]
+  const saved = [globalThis.fetch, globalThis.document]
+  globalThis.document = { activeElement: null }
+  globalThis.fetch = async (url) => ({ ok: url === '/sensencajo/state', status: url === '/sensencajo/state' ? 200 : 404, json: async () => (url === '/sensencajo/state' ? { refreshMs: 60000, projects } : {}) })
+  try {
+    const t = (key) => key
+    const Page = registered.main.component
+    runtime.render(Page, { t })
+    await settle()
+    const tree = runtime.render(Page, { t })
+    const cards = nodes(tree).filter((n) => n.props.className === 'sensencajo-project')
+    const hint = (c) => nodes(c).some((n) => n.props.className === 'sensencajo-empty-threads' && textOf(n).includes('noThreads'))
+    assert.deepEqual(cards.map(hint), [true, false], 'only archived threads: hint; a resolved one: none')
+    assert.deepEqual(cards.map((c) => nodes(c).filter((n) => n.props.className === 'sensencajo-toggle').map(textOf)), [[], ['resolvedList']])
+  } finally {
+    runtime.unmount()
+    ;[globalThis.fetch, globalThis.document] = saved
+  }
 })
