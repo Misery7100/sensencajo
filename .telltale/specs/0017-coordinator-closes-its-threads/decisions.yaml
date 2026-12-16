@@ -1,0 +1,76 @@
+# telltale: the graded decision rows of spec 0017. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 17
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Coordinators, never threads, get the tool sensencajo_close_thread { thread: session id, action: 'resolve' | 'archive' }, registered in equip beside sensencajo_message_thread and disposed with the coordinator's other tools. Supersedes 0004 row 7 ('The coordinator gets no tool to close threads').
+  paths:
+  - index.js
+- id: 2
+  grade: OPEN
+  text: |-
+    Which closes the coordinator may make: resolve only, or resolve and archive.
+  paths:
+  - index.js
+  options:
+  - |-
+    resolve and archive: the coordinator also tidies worktrees and the sidebar; archiving removes a clean worktree (branch kept) and only the owner unarchives
+  - |-
+    resolve only: enough to free cap slots; archiving stays the owner's, and the tool takes no action parameter
+  lean: resolve and archive
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The tool checks, in order, before changing anything: an action other than resolve or archive is refused with 'action must be resolve or archive'; a thread not recorded for the coordinator's project, or removed, is refused with '<thread> is not a thread of project <projectId>', which also covers the coordinator's own id.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    resolve runs index.js::resolveThread, the code behind '/sensencajo thread resolve', and returns its reply unchanged: 'thread <id> resolved; it reopens when it starts a new turn', or the refusal 'thread <id> is working; resolve it once its turn ends' (0004 row 4).
+  paths:
+  - index.js
+- id: 5
+  grade: OPEN
+  text: |-
+    Whether the coordinator may stop a working thread's activity to archive it.
+  paths:
+  - index.js
+  options:
+  - |-
+    no stop: archive passes no stopActivity, and DSH's busy refusal reads 'thread <id> is still working (<activity kinds, comma-separated>); wait for its report, or ask the owner to stop it'
+  - |-
+    stop: a stop boolean passes stopActivity: true, so the coordinator can end a looping thread, but also one mid-commit
+  lean: no stop
+- id: 6
+  grade: ASSUMED
+  text: |-
+    archive runs index.js::archiveThread(thread, false), the code behind '/sensencajo thread archive', and returns its reply unchanged: DSH's workspaceRegistry.archiveSession, the cleanup report after up to 10 s, and 'thread <id> was already archived; …' for one already archived (0004 rows 2, 6, 15). Only DSH's busy refusal is reworded, as row 5 settles. 0004 row 1 (LOCKED) holds: sensencajo removes no worktree or branch itself.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The open-thread cap's refusal stays as 0015 row 8 words it ('project <id> has <n> open threads, its cap of <N>; resolve or archive one first'); it also reaches the owner's panel, where a tool name means nothing, and the coordinator learns the tool from its protocol and the tool description.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's Reports section gains, after the rework rule: '- Close what you are done with, using sensencajo_close_thread. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.' Its sizing clause becomes 'never more than <cap> open at once; resolved and archived threads do not count'.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    No command, route or panel change: a thread the coordinator closes shows in the panel as one the owner closed (0004 rows 3, 4, 13) at the next refresh.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The tool's description reads: 'Close one of project <name>'s threads. resolve: mark it done; this frees its slot under the open-thread cap and keeps its session and worktree, and it reopens if it starts a new turn (for example when you message it). archive: archive its session in DSH, which removes its worktree if it has no uncommitted changes and always keeps its branch; it takes no step until the owner unarchives it. Only this project's threads can be closed.'
+  paths:
+  - index.js
