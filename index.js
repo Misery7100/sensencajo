@@ -538,7 +538,9 @@ export function apply(ctx, config) {
         state: agent?.status === 'running' ? 'working' : 'idle',
         live: agent !== undefined,
         model: label(agent?.model.current()),
-        tokens: pressure === undefined ? undefined : { used: pressure.pressureTokens, window: pressure.contextWindow },
+        // Before a session's first turn the meter has no counts yet.
+        tokens: Number.isFinite(pressure?.pressureTokens) && Number.isFinite(pressure?.contextWindow)
+          ? { used: pressure.pressureTokens, window: pressure.contextWindow } : undefined,
       }
     }
     const threads = Object.entries(store.data.threads).map(([sessionId, thread]) => ({

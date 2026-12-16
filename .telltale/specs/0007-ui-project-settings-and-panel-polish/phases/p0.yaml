@@ -1,0 +1,11 @@
+# telltale: the log of spec 0007 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 7
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-16T02:14:43Z"
+  note: |-
+    Fix (owner report, 2026-12-16): '1 projects' / '1 threads'. The locale service has no plural rules, so the panel picks key or keyOne with Intl.PluralRules for the page language (client.js plural). Rows 29's counts are unchanged; only the noun agrees with the number.

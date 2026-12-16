@@ -6,7 +6,11 @@ window.__ModuleLoader__.load({
     const NS = 'sensencajo'
     const EN = {
       title: 'Sensencajo',
-      summary: '{projects} projects · {threads} threads · {working} working',
+      summary: '{projects} · {threads} · {working} working',
+      projects: '{n} projects',
+      projectsOne: '{n} project',
+      threads: '{n} threads',
+      threadsOne: '{n} thread',
       empty: 'No projects yet. Add one in any session with /sensencajo project add <name> <dir>.',
       noThreads: 'No threads. Start one with /sensencajo thread {id} <task>.',
       coordinator: 'Coordinator',
@@ -44,7 +48,7 @@ window.__ModuleLoader__.load({
       globalSettings: 'Global settings',
       defaults: 'Defaults for new projects',
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
-      threadSummary: '{threads} threads · {working} working · {idle} idle',
+      threadSummary: '{threads} · {working} working · {idle} idle',
       threadList: 'Threads',
       archived: 'Archived ({count})',
     }
@@ -97,6 +101,11 @@ window.__ModuleLoader__.load({
 `
 
     const fill = (template, vars) => String(template).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
+    /** `{n} <noun>` from `key` or `keyOne`; the locale service has no plural rules, so the page language picks. */
+    const plural = (t, key, n) => {
+      const one = new Intl.PluralRules(globalThis.document?.documentElement?.lang || 'en').select(n) === 'one'
+      return fill(t(one ? `${key}One` : key), { n })
+    }
     const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
 
     function Icon(props) {
@@ -387,7 +396,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'sensencajo-caption' }, project.dirs.join(', ')),
           h('span', { className: 'sensencajo-chip' }, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
           h('span', { className: 'sensencajo-chip' }, project.model ?? t('modelInherit')),
-          h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: threads.length, working, idle: threads.length - working })),
+          h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: plural(t, 'threads', threads.length), working, idle: threads.length - working })),
           h('button', {
             type: 'button', className: 'sensencajo-icon-button', 'aria-label': fill(t('settingsOf'), { name: project.name }),
             'aria-haspopup': 'dialog', onClick: () => setEditing(true),
@@ -418,7 +427,7 @@ window.__ModuleLoader__.load({
           }, h(GearIcon), t('globalSettings'))),
         editingDefaults && h(DefaultsModal, { defaults: data.defaults, onClose: () => setEditingDefaults(false), onSaved: reload, t }),
         data && h('div', { className: 'sensencajo-caption' }, fill(t('summary'), {
-          projects: projects.length, threads: threads.length, working: threads.filter((x) => x.state === 'working').length,
+          projects: plural(t, 'projects', projects.length), threads: plural(t, 'threads', threads.length), working: threads.filter((x) => x.state === 'working').length,
         })),
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
         loading && !data && !error && h('div', { className: 'sensencajo-note' }, t('loading')),

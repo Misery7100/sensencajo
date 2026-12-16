@@ -140,3 +140,7 @@ entries:
     0007 p2 adds no session event type: the global defaults live in store.json, not in any session
   evidence: "`grep -c \"\\.append(\" index.js` 0"
   action: decided
+- n: 14
+  at: "2026-12-16T02:14:43Z"
+  note: |-
+    Fix (owner report, 2026-12-16): the panel printed 'undefined / undefined tokens' for a session with no finished turn, because the token meter returns no counts yet. tokens is now sent only when pressureTokens and contextWindow are both numbers (index.js liveFields). Checked by the 'settings routes' test.

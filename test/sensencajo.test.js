@@ -714,6 +714,8 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   const services = {
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
     agents: { get: (id) => (id === 'c1' ? coordinator : undefined) },
+    // A session with no finished turn: the meter has no counts yet.
+    tokenMeter: { contextPressure: () => ({}) },
     agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
     modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
     agentPresets: {
@@ -729,6 +731,7 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   const project = (await read('/sensencajo/state'))[1].projects[0]
   assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }])
   assert.deepEqual(project.threads.map((x) => x.state), ['idle', 'archived'], 'a stored archived state reaches the panel')
+  assert.equal(project.coordinator.tokens, undefined, 'no token figure before the first turn')
 
   const post = async (body, { method = 'POST', type = 'application/json', owner = true } = {}) => {
     const text = typeof body === 'string' ? body : JSON.stringify(body)
@@ -813,7 +816,10 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     return reply(404, {})
   }
   try {
-    const templates = { threadSummary: '{threads} threads, {working} working, {idle} idle', archived: 'archived {count}', summary: '{projects}p {threads}t {working}w' }
+    const templates = {
+      threadSummary: '{threads}, {working} working, {idle} idle', archived: 'archived {count}', summary: '{projects} {threads} {working}w',
+      threads: '{n} threads', threadsOne: '{n} thread', projects: '{n}p', projectsOne: '{n}p one',
+    }
     const t = (key) => templates[key] ?? key
     const Page = registered.main.component
     runtime.render(Page, { t })
@@ -822,7 +828,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     const toggles = () => nodes(tree).filter((n) => n.props.className === 'sensencajo-toggle')
     const head = nodes(tree).find((n) => n.props.className === 'sensencajo-project-head')
     assert.ok(textOf(head).includes('3 threads, 1 working, 2 idle'), 'the card header counts the threads, resolved ones left out')
-    assert.ok(textOf(tree).includes('1p 3t 1w'), 'the page caption counts the same threads')
+    assert.ok(textOf(tree).includes('1p one 3 threads 1w'), 'the page caption counts the same threads, singular for one')
     assert.ok(textOf(head).includes('settings'), 'the card has a labelled Settings button')
     assert.deepEqual(toggles().map(textOf), ['threadList', 'archived 1'])
     assert.deepEqual(toggles().map((n) => n.props['aria-expanded']), ['false', 'false'])
