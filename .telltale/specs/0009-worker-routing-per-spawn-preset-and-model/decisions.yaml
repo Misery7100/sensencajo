@@ -1,0 +1,48 @@
+# telltale: the graded decision rows of spec 0009. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 9
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    sensencajo_spawn_thread accepts optional preset, provider and model beside dir and task; provider and model are given together, and one without the other is a usage error raised before any session is created.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A spawn that names no routing argument resolves exactly as before the change: the project's threadDefaults for the model and the project's preset for the preset.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A spawn's preset and model are resolved through the existing compose path: agentPresets.resolve for the preset and catalogRejects against modelController.catalog() for the model; no second validation path is added.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The tool's preset enum is built from ctx.agentPresets.list() ids when the tool is registered; without a preset registry the property is omitted and a named preset is refused with a clear error.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The tool description ends with one sentence per preset, taken from the registry's descriptions, so the coordinator routes a task without guessing what a preset does.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The slash command thread <projectId> accepts --preset <id>, --provider <id> and --model <id> beside --dir, and parseCommand rejects a lone --provider or --model.
+  paths:
+  - store.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A refused spawn leaves no session and no thread record: the thread reservation made before agents.create is released in the existing catch.
+  paths:
+  - index.js
