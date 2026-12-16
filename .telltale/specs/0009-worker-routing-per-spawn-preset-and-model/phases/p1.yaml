@@ -1,0 +1,98 @@
+# telltale: the log of phase 1 of spec 0009: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 9
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T04:24:46Z"
+  plan: |-
+    Files:
+    - index.js:
+      - spawnTool(project, roster) adds optional preset (enum from the roster's ids, omitted without a registry), provider and model (row 1, row 4). execute refuses a lone provider or model before any session is created (row 1) and a preset when the tool has no enum (row 4).
+      - spawnThread takes { preset, provider, model }: wanted = provider given ? { provider, model, reasoningEffort: '' } : project.threadDefaults; presetId = preset ?? project.preset; both pass through compose unchanged (rows 2, 3).
+      - compose already runs before the thread reservation, so a refused spawn leaves nothing behind (row 7).
+      - Roster: a plugin-level cache of agentPresets.list() ids (broken ones dropped), loaded at apply. equip registers the tool at once from the cache, then re-reads the roster and re-registers the tool if the ids differ, so a coordinator loaded before the roster arrives is never left without the tool (row 4).
+    - test/sensencajo.test.js: a routed spawn mounts the preset and model and leaves the project untouched; no arguments behaves as before; an unknown model and a lone provider are refused with no agents.create; the enum comes from the roster; no registry means no preset property and a refusal.
+    Unsettled, decided in build:
+    - How row 4's 'when the tool is registered' copes with an async list(): register from a cache and swap on change.
+    - An empty-string preset or provider counts as unset.
+    None load-bearing; the slash grammar (row 6) is phase 2.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T04:26:49Z"
+  attempt: 1
+  claim: |-
+    agentPresets.list() is async, but a coordinator's tools are registered synchronously when its agent is created, and a coordinator resumed for a wake runs its turn right after; awaiting the list before registering could leave that first turn without the spawn tool.
+  evidence: index.js:499
+  action: departed
+  proposal: |-
+    ASSUMED: The plugin caches the roster of non-broken presets from agentPresets.list() at start. A coordinator's spawn tool is registered at once from the cache, with the preset enum built from its ids; the roster is then read again, and if it differs the spawn tool is re-registered from the fresh one. Without a preset registry, or with an empty roster, the preset property is omitted and a named preset is refused with 'preset "<id>" cannot be used: no agent preset registry is available'.
+  options:
+  - |-
+    await list() before registering: one registration, but a resumed coordinator's first turn can run without the spawn tool
+  - |-
+    no enum: preset is a free string checked only by agentPresets.resolve at spawn; the coordinator cannot see the ids
+  lean: register from a cache and swap on change
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T04:26:50Z"
+  attempt: 1
+  claim: |-
+    Row 1 does not say whether an empty string counts as a given argument; a model sending provider: '' with model: '' would otherwise be refused as a lone half or reach the catalog check.
+  evidence: index.js:457
+  action: departed
+  proposal: |-
+    ASSUMED: An empty preset, provider or model argument is treated as unset, so provider: '' and model: '' fall back to the project model; a non-string value is refused with '<key> must be a string'.
+  options:
+  - |-
+    treat empty as given: '' would be refused by the catalog check with an unknown-model error
+  lean: empty is unset
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T04:26:50Z"
+  attempt: 1
+  claim: |-
+    §5.6 wants routing errors prefixed with the tool name; compose took no caller name, so its model and preset errors read 'project <id> …'.
+  evidence: index.js:310
+  action: departed
+  proposal: |-
+    ASSUMED: compose takes the name of who asked. A routed spawn passes sensencajo_spawn_thread (or thread for the slash command), so a refusal reads 'sensencajo_spawn_thread model override rejected: <catalog reason>' or 'sensencajo_spawn_thread preset rejected: <registry error>'. An unrouted spawn keeps the 'project <id> …' wording.
+  options:
+  - |-
+    prefix every spawn error in execute: also renames dir and worktree errors the coordinator already sees
+  lean: prefix only routing errors, through compose
+- n: 5
+  at: "2026-12-16T04:26:50Z"
+  note: |-
+    Not done: the thread record does not store the routed preset or model. The panel shows each thread's model from its live agent (0001 M3), and DSH records the preset on the session; a stored copy would be a second source.
+- n: 6
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T04:30:03Z"
+  attempt: 1
+  claim: |-
+    Review: naming the router for the whole compose call renamed unrouted preset errors ('project <id> preset rejected: …' instead of the registry's own text) and blamed the tool for a stale project value inside a routed spawn. Fixed: only the routed model or preset is refused under the tool's name; the project's own values and every unrouted spawn keep their wording.
+  evidence: index.js:338
+  action: departed
+  proposal: |-
+    ASSUMED: A routed model that the catalog refuses reads 'sensencajo_spawn_thread model override rejected: <catalog reason>', and a routed preset the registry refuses reads 'sensencajo_spawn_thread preset rejected: <registry error>'. A project value used beside a routed one, and every unrouted spawn, fails with the wording it had before 0009.
+  options:
+  - |-
+    name the tool for the whole call: a stale project model reads as the coordinator's mistake
+  lean: name only what was routed
+- n: 7
+  at: "2026-12-16T04:30:03Z"
+  note: |-
+    Review findings settled: (1, 5) the tool's own preset refusal was removed, so compose is again the one check: a preset named while the roster is pending, failed or empty goes to agentPresets.resolve, and without a registry compose refuses with 'sensencajo_spawn_thread sets preset "<id>", but no preset registry is available'. Coordinators live at plugin load are registered before the roster arrives and swapped once it does (p1#2). (2, 6) fixed, p1#6. (10) the test now runs setup and asserts the routed preset is mounted. (3, 4) logged in p1#2: cache and swap, broken presets dropped, an empty roster omits the property. (7) logged in p1#3. (8) row 7's outcome holds by a different mechanism: compose runs before the thread is reserved, so a routing refusal never reaches the catch. (9) the roster keeps descriptions for phase 2's row 5, and spawnThread's via label serves phase 2's slash command. (11) a failed list() is logged as a warning and the tool keeps its last enum.
+- n: 8
+  at: "2026-12-16T04:30:03Z"
+  review: |-
+    11 findings: 4 fixed (1 and 5 the false no-registry refusal removed, 2 and 6 error naming narrowed: p1#6), 1 fixed in the test (10), 3 already logged (3, 4: p1#2; 7: p1#3), 3 settled in a note (8, 9, 11: p1#7)

@@ -1396,3 +1396,94 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
     globalThis.document = saved[1]
   }
 })
+
+test('worker routing: the spawn tool takes a preset and a model per thread, checked like the project values', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const created = []
+  const registered = []
+  let presetIds = ['implement', 'review-loop']
+  const mounted = []
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = {
+          id: options.sessionId, followup: () => {}, session: { id: options.sessionId, header: {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([options.sessionId, tool]); return () => { tool.gone = true } }, restrict: () => () => {} } },
+        }
+        await options.setup?.({})
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    agentPresets: {
+      list: async () => [...presetIds.map((id) => ({ id, description: `${id} work` })), { id: 'gone', broken: 'missing file' }],
+      resolve: async (id) => { if (id !== undefined && !presetIds.includes(id)) throw new Error(`Unknown agent preset: ${id}`); return { id: id ?? 'default' } },
+      mount: async (_ctx, id) => { mounted.push(id) },
+    },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'cheap' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap' }, { id: 'strong' }] }] }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  }
+  const ctx = fakeCtx(services)
+  apply(ctx, { root })
+  await wait(0)
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo} preset=implement`)).kind, 'success')
+  { const r = await run('project coordinator dot'); assert.equal(r.kind, 'success', r.text) }
+  const hub = created.at(-1).sessionId
+  const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread' && !t.gone).at(-1)[1]
+  assert.deepEqual(tool().parameters.properties.preset.enum, ['implement', 'review-loop'], 'the enum is the roster, broken presets left out')
+  assert.deepEqual(tool().parameters.required, ['dir', 'task'])
+  const spawn = (args) => tool().execute({ dir: repo, task: 'x', ...args }, { agent: { id: hub } })
+
+  // No routing argument: the project's preset and the default model, as before.
+  await spawn({})
+  assert.equal(created.at(-1).meta.agentPreset, 'implement')
+  assert.equal(created.at(-1).agentOptions.model, 'cheap', 'the project model inherits the default')
+
+  // Routed: this thread on review-loop and the strong model; the project keeps its values.
+  await spawn({ preset: 'review-loop', provider: 'p', model: 'strong' })
+  assert.equal(created.at(-1).meta.agentPreset, 'review-loop')
+  assert.equal(mounted.at(-1), 'review-loop', 'the routed preset is the one mounted')
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'strong', reasoningEffort: undefined })
+  assert.match((await run('project list')).text, /preset=implement model=inherit$/, 'routing never edits the project')
+  await spawn({ preset: 'review-loop', provider: '', model: '' })
+  assert.equal(created.at(-1).agentOptions.model, 'cheap', 'empty provider and model are unset')
+
+  // Refusals happen before any session or thread exists.
+  const before = created.length
+  await assert.rejects(spawn({ provider: 'p' }), /provider and model go together; model is missing/)
+  await assert.rejects(spawn({ model: 'strong' }), /provider and model go together; provider is missing/)
+  await assert.rejects(spawn({ provider: 'p', model: 'huge' }), /sensencajo_spawn_thread model override rejected: unknown model "huge"/)
+  presetIds = ['implement']
+  await assert.rejects(spawn({ preset: 'review-loop' }), /sensencajo_spawn_thread preset rejected: Unknown agent preset: review-loop/)
+  presetIds = []
+  await assert.rejects(spawn({ provider: 'p', model: 'strong' }), /^Error: Unknown agent preset: implement$/, 'the project\'s own preset keeps the registry\'s wording')
+  presetIds = ['implement']
+  assert.equal(created.length, before, 'no session was created')
+  assert.equal((await run(`thread dot again`)).text.match(/sensencajo\/dot-(\d+)/)[1], '4', 'no thread record was reserved: the next branch number follows the three spawned')
+
+  // A roster that changes by the next load swaps the tool; without a registry there is no preset to name.
+  services.agentPresets = undefined
+  await ctx.listeners['agent/disposed']({ agent: { id: hub } })
+  const agent = { id: hub, session: { id: hub, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: (t) => { registered.push([hub, t]); return () => { t.gone = true } } } } }
+  presetIds = ['plan']
+  services.agentPresets = { list: async () => [{ id: 'plan' }], resolve: async (id) => ({ id }), mount: async () => {} }
+  const mark = registered.length
+  await ctx.listeners['agent/created']({ agent, source: 'startup' })
+  await wait(0)
+  const enums = registered.slice(mark).filter(([, t]) => t.name === 'sensencajo_spawn_thread').map(([, t]) => [t.parameters.properties.preset.enum, Boolean(t.gone)])
+  assert.deepEqual(enums, [[['implement', 'review-loop'], true], [['plan'], false]], 'registered at once from the cached roster, then swapped for the fresh one')
+  services.agentPresets = undefined
+  await ctx.listeners['agent/disposed']({ agent: { id: hub } })
+  await ctx.listeners['agent/created']({ agent, source: 'startup' })
+  await wait(0)
+  assert.equal(tool().parameters.properties.preset, undefined)
+  await assert.rejects(spawn({ preset: 'plan' }), /sensencajo_spawn_thread sets preset "plan", but no preset registry is available/)
+})

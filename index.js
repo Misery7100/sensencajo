@@ -300,11 +300,18 @@ export function apply(ctx, config) {
    * Everything agents.create needs for a session on `wanted`'s model and `presetId` (empty: the configured default).
    * As the session controller composes a session: resolve the preset first, mount it before publication.
    */
-  async function compose(project, wanted, presetId) {
-    const agentOptions = await modelOptions(project, wanted)
+  /** `modelBy` and `presetBy` name who chose a routed model or preset (0009); unset, errors read as before. */
+  async function compose(project, wanted, presetId, { modelBy, presetBy } = {}) {
+    const agentOptions = await modelOptions(project, wanted, modelBy)
     const presets = ctx.get('agentPresets')
-    const preset = presets === undefined ? undefined : (await presets.resolve(presetId || undefined)).id
-    if (preset === undefined && presetId) throw new Error(`project ${project.id} sets preset "${presetId}", but no preset registry is available`)
+    let preset
+    try {
+      preset = presets === undefined ? undefined : (await presets.resolve(presetId || undefined)).id
+    } catch (error) {
+      if (presetBy === undefined) throw error
+      throw new Error(`${presetBy} preset rejected: ${error?.message ?? error}`)
+    }
+    if (preset === undefined && presetId) throw new Error(`${presetBy ?? `project ${project.id}`} sets preset "${presetId}", but no preset registry is available`)
     return {
       ...(agentOptions === undefined ? {} : { agentOptions }),
       preset,
@@ -315,15 +322,23 @@ export function apply(ctx, config) {
     }
   }
 
-  /** `caller` is the session that asked; a thread started from the panel has none and is a top-level session. */
-  async function spawnThread(caller, { projectId, dir, task }) {
+  /**
+   * `caller` is the session that asked; a thread started from the panel has none and is a top-level session.
+   * `preset`, `provider` and `model` route this one thread (0009); unset, the project's values apply.
+   */
+  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, via = 'thread' }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
     if (!project.dirs.includes(source)) throw new Error(`${dir} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
-    const { preset, ...composed } = await compose(project, project.threadDefaults, project.preset)
+    const wanted = provider ? { provider, model, reasoningEffort: '' } : project.threadDefaults
+    // compose runs before the thread is reserved, so a refused routing leaves nothing behind (0009 row 7).
+    // Only a routed value is refused under the router's name; the project's own values keep their wording.
+    const { preset, ...composed } = await compose(project, wanted, routedPreset || project.preset, {
+      ...(provider ? { modelBy: via } : {}), ...(routedPreset ? { presetBy: via } : {}),
+    })
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
@@ -406,7 +421,19 @@ export function apply(ctx, config) {
   const coordinatedProject = (sessionId) => Object.values(store.data.projects).find((p) => p.coordinatorSessionId === sessionId)
 
   /** The tool a coordinator starts follow-up threads with: hub and spokes, so threads never get it. */
-  function spawnTool(project) {
+  /** The non-broken presets the spawn tool offers, as { id, description }; undefined without a preset registry. */
+  let roster
+  async function loadRoster() {
+    const presets = ctx.get('agentPresets')
+    roster = presets === undefined ? undefined
+      : (await presets.list()).filter((p) => p.broken === undefined).map((p) => ({ id: p.id, ...(p.description === undefined ? {} : { description: p.description }) }))
+    return roster
+  }
+  loadRoster().catch((error) => ctx.logger?.warn?.(`sensencajo: the preset list failed: ${error?.message ?? error}`))
+
+  /** `presets` is the roster as the tool is built; without one the tool takes no preset (0009 row 4). */
+  function spawnTool(project, presets) {
+    const offered = presets?.length ? presets : undefined
     return {
       name: SPAWN_TOOL,
       description: `Start a worktree thread for project ${project.name}: a new session that works on the task on its own git branch, in a worktree of one of the project's repositories. Each turn the thread finishes is reported back to you as a <thread-report>. Start one thread per repository a change touches.`,
@@ -415,6 +442,11 @@ export function apply(ctx, config) {
         properties: {
           dir: { type: 'string', enum: project.dirs, description: 'Repository the thread works in.' },
           task: { type: 'string', description: 'What the thread should do. The thread sees only this text and the project memory.' },
+          ...(offered === undefined ? {} : {
+            preset: { type: 'string', enum: offered.map((p) => p.id), description: "Preset the thread runs on. Omit it for the project's preset." },
+          }),
+          provider: { type: 'string', description: "Model provider for this thread, given together with model. Omit both for the project's model." },
+          model: { type: 'string', description: 'Model id under provider, given together with provider.' },
         },
         required: ['dir', 'task'],
         additionalProperties: false,
@@ -423,7 +455,15 @@ export function apply(ctx, config) {
       async execute(args, exec) {
         if (typeof args?.task !== 'string' || args.task.trim() === '') throw new Error('task must be a non-empty string')
         if (typeof args.dir !== 'string') throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
-        return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, { projectId: project.id, dir: args.dir, task: args.task.trim() })
+        for (const key of ['preset', 'provider', 'model']) {
+          if (args[key] !== undefined && typeof args[key] !== 'string') throw new Error(`${key} must be a string`)
+        }
+        // Checked before any session exists (0009 row 1); an empty string is unset.
+        if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
+        return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, {
+          projectId: project.id, dir: args.dir, task: args.task.trim(),
+          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, via: SPAWN_TOOL,
+        })
       },
     }
   }
@@ -459,8 +499,21 @@ export function apply(ctx, config) {
     const project = coordinatedProject(agent.id)
     if (project !== undefined) {
       toolDisposers.set(agent.id, agent.ctx.effect(() => {
-        const disposers = [agent.ctx.tools.register(spawnTool(project)), agent.ctx.tools.register(memoryTool(project))]
-        return () => disposers.forEach((dispose) => dispose())
+        // Registered at once from the cached roster, so the first turn has the tool; swapped if a fresh read differs.
+        const built = JSON.stringify(roster)
+        let spawn = agent.ctx.tools.register(spawnTool(project, roster))
+        const memory = agent.ctx.tools.register(memoryTool(project))
+        let live = true
+        loadRoster().then((fresh) => {
+          if (!live || JSON.stringify(fresh) === built) return
+          spawn()
+          spawn = agent.ctx.tools.register(spawnTool(project, fresh))
+        }).catch((error) => ctx.logger?.warn?.(`sensencajo: the preset list failed: ${error?.message ?? error}`))
+        return () => {
+          live = false
+          spawn()
+          memory()
+        }
       }, 'sensencajo: coordinator tools'))
     } else if (store.data.threads[agent.id] !== undefined) {
       toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: ['session_send_message'] }), 'sensencajo: thread isolation'))
