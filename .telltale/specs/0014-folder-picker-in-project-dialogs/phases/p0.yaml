@@ -24,3 +24,7 @@ entries:
   - |-
     directory.browser.web only when the host advertises browse, directory.browser otherwise: the title is ours only on remote hosts, two paths to keep
   lean: directory.browser.web with the project title
+- n: 2
+  at: "2026-12-16T17:01:27Z"
+  note: |-
+    Reverted the 'Select Project Directory' title (p0 entry above): DSH's renderer refuses a Factory input prop that its injected props already supply (dsh-client-ui-renderer scoped-slots.tsx assertNoPropOverlap), so passing t crashed the panel with SlotAssemblyError. The test runtime does not run that check. Browse… is back on directory.browser with DSH's title; the proposal there should be declined.
