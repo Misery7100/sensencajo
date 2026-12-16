@@ -79,11 +79,7 @@ export function apply(ctx, config) {
     const id = slugify(name)
     if (id === '') throw new Error(`project name "${name}" has no letters or digits`)
     if (store.data.projects[id] !== undefined) throw new Error(`project ${id} already exists`)
-    const canonical = dirs.map((dir) => {
-      if (!isAbsolute(dir)) throw new Error(`dir must be absolute: ${dir}`)
-      if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`not a directory: ${dir}`)
-      return realpathSync(dir)
-    })
+    const canonical = checkedDirs(dirs)
     const now = Date.now()
     store.data.projects[id] = {
       id,
@@ -109,33 +105,91 @@ export function apply(ctx, config) {
     }).join('\n')
   }
 
-  /** Change the named fields of a project; every other field, and the id, stays. */
+  /**
+   * The model selection `named` makes of `current`, validated as a spawn would use it; an empty model means inherit.
+   * @returns {Promise<{ provider: string, model: string, reasoningEffort: string } | undefined>} undefined when nothing is named.
+   */
+  async function nextSelection(project, current, named) {
+    if (Object.keys(named).length === 0) return undefined
+    const wanted = { provider: current?.provider ?? '', model: current?.model ?? '', reasoningEffort: current?.reasoningEffort ?? '', ...named }
+    if (wanted.model === '') {
+      if (named.provider || named.reasoningEffort) throw new Error('provider and effort apply only with a model; name model=<id> too')
+      return { provider: '', model: '', reasoningEffort: '' }
+    }
+    await modelOptions(project, wanted)
+    return { provider: wanted.provider, model: wanted.model, reasoningEffort: wanted.reasoningEffort }
+  }
+
+  const pick = (options, keys) => Object.fromEntries(Object.entries(keys)
+    .filter(([key]) => options[key] !== undefined).map(([key, field]) => [field, options[key]]))
+
+  /** Canonical, existing, absolute dirs, duplicates dropped; at least one. */
+  function checkedDirs(dirs) {
+    const canonical = [...new Set(dirs.map((dir) => {
+      if (!isAbsolute(dir)) throw new Error(`dir must be absolute: ${dir}`)
+      if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`not a directory: ${dir}`)
+      return realpathSync(dir)
+    }))]
+    if (canonical.length === 0) throw new Error('a project needs at least one dir')
+    return canonical
+  }
+
+  /**
+   * Change the named fields of a project; every other field, and the id, stays.
+   * @returns {Promise<{ text: string, warning?: string }>} warning: the store changed, but the running coordinator kept its model.
+   */
   async function editProject({ id, options }) {
     const project = store.data.projects[id]
     if (project === undefined) throw new Error(`unknown project ${id}`)
     if (options.name === '') throw new Error('name cannot be empty')
     if (options.memory === '') throw new Error('memory path cannot be empty')
-    const named = Object.fromEntries([['provider', options.provider], ['model', options.model], ['reasoningEffort', options.effort]]
-      .filter(([, value]) => value !== undefined))
-    if (Object.keys(named).length > 0) {
-      const before = project.threadDefaults
-      let wanted = { ...before, ...named }
-      if (wanted.model === '') {
-        if (named.provider || named.reasoningEffort) throw new Error('provider and effort apply only with a model; name model=<id> too')
-        wanted = { provider: '', model: '', reasoningEffort: '' }
-      }
-      // Validated as a spawn would use it; a rejected override writes nothing.
-      if (wanted.model !== '') await modelOptions(project, wanted)
-      if (project.threadDefaults !== before) throw new Error(`project ${id} changed while this edit was checked; run it again`)
-      project.threadDefaults = wanted
+    const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
+    // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
+    if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
+    const threadBefore = project.threadDefaults
+    const coordinatorBefore = project.coordinatorDefaults
+    // Validated before anything is written; a rejected override writes nothing.
+    const thread = await nextSelection(project, threadBefore, pick(options, { provider: 'provider', model: 'model', effort: 'reasoningEffort' }))
+    const coordinator = await nextSelection(project, coordinatorBefore,
+      pick(options, { coordinatorProvider: 'provider', coordinatorModel: 'model', coordinatorEffort: 'reasoningEffort' }))
+    if (project.threadDefaults !== threadBefore || project.coordinatorDefaults !== coordinatorBefore) {
+      throw new Error(`project ${id} changed while this edit was checked; run it again`)
     }
+    if (thread !== undefined) project.threadDefaults = thread
+    if (coordinator !== undefined) project.coordinatorDefaults = { preset: coordinatorBefore?.preset ?? '', ...coordinator }
+    if (dirs !== undefined) project.dirs = dirs
     if (options.name !== undefined) project.name = options.name
     if (options.preset !== undefined) project.preset = options.preset
     if (options.memory !== undefined) project.memory = options.memory
     project.updatedAt = Date.now()
     store.save()
-    const moved = options.memory === undefined ? '' : `; memory is now read from ${memoryPath(cfg.root, project)}, and no file was moved`
-    return `project ${id} updated: ${Object.keys(options).join(', ')}${moved}`
+    const notes = [`project ${id} updated: ${Object.keys(options).join(', ')}`]
+    if (options.memory !== undefined) notes.push(`memory is now read from ${memoryPath(cfg.root, project)}, and no file was moved`)
+    let warning
+    if (coordinator !== undefined && project.coordinatorSessionId !== undefined) {
+      const selected = await selectCoordinatorModel(project, coordinator)
+      notes.push(selected.text)
+      if (!selected.ok) warning = selected.text
+    }
+    return { text: notes.join('; '), warning }
+  }
+
+  /** Put the stored coordinator model on the running coordinator session; inherit selects today's default. */
+  async function selectCoordinatorModel(project, wanted) {
+    try {
+      const selection = wanted.model === ''
+        ? ctx.get('agentDefaultModel')?.currentSelection()
+        : { provider: wanted.provider, model: wanted.model, ...(wanted.reasoningEffort ? { reasoningEffort: wanted.reasoningEffort } : {}) }
+      if (selection?.model === undefined) return { ok: false, text: 'no default model to select on the coordinator; it keeps its model' }
+      const resolved = ctx.agents.get(project.coordinatorSessionId) !== undefined
+        ? { agent: ctx.agents.get(project.coordinatorSessionId) }
+        : await ctx.get('sessionController')?.resolveAgent(project.coordinatorSessionId)
+      if (resolved?.agent === undefined) throw resolved?.error ?? new Error('the session controller is unavailable')
+      resolved.agent.model.select(selection)
+      return { ok: true, text: `coordinator now runs ${selection.provider}/${selection.model}` }
+    } catch (error) {
+      return { ok: false, text: `the running coordinator keeps its model: ${error?.message ?? error}` }
+    }
   }
 
   function projectOf(id) {
@@ -270,7 +324,14 @@ export function apply(ctx, config) {
       const ignored = Object.keys(options).length === 0 ? '' : `; ${Object.keys(options).join(', ')} not applied`
       return `project ${id} already has coordinator ${project.coordinatorSessionId}${ignored}`
     }
-    const defaults = { preset: options.preset ?? '', provider: options.provider ?? '', model: options.model ?? '', reasoningEffort: options.effort ?? '' }
+    // Options overlay the defaults the settings modal may have stored.
+    const stored = project.coordinatorDefaults
+    const defaults = {
+      preset: options.preset ?? stored?.preset ?? '',
+      provider: options.provider ?? stored?.provider ?? '',
+      model: options.model ?? stored?.model ?? '',
+      reasoningEffort: options.effort ?? stored?.reasoningEffort ?? '',
+    }
     // Recorded before the first await: a concurrent command sees it and creates nothing,
     // and the agent/created listener already knows the session as this project's coordinator.
     const sessionId = `session-${randomUUID()}`
@@ -286,7 +347,8 @@ export function apply(ctx, config) {
     } catch (error) {
       if (project.coordinatorSessionId === sessionId) {
         delete project.coordinatorSessionId
-        delete project.coordinatorDefaults
+        if (stored === undefined) delete project.coordinatorDefaults
+        else project.coordinatorDefaults = stored
       }
       throw error
     }
@@ -412,7 +474,7 @@ export function apply(ctx, config) {
     switch (command.action) {
       case 'thread': return spawnThread(agent, command)
       case 'project-coordinator': return createCoordinator(agent, command)
-      case 'project-edit': return editProject(command)
+      case 'project-edit': return (await editProject(command)).text
       case 'memory-set': return setMemory(projectOf(command.projectId), command.text)
       case 'memory-append': return appendMemory(projectOf(command.projectId), command.text)
       case 'project-add': return addProject(command)
@@ -453,18 +515,94 @@ export function apply(ctx, config) {
       dirs: p.dirs,
       preset: p.preset,
       model: label(p.threadDefaults),
+      memory: p.memory,
+      threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model },
+      coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
       coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
     }))
     return { refreshMs: cfg.refreshMs, projects }
   }
 
+  const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
+
+  /** Every model the live catalog lists, so the client never hardcodes provider or model ids. */
+  async function modelsRoute() {
+    const controller = ctx.get('modelController')
+    if (controller === undefined) return json({ error: 'no model catalog is available' }, 503)
+    try {
+      const catalog = await controller.catalog()
+      return json(catalog.groups.flatMap((g) => g.models.map((m) => ({ provider: g.id, model: m.id }))))
+    } catch (error) {
+      return json({ error: `the model catalog failed: ${error?.message ?? error}` }, 503)
+    }
+  }
+
+  async function presetsRoute() {
+    const presets = ctx.get('agentPresets')
+    if (presets === undefined) return json({ error: 'no preset registry is available' }, 503)
+    const rows = await presets.list()
+    return json(rows.filter((p) => p.broken === undefined).map((p) => ({ id: p.id, name: p.name ?? p.id })))
+  }
+
+  const EDITABLE = {
+    memory: 'string', preset: 'string', dirs: 'array',
+    provider: 'string', model: 'string', effort: 'string',
+    coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string',
+  }
+
+  /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
+  function editRequest(body) {
+    if (typeof body?.id !== 'string' || typeof body.changes !== 'object' || body.changes === null) throw new Error('body must be { id, changes }')
+    for (const [key, value] of Object.entries(body.changes)) {
+      const type = EDITABLE[key]
+      if (type === undefined) throw new Error(`unknown change ${key}`)
+      const ok = type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string') : typeof value === type
+      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : 'a string'}`)
+    }
+    return { id: body.id, options: body.changes }
+  }
+
+  const BODY_LIMIT = 64 * 1024
+
+  /** POST /sensencajo/project: owner only, JSON only; the Connection already refused cross-site requests. */
+  async function projectRoute(req, res, peer) {
+    const send = (status, body) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      res.end(JSON.stringify(body))
+    }
+    if (req.method !== 'POST') {
+      res.setHeader('allow', 'POST')
+      return send(405, { error: 'POST only' })
+    }
+    if (peer?.principal?.kind !== 'owner') return send(403, { error: 'owner access required' })
+    if (String(req.headers['content-type']).split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
+      return send(415, { error: 'content-type must be application/json' })
+    }
+    const chunks = []
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > BODY_LIMIT) return send(413, { error: 'request body is too large' })
+      chunks.push(chunk)
+    }
+    try {
+      const { text, warning } = await editProject(editRequest(JSON.parse(Buffer.concat(chunks).toString('utf8'))))
+      send(200, { ok: true, text, ...(warning === undefined ? {} : { warning }) })
+    } catch (error) {
+      send(400, { error: error?.message ?? String(error) })
+    }
+  }
+
   ctx.inject(['webServer'], (ctx) => {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       path: '/sensencajo/state',
-      resource: async () => Response.json(panelState(), { headers: { 'cache-control': 'no-store' } }),
+      resource: async () => json(panelState()),
     }), 'sensencajo: state route')
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/models', resource: modelsRoute }), 'sensencajo: models route')
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/presets', resource: presetsRoute }), 'sensencajo: presets route')
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/project', auth: 'required', handler: projectRoute }), 'sensencajo: project route')
   })
 
   ctx.inject(['commands'], (ctx) => {

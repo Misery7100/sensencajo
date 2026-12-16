@@ -251,7 +251,7 @@ test('panel state route reports projects, threads, and live state/model/tokens',
   }
   const ctx = fakeCtx({
     commands: { register: (def) => { command = def; return () => {} } },
-    webServer: { register: (r) => { route = r; return () => {} } },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
     agents: {
       create: async (o) => ({ agent: { ...live, id: o.sessionId }, dispose: async () => {} }),
       get: (id) => (id === liveId ? live : undefined),
@@ -282,19 +282,24 @@ test('client module: one lazy factory registering the sidebar entry and the main
   let panelState
   const React = {
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }),
-    useState: (initial) => [panelState ?? initial, () => {}],
+    // Only usePanelState starts from { loading: true }; every other hook keeps its initial value.
+    useState: (initial) => [initial?.loading ? (panelState ?? initial) : initial, () => {}],
     useEffect: () => {},
+    useRef: () => ({ current: null }),
   }
   const required = []
   const api = mod.factory((name) => { required.push(name); return React })
   assert.deepEqual(required, ['react'])
   const registered = {}
+  let dictionary
   api.apply({
     effect: (fn) => fn(),
-    locale: { register: () => () => {}, bind: () => (key) => key },
+    locale: { register: (_ns, d) => { dictionary = d; return () => {} }, bind: () => (key) => key },
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
   })
   assert.equal(registered['sidebar.panellist'].options.id, 'sensencajo')
+  assert.equal(registered['sidebar.panellist'].options.label(), 'title')
+  assert.equal(dictionary.en.title, 'Sensencajo', 'the sidebar label reads Sensencajo')
   assert.equal(registered.main.options.key, 'sensencajo')
 
   const render = (node) => {
@@ -357,7 +362,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   }
   const ctx = fakeCtx({
     commands: { register: (def) => { command = def; return () => {} } },
-    webServer: { register: (r) => { route = r; return () => {} } },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
     tools: {},
     agents: {
       create: async (options) => {
@@ -541,4 +546,209 @@ test('project edit changes only named fields and refuses an unknown model; memor
   assert.ok(lstatSync(link).isSymbolicLink())
   assert.equal(readFileSync(target, 'utf8'), 'linked text\n')
   assert.equal(statSync(target).mode & 0o777, 0o640)
+})
+
+/** React hooks by call order, enough to click through the settings modal; effects run once, cleanups on unmount. */
+function hookRuntime() {
+  const slots = []
+  const cleanups = []
+  let i = 0
+  const React = {
+    // As React does, a component receives its children as props.children.
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children }, children: children.flat() }),
+    useState: (initial) => {
+      const k = i++
+      if (!(k in slots)) slots[k] = typeof initial === 'function' ? initial() : initial
+      return [slots[k], (v) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v }]
+    },
+    useEffect: (fn) => {
+      const k = i++
+      if (!(k in slots)) { slots[k] = true; cleanups.push(fn()) }
+    },
+    useRef: () => {
+      const k = i++
+      if (!(k in slots)) slots[k] = { current: null }
+      return slots[k]
+    },
+  }
+  /** The host tree with every function component expanded. */
+  const expand = (node) => {
+    if (node === null || node === undefined || node === false || typeof node !== 'object') return node
+    if (Array.isArray(node)) return node.map(expand)
+    if (typeof node.type === 'function') return expand(node.type(node.props))
+    return { ...node, children: node.children.map(expand) }
+  }
+  return {
+    React,
+    render: (Page, props) => { i = 0; return expand(h(Page, props)) },
+    unmount: () => cleanups.forEach((c) => typeof c === 'function' && c()),
+  }
+  function h(type, props) { return React.createElement(type, props) }
+}
+
+const nodes = (tree) => (tree === null || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes) : [tree, ...tree.children.flatMap(nodes)])
+const textOf = (tree) => (tree === null || tree === undefined || tree === false ? '' : typeof tree !== 'object' ? String(tree)
+  : Array.isArray(tree) ? tree.map(textOf).join(' ') : tree.type === 'style' ? '' : tree.children.map(textOf).join(' '))
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+test('settings modal: gear opens it prefilled, dropdowns from the catalog, text fallback, saves only what changed', async () => {
+  const runtime = hookRuntime()
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const registered = {}
+  mod.factory(() => runtime.React).apply({
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+  })
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1',
+    threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [],
+  }
+  const posted = []
+  let warning = 'the running coordinator keeps its model: gone'
+  const saved = globalThis.fetch
+  const savedDocument = globalThis.document
+  globalThis.document = { activeElement: null }
+  globalThis.fetch = async (url, init) => {
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, projects: [project] })
+    if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }])
+    if (url === '/sensencajo/presets') return reply(503, { error: 'no preset registry is available' })
+    if (url === '/sensencajo/project') {
+      posted.push(JSON.parse(init.body))
+      const body = { ok: true, text: 'updated', ...(warning === undefined ? {} : { warning }) }
+      warning = undefined
+      return reply(200, body)
+    }
+    return reply(404, {})
+  }
+  try {
+    const t = (key) => key
+    const Page = registered.main.component
+    runtime.render(Page, { t })
+    await settle()
+    let tree = runtime.render(Page, { t })
+    const gear = nodes(tree).find((n) => n.props['aria-haspopup'] === 'dialog')
+    assert.ok(gear, 'each project card has a gear')
+    gear.props.onClick()
+    runtime.render(Page, { t })
+    await settle()
+    tree = runtime.render(Page, { t })
+    const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
+    assert.equal(dialog.props['aria-modal'], 'true')
+    const text = textOf(dialog)
+    for (const expected of ['threadModel', 'coordinatorModel', 'presetLabel', 'memoryPath', 'dirsLabel', '/r', '/s', 'inheritModel', 'p / flash']) {
+      assert.ok(text.includes(expected), expected)
+    }
+    assert.ok(text.includes('presetsUnavailable'), 'an unavailable preset list falls back to a text field')
+    const selects = nodes(dialog).filter((n) => n.type === 'select')
+    assert.equal(selects.length, 2, 'two model dropdowns')
+    assert.equal(selects[0].props.value, JSON.stringify(['p', 'm1']), 'the thread model is prefilled')
+    assert.equal(selects[1].props.value, '', 'an unset coordinator model shows inherit')
+
+    // Pick a coordinator model and drop a dir, then save: only those changes go out, each model change clearing its effort.
+    selects[1].props.onChange({ target: { value: JSON.stringify(['p', 'flash']) } })
+    tree = runtime.render(Page, { t })
+    nodes(tree).find((n) => n.props['aria-label'] === 'removeDir').props.onClick()
+    tree = runtime.render(Page, { t })
+    await nodes(tree).find((n) => n.props['data-primary'] === '').props.onClick()
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', dirs: ['/s'] } }
+    assert.deepEqual(posted, [change])
+    tree = runtime.render(Page, { t })
+    assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
+    assert.match(textOf(nodes(tree).find((n) => n.props.role === 'alert')), /savedWithWarning/)
+    await nodes(tree).find((n) => n.props['data-primary'] === '').props.onClick()
+    assert.deepEqual(posted, [change, change])
+    tree = runtime.render(Page, { t })
+    assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined, 'a successful save closes the modal')
+  } finally {
+    runtime.unmount()
+    globalThis.fetch = saved
+    globalThis.document = savedDocument
+  }
+})
+
+test('settings routes: catalog and presets for the dropdowns; an owner-only JSON edit of models, dirs and the live coordinator', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const other = tmp()
+  const routes = {}
+  const selected = []
+  const coordinator = { id: 'c1', status: 'idle', model: { select: (s) => selected.push(s), current: () => selected.at(-1) } }
+  const now = Date.now()
+  const thread = { projectId: 'dot', dir: repo, worktree: join(repo, '.agents/worktrees/sensencajo/dot-1'), branch: 'sensencajo/dot-1', task: 't', createdAt: 1 }
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, threads: { s1: thread }, projects: { dot: {
+    id: 'dot', name: 'Dot', dirs: [repo], repos: [], memory: 'MEMORY.md', preset: '',
+    threadDefaults: { provider: 'p', model: 'flash', reasoningEffort: 'high' },
+    coordinatorSessionId: 'c1', coordinatorDefaults: { preset: 'plan', provider: '', model: '', reasoningEffort: '' }, createdAt: now, updatedAt: now,
+  } } }))
+  const services = {
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: { get: (id) => (id === 'c1' ? coordinator : undefined) },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
+    agentPresets: {
+      list: async () => [{ id: 'implement', name: 'Implement' }, { id: 'plan' }, { id: 'gone', broken: 'missing file' }],
+      resolve: async (id) => { if (!['implement', 'plan'].includes(id)) throw new Error(`Unknown agent preset: ${id}`); return { id } },
+    },
+  }
+  const ctx = fakeCtx(services)
+  apply(ctx, { root })
+  const read = async (path) => { const r = await routes[path].resource(new Request(`http://x${path}`)); return [r.status, await r.json()] }
+  assert.deepEqual(await read('/sensencajo/models'), [200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }]])
+  assert.deepEqual(await read('/sensencajo/presets'), [200, [{ id: 'implement', name: 'Implement' }, { id: 'plan', name: 'plan' }]])
+  const project = (await read('/sensencajo/state'))[1].projects[0]
+  assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }])
+
+  const post = async (body, { method = 'POST', type = 'application/json', owner = true } = {}) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body)
+    const req = { method, headers: { 'content-type': type }, async *[Symbol.asyncIterator]() { yield Buffer.from(text) } }
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/project'].handler(req, res, { principal: { kind: owner ? 'owner' : 'guest' } })
+    return [res.status, res.body]
+  }
+  assert.equal(routes['/sensencajo/project'].auth, 'required')
+  assert.equal((await post({}, { method: 'GET' }))[0], 405)
+  assert.equal((await post({ id: 'dot', changes: { name: 'X' } }, { owner: false }))[0], 403)
+  assert.equal((await post({ id: 'dot', changes: { name: 'X' } }, { type: 'text/plain' }))[0], 415)
+  assert.equal((await post('x'.repeat(70 * 1024)))[0], 413)
+  assert.match((await post({ id: 'dot', changes: { bogus: 1 } }))[1].error, /unknown change bogus/)
+  assert.match((await post({ id: 'dot', changes: { name: 'X' } }))[1].error, /unknown change name/, 'the modal does not rename')
+  assert.match((await post({ id: 'dot', changes: { preset: 'gone' } }))[1].error, /Unknown agent preset: gone/)
+  assert.match((await post({ id: 'dot', changes: { dirs: '/x' } }))[1].error, /dirs must be a list of paths/)
+  assert.match((await post({ id: 'dot', changes: { dirs: ['rel'] } }))[1].error, /dir must be absolute: rel/)
+  assert.match((await post({ id: 'dot', changes: { dirs: [join(other, 'nope')] } }))[1].error, /not a directory/)
+  assert.match((await post({ id: 'dot', changes: { dirs: [] } }))[1].error, /at least one dir/)
+  assert.match((await post({ id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'nope', coordinatorEffort: '' } }))[1].error, /unknown model "nope"/)
+  assert.deepEqual(selected, [], 'a refused model selects nothing')
+
+  // One save: a dir added through a link and a duplicate, the coordinator on flash, the thread model back to inherit.
+  const link = join(tmp(), 'link')
+  symlinkSync(other, link)
+  const [status, body] = await post({ id: 'dot', changes: {
+    dirs: [repo, link, other], coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', provider: '', model: '', effort: '',
+  } })
+  assert.equal(status, 200, body.error)
+  assert.match(body.text, /coordinator now runs p\/flash/)
+  assert.deepEqual(selected, [{ provider: 'p', model: 'flash' }])
+  ctx.dispose()
+  const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
+  assert.deepEqual(stored.dirs, [repo, other], 'canonical, duplicates dropped')
+  assert.deepEqual(stored.coordinatorDefaults, { preset: 'plan', provider: 'p', model: 'flash', reasoningEffort: '' }, 'the preset stays')
+  assert.deepEqual(stored.threadDefaults, { provider: '', model: '', reasoningEffort: '' })
+  // Inherit on the coordinator selects the default model current at save time.
+  assert.equal((await post({ id: 'dot', changes: { coordinatorProvider: '', coordinatorModel: '', coordinatorEffort: '' } }))[0], 200)
+  assert.deepEqual(selected.at(-1), { provider: 'p', model: 'm1' })
+  // A coordinator that cannot be reached keeps its model: saved, with a warning.
+  services.agents.get = () => undefined
+  const [, warned] = await post({ id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'm1', coordinatorEffort: '' } })
+  assert.match(warned.warning, /the running coordinator keeps its model: the session controller is unavailable/)
+  // Removing a dir keeps the threads recorded under it.
+  assert.equal((await post({ id: 'dot', changes: { dirs: [other], preset: 'implement' } }))[0], 200)
+  ctx.dispose()
+  const after = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  assert.deepEqual([after.projects.dot.dirs, after.projects.dot.preset, after.threads.s1], [[other], 'implement', thread])
+  delete services.modelController
+  assert.equal((await read('/sensencajo/models'))[0], 503, 'no catalog: the modal falls back to text fields')
 })
