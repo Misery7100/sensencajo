@@ -13,9 +13,17 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    Archived threads (state archived, from DSH's archive set) are left off the card, except those with worktreeKept true, which show under 'Kept worktrees (n)' with the meta 'worktree kept', the worktree path, then the branch and model. Owner chose (2026-12-17): a kept worktree holds uncommitted work only the panel points to; a removed one needs nothing more, and DSH's sidebar still lists it.
+    Archived threads (state archived, from DSH's archive set) are left off the card, except those with worktreeKept true, which show under 'Kept worktrees (n)'; their meta reads 'archived', 'worktree kept', the worktree path, then the branch, model and, when the session is loaded, its tokens, as every row starts with its state. The 'worktree removed' label and string are gone: no card shows such a thread.
   paths:
   - client.js
+  history:
+  - at: "2026-12-16T21:59:20Z"
+    field: text
+    was: |-
+      Archived threads (state archived, from DSH's archive set) are left off the card, except those with worktreeKept true, which show under 'Kept worktrees (n)' with the meta 'worktree kept', the worktree path, then the branch and model. Owner chose (2026-12-17): a kept worktree holds uncommitted work only the panel points to; a removed one needs nothing more, and DSH's sidebar still lists it.
+    why: |-
+      Owner accepted as built: every thread row keeps one shape, its state first.
+    from: p1#2
 - id: 3
   grade: ASSUMED
   text: |-
