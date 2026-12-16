@@ -200,3 +200,7 @@ entries:
   at: "2026-12-16T04:40:13Z"
   audit: |-
     4 LOCKED rows: 3 hold (2 no new event types; 5 one module-loader client file requiring only react; 7 every spawn path, 0009's routed model included, goes through modelOptions and the catalog check, no model id in code), 1 superseded in part (9: the coordinator part by 0002; the rest holds), 0 not built, 0 contradict
+- n: 22
+  at: "2026-12-16T13:24:36Z"
+  audit: |-
+    4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict. Row 2: no new event types; writes only through agent.inject/followup with user-role messages, data in store.json. Row 5: client.js is one __ModuleLoader__.load with React from require('react'), no import, JSX or build step. Row 7: no hardcoded model ids; overrides checked against modelController.catalog() before agents.create. Row 9: no PR polling, routines, reminders, budget or native-list shadowing; the coordinator is 0002's.

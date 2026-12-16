@@ -20,3 +20,7 @@ entries:
   at: "2026-12-16T04:39:04Z"
   audit: |-
     1 LOCKED row: 1 holds (row 1: archive goes only through workspaceRegistry.archiveSession; the one Git command is a read-only status; nothing deletes a worktree or branch), 0 not built, 0 superseded, 0 contradict
+- n: 3
+  at: "2026-12-16T13:23:18Z"
+  audit: |-
+    1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict. Row 1: the only git call is a read-only 'git -C <worktree> status --porcelain' (index.js:757); thread and project archive go through workspaceRegistry.archiveSession one session at a time (index.js:354, 729), never archiveAllSessions; project delete only marks thread records removed (index.js:311-324); nothing removes a worktree or a branch.
