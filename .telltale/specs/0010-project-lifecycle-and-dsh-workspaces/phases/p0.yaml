@@ -1,0 +1,18 @@
+# telltale: the log of spec 0010 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 10
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T04:48:38Z"
+  attempt: 1
+  claim: |-
+    Spec 0010 is drafted, not built: the branch's index.js changes are 0004 and 0009 work. index.js uses workspaceRegistry only to read the archive set and to archive one thread with archiveSession; it never deletes, retitles or reorders a workspace and never calls archiveAllSessions. No test exercises this row yet; 0010 P1 adds the first workspace calls.
+  evidence: |-
+    `grep -cE "archiveAllSessions|workspaceRegistry\??\.delete|setTitle|insertBefore" index.js` 0
+  action: decided
