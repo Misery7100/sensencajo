@@ -1,0 +1,282 @@
+# telltale: the log of phase 1 of spec 0002: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 2
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T00:39:39Z"
+  plan: |-
+    Files:
+    - store.js: parseCommand gains 'project coordinator <projectId> [preset=] [provider=] [model=] [effort=]' (row 10); pure reportText(fields, summary, max) builds the wake envelope (rows 3, 11).
+    - index.js: Config wakeSummaryChars default 2000 (row 11; 0001 row 8). threadModel generalized to modelOptions(defaults) so coordinators reuse the inherit-or-validate path (row 5; 0001 row 7 LOCKED). createCoordinator: session in project.dirs[0], preset/model from coordinatorDefaults, id reserved in store before agents.create (rows 5, 10). One session/event listener: assistant/message keeps the turn's last non-empty text for thread sessions, turn/start clears it, turn/end -> dedup on lastReportedTurn, save, resolve coordinator, followup envelope (rows 1, 2, 3, 4, 6, 9, 11); no coordinator -> one logger line per project per host run (rows 6, 7). Spawn tool sensencajo_spawn_thread {dir enum project.dirs, task} as a plain tool definition registered on coordinator agent.ctx from agent/created and for coordinators already live at apply, disposer kept in the plugin effect (rows 8, 1; 0001 row 3). panelState gains project.coordinator {sessionId, state, live, model} (M4a).
+    - client.js: a coordinator line in each project card (0001 rows 5 LOCKED, 6).
+    - locale/en.json: meta.description mentions the coordinator.
+    - test/sensencajo.test.js: parse, envelope bound, create, wake once per turn, no-coordinator skip, cold resolve, tool spawn, panel.
+    Unsettled by the spec (logged as entries when reached): turn/end reason is an object {kind}, not the string spec section 5 shows; the envelope adds reason, dir, branch and task to row 3's fields; the summary is captured live from session/event (0001 row 1); the coordinator gets no role briefing, the tool description and report carry it; every thread of the project reports, not only coordinator-spawned ones; no lastReportedTurn bump while no coordinator. None is load-bearing beyond the rows: ready.
+- n: 2
+  decision: 8
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T00:39:54Z"
+  attempt: 1
+  claim: |-
+    The spec names no way for the coordinator model to call spawnThread; a tool definition is a plain object (name, description, JSON-schema parameters, output {schema, render}, execute(args, exec)) and exec.agent is the caller, so no dsh-tools import is needed
+  evidence: |-
+    `grep -n 'export interface ToolDefinition' -A2 /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-tools/src/contracts.ts` 57:export interface ToolDefinition extends ToolSchema { / 58-  /** Mandatory canonical output declaration. */ / 59-  readonly output: ToolOutputDefinition
+  action: decided
+  proposal: |-
+    ASSUMED: coordinators start follow-up threads with the model tool sensencajo_spawn_thread {dir: one of the project's dirs, task}, a plain tool definition registered on each coordinator's agent context only (from agent/created, and at activation for coordinators already live); threads never see it.
+  options:
+  - |-
+    the same tool registered for every session under a project dir: threads could spawn threads, against row 1
+  - |-
+    a structured text block the plugin parses: fragile, outside the tool pipeline
+  lean: "a model tool registered on each coordinator's agent context only"
+- n: 3
+  decision: 9
+  grade: OPEN
+  class: discovery
+  at: "2026-12-16T00:39:54Z"
+  attempt: 1
+  claim: |-
+    sessionController.resolveAgent(sessionId) resolves a live agent or resumes a stored session with its recorded preset, deduplicating concurrent resumes, and returns {agent} or {error}
+  evidence: |-
+    `sed -n 198,205p /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-session-controller/src/index.ts` Resolve or resume one ordinary Session for another Host API domain. ... resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult> { return this.agents.resolveAgent(sessionId) }
+  action: decided
+  proposal: |-
+    ASSUMED: a coordinator is woken through ctx.sessionController.resolveAgent(coordinatorSessionId), which returns the live agent or resumes the stored session; without the sessionController service, or when it returns an error, the wake is dropped with a logger warning.
+  options:
+  - |-
+    ctx.agents.resume directly: re-implements preset composition and the already-owned race
+  - |-
+    skip the wake while the coordinator is not loaded: reports lost after every restart
+  lean: ctx.sessionController.resolveAgent(id)
+- n: 4
+  decision: 10
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T00:39:54Z"
+  attempt: 1
+  claim: |-
+    M4a accepts a command or auto-create; auto-create would make a model call for projects that never asked for a coordinator, against row 6
+  evidence: ".telltale/specs/0002-coordinator/design.md:47-48"
+  action: decided
+  proposal: |-
+    ASSUMED: '/sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]' records coordinatorDefaults and creates the coordinator session in the project's first dir with no worktree; a project that already has one gets its id back and nothing is created.
+  options:
+  - |-
+    auto-create on a thread's first turn end: conflicts with row 6 unless a separate opt-in flag exists
+  lean: "/sensencajo project coordinator <projectId> [key=value...]"
+- n: 5
+  decision: 11
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T00:39:54Z"
+  attempt: 1
+  claim: |-
+    The spec bounds the result summary without saying what it holds or the bound
+  evidence: ".telltale/specs/0002-coordinator/design.md:32-33"
+  action: decided
+  proposal: |-
+    ASSUMED: the result summary is the turn's last non-empty assistant text, cut at Config wakeSummaryChars (default 2000) with '[summary cut at N characters]' appended.
+  options:
+  - "all assistant text of the turn: longer, repeats progress chatter"
+  lean: "the turn's last non-empty assistant text, cut at Config wakeSummaryChars"
+- n: 6
+  decision: 7
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T00:39:54Z"
+  attempt: 1
+  claim: |-
+    The spec names no window for the wake/skipped record, and 0001 row 2 forbids a new session event type, so the record is a host logger line
+  evidence: ".telltale/specs/0002-coordinator/design.md:37-38"
+  action: decided
+  proposal: |-
+    ASSUMED: a turn end with no coordinator writes one info line 'sensencajo: <projectId> has no coordinator; thread reports are skipped' per project per host run; creating the project's coordinator resets it.
+  options:
+  - |-
+    logger line once per project per Config window (wakeSkipWindowMs): one more tunable
+  lean: logger line once per project per host run
+- n: 7
+  at: "2026-12-16T00:40:10Z"
+  note: |-
+    Correction to evidence lines: p1#4 means design.md:56-57 (M4a acceptance), p1#5 means design.md:39-40 (row 3's envelope), p1#6 means design.md:44-45 (constraint 6); the cited lines were counted before the decisions link was added at line 35.
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T00:40:10Z"
+  attempt: 1
+  claim: |-
+    Spec section 5 gives turn/end reason as a string, but the session format records an object whose kind is the string; the envelope reports reason.kind
+  evidence: |-
+    `grep -n "'turn/end': {" /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-session/src/types.ts` 281:  'turn/end': { turn: number; reason: TurnEndReason }
+  action: decided
+  proposal: |-
+    ASSUMED: the wake reads turn/end data { turn, reason } where reason is an object; the envelope carries reason.kind (completed, aborted, blocked, error, max-tokens, interrupted).
+  options:
+  - |-
+    report only completed turns: the coordinator never hears about failed or aborted threads
+  lean: report every turn end with reason.kind
+- n: 9
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  kind: departed
+  at: "2026-12-16T00:40:10Z"
+  attempt: 1
+  claim: |-
+    sessionId, projectId, turn and a summary do not tell the coordinator which repository or branch a report is about or why the turn stopped; the envelope adds reason, dir, branch and the thread's task, still structured and bounded
+  evidence: ".telltale/specs/0002-coordinator/design.md:39-40"
+  action: departed
+  proposal: |-
+    ASSUMED: the wake envelope is a <thread-report> element with attributes session, project, turn, reason, dir and branch, then the thread's task and the bounded result summary; it never carries raw message bodies.
+  options:
+  - |-
+    only the four fields row 3 names: the coordinator must look the thread up to learn its repository
+  lean: add reason, dir, branch and task
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T00:40:10Z"
+  attempt: 1
+  claim: |-
+    The summary must come from the thread's own turn; a session/event listener keeps the last non-empty assistant text per thread session, cleared at turn/start, rather than a session projection that would fold every session's log
+  evidence: |-
+    `grep -n 'export class AssistantOutputFold' /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-subagent/src/assistant-output.ts` 22:export class AssistantOutputFold {
+  action: decided
+  proposal: |-
+    ASSUMED: the turn's last assistant text is captured live from session/event for thread sessions only and held in memory; a turn that spans a host restart reports with an empty summary.
+  options:
+  - |-
+    a ctx.sessionProjections unit folding the last assistant text: runs on every session, survives restarts through checkpoints
+  lean: live capture for thread sessions only
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T00:40:10Z"
+  attempt: 1
+  claim: |-
+    The spec does not say whether only coordinator-spawned threads report, or where the coordinator session lives
+  evidence: ".telltale/specs/0002-coordinator/design.md:14-17"
+  action: decided
+  proposal: |-
+    ASSUMED: every thread recorded for a project reports to its coordinator, whoever spawned it; the coordinator session runs in the project's first dir with no worktree and gets no role briefing beyond its tool's description and the reports.
+  options:
+  - |-
+    only coordinator-spawned threads report: threads a user starts by command stay invisible to the coordinator
+  - |-
+    a role briefing injected per fresh context: more prompt text, repeats the tool description
+  lean: "every thread reports; no briefing"
+- n: 12
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T00:42:27Z"
+  attempt: 1
+  claim: |-
+    touched index.js: a thread's turn end goes only to its own project's coordinator, and the spawn tool is registered on coordinator agent contexts only, so threads have no path to other threads; the test asserts the follow-up thread gets no tool
+  evidence: |-
+    `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (28.517857ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 13
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T00:42:27Z"
+  attempt: 1
+  claim: |-
+    touched index.js: wake() records lastReportedTurn synchronously before the first await and skips turn <= lastReportedTurn; the test sends turn/end for turn 1 twice and sees one followup, and turns skipped without a coordinator stay unmarked
+  evidence: |-
+    `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (28.517857ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: drift
+  at: "2026-12-16T00:47:36Z"
+  attempt: 1
+  claim: |-
+    M4a gives one coordinator per project, but createCoordinator awaited compose before recording the session id, so two concurrent commands could both create a session and one's rollback could erase the other's id
+  evidence: index.js:211-218
+  action: decided
+  proposal: |-
+    ASSUMED: a project has at most one coordinator: its session id is recorded before the first await of creation, so a concurrent command sees it and creates nothing, and a failed creation removes only its own id.
+  options:
+  - "a per-project in-flight promise map: more state for the same guarantee"
+  lean: record the id before the first await
+- n: 15
+  at: "2026-12-16T00:47:36Z"
+  note: |-
+    Review finding on LOCKED row 2: lastReportedTurn was set in memory before the wake, but store.json received it only after the 250 ms coalesced write, so the stored value lagged the wake. Fixed by flushing the store before resolving the coordinator; the close-out after the fix cites the test.
+- n: 16
+  decision: 1
+  grade: LOCKED
+  class: discovery
+  at: "2026-12-16T00:47:36Z"
+  attempt: 1
+  claim: |-
+    The host's optional session_send_message tool (dsh-tool-session-control, disabled in the shipped web bundle) lets any agent message any ordinary session, so enabling it would give threads a thread-to-thread path; the build denies it on every thread's agent context
+  evidence: |-
+    `sed -n 132,136p /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-web-app/cordis.patch.yml` # Optional session_send_message tool; it activates targets through the / # Session controller above and lets an Agent message any ordinary Session. / - id: tool-session-control / name: '@deepseek-ai/dsh-tool-session-control' / disabled: true
+  action: halted
+  proposal: |-
+    ASSUMED: thread sessions get agent.ctx.tools.restrict({ deny: ['session_send_message'] }) when created or resumed, so no host tool gives a thread a path to another session.
+  options:
+  - |-
+    leave it: the tool is disabled by default, and row 1 holds only until a user enables it
+  lean: deny it on thread agent contexts
+- n: 17
+  decision: 10
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-16T00:47:36Z"
+  attempt: 1
+  claim: |-
+    A second 'project coordinator <id> key=value...' on a project that already has one returned the existing id and dropped the options without saying so; changing or clearing a coordinator is not in M4a
+  evidence: index.js:211
+  action: decided
+  proposal: |-
+    ASSUMED: 'project coordinator' on a project that has a coordinator creates nothing and says so; options given with it are reported as not applied. Changing or clearing a coordinator belongs to project editing (spec 0003).
+  options:
+  - |-
+    replace the coordinator when options differ: a second session and an orphaned first one
+  lean: report the options as not applied
+- n: 18
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T00:51:06Z"
+  attempt: 1
+  claim: |-
+    after the review fix, wake() sets lastReportedTurn, saves and flushes store.json before resolving the coordinator; the test reads store.json at the moment followup is called and finds the turn there, and fails with the flush removed
+  evidence: |-
+    `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (25.880316ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 19
+  decision: 12
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-16T00:51:06Z"
+  attempt: 1
+  claim: |-
+    thread sessions get agent.ctx.tools.restrict({ deny: ['session_send_message'] }) from agent/created and at activation for live threads; coordinators get the spawn tool instead; the test asserts exactly the two threads are denied
+  evidence: |-
+    `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (25.880316ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 20
+  at: "2026-12-16T00:51:06Z"
+  note: |-
+    Review findings kept as built, each a consequence of a logged choice: (a) the task in the envelope (p1#9) is the thread's first user message, cut at wakeSummaryChars like the summary, so the envelope runs to about twice that bound plus short dir and branch attributes; row 3's 'never raw message bodies' is read as no unbounded transcript. (b) The summary is trimmed and an empty turn reads '(the turn produced no assistant text)'. (c) Because lastReportedTurn is recorded before delivery (row 2), a failed resume or a missing sessionController drops that turn's report with one warning; at-most-once wins over at-least-once. (d) Without the host tools service a coordinator gets no spawn tool and threads no denial, silently, as the plugin's other optional services behave. (e) coordinatorDefaults holds the preset with the model, per row 5; an override is validated at creation only, and a resumed coordinator keeps its session's recorded selection. (f) The coordinator's cwd is the project's first dir, so it also receives the project memory (0001 row 19). (g) project rm leaves the coordinator session; its spawn tool then fails with 'unknown project', as 0001 row 22 leaves thread sessions.
+- n: 21
+  at: "2026-12-16T00:51:06Z"
+  note: |-
+    Not done in this phase: the live verification of section 7 (install, list_plugins, cordis_inspect, host logs, a re-dispatched thread and its worktree, the panel in light and dark). This session has no plugin_manager; the evidence is node --test against a fake context, as for spec 0001.
+- n: 22
+  at: "2026-12-16T00:51:12Z"
+  review: |-
+    21 findings: 5 fixed (concurrent coordinator create p1#14, lastReportedTurn flushed before the wake p1#15/p1#18, options reported as not applied p1#17, cold-coordinator resume test, session_send_message denied on threads p1#16/row 12/p1#19), 9 logged (notes p1#20-21, 0001 p0#4), 7 already logged (p1#3-6, p1#8-9, p1#11)

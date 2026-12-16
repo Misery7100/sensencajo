@@ -102,3 +102,8 @@ decisions:
     the turn's last non-empty assistant text, cut at Config wakeSummaryChars (default 2000) with a cut marker
   - "all assistant text of the turn: longer, repeats progress chatter"
   lean: "the turn's last non-empty assistant text, cut at Config wakeSummaryChars"
+- id: 12
+  grade: ASSUMED
+  text: |-
+    thread sessions get agent.ctx.tools.restrict({ deny: ['session_send_message'] }) when created or resumed, so no host tool gives a thread a path to another session.
+  from: p1#16

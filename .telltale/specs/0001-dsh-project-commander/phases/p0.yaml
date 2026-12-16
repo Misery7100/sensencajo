@@ -1,0 +1,59 @@
+# telltale: the log of spec 0001 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 1
+phase: 0
+entries:
+- n: 1
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T00:42:38Z"
+  attempt: 1
+  claim: |-
+    spec 0002 phase 1 changed index.js and appends no session event: thread reports reach the coordinator as followup user messages, and a skipped wake is a host logger line
+  evidence: "`grep -c 'append\\|appendPluginRecord' index.js` 0"
+  action: decided
+- n: 2
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T00:42:38Z"
+  attempt: 1
+  claim: |-
+    spec 0002 phase 1 moved the model choice into modelOptions(project, wanted), shared by threads and coordinators: an empty model returns live getters over agentDefaultModel, an override is validated against the catalog; no model or provider string is hardcoded
+  evidence: |-
+    `node --test --test-name-pattern='model override|coordinator' test/` ✔ a model override is validated against the live catalog at spawn (3.434682ms) ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (24.909075ms) ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 3
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T00:42:38Z"
+  attempt: 1
+  claim: |-
+    spec 0002 phase 1 added the coordinator row to client.js inside the same lazy factory; it still requires only react and registers through slots
+  evidence: |-
+    `node --test --test-name-pattern='client module' test/` ✔ client module: one lazy factory registering the sidebar entry and the main page (2.153508ms) ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T00:51:06Z"
+  attempt: 1
+  claim: |-
+    spec 0002 phase 1 keeps each thread's last assistant text of the current turn in memory, fed by session/event, instead of a ctx.sessionProjections unit; the value is read once at turn/end to build the coordinator report (0002 p1#10)
+  evidence: index.js:302-318
+  action: departed
+  proposal: |-
+    ASSUMED: per-session state is derived through ctx.sessionProjections or the core projections, never by rescanning session.events; a one-shot capture read at turn/end, for thread sessions only, may be held in memory from session/event.
+  options:
+  - |-
+    a sessionProjections unit for the last assistant text: runs on every session, survives restarts
+  lean: in-memory capture for thread sessions only
+- n: 5
+  at: "2026-12-16T00:51:12Z"
+  note: |-
+    Correction to p0#4: the in-memory capture is index.js:290-307 (the session/event listener), not 302-318.
