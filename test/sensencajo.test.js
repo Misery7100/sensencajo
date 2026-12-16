@@ -324,7 +324,8 @@ test('client module: one lazy factory registering the sidebar entry and the main
   assert.ok(!text.includes('fix it'), 'threads start collapsed')
   panelState.data.projects[0].coordinator = { sessionId: 'c1', state: 'idle', live: false }
   const withHub = render(Page({ t }))
-  assert.ok(withHub.includes('coordinator') && withHub.includes('c1') && !withHub.includes('noCoordinator'))
+  assert.ok(withHub.includes('coordinator') && !withHub.includes('noCoordinator'))
+  assert.ok(!withHub.includes('c1'), 'a session id is copied, not printed')
   panelState = { error: 'HTTP 503' }
   assert.match(render(Page({ t })), /loadFailed/)
 })
@@ -970,4 +971,169 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const again = fakeCtx({ webServer: { register: (r) => { routes[r.path] = r; return () => {} } }, agents: { get: () => undefined } })
   apply(again, { root })
   assert.equal((await state()).defaults.defaultPreset, 'plan')
+})
+
+test('panel routes: New thread starts a top-level thread, a blank task is refused; Add project copies the defaults', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const other = tmp()
+  const routes = {}
+  const created = []
+  const followups = []
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, projects: {}, threads: {}, defaults: {
+    defaultThreadModel: { provider: 'p', model: 'm1' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan',
+  } }))
+  const services = {
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      get: () => undefined,
+      create: async (options) => {
+        created.push(options)
+        return { agent: { id: options.sessionId, followup: (m) => followups.push(m) }, dispose: async () => {} }
+      },
+    },
+    agentPresets: { resolve: async (id) => ({ id: id ?? 'configured-default' }), mount: async () => {} },
+    worktrees: { create: async (_agent, { name }) => ({ path: join(repo, '.agents/worktrees', name), branch: name, baseCommit: 'a'.repeat(40), repositoryRoot: repo }) },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }] }] }) },
+  }
+  apply(fakeCtx(services), { root })
+  const post = async (path, body, owner = true, type = 'application/json') => {
+    const req = { method: 'POST', headers: { 'content-type': type }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: owner ? 'owner' : 'guest' } })
+    return [res.status, res.body]
+  }
+  for (const path of ['/sensencajo/thread', '/sensencajo/projects']) {
+    assert.equal(routes[path].auth, 'required', path)
+    assert.equal((await post(path, {}, true, 'text/plain'))[0], 415, path)
+  }
+
+  assert.equal((await post('/sensencajo/projects', { name: 'Dot', dirs: [repo] }, false))[0], 403)
+  assert.match((await post('/sensencajo/projects', { name: 'Dot' }))[1].error, /body must be \{ name, dirs \}/)
+  assert.match((await post('/sensencajo/projects', { name: 'Dot', dirs: ['relative/dir'] }))[1].error, /absolute/, 'a bad dir is refused')
+  const [status, reply] = await post('/sensencajo/projects', { name: 'Dot', dirs: [repo, other] })
+  assert.equal(status, 200, reply.error)
+  const state = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
+  assert.deepEqual([state.projects[0].id, state.projects[0].dirs, state.projects[0].threadModel, state.projects[0].preset],
+    ['dot', [repo, other], { provider: 'p', model: 'm1' }, 'plan'], 'the defaults are copied into a project added from the panel')
+
+  assert.equal((await post('/sensencajo/thread', { projectId: 'dot', task: 'x' }, false))[0], 403)
+  assert.deepEqual(await post('/sensencajo/thread', { projectId: 'dot', task: '  \n ' }), [400, { error: 'task must not be empty' }])
+  assert.match((await post('/sensencajo/thread', { projectId: 'dot', dir: root, task: 'x' }))[1].error, /is not a dir of project dot/)
+  assert.equal(created.length, 0)
+  const started = await post('/sensencajo/thread', { projectId: 'dot', dir: other, task: ' fix it \n' })
+  assert.equal(started[0], 200, started[1].error)
+  assert.deepEqual(created[0].meta, { cwd: other, agentPreset: 'plan' }, 'a thread started from the panel has no parent session')
+  assert.equal(followups.length, 1)
+  assert.match(JSON.stringify(followups[0]), /fix it/)
+})
+
+test('panel: two-line card, rows that open their session and copy its id, New thread and Add project dialogs', async () => {
+  const runtime = hookRuntime()
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const registered = {}
+  const opened = []
+  const ctx = {
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    uiWorkspace: { openSession: (id) => opened.push(id) },
+  }
+  const api = mod.factory(() => runtime.React)
+  assert.ok(api.inject.includes('uiWorkspace'))
+  api.apply(ctx)
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/api', '/w/web'], preset: 'plan', memory: 'MEMORY.md', model: 'p/m1',
+    threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' },
+    coordinator: { sessionId: 'c1', state: 'idle', live: false },
+    threads: [{ sessionId: 's1', task: 'busy task', state: 'working', live: true, branch: 'sensencajo/dot-1', model: 'p/m1', tokens: { used: 1234, window: 128000 } }],
+  }
+  const posted = []
+  const copied = []
+  const saved = [globalThis.fetch, globalThis.document, Object.getOwnPropertyDescriptor(globalThis, 'navigator')]
+  globalThis.document = { activeElement: null }
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (text) => { copied.push(text) } } } })
+  globalThis.fetch = async (url, init) => {
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, projects: [project] })
+    if (init?.method === 'POST') { posted.push([url, JSON.parse(init.body)]); return reply(200, { ok: true, text: 'done' }) }
+    return reply(404, {})
+  }
+  try {
+    const t = (key) => key
+    const props = { ...registered.main.options.inject(), t }
+    const Page = registered.main.component
+    runtime.render(Page, props)
+    await settle()
+    let tree = runtime.render(Page, props)
+    const head = nodes(tree).find((n) => n.props.className === 'sensencajo-project-head')
+    const [line1, line2] = head.children
+    for (const expected of ['Dot', 'threadSummary', 'newThread', 'settings']) assert.ok(textOf(line1).includes(expected), expected)
+    assert.deepEqual(nodes(line2).filter((n) => n.props.title).map((n) => [textOf(n), n.props.title]), [['api', '/w/api'], ['web', '/w/web']],
+      'line 2 shows each dir by its folder name, the full path as a tooltip')
+    for (const expected of ['preset', 'p/m1']) assert.ok(textOf(line2).includes(expected), expected)
+
+    // The coordinator row: a button named Coordinator, a hollow dot when not loaded, no printed id; a click opens the session.
+    const rows = () => nodes(tree).filter((n) => n.props.className === 'sensencajo-thread-open')
+    assert.equal(rows()[0].props['aria-label'], 'coordinator')
+    const dot = nodes(rows()[0]).find((n) => n.props.className === 'sensencajo-dot')
+    assert.deepEqual([dot.props['data-live'], dot.props.title], ['false', 'notLoaded'])
+    assert.ok(!textOf(tree).includes('c1'))
+    rows()[0].props.onClick()
+    assert.deepEqual(opened, ['c1'])
+
+    nodes(tree).find((n) => n.props.className === 'sensencajo-toggle').props.onClick()
+    tree = runtime.render(Page, props)
+    const busy = rows().find((n) => n.props['aria-label'] === 'busy task')
+    assert.equal(nodes(busy).find((n) => n.props.className === 'sensencajo-dot').props['data-state'], 'working')
+    for (const shown of ['busy task', 'working', 'sensencajo/dot-1', 'p/m1', '1.2k / 128k tokens']) assert.ok(textOf(busy).includes(shown), shown)
+    busy.props.onClick()
+    assert.deepEqual(opened, ['c1', 's1'])
+    await nodes(tree).filter((n) => n.props['aria-label'] === 'copyIdOf').at(-1).props.onClick()
+    await settle()
+    assert.deepEqual(copied, ['s1'], 'Copy ID copies the session id')
+    tree = runtime.render(Page, props)
+    assert.equal(textOf(nodes(tree).filter((n) => n.props['aria-label'] === 'copyIdOf').at(-1)), 'copied')
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} })
+    await nodes(tree).filter((n) => n.props['aria-label'] === 'copyIdOf').at(-1).props.onClick()
+    tree = runtime.render(Page, props)
+    assert.equal(textOf(nodes(tree).filter((n) => n.props['aria-label'] === 'copyIdOf').at(-1)), 'copyFailed', 'no clipboard says so')
+
+    // New thread: a dir dropdown for a two-dir project, Start disabled until a task is typed.
+    nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'newThread').props.onClick()
+    tree = runtime.render(Page, props)
+    const start = () => nodes(tree).find((n) => n.props['data-variant'] === 'primary')
+    assert.equal(start().props.disabled, true)
+    assert.equal(pills(tree)[0].props['aria-label'], 'dirLabel: /w/api')
+    pills(tree)[0].props.onClick(pillClick)
+    tree = runtime.render(Page, props)
+    menuItems(tree).find((n) => textOf(n).includes('/w/web')).props.onClick()
+    tree = runtime.render(Page, props)
+    nodes(tree).find((n) => n.type === 'textarea').props.onChange({ target: { value: 'do it' } })
+    tree = runtime.render(Page, props)
+    await start().props.onClick()
+    assert.deepEqual(posted, [['/sensencajo/thread', { projectId: 'dot', dir: '/w/web', task: 'do it' }]])
+    tree = runtime.render(Page, props)
+    assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined, 'a started thread closes the dialog')
+
+    // Add project: name and dirs, Add disabled until both are there.
+    nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'addProject').props.onClick()
+    tree = runtime.render(Page, props)
+    assert.equal(start().props.disabled, true)
+    nodes(tree).find((n) => n.props['aria-label'] === 'nameLabel').props.onChange({ target: { value: 'New' } })
+    tree = runtime.render(Page, props)
+    nodes(tree).find((n) => n.props['aria-label'] === 'dirPlaceholder').props.onChange({ target: { value: '/w/new' } })
+    tree = runtime.render(Page, props)
+    nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'addDir').props.onClick()
+    tree = runtime.render(Page, props)
+    await start().props.onClick()
+    assert.deepEqual(posted.at(-1), ['/sensencajo/projects', { name: 'New', dirs: ['/w/new'] }])
+  } finally {
+    runtime.unmount()
+    globalThis.fetch = saved[0]
+    globalThis.document = saved[1]
+    if (saved[2]) Object.defineProperty(globalThis, 'navigator', saved[2])
+  }
 })

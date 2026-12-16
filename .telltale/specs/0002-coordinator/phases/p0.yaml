@@ -69,3 +69,25 @@ entries:
     0007 p2 leaves the wake path alone; the coordinator test still sees one wake per thread turn
   evidence: "`node --test test/` pass 17 fail 0"
   action: decided
+- n: 7
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:40:52Z"
+  attempt: 1
+  claim: |-
+    A thread started from the panel is top-level (no parentSession) but still reports only to its project's coordinator; 0008 p2 added no message path between threads.
+  evidence: |-
+    `node --test --test-name-pattern 'coordinator: created|panel routes' test/` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 8
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:40:52Z"
+  attempt: 1
+  claim: |-
+    0008 p2 left the wake path untouched: a thread turn wakes the coordinator at most once, whoever started the thread.
+  evidence: |-
+    `node --test --test-name-pattern 'coordinator: created' test/` ℹ pass 1 ℹ fail 0
+  action: decided

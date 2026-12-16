@@ -155,3 +155,36 @@ entries:
   evidence: |-
     `node --test --test-name-pattern 'client module' test/` ℹ pass 1 ℹ fail 0  (the test asserts the factory requires exactly ['react']); `grep -c 'require(' client.js` 1
   action: decided
+- n: 16
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:40:52Z"
+  attempt: 1
+  claim: |-
+    0008 p2 added POST /sensencajo/thread and /sensencajo/projects; both go through spawnThread and addProject, which keep their data in the plugin store and append no session event of a new type.
+  evidence: |-
+    `node --test --test-name-pattern 'panel routes' test/` ℹ pass 1 ℹ fail 0 ; `grep -c "appendEvent\|events.append\|type: 'sensencajo" index.js` 0
+  action: decided
+- n: 17
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:40:52Z"
+  attempt: 1
+  claim: |-
+    A thread started from the panel composes its model as any thread does: the project's copied default is validated against the live catalog, and no model string is hardcoded in the new routes or the client.
+  evidence: |-
+    `node --test --test-name-pattern 'panel routes|thread spawn' test/` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 18
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:40:52Z"
+  attempt: 1
+  claim: |-
+    0008 p2 added the uiWorkspace injection and new dialogs to client.js; it is still one lazy factory requiring only react, with no Harness Client package.
+  evidence: |-
+    `node --test --test-name-pattern 'client module' test/` ℹ pass 1 ℹ fail 0  (the test asserts the factory requires exactly ['react'])
+  action: decided

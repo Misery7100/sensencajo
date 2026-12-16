@@ -11,15 +11,31 @@ window.__ModuleLoader__.load({
       projectsOne: '{n} project',
       threads: '{n} threads',
       threadsOne: '{n} thread',
-      empty: 'No projects yet. Add one in any session with /sensencajo project add <name> <dir>.',
-      noThreads: 'No threads. Start one with /sensencajo thread {id} <task>.',
+      empty: 'No projects yet. Add one with Add project.',
+      noThreads: 'No threads yet. Start one with New thread.',
       coordinator: 'Coordinator',
       noCoordinator: 'No coordinator: thread results are not reported. Start one with /sensencajo project coordinator {id}.',
       loadFailed: 'Could not load projects: {reason}',
       loading: 'Loading…',
       working: 'working',
       idle: 'idle',
-      notLive: 'not loaded',
+      notLoaded: 'Not loaded',
+      copyId: 'Copy ID',
+      copyIdOf: 'Copy the session ID of {task}',
+      copied: 'Copied',
+      copyFailed: 'Copy failed',
+      newThread: 'New thread',
+      newThreadIn: 'New thread in {name}',
+      dirLabel: 'Directory',
+      taskLabel: 'Task',
+      taskPlaceholder: 'What should this thread do?',
+      start: 'Start',
+      starting: 'Starting…',
+      addProject: 'Add project',
+      addProjectHint: 'A new project copies the defaults in Settings › Sensencajo.',
+      nameLabel: 'Name',
+      add: 'Add',
+      adding: 'Adding…',
       preset: 'preset {value}',
       presetDefault: 'default preset',
       modelInherit: 'default model',
@@ -67,18 +83,29 @@ window.__ModuleLoader__.load({
 .sensencajo-note { color: var(--dsw-alias-label-secondary); margin: 16px 0; }
 .sensencajo-error { color: var(--dsw-alias-state-error-primary); margin: 16px 0; }
 .sensencajo-project { margin-top: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); overflow: hidden; }
-.sensencajo-project-head { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.sensencajo-project-head > .sensencajo-button { margin-left: auto; }
-.sensencajo-project-name { font-weight: 600; }
-.sensencajo-chip { font-size: 12px; color: var(--dsw-alias-label-secondary); border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; padding: 1px 8px; }
-.sensencajo-thread { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 16px; }
-.sensencajo-thread + .sensencajo-thread { border-top: 1px solid var(--dsw-alias-border-l1); }
-.sensencajo-thread:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.sensencajo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
-.sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-success-primary); }
+.sensencajo-header { display: flex; align-items: center; gap: 8px; }
+.sensencajo-header > .sensencajo-button { margin-left: auto; }
+.sensencajo-project-head { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.sensencajo-head-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sensencajo-head-line > .sensencajo-caption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sensencajo-project-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sensencajo-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.sensencajo-thread { display: flex; align-items: center; gap: 4px; padding-right: 12px; }
+.sensencajo-thread + .sensencajo-thread { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+@media (hover: hover) { .sensencajo-thread:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.sensencajo-thread-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 0 10px 16px; border: none; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: left; cursor: pointer; }
+.sensencajo-thread-open:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
+.sensencajo-thread-open > .sensencajo-meta { grid-column: 2 / 4; }
+.sensencajo-thread > .sensencajo-button { opacity: 0; }
+.sensencajo-thread:hover > .sensencajo-button, .sensencajo-thread:focus-within > .sensencajo-button { opacity: 1; }
+@media (hover: none) { .sensencajo-thread > .sensencajo-button { opacity: 1; } }
 .sensencajo-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sensencajo-meta { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 .sensencajo-state { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.sensencajo-dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
+.sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-business-primary); animation: sensencajo-pulse 1.6s ease-in-out infinite; }
+.sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
+@keyframes sensencajo-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .sensencajo-dot[data-state="working"] { animation: none; } }
 .sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 .sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -103,6 +130,8 @@ window.__ModuleLoader__.load({
 /* settings-form/fields.module.css .input */
 .sensencajo-input { box-sizing: border-box; width: 240px; min-width: 0; height: 34px; padding: 0 12px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 1.5; }
 .sensencajo-input[data-grow] { flex: 1; width: auto; }
+textarea.sensencajo-input { height: auto; min-height: 96px; padding: 8px 12px; resize: vertical; }
+.sensencajo-srow[data-column] { flex-direction: column; align-items: stretch; }
 .sensencajo-input::placeholder { color: var(--dsw-alias-label-tertiary); }
 .sensencajo-input:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); }
 
@@ -423,19 +452,50 @@ window.__ModuleLoader__.load({
       return [state, save]
     }
 
+    /** A dialog footer: the refusal or warning of the last save, Cancel, and the action that saves. */
+    function footerOf({ state, onClose, onSubmit, idle, busy, disabled = false, t }) {
+      const message = state.error !== undefined ? fill(t('saveFailed'), { reason: state.error })
+        : state.warning !== undefined ? fill(t('savedWithWarning'), { warning: state.warning }) : undefined
+      return [
+        message && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, message),
+        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
+        h(Button, { key: 'submit', variant: 'primary', disabled: disabled || state.saving, onClick: onSubmit }, state.saving ? busy : idle),
+      ]
+    }
+
+    /** Directories as a group of rows, each with Remove, closed by a row that adds a typed path; `min` rows always stay. */
+    function DirsGroup({ dirs, min, onChange, t }) {
+      const [typed, setTyped] = React.useState('')
+      const add = () => {
+        const dir = typed.trim()
+        if (dir === '') return
+        if (!dirs.includes(dir)) onChange([...dirs, dir])
+        setTyped('')
+      }
+      return h(Group, { title: t('dirsLabel') },
+        dirs.map((dir) => h(Row, { key: dir, title: dir },
+          h(Button, {
+            size: 'sm', variant: 'outline', disabled: dirs.length <= min, 'aria-label': fill(t('removeDir'), { dir }),
+            onClick: () => onChange(dirs.filter((d) => d !== dir)),
+          }, t('remove')))),
+        h('div', { key: 'add', className: 'sensencajo-srow' },
+          h('input', {
+            className: 'sensencajo-input', 'data-grow': '', value: typed, placeholder: t('dirPlaceholder'), 'aria-label': t('dirPlaceholder'),
+            onChange: (event) => setTyped(event.target.value),
+            onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); add() } },
+          }),
+          h(Button, { size: 'sm', variant: 'outline', onClick: add }, t('addDir'))))
+    }
+
     function SettingsModal({ project: polled, onClose, onSaved, t }) {
       // The project as the modal opened: a later poll must not turn an edit made elsewhere into a change of ours.
       const [project] = React.useState(polled)
       const { models, presets } = useChoices()
       const [form, setForm] = React.useState(() => ({
-        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, memory: project.memory, dirs: project.dirs, newDir: '',
+        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, memory: project.memory, dirs: project.dirs,
       }))
       const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
-      const addDir = () => {
-        const dir = form.newDir.trim()
-        if (dir !== '' && !form.dirs.includes(dir)) set({ dirs: [...form.dirs, dir], newDir: '' })
-      }
       const onSave = async () => {
         const changes = changesOf(project, form)
         if (Object.keys(changes).length === 0) return onClose()
@@ -445,13 +505,7 @@ window.__ModuleLoader__.load({
         // A warning (the coordinator kept its model) keeps the dialog open so it is read.
         return reply.warning === undefined ? onClose() : undefined
       }
-      const message = state.error !== undefined ? fill(t('saveFailed'), { reason: state.error })
-        : state.warning !== undefined ? fill(t('savedWithWarning'), { warning: state.warning }) : undefined
-      const footer = [
-        message && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, message),
-        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
-        h(Button, { key: 'save', variant: 'primary', disabled: state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),
-      ]
+      const footer = footerOf({ state, onClose, onSubmit: onSave, idle: t('save'), busy: t('saving'), t })
       return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, t },
         h(Group, { title: t('models') },
           h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
@@ -460,19 +514,47 @@ window.__ModuleLoader__.load({
           h(PresetField, { value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
           h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
-        h(Group, { title: t('dirsLabel') },
-          form.dirs.map((dir) => h(Row, { key: dir, title: dir },
-            h(Button, {
-              size: 'sm', variant: 'outline', disabled: form.dirs.length === 1, 'aria-label': fill(t('removeDir'), { dir }),
-              onClick: () => set({ dirs: form.dirs.filter((d) => d !== dir) }),
-            }, t('remove')))),
-          h('div', { key: 'add', className: 'sensencajo-srow' },
-            h('input', {
-              className: 'sensencajo-input', 'data-grow': '', value: form.newDir, placeholder: t('dirPlaceholder'), 'aria-label': t('dirPlaceholder'),
-              onChange: (event) => set({ newDir: event.target.value }),
-              onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); addDir() } },
-            }),
-            h(Button, { size: 'sm', variant: 'outline', onClick: addDir }, t('addDir')))))
+        h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }))
+    }
+
+    /** Start a thread from the panel: a directory when the project has several, and the task. */
+    function NewThreadModal({ project, onClose, onSaved, t }) {
+      const [dir, setDir] = React.useState(project.dirs[0])
+      const [task, setTask] = React.useState('')
+      const [state, save] = useSave('/sensencajo/thread')
+      const onStart = async () => {
+        if (await save({ projectId: project.id, ...(project.dirs.length > 1 ? { dir } : {}), task }) === undefined) return
+        onSaved()
+        onClose()
+      }
+      const footer = footerOf({ state, onClose, onSubmit: onStart, idle: t('start'), busy: t('starting'), disabled: task.trim() === '', t })
+      return h(Modal, { title: fill(t('newThreadIn'), { name: project.name }), onClose, footer, t },
+        h(Group, { title: t('newThread') },
+          project.dirs.length > 1 && h(Row, { title: t('dirLabel') },
+            h(Dropdown, { label: t('dirLabel'), value: dir, options: project.dirs.map((d) => ({ id: d, label: d })), onChange: setDir })),
+          h('label', { className: 'sensencajo-srow', 'data-column': '' },
+            h('span', { className: 'sensencajo-srow-title' }, t('taskLabel')),
+            h('textarea', {
+              className: 'sensencajo-input', rows: 5, value: task, placeholder: t('taskPlaceholder'), onChange: (event) => setTask(event.target.value),
+            }))))
+    }
+
+    /** Add a project from the panel: its name and directories; the defaults are copied in by the host. */
+    function AddProjectModal({ onClose, onSaved, t }) {
+      const [name, setName] = React.useState('')
+      const [dirs, setDirs] = React.useState([])
+      const [state, save] = useSave('/sensencajo/projects')
+      const onAdd = async () => {
+        if (await save({ name, dirs }) === undefined) return
+        onSaved()
+        onClose()
+      }
+      const footer = footerOf({ state, onClose, onSubmit: onAdd, idle: t('add'), busy: t('adding'), disabled: name.trim() === '' || dirs.length === 0, t })
+      return h(Modal, { title: t('addProject'), onClose, footer, t },
+        h(Group, { title: t('projectGroup'), hint: t('addProjectHint') },
+          h(Row, { title: t('nameLabel') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('nameLabel'), value: name, onChange: (event) => setName(event.target.value) }))),
+        h(DirsGroup, { dirs, min: 0, onChange: setDirs, t }))
     }
 
     /** DSH Settings › Sensencajo: the values new projects copy; existing projects keep theirs. */
@@ -508,15 +590,37 @@ window.__ModuleLoader__.load({
           state.done && !dirty && h('p', { className: 'sensencajo-hint', role: 'status' }, t('saved'))))
     }
 
-    function Thread({ thread, t }) {
-      const meta = [thread.branch, thread.model ?? (thread.live ? null : t('notLive'))]
+    /** Copies a session id, which the row no longer prints; says so for 1.5 s, or that the browser refused. */
+    function CopyId({ sessionId, task, t }) {
+      const [outcome, setOutcome] = React.useState(undefined)
+      React.useEffect(() => {
+        if (outcome === undefined) return undefined
+        const timer = setTimeout(() => setOutcome(undefined), 1500)
+        return () => clearTimeout(timer)
+      }, [outcome])
+      const copy = async () => {
+        try {
+          // No clipboard outside a secure context: the TypeError lands here too.
+          await navigator.clipboard.writeText(sessionId)
+          setOutcome('copied')
+        } catch {
+          setOutcome('copyFailed')
+        }
+      }
+      return h(Button, { size: 'sm', 'aria-label': fill(t('copyIdOf'), { task }), onClick: copy }, t(outcome ?? 'copyId'))
+    }
+
+    /** One session: a button named by its task that opens it in DSH, and a Copy ID action beside it. */
+    function Thread({ thread, openSession, t }) {
+      const meta = [thread.branch, thread.model]
       if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)
-      meta.push(thread.sessionId)
       return h('div', { className: 'sensencajo-thread' },
-        h('span', { className: 'sensencajo-dot', 'data-state': thread.state, 'aria-hidden': true }),
-        h('span', { className: 'sensencajo-task', title: thread.task }, thread.task),
-        h('span', { className: 'sensencajo-state' }, t(thread.state)),
-        h('div', { className: 'sensencajo-meta' }, meta.filter(Boolean).map((m) => h('span', { key: m }, m))))
+        h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
+          h('span', { className: 'sensencajo-dot', 'data-state': thread.state, 'data-live': String(thread.live), title: thread.live ? undefined : t('notLoaded') }),
+          h('span', { className: 'sensencajo-task', title: thread.task }, thread.task),
+          h('span', { className: 'sensencajo-state' }, t(thread.state)),
+          h('span', { className: 'sensencajo-meta' }, meta.filter(Boolean).map((m) => h('span', { key: m }, m)))),
+        h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }))
     }
 
     const ARCHIVED = new Set(['resolved', 'archived'])
@@ -530,41 +634,51 @@ window.__ModuleLoader__.load({
       ]
     }
 
-    function Project({ project, reload, t }) {
-      const [editing, setEditing] = React.useState(false)
+    const folder = (dir) => dir.split('/').filter(Boolean).pop() ?? dir
+
+    function Project({ project, reload, openSession, t }) {
+      const [dialog, setDialog] = React.useState(undefined)
       // Resolved and archived threads (spec 0004 sets these states) stay out of the counts and the main list.
       const archived = project.threads.filter((thread) => ARCHIVED.has(thread.state))
       const threads = project.threads.filter((thread) => !ARCHIVED.has(thread.state))
       const working = threads.filter((thread) => thread.state === 'working').length
+      const close = () => setDialog(undefined)
+      const row = (thread) => h(Thread, { key: thread.sessionId, thread, openSession, t })
       return h('section', { className: 'sensencajo-project' },
         h('div', { className: 'sensencajo-project-head' },
-          h('span', { className: 'sensencajo-project-name' }, project.name),
-          h('span', { className: 'sensencajo-caption' }, project.dirs.join(', ')),
-          h('span', { className: 'sensencajo-chip' }, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
-          h('span', { className: 'sensencajo-chip' }, project.model ?? t('modelInherit')),
-          h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: plural(t, 'threads', threads.length), working, idle: threads.length - working })),
-          h(Button, {
-            size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setEditing(true),
-          }, h(GearIcon), t('settings'))),
-        editing && h(SettingsModal, { project, onClose: () => setEditing(false), onSaved: reload, t }),
+          h('div', { className: 'sensencajo-head-line' },
+            h('span', { className: 'sensencajo-project-name', title: project.name }, project.name),
+            h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: plural(t, 'threads', threads.length), working, idle: threads.length - working })),
+            h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread')),
+            h(Button, {
+              size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setDialog('settings'),
+            }, h(GearIcon), t('settings'))),
+          h('div', { className: 'sensencajo-meta' },
+            project.dirs.map((dir) => h('span', { key: dir, title: dir }, folder(dir))),
+            h('span', null, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
+            h('span', null, project.model ?? t('modelInherit')))),
+        dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, t }),
+        dialog === 'thread' && h(NewThreadModal, { project, onClose: close, onSaved: reload, t }),
         project.coordinator
-          ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, t })
+          ? row({ ...project.coordinator, task: t('coordinator') })
           : h('div', { className: 'sensencajo-empty-threads' }, fill(t('noCoordinator'), { id: project.id })),
         threads.length === 0
-          ? h('div', { className: 'sensencajo-empty-threads' }, fill(t('noThreads'), { id: project.id }))
-          : h(Collapsible, { label: t('threadList') },
-            threads.map((thread) => h(Thread, { key: thread.sessionId, thread, t }))),
-        archived.length > 0 && h(Collapsible, { label: fill(t('archived'), { count: archived.length }) },
-          archived.map((thread) => h(Thread, { key: thread.sessionId, thread, t }))))
+          ? h('div', { className: 'sensencajo-empty-threads' }, t('noThreads'))
+          : h(Collapsible, { label: t('threadList') }, threads.map(row)),
+        archived.length > 0 && h(Collapsible, { label: fill(t('archived'), { count: archived.length }) }, archived.map(row)))
     }
 
-    function Page({ t }) {
+    function Page({ t, openSession }) {
       const { data, error, loading, reload } = usePanelState()
+      const [adding, setAdding] = React.useState(false)
       const projects = data?.projects ?? []
       const threads = projects.flatMap((p) => p.threads).filter((thread) => !ARCHIVED.has(thread.state))
       return h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
-        h('h1', null, t('title')),
+        h('div', { className: 'sensencajo-header' },
+          h('h1', null, t('title')),
+          h(Button, { size: 'sm', variant: 'outline', 'aria-haspopup': 'dialog', onClick: () => setAdding(true) }, t('addProject'))),
+        adding && h(AddProjectModal, { onClose: () => setAdding(false), onSaved: reload, t }),
         data && h('div', { className: 'sensencajo-caption' }, fill(t('summary'), {
           projects: plural(t, 'projects', projects.length), threads: plural(t, 'threads', threads.length), working: threads.filter((x) => x.state === 'working').length,
         })),
@@ -573,11 +687,11 @@ window.__ModuleLoader__.load({
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
         loading && !data && !error && h('div', { className: 'sensencajo-note' }, t('loading')),
         data && projects.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
-        projects.map((project) => h(Project, { key: project.id, project, reload, t })))
+        projects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })))
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en: EN }), 'sensencajo: dictionary')
         const t = ctx.locale.bind(NS)
@@ -585,7 +699,8 @@ window.__ModuleLoader__.load({
           name: 'sidebar.panellist', id: NS, order: 20, label: () => t('title'), locale: NS,
         }, Icon))
         ctx.slots.inject('main', () => ctx.slots.register({
-          name: 'main', key: NS, locale: NS, inject: () => ({ t }),
+          // A row opens its session in the main view; DSH hides blank sessions, so for a new coordinator this is the only way in.
+          name: 'main', key: NS, locale: NS, inject: () => ({ t, openSession: (sessionId) => ctx.uiWorkspace.openSession(sessionId) }),
         }, Page))
         // After the built-in pages (account -10 to remote-connection 25).
         ctx.slots.inject('settings.section', () => ctx.slots.register({

@@ -1,0 +1,148 @@
+# telltale: the log of phase 2 of spec 0008: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 8
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T02:37:40Z"
+  plan: |-
+    Phase 2 (design 10, P2): main screen. Covers 5.4-5.7, rows 6-11.
+    Files:
+    - client.js: card header in two lines (row 6: name, thread summary, New thread and Settings buttons; muted line of folder names with full-path tooltips, preset, thread model). Thread and coordinator rows (rows 7-9): a row container holding one button named by the task (dot, task, state; muted branch, model, tokens) that opens the session, plus a Copy ID ghost button shown on hover or focus. The dot (row 8) is business-primary with a pulse while working, tertiary when idle, a hollow ring with tooltip 'Not loaded' when the session is not loaded. Opening goes through ctx.uiWorkspace.openSession(sessionId) (row 9 lean: the client service exists in dsh-client-ui-workspace navigation.ts), injected as 'uiWorkspace'. New thread dialog (row 10) and Add project dialog (row 11) built from the P1 controls; the dirs editor becomes one DirsGroup shared by Settings and Add project. Empty-state texts point at the new buttons.
+    - index.js: POST /sensencajo/thread { projectId, dir?, task } through jsonPost, spawnThread with no calling session (the thread is top-level, no parentSession); a blank task is refused 'task must not be empty'. POST /sensencajo/projects { name, dirs } through jsonPost, addProject with no options.
+    - test/sensencajo.test.js: routes (owner only, blank task, dir choice, defaults copied), rows (button named by task, open calls openSession, copy, hollow dot), dialogs post the right bodies.
+    Unsettled (logged as reached): the parentSession of a panel-spawned thread (none); whether a new thread opens after start (no, the list refreshes); the copy feedback; whether openSession can open a blank session not in the sidebar's catalog (cannot be checked without a live DSH; the visual check of design 6 covers it). None load-bearing: ready.
+- n: 2
+  decision: 9
+  grade: OPEN
+  class: discovery
+  at: "2026-12-16T02:40:39Z"
+  attempt: 1
+  claim: |-
+    DSH exposes the session-selection service the lean asks for: ctx.uiWorkspace.openSession(target) selects a session by id and shows its conversation in the main view.
+  evidence: |-
+    `grep -n 'openSession(target: SessionTarget): void' dsh-client-ui-workspace/src/client/navigation.ts` 47: openSession(target: SessionTarget): void
+  action: decided
+  proposal: |-
+    ASSUMED: A thread or coordinator row is a button named by its task ('Coordinator' for the coordinator) that calls ctx.uiWorkspace.openSession(sessionId); the client module injects 'uiWorkspace' beside slots and locale. Whether a blank session the sidebar hides opens this way is checked in the live smoke (design 6).
+  options:
+  - |-
+    navigate to the session's web URL: a full page load, and a URL scheme the plugin would have to know
+  lean: ctx.uiWorkspace.openSession
+- n: 3
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:40:39Z"
+  attempt: 1
+  claim: |-
+    spawnThread takes the calling session and records it as the new session's parentSession; a thread started from the panel has no calling session, and the spec does not say what parent it gets.
+  evidence: index.js:316-336
+  action: departed
+  proposal: |-
+    ASSUMED: A thread started from the panel (POST /sensencajo/thread) has no parentSession: it is a top-level session, not nested under the coordinator or any other session. The dialog's Start stays disabled while the task is blank, a started thread closes the dialog and refreshes the list, and the new session is not opened.
+  options:
+  - |-
+    the project's coordinator as parent: the thread nests under it, as if the coordinator had spawned it
+  - "open the new session after start: leaves the panel at once"
+  lean: no parent, stay on the panel
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:40:39Z"
+  attempt: 1
+  claim: |-
+    Row 7 says a row action copies the session id but not how it is shown or confirmed, and a button nested in the row's open button would be invalid markup.
+  evidence: client.js:592-618
+  action: departed
+  proposal: |-
+    ASSUMED: Beside each row's open button sits a small ghost 'Copy ID' button (accessible name 'Copy the session ID of <task>'), shown on hover or keyboard focus and always on touch screens; it writes the id to the clipboard and reads 'Copied' for 1.5 s. The row's state text stays on line 1; a session that is not loaded reads its state ('idle') beside the hollow dot.
+  options:
+  - "a context menu with Copy ID: hides the action entirely until right-click"
+  lean: a hover-revealed labelled button
+- n: 5
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:40:39Z"
+  attempt: 1
+  claim: |-
+    The spec gives the Add project dialog name and dirs but no validation beyond the host's, and leaves the empty-state texts pointing at slash commands.
+  evidence: client.js:540-560
+  action: departed
+  proposal: |-
+    ASSUMED: Add project's Add button stays disabled until a name and at least one directory are entered; the host checks the rest (slug, existing id, absolute existing dirs) and its refusal shows in the dialog. The empty-state texts read 'No projects yet. Add one with Add project.' and 'No threads yet. Start one with New thread.'; the no-coordinator hint keeps its /sensencajo project coordinator command, since the panel has no button for it.
+  options:
+  - |-
+    keep the slash-command hints: they name a second way the panel now covers
+  lean: point the hints at the buttons
+- n: 6
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:46:28Z"
+  attempt: 1
+  claim: |-
+    Row 10 places no button and names no shape check: New thread needs a place on the card, the body needs a rule for a one-dir project, and the route needs refusals beyond the blank task.
+  evidence: index.js:612-619
+  action: departed
+  proposal: |-
+    ASSUMED: 'New thread' sits on the card's first line just before 'Settings'. The dialog has one group: a 'Directory' dropdown of full paths when the project has two or more dirs, then 'Task' as a labelled textarea under its label; for a one-dir project the body leaves dir out and the host uses the project's only dir. POST /sensencajo/thread trims the task and refuses any other shape with 'body must be { projectId, dir?, task }'; a dir outside the project is refused by spawnThread's own check.
+  options:
+  - "send the only dir explicitly: the same thread, a longer body"
+  - |-
+    New thread in the card's thread list instead of its header: out of sight while the list is collapsed
+  lean: line 1, dir only when there is a choice
+- n: 7
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:46:28Z"
+  attempt: 1
+  claim: |-
+    Row 11 leaves the button's visibility, the dialog's text and the route's shape checks open.
+  evidence: index.js:621-627
+  action: departed
+  proposal: |-
+    ASSUMED: The header's 'Add project' button shows whether or not the panel state has loaded. Its dialog carries the hint 'A new project copies the defaults in Settings › Sensencajo.' above the name row. POST /sensencajo/projects trims the name and refuses any other shape with 'body must be { name, dirs }'; addProject then checks the name, the id and each dir as project add does.
+  options:
+  - "no hint: the copy of defaults (0007 row 23) is invisible from the dialog"
+  lean: show the hint
+- n: 8
+  decision: 9
+  grade: OPEN
+  class: discovery
+  at: "2026-12-16T02:46:28Z"
+  attempt: 1
+  claim: |-
+    The host orders client modules by their package's dsh.client.inject list, which named neither the workspace package behind uiWorkspace nor the settings package behind settings.section (the latter since phase 1), and a required uiWorkspace means the module registers nothing if the service is missing.
+  evidence: package.json:28-37
+  action: decided
+  proposal: |-
+    ASSUMED: package.json dsh.client.inject lists @deepseek-ai/dsh-client-ui-settings and @deepseek-ai/dsh-client-ui-workspace beside locale, layout and sidebar, as the host's own modules that use those services do. uiWorkspace is a required injection with no URL fallback: every DSH client mounts the workspace UI, so a missing service is not a case the panel serves.
+  options:
+  - |-
+    inject uiWorkspace optionally and fall back to a session URL: a second navigation path for a host that does not exist
+  lean: required, listed in package.json
+- n: 9
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T02:46:28Z"
+  attempt: 1
+  claim: |-
+    The host Tooltip primitive (Tooltip.tsx) needs a portal and positioning the copied controls do not carry; the rows' tooltips use the title attribute.
+  evidence: client.js:620-630
+  action: departed
+  proposal: |-
+    ASSUMED: The panel's tooltips (a dir's full path, a task's full text, 'Not loaded' on a hollow dot) are native title attributes, not a copy of the host Tooltip primitive.
+  options:
+  - |-
+    copy Tooltip.tsx: a portal-free positioned bubble with delay and focus handling, for three tooltips
+  lean: native title
+- n: 10
+  at: "2026-12-16T02:46:28Z"
+  review: |-
+    16 findings: 4 fixed (route tests for 415 and a bad dir on both routes; package.json inject lists dsh-client-ui-settings and dsh-client-ui-workspace; Copy ID reports a refused or missing clipboard; Add project shows before the state loads), 4 logged (p2#6 row 10 layout and checks, p2#7 row 11, p2#8 uiWorkspace and the inject list, p2#9 native tooltips), 8 already logged (p2#2-5)

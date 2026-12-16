@@ -313,6 +313,7 @@ export function apply(ctx, config) {
     }
   }
 
+  /** `caller` is the session that asked; a thread started from the panel has none and is a top-level session. */
   async function spawnThread(caller, { projectId, dir, task }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
@@ -331,7 +332,7 @@ export function apply(ctx, config) {
     try {
       handle = await ctx.agents.create({
         sessionId,
-        meta: { cwd: source, parentSession: caller.id, ...(preset === undefined ? {} : { agentPreset: preset }) },
+        meta: { cwd: source, ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
         ...composed,
       })
       const worktree = await worktrees.create(handle.agent, { name })
@@ -608,6 +609,23 @@ export function apply(ctx, config) {
     return { id: body.id, options: body.changes }
   }
 
+  /** `{ projectId, dir?, task }` from the panel's New thread dialog; throws on any other shape or a blank task. */
+  function threadRequest(body) {
+    if (typeof body?.projectId !== 'string' || (body.dir !== undefined && typeof body.dir !== 'string') || typeof body.task !== 'string') {
+      throw new Error('body must be { projectId, dir?, task }')
+    }
+    if (body.task.trim() === '') throw new Error('task must not be empty')
+    return { projectId: body.projectId, dir: body.dir, task: body.task.trim() }
+  }
+
+  /** `{ name, dirs }` from the panel's Add project dialog; throws on any other shape. */
+  function projectRequest(body) {
+    if (typeof body?.name !== 'string' || !Array.isArray(body.dirs) || !body.dirs.every((d) => typeof d === 'string')) {
+      throw new Error('body must be { name, dirs }')
+    }
+    return { name: body.name.trim(), dirs: body.dirs, options: {} }
+  }
+
   const BODY_LIMIT = 64 * 1024
 
   /**
@@ -656,6 +674,12 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/defaults', auth: 'required', handler: jsonPost(async (body) => ({ text: await setDefaults(body?.changes) })),
     }), 'sensencajo: defaults route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/thread', auth: 'required', handler: jsonPost(async (body) => ({ text: await spawnThread(undefined, threadRequest(body)) })),
+    }), 'sensencajo: thread route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/projects', auth: 'required', handler: jsonPost(async (body) => ({ text: addProject(projectRequest(body)) })),
+    }), 'sensencajo: projects route')
   })
 
   ctx.inject(['commands'], (ctx) => {
