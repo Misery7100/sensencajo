@@ -5,19 +5,35 @@
 spec: 11
 decisions:
 - id: 1
-  grade: OPEN
-  text: How project memory is structured.
+  grade: ASSUMED
+  text: |-
+    Project memory is an index plus topic files: MEMORY.md holds one dated line per fact and is always injected; detail goes to memory/<topic>.md in the folder of MEMORY.md, named once in the index and read on demand with sensencajo_memory_read.
   paths:
   - index.js
   - store.js
-  options:
-  - |-
-    index plus topic files: MEMORY.md holds one dated line per fact and is always injected; detail goes to memory/<topic>.md, named once in the index and read on demand; the coordinator has to choose a topic
-  - |-
-    one file, newest kept: MEMORY.md stays the only file and injection keeps its newest lines (row 2); old facts drop out of the block but stay readable with the read tool
-  - |-
-    search over embeddings: a vector store and an embedding model to run for one project's notes
-  lean: index plus topic files
+  history:
+  - at: "2026-12-16T04:48:10Z"
+    field: text
+    was: How project memory is structured.
+    why: "Owner: index plus topic files."
+  - at: "2026-12-16T04:48:10Z"
+    field: grade
+    was: OPEN
+    why: Owner chose index plus topic files.
+  - at: "2026-12-16T04:48:10Z"
+    field: options
+    was:
+    - |-
+      index plus topic files: MEMORY.md holds one dated line per fact and is always injected; detail goes to memory/<topic>.md, named once in the index and read on demand; the coordinator has to choose a topic
+    - |-
+      one file, newest kept: MEMORY.md stays the only file and injection keeps its newest lines (row 2); old facts drop out of the block but stay readable with the read tool
+    - |-
+      search over embeddings: a vector store and an embedding model to run for one project's notes
+    why: Owner chose index plus topic files.
+  - at: "2026-12-16T04:48:10Z"
+    field: lean
+    was: index plus topic files
+    why: Owner chose index plus topic files.
 - id: 2
   grade: ASSUMED
   text: |-
@@ -39,20 +55,36 @@ decisions:
   - index.js
   - store.js
 - id: 5
-  grade: OPEN
-  text: "Where the owner's standing rules for a project live."
+  grade: ASSUMED
+  text: |-
+    A project's standing rules live in rules.md at <root>/projects/<id>/rules.md: the owner writes it in the Settings modal or with '/sensencajo rules set', it is injected before memory as <project-rules>, and no agent tool writes it.
   paths:
   - index.js
   - client.js
-  options:
-  - |-
-    rules.md per project at <root>/projects/<id>/rules.md: owner-written in the Settings modal or with '/sensencajo rules set', injected before memory as <project-rules>, no agent tool writes it
-  - |-
-    repository AGENTS.md only: DSH already injects it per repository; rules for a project spanning several repositories have no home
-  - |-
-    a rules section inside MEMORY.md: no new file, but the coordinator's appended lines can contradict or bury it
-  - "defer: decide after a week of use shows what rules are needed"
-  lean: rules.md per project
+  history:
+  - at: "2026-12-16T04:48:10Z"
+    field: text
+    was: "Where the owner's standing rules for a project live."
+    why: "Owner: rules.md per project, owner-only."
+  - at: "2026-12-16T04:48:10Z"
+    field: grade
+    was: OPEN
+    why: Owner chose rules.md per project.
+  - at: "2026-12-16T04:48:10Z"
+    field: options
+    was:
+    - |-
+      rules.md per project at <root>/projects/<id>/rules.md: owner-written in the Settings modal or with '/sensencajo rules set', injected before memory as <project-rules>, no agent tool writes it
+    - |-
+      repository AGENTS.md only: DSH already injects it per repository; rules for a project spanning several repositories have no home
+    - |-
+      a rules section inside MEMORY.md: no new file, but the coordinator's appended lines can contradict or bury it
+    - "defer: decide after a week of use shows what rules are needed"
+    why: Owner chose rules.md per project.
+  - at: "2026-12-16T04:48:10Z"
+    field: lean
+    was: rules.md per project
+    why: Owner chose rules.md per project.
 - id: 6
   grade: ASSUMED
   text: |-

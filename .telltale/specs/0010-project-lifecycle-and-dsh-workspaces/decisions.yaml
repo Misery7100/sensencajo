@@ -17,17 +17,33 @@ decisions:
   paths:
   - index.js
 - id: 3
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    When a coordinator or thread is created and no workspace exists at its creation folder (a project added before 0010, or a workspace the owner removed in DSH), sensencajo either creates it or leaves the session unattached.
+    When a coordinator or thread is created and no workspace exists at its creation folder (a project added before 0010, or a workspace the owner removed in DSH), sensencajo creates or reuses it with workspaceRegistry.create(folder) and attaches the session, so the session always lands in the sidebar; a workspace the owner removed comes back on the next spawn.
   paths:
   - index.js
-  options:
-  - |-
-    create-or-reuse at spawn with workspaceRegistry.create: the session always lands in the sidebar; a workspace the owner removed comes back on the next spawn
-  - |-
-    attach only to an existing workspace (resolveByPath), else log a warning: a removed workspace stays removed; that project's sessions are detached again
-  lean: create-or-reuse at spawn
+  history:
+  - at: "2026-12-16T04:48:10Z"
+    field: text
+    was: |-
+      When a coordinator or thread is created and no workspace exists at its creation folder (a project added before 0010, or a workspace the owner removed in DSH), sensencajo either creates it or leaves the session unattached.
+    why: "Owner: create it, so a session is never detached again."
+  - at: "2026-12-16T04:48:10Z"
+    field: grade
+    was: OPEN
+    why: Owner chose create-or-reuse at spawn.
+  - at: "2026-12-16T04:48:10Z"
+    field: options
+    was:
+    - |-
+      create-or-reuse at spawn with workspaceRegistry.create: the session always lands in the sidebar; a workspace the owner removed comes back on the next spawn
+    - |-
+      attach only to an existing workspace (resolveByPath), else log a warning: a removed workspace stays removed; that project's sessions are detached again
+    why: Owner chose create-or-reuse at spawn.
+  - at: "2026-12-16T04:48:10Z"
+    field: lean
+    was: create-or-reuse at spawn
+    why: Owner chose create-or-reuse at spawn.
 - id: 4
   grade: ASSUMED
   text: |-
@@ -42,16 +58,32 @@ decisions:
   - index.js
   - client.js
 - id: 6
-  grade: OPEN
-  text: What archiving a project does to its sessions.
+  grade: ASSUMED
+  text: |-
+    Archiving a project archives its coordinator and every thread not yet archived with workspaceRegistry.archiveSession, one by one, never archiveAllSessions: they leave DSH's sidebar and clean worktrees are reclaimed by DSH. A working session is refused as in 0004 row 5, and the archive dialog then offers Stop and archive; the project is archived only once every session is.
   paths:
   - index.js
-  options:
-  - |-
-    archive its coordinator and every thread not yet archived with archiveSession one by one: they leave DSH's sidebar and clean worktrees are reclaimed; a working one refuses unless the owner picks Stop and archive, as 0004 row 5
-  - |-
-    project flag only: its sessions stay where they are; the owner archives them in DSH or one by one from the panel
-  lean: archive its sessions one by one
+  history:
+  - at: "2026-12-16T04:48:10Z"
+    field: text
+    was: What archiving a project does to its sessions.
+    why: "Owner: archiving a project puts its sessions away too."
+  - at: "2026-12-16T04:48:10Z"
+    field: grade
+    was: OPEN
+    why: "Owner chose to archive the project's sessions one by one."
+  - at: "2026-12-16T04:48:10Z"
+    field: options
+    was:
+    - |-
+      archive its coordinator and every thread not yet archived with archiveSession one by one: they leave DSH's sidebar and clean worktrees are reclaimed; a working one refuses unless the owner picks Stop and archive, as 0004 row 5
+    - |-
+      project flag only: its sessions stay where they are; the owner archives them in DSH or one by one from the panel
+    why: "Owner chose to archive the project's sessions one by one."
+  - at: "2026-12-16T04:48:10Z"
+    field: lean
+    was: archive its sessions one by one
+    why: "Owner chose to archive the project's sessions one by one."
 - id: 7
   grade: ASSUMED
   text: |-

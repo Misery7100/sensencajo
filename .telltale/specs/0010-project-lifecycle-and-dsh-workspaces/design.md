@@ -93,7 +93,7 @@ stored either way. Without the `workspaceRegistry` service nothing is attempted.
 
 Right after `agents.create` returns, `createCoordinator` and `spawnThread` attach the new
 session to the workspace at its creation `cwd` (`project.dirs[0]`, or the thread's source
-folder), as DSH's session controller does. A missing workspace is handled by row 3. An
+folder), as DSH's session controller does. A missing workspace is created first with `workspaceRegistry.create` (row 3). An
 attach failure is logged as a warning and does not fail the spawn: the session works, it
 is only missing from the sidebar.
 
@@ -114,7 +114,10 @@ it. An archived project:
   the command and its coordinator's spawn tool, and refuses `project coordinator`;
 - keeps its memory, settings and thread records.
 
-What happens to its sessions is row 6.
+Archiving also archives its coordinator and each thread not yet archived, one by one
+with `archiveSession` (row 6). A working session is refused as in 0004 row 5; the archive
+dialog then offers `Stop and archive`, and the project is archived only once every
+session is.
 
 ### 5.5 Delete
 
@@ -163,8 +166,8 @@ header keeps `New thread` and `Settings` only.
 - `create` adds a workspace for every folder of every project to DSH's sidebar, which
   the owner may not want for a folder they never open directly. Accepted: it is what DSH
   does when a session starts in a folder, and the owner can remove it in DSH.
-- A workspace the owner removed comes back on the next spawn if row 3 settles on
-  create-or-reuse.
+- A workspace the owner removed comes back on the next spawn (row 3). Accepted: a
+  detached session is the bug this spec fixes.
 - `archiveAllSessions` would archive the owner's own sessions in that folder; row 1
   forbids it.
 

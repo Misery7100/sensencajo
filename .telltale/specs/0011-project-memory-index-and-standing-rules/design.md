@@ -92,7 +92,7 @@ reads `no memory topic <topic>; topics: <list>`. Reading is uncapped by
 
 ### 5.3 Topics
 
-Row 1 decides whether topics exist. If they do: `sensencajo_memory_append` gains an
+Memory is an index plus topic files (row 1). `sensencajo_memory_append` gains an
 optional `topic`. With it, the dated line goes to `<topic>.md` next to `MEMORY.md`, and
 the first line filed under a new topic also appends `- YYYY-MM-DD: topic <topic>: <text>`
 to `MEMORY.md`, so the index names every topic and is still what gets injected.
@@ -101,7 +101,7 @@ to `MEMORY.md`, so the index names every topic and is still what gets injected.
 
 ### 5.4 Standing rules
 
-Row 5 decides whether rules exist and where. If `rules.md`: the file is
+Standing rules live in `rules.md` (row 5), at
 `<root>/projects/<id>/rules.md`. It is injected at the same moments as memory, before
 it, as `<project-rules project="<name>">…</project-rules>`, cut at `rulesMaxChars`
 (config, default 8000) with `[rules cut at <max> characters]`. The owner writes it in
@@ -115,9 +115,9 @@ tool writes it, and the memory tools refuse a topic named `rules`.
   the omitted count; one over-long line is cut at its end.
 - `sensencajo_memory_read`: whole file, a topic, a missing topic with the list, a bad
   name refused, registered on a thread as well as a coordinator.
-- Topics (if row 1 keeps them): the first append to a topic adds one index line; the
+- Topics: the first append to a topic adds one index line; the
   second does not.
-- Rules (if row 5 keeps them): injected before memory; `rules set` with empty text
+- Rules: injected before memory; `rules set` with empty text
   deletes the file; no agent tool reaches it.
 
 ## 7. Out of scope
@@ -141,5 +141,5 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 - **P1 — keep the newest, read on demand.** §5.1–5.2. Rows 2–4. Fixes the silent loss
   on its own.
-- **P2 — topics.** §5.3, if row 1 settles on topic files. Rows 1, 6.
-- **P3 — standing rules.** §5.4, if row 5 settles on `rules.md`. Rows 5, 7.
+- **P2 — topics.** §5.3. Rows 1, 6.
+- **P3 — standing rules.** §5.4. Rows 5, 7.
