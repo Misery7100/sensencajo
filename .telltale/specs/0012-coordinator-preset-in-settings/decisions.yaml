@@ -1,0 +1,30 @@
+# telltale: the graded decision rows of spec 0012. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 12
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    store.json defaults gains defaultCoordinatorPreset (a string, '' meaning DSH's configured default preset; absent reads as ''), store format 1. POST /sensencajo/defaults accepts it in { changes }, refused with 'defaultCoordinatorPreset must be a string' when not a string and with the registry's error when a non-empty id does not resolve, as defaultPreset is. GET /sensencajo/state carries it in defaults. This extends 0007 rows 24 and 25.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    project add copies defaultCoordinatorPreset into the new project's coordinatorDefaults.preset; coordinatorDefaults is stored when the default coordinator model or this preset is not empty, as { preset, provider, model, reasoningEffort: '' }. Existing projects keep their values. This supersedes 0007 row 27's 'a new project's coordinatorDefaults.preset starts empty'.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/project accepts coordinatorPreset (a string). A non-empty id is checked with the preset registry before anything is written; the value is stored in coordinatorDefaults.preset, keeping its provider, model and effort (empty when there were none). A project that has a coordinator refuses it with 'project <id> already has a coordinator; its preset is set when it starts', since DSH changes a session's preset only while it is blank. GET /sensencajo/state carries each project's coordinatorPreset (coordinatorDefaults.preset, '' when unset). '/sensencajo project edit' does not take it; '/sensencajo project coordinator <id> preset=<id>' still overrides it at creation.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The project Settings modal's Project group shows 'Coordinator preset' right after 'Thread preset': the same dropdown, 'Default preset' first, sent as coordinatorPreset only when changed. When the project has a coordinator, the row shows its stored preset as text ('Default preset' when empty) with the hint 'The running coordinator keeps the preset it started with.' and no dropdown. DSH Settings › Sensencajo shows 'Coordinator preset' after 'Thread preset' in its 'Defaults for new projects' group, saved with the others. This supersedes 0007 row 18's 'the coordinator's preset is set only by project coordinator preset=' and 0008 row 19's three rows (now four).
+  paths:
+  - client.js
