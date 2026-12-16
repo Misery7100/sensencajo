@@ -1,0 +1,56 @@
+# telltale: the log of phase 2 of spec 0013: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 13
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T17:16:32Z"
+  plan: |-
+    index.js: pinCoordinator(sessionId) helper next to joinWorkspace, warning on refusal (row 9); createCoordinator calls it after joinWorkspace, before the brief (row 9); archiveProject's unarchive branch calls it after unarchiveSession (row 10); backfillWorkspaces untouched (row 11). test/sensencajo.test.js: fake registry gains pinSession; coordinator creation pins after attach and before the brief; refused pin warns and the coordinator starts; unarchive pins; plugin start pins nothing. Unsettled: none load-bearing.
+- n: 2
+  at: "2026-12-16T17:19:32Z"
+  note: |-
+    Owner's live check of P1 passed (2026-12-16): the test-telltale coordinator and its thread sat in the project home's workspace; the thread created and committed a file in its worktree under the sandbox; after the coordinator appended 'the smoke word is pelican' to project memory, a new thread answered 'pelican'.
+- n: 3
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:19:32Z"
+  attempt: 1
+  claim: |-
+    Rows 10 and 11 conflict: unarchive pinning every coordinator it unarchives would pin one made before P2, which sits in its repository's 0010 workspace beside the owner's sessions, and would re-pin one the owner unpinned, since DSH's archive drops every pin and sensencajo saw no unpin.
+  evidence: index.js:395
+  action: departed
+  proposal: |-
+    ASSUMED: Project archive records on the project whether its coordinator was pinned just before archiving it (coordinatorPinned: true, read from workspaceRegistry.pinnedSessionIds); project unarchive pins the coordinator it unarchives only when that record says so, with the warning of row 9 on refusal, and then deletes the record. The reply stays 'project <id> unarchived, and its coordinator with it'.
+  options:
+  - |-
+    pin every unarchived coordinator: breaks row 11 for coordinators made before P2 and for ones the owner unpinned
+  - |-
+    never pin on unarchive: the owner re-pins the coordinator by hand after every unarchive
+  lean: restore the pin it had
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:19:32Z"
+  attempt: 1
+  claim: |-
+    Row 9 pins right after the join, but does not say what happens when DSH refused the join.
+  evidence: index.js:590
+  action: departed
+  proposal: |-
+    ASSUMED: createCoordinator pins the coordinator after joinWorkspace whether or not the join succeeded: a failed join only warns, and the pin set is registry-wide, so the coordinator still leads whichever group DSH shows it in.
+  options:
+  - |-
+    skip the pin after a failed join: joinWorkspace would have to report success, and the coordinator would sink below the group's other rows
+  lean: pin anyway
+- n: 5
+  at: "2026-12-16T17:19:58Z"
+  note: |-
+    Review: 4 findings. Rows 10/11 conflict fixed by restoring only the pin the coordinator had when archived (p2#3, tested both ways); pin after a failed join kept (p2#4); live check of P2 is the owner's, pending. Not tested: the warning when DSH refuses the pin on unarchive; it goes through the same pinCoordinator whose warning the creation test checks.
+- n: 6
+  at: "2026-12-16T17:19:58Z"
+  review: |-
+    4 findings: 1 fixed and logged (rows 10/11 conflict, p2#3), 1 logged (pin after a failed join, p2#4), 1 noted (live check pending, p2#5), 1 gap noted (unarchive pin warning untested, p2#5)

@@ -139,6 +139,15 @@ export function apply(ctx, config) {
     }
   }
 
+  /** Pin a coordinator so it leads its project's sidebar group (0013 rows 9-10); a refusal only warns. */
+  async function pinCoordinator(sessionId) {
+    try {
+      await ctx.get('workspaceRegistry')?.pinSession(sessionId)
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: coordinator ${sessionId} not pinned: ${error?.message ?? error}`)
+    }
+  }
+
   async function addProject({ name, dirs, options }) {
     const id = slugify(name)
     if (id === '') throw new Error(`project name "${name}" has no letters or digits`)
@@ -381,7 +390,12 @@ export function apply(ctx, config) {
       if (project.archivedAt === undefined) return `project ${id} is not archived`
       // The coordinator first: if DSH refuses, the project stays archived rather than open with a deaf coordinator.
       const withHub = hub !== undefined && archivedIds().has(hub)
-      if (withHub) await registry.unarchiveSession(hub)
+      if (withHub) {
+        await registry.unarchiveSession(hub)
+        // DSH's archive dropped its pin; restore it only if it had one, so the owner's unpin stands (0013 rows 10-11).
+        if (project.coordinatorPinned) await pinCoordinator(hub)
+      }
+      delete project.coordinatorPinned
       delete project.archivedAt
       project.updatedAt = Date.now()
       store.save()
@@ -392,6 +406,8 @@ export function apply(ctx, config) {
     const sessions = [...Object.keys(store.data.threads).filter((s) => store.data.threads[s].projectId === id && store.data.threads[s].removedAt === undefined), hub]
       .filter((s) => s !== undefined && !done.has(s))
     if (sessions.length > 0 && registry === undefined) throw new Error('archiving a project with sessions needs the workspaceRegistry service')
+    // Read before archiving, which drops the pin; unarchive restores it (0013 row 10).
+    const hubPinned = sessions.includes(hub) && registry.pinnedSessionIds?.includes(hub) === true
     let gone = 0
     for (const [i, sessionId] of sessions.entries()) {
       try {
@@ -406,6 +422,7 @@ export function apply(ctx, config) {
       }
     }
     project.archivedAt = new Date().toISOString()
+    if (hubPinned) project.coordinatorPinned = true
     project.updatedAt = Date.now()
     store.save()
     const count = sessions.length - gone
@@ -574,6 +591,7 @@ export function apply(ctx, config) {
     skipLogged.delete(id)
     store.save()
     await joinWorkspace(sessionId, home)
+    await pinCoordinator(sessionId)
     // Its first turn takes it out of DSH's blank state, so the sidebar shows it (0010 row 18).
     try {
       handle.agent.followup(userMessage(coordinatorBrief(project), 'user'))
