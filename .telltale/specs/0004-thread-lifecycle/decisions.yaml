@@ -26,7 +26,7 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    Resolve stores state 'resolved' on the thread record and changes nothing else: the session and worktree are untouched, and the panel moves the row into the card's collapsed section. The thread's next turn start deletes the state, so messaging a resolved thread reopens it; there is no reopen verb.
+    Resolve stores state 'resolved' on the thread record and changes nothing else: the session and worktree are untouched, and the panel moves the row into the card's collapsed section. Resolving a thread whose agent is running is refused with 'thread <id> is working; resolve it once its turn ends'. The thread's next turn start deletes the state, so messaging a resolved thread reopens it; there is no reopen verb.
   paths:
   - index.js
   history:
@@ -52,6 +52,13 @@ decisions:
     field: lean
     was: label that clears itself
     why: "Owner settled row 4: self-clearing label."
+  - at: "2026-12-16T03:36:53Z"
+    field: text
+    was: |-
+      Resolve stores state 'resolved' on the thread record and changes nothing else: the session and worktree are untouched, and the panel moves the row into the card's collapsed section. The thread's next turn start deletes the state, so messaging a resolved thread reopens it; there is no reopen verb.
+    why: |-
+      Owner: a running thread is open by the same rule that reopens a resolved one.
+    from: p1#7
 - id: 5
   grade: ASSUMED
   text: |-
@@ -84,7 +91,7 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    After archiving, the reply waits up to 10 s on worktrees.cleanupOf for the attempt to settle and says 'worktree removed', 'worktree kept at <path>', 'worktree cleanup failed; branch <branch> kept', or 'worktree cleanup still running'. When kept, one read-only 'git -C <worktree> status --porcelain' adds '; it has uncommitted changes' if it prints anything, else '; retainOnArchive is on or another session uses it'. No attempt (cleanupOf null) reads 'no worktree to reclaim'.
+    After archiving, the reply waits up to 10 s on worktrees.cleanupOf. 'removed' reads 'worktree removed'; 'failed' reads 'worktree cleanup failed; branch <branch> kept'; a wait past 10 s reads 'worktree cleanup still running'. 'retained' reads 'worktree kept at <path>; ' plus, from one read-only 'git -C <worktree> status --porcelain', 'it has uncommitted changes' when it prints anything, 'it has no uncommitted changes; DSH kept it for another reason, such as another session using it or a locked worktree' when it prints nothing, or 'its status could not be read' when it fails. No attempt (cleanupOf null) reads 'worktree kept at <path>; DSH did not try to remove it (retainOnArchive is on, or archive cleanup is unavailable)' while the directory exists, else 'no worktree to reclaim'.
   paths:
   - index.js
   history:
@@ -110,6 +117,13 @@ decisions:
     field: lean
     was: status and reason
     why: "Owner settled row 6: status and reason."
+  - at: "2026-12-16T03:36:53Z"
+    field: text
+    was: |-
+      After archiving, the reply waits up to 10 s on worktrees.cleanupOf for the attempt to settle and says 'worktree removed', 'worktree kept at <path>', 'worktree cleanup failed; branch <branch> kept', or 'worktree cleanup still running'. When kept, one read-only 'git -C <worktree> status --porcelain' adds '; it has uncommitted changes' if it prints anything, else '; retainOnArchive is on or another session uses it'. No attempt (cleanupOf null) reads 'no worktree to reclaim'.
+    why: |-
+      Owner: report what DSH actually did, including the retainOnArchive case where it registers no cleanup.
+    from: p1#6
 - id: 7
   grade: ASSUMED
   text: |-
@@ -149,15 +163,30 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    Each open thread row has 'Resolve' and 'Archive' ghost buttons with text labels beside Copy ID, shown the same way (hover, keyboard focus, always on touch screens). Archive opens a confirm dialog: 'Archive <task>? Its worktree is removed if it has no uncommitted changes; the branch <branch> is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.' with Cancel and Archive, plus 'Stop and archive' while the thread is working. Resolved and archived rows sit in the card's collapsed section; an archived row's line 2 reads 'archived · worktree removed' or 'archived · worktree kept'.
+    An open thread row has 'Resolve' and 'Archive' ghost buttons with text labels beside Copy ID, shown the same way (hover, keyboard focus, always on touch screens); a working row has Archive only, a resolved row in the collapsed section has Archive only, and archived and coordinator rows have neither. Archive opens a confirm dialog: 'Archive <task>? Its worktree is removed if it has no uncommitted changes; the branch <branch> is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.' with Cancel and Archive, plus 'Stop and archive' as row 14 says. Resolved and archived rows sit in the card's collapsed section; an archived row's line 2 reads 'archived · worktree removed' or 'archived · worktree kept'.
   paths:
   - client.js
+  history:
+  - at: "2026-12-16T03:36:54Z"
+    field: text
+    was: |-
+      Each open thread row has 'Resolve' and 'Archive' ghost buttons with text labels beside Copy ID, shown the same way (hover, keyboard focus, always on touch screens). Archive opens a confirm dialog: 'Archive <task>? Its worktree is removed if it has no uncommitted changes; the branch <branch> is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.' with Cancel and Archive, plus 'Stop and archive' while the thread is working. Resolved and archived rows sit in the card's collapsed section; an archived row's line 2 reads 'archived · worktree removed' or 'archived · worktree kept'.
+    why: |-
+      Owner: a resolved thread must be archivable from the panel, and Resolve is not offered where the host would refuse it.
+    from: p2#2
 - id: 10
   grade: ASSUMED
   text: |-
-    POST /sensencajo/thread/resolve takes { sessionId } and POST /sensencajo/thread/archive takes { sessionId, stop? }, both through jsonPost (owner only, JSON only, 64 KiB), and answer { ok, text } with the command's reply or 400 { error }; any other body shape is refused with 'body must be { sessionId }' or 'body must be { sessionId, stop? }'.
+    POST /sensencajo/thread/resolve takes { sessionId } and POST /sensencajo/thread/archive takes { sessionId, stop? }, both through jsonPost (owner only, JSON only, 64 KiB), and answer { ok, text } with the command's reply or 400 { error }. A body whose sessionId is not a string is refused with 'body must be { sessionId }' (resolve) or, when stop is also present and not a boolean, 'body must be { sessionId, stop? }' (archive); other keys are ignored, as the 0008 panel routes do.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T03:40:29Z"
+    field: text
+    was: |-
+      POST /sensencajo/thread/resolve takes { sessionId } and POST /sensencajo/thread/archive takes { sessionId, stop? }, both through jsonPost (owner only, JSON only, 64 KiB), and answer { ok, text } with the command's reply or 400 { error }; any other body shape is refused with 'body must be { sessionId }' or 'body must be { sessionId, stop? }'.
+    why: "Owner: match the other panel routes; extra keys are ignored."
+    from: p1#9
 - id: 11
   grade: ASSUMED
   text: |-
@@ -170,3 +199,36 @@ decisions:
     panelState reports each archived thread's worktree as kept or removed from whether its worktree directory exists on disk (existsSync), not from worktrees.cleanupOf, whose attempts do not survive a host restart.
   paths:
   - index.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    A thread in DSH's archive set reads archived even when its record says resolved; the stored resolved label stays and shows again if the thread is unarchived without a new turn.
+  paths:
+  - index.js
+  from: p1#4
+- id: 14
+  grade: ASSUMED
+  text: |-
+    The archive dialog offers 'Stop and archive' while the thread is working and after any refusal of Archive, since DSH also refuses for jobs, subagents and schedules the panel cannot see.
+  paths:
+  - client.js
+  from: p2#5
+- id: 15
+  grade: ASSUMED
+  text: |-
+    Archiving a thread already in DSH's archive set calls nothing and replies 'thread <id> was already archived; ' plus the row 6 cleanup report.
+  paths:
+  - index.js
+  from: p1#8
+- id: 16
+  grade: ASSUMED
+  text: |-
+    After a successful archive, the dialog stays open showing the host's reply (role status) with a single Close button, and the panel reloads behind it; a refusal shows as 'Not saved: <reason>' above Cancel and the archive buttons.
+  paths:
+  - client.js
+  from: p2#3
+declined:
+- from: p1#3
+  at: "2026-12-16T03:36:53Z"
+  why: |-
+    Owner: folded into row 6 through p1#6, whose text carries 'its status could not be read'.
