@@ -1,10 +1,10 @@
-/** Host half of sensencajo: project registry, memory injection, worktree threads, and per-project coordinators. */
+/** Host half of sensencajo: project registry, memory injection and write-back, worktree threads, and per-project coordinators. */
 import { randomUUID } from 'node:crypto'
-import { realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { catalogRejects, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, reportText, slugify } from './store.js'
+import { catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, reportText, slugify, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -32,6 +32,8 @@ export const inject = ['agents']
 const MEMORY_SOURCES = new Set(['startup', 'clear', 'compact'])
 
 const SPAWN_TOOL = 'sensencajo_spawn_thread'
+const MEMORY_TOOL = 'sensencajo_memory_append'
+const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A frozen user-role message, the shape agent.inject() and agent.followup() take. */
 function userMessage(text, kind) {
@@ -56,9 +58,7 @@ export function apply(ctx, config) {
     }
     text = text.trim()
     if (text === '') return undefined
-    if (text.length > cfg.memoryMaxChars) {
-      text = `${text.slice(0, cfg.memoryMaxChars)}\n\n[memory cut at ${cfg.memoryMaxChars} characters]`
-    }
+    text = cutMemory(text, cfg.memoryMaxChars)
     return `<project-memory project="${project.name}">\n${text}\n</project-memory>`
   }
 
@@ -107,6 +107,64 @@ export function apply(ctx, config) {
       const model = p.threadDefaults.model === '' ? 'inherit' : `${p.threadDefaults.provider}/${p.threadDefaults.model}`
       return `${p.id}  ${p.dirs.join(', ')}  preset=${p.preset || 'default'} model=${model}`
     }).join('\n')
+  }
+
+  /** Change the named fields of a project; every other field, and the id, stays. */
+  async function editProject({ id, options }) {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    if (options.name === '') throw new Error('name cannot be empty')
+    if (options.memory === '') throw new Error('memory path cannot be empty')
+    const named = Object.fromEntries([['provider', options.provider], ['model', options.model], ['reasoningEffort', options.effort]]
+      .filter(([, value]) => value !== undefined))
+    if (Object.keys(named).length > 0) {
+      const before = project.threadDefaults
+      let wanted = { ...before, ...named }
+      if (wanted.model === '') {
+        if (named.provider || named.reasoningEffort) throw new Error('provider and effort apply only with a model; name model=<id> too')
+        wanted = { provider: '', model: '', reasoningEffort: '' }
+      }
+      // Validated as a spawn would use it; a rejected override writes nothing.
+      if (wanted.model !== '') await modelOptions(project, wanted)
+      if (project.threadDefaults !== before) throw new Error(`project ${id} changed while this edit was checked; run it again`)
+      project.threadDefaults = wanted
+    }
+    if (options.name !== undefined) project.name = options.name
+    if (options.preset !== undefined) project.preset = options.preset
+    if (options.memory !== undefined) project.memory = options.memory
+    project.updatedAt = Date.now()
+    store.save()
+    const moved = options.memory === undefined ? '' : `; memory is now read from ${memoryPath(cfg.root, project)}, and no file was moved`
+    return `project ${id} updated: ${Object.keys(options).join(', ')}${moved}`
+  }
+
+  function projectOf(id) {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    return project
+  }
+
+  function setMemory(project, text) {
+    const file = memoryPath(cfg.root, project)
+    writeAtomic(file, `${cutMemory(text, cfg.memoryMaxChars)}\n`)
+    const cut = text.length > cfg.memoryMaxChars ? `, cut at ${cfg.memoryMaxChars} characters` : ''
+    return `memory of ${project.id} replaced at ${file}${cut}`
+  }
+
+  /** Read and write in one synchronous step, so appends in this process never interleave. */
+  function appendMemory(project, text) {
+    const file = memoryPath(cfg.root, project)
+    let current = ''
+    try {
+      current = readFileSync(file, 'utf8')
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    const next = `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}${datedLine(text)}\n`
+    writeAtomic(file, next)
+    const length = next.trim().length
+    const over = length <= cfg.memoryMaxChars ? '' : `; the file is ${length} characters, past memoryMaxChars (${cfg.memoryMaxChars}): sessions receive only its first ${cfg.memoryMaxChars}, so the newest lines are not injected until a user condenses it with /sensencajo memory set`
+    return `appended to the memory of ${project.id} at ${file}${over}`
   }
 
   function removeProject(id) {
@@ -255,11 +313,30 @@ export function apply(ctx, config) {
         required: ['dir', 'task'],
         additionalProperties: false,
       },
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      output: STRING_OUTPUT,
       async execute(args, exec) {
         if (typeof args?.task !== 'string' || args.task.trim() === '') throw new Error('task must be a non-empty string')
         if (typeof args.dir !== 'string') throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
         return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, { projectId: project.id, dir: args.dir, task: args.task.trim() })
+      },
+    }
+  }
+
+  /** The coordinator's write half of project memory: append only, so no agent can erase it. */
+  function memoryTool(project) {
+    return {
+      name: MEMORY_TOOL,
+      description: `Append one dated line to the memory of project ${project.name}, which every new session in the project receives. Record durable facts later threads need, such as decisions and conventions, not progress.`,
+      parameters: {
+        type: 'object',
+        properties: { text: { type: 'string', description: 'The fact to record, as one line; line breaks become spaces.' } },
+        required: ['text'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        if (typeof args?.text !== 'string' || args.text.trim() === '') throw new Error('text must be a non-empty string')
+        return appendMemory(projectOf(project.id), args.text)
       },
     }
   }
@@ -275,7 +352,10 @@ export function apply(ctx, config) {
     if (toolDisposers.has(agent.id) || ctx.get('tools') === undefined) return
     const project = coordinatedProject(agent.id)
     if (project !== undefined) {
-      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.register(spawnTool(project)), 'sensencajo: spawn tool'))
+      toolDisposers.set(agent.id, agent.ctx.effect(() => {
+        const disposers = [agent.ctx.tools.register(spawnTool(project)), agent.ctx.tools.register(memoryTool(project))]
+        return () => disposers.forEach((dispose) => dispose())
+      }, 'sensencajo: coordinator tools'))
     } else if (store.data.threads[agent.id] !== undefined) {
       toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: ['session_send_message'] }), 'sensencajo: thread isolation'))
     }
@@ -332,6 +412,9 @@ export function apply(ctx, config) {
     switch (command.action) {
       case 'thread': return spawnThread(agent, command)
       case 'project-coordinator': return createCoordinator(agent, command)
+      case 'project-edit': return editProject(command)
+      case 'memory-set': return setMemory(projectOf(command.projectId), command.text)
+      case 'memory-append': return appendMemory(projectOf(command.projectId), command.text)
       case 'project-add': return addProject(command)
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)
@@ -387,8 +470,8 @@ export function apply(ctx, config) {
   ctx.inject(['commands'], (ctx) => {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
-      description: 'Manage sensencajo projects and coordinators, and spawn worktree threads',
-      input: { hint: 'project add|list|rm|coordinator …, thread <projectId> <task>' },
+      description: 'Manage sensencajo projects, coordinators and project memory, and spawn worktree threads',
+      input: { hint: 'project add|list|edit|rm|coordinator …, thread <projectId> <task>, memory set|append <projectId> <text>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }

@@ -1,9 +1,29 @@
 /** sensencajo store: store.json persistence and the pure helpers the host uses. */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join, sep } from 'node:path'
+import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, sep } from 'node:path'
 
 export const FORMAT = 1
 const SAVE_DELAY_MS = 250
+
+/**
+ * Write `text` to `file` whole or not at all: a temporary file beside it, then a rename.
+ * A symlink is followed, so the link stays and its target gets the text; an existing file keeps its mode.
+ */
+export function writeAtomic(file, text) {
+  let target = file
+  let mode
+  try {
+    target = realpathSync(file)
+    mode = statSync(target).mode & 0o7777
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+  mkdirSync(dirname(target), { recursive: true })
+  const tmp = `${target}.${process.pid}.tmp`
+  writeFileSync(tmp, text)
+  if (mode !== undefined) chmodSync(tmp, mode)
+  renameSync(tmp, target)
+}
 
 /**
  * Load `<root>/store.json` and return it with a coalescing writer.
@@ -23,10 +43,7 @@ export function openStore(root) {
   const write = () => {
     clearTimeout(timer)
     timer = undefined
-    mkdirSync(root, { recursive: true })
-    const tmp = `${file}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n')
-    renameSync(tmp, file)
+    writeAtomic(file, JSON.stringify(data, null, 2) + '\n')
   }
   return {
     data,
@@ -93,7 +110,9 @@ const USAGE = [
   '  /sensencajo project add <name> <dir> [<dir>...] [memory=<path>] [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>] [repos=<owner/repo,...>]',
   '  /sensencajo project list',
   '  /sensencajo project rm <projectId>',
+  '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]',
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
+  '  /sensencajo memory set|append <projectId> <text>',
   '  /sensencajo thread <projectId> [dir=<dir>] <task>',
 ].join('\n')
 
@@ -104,6 +123,13 @@ const USAGE = [
  * @returns {{ action: string, [key: string]: any } | { action: 'usage', error?: string, usage: string }}
  */
 export function parseCommand(rawInput) {
+  // Memory text is taken from the raw input as written, so its line breaks survive.
+  const memory = /^\s*memory\s+(set|append)(?:\s+(\S+))?(?:\s+([^]*))?$/.exec(String(rawInput))
+  if (memory !== null) {
+    const [, verb, projectId, text = ''] = memory
+    if (projectId === undefined || text.trim() === '') return { action: 'usage', error: `memory ${verb} needs a project id and text`, usage: USAGE }
+    return { action: `memory-${verb}`, projectId, text: text.trim() }
+  }
   const tokens = String(rawInput).trim().split(/\s+/).filter(Boolean)
   const usage = (error) => ({ action: 'usage', error, usage: USAGE })
   const [group, verb, ...rest] = tokens
@@ -118,6 +144,15 @@ export function parseCommand(rawInput) {
     if (parsed.error !== undefined) return usage(parsed.error)
     if (parsed.positional.length === 0) return usage('project add needs at least one dir')
     return { action: 'project-add', name, dirs: parsed.positional, options: parsed.options }
+  }
+  if (group === 'project' && verb === 'edit') {
+    const [id, ...args] = rest
+    if (id === undefined) return usage('project edit needs a project id')
+    const parsed = keyValues(args, ['name', 'provider', 'model', 'effort', 'preset', 'memory'])
+    if (parsed.error !== undefined) return usage(parsed.error)
+    if (parsed.positional.length > 0) return usage(`project edit takes only key=value options, not ${parsed.positional[0]}`)
+    if (Object.keys(parsed.options).length === 0) return usage('project edit needs at least one key=value option')
+    return { action: 'project-edit', id, options: parsed.options }
   }
   if (group === 'project' && verb === 'coordinator') {
     const [id, ...args] = rest
@@ -161,6 +196,16 @@ function keyValues(tokens, allowed) {
 /** `text` cut at `max` characters, with a marker naming the cut. */
 function cut(text, max, what) {
   return text.length > max ? `${text.slice(0, max)}\n[${what} cut at ${max} characters]` : text
+}
+
+/** Memory text cut at `max` characters with the marker injection and memory set share. */
+export function cutMemory(text, max) {
+  return text.length > max ? `${text.slice(0, max)}\n\n[memory cut at ${max} characters]` : text
+}
+
+/** One memory line: `- YYYY-MM-DD: text`, UTC date, the text's line breaks joined by spaces. */
+export function datedLine(text, date = new Date()) {
+  return `- ${date.toISOString().slice(0, 10)}: ${text.trim().split(/\s*\n\s*/).join(' ')}`
 }
 
 const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')

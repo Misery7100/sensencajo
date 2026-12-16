@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
-import { catalogRejects, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
+import { catalogRejects, datedLine, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'sensencajo-')))
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -43,6 +43,14 @@ test('parseCommand covers every action and rejects junk', () => {
     { action: 'project-coordinator', id: 'dot', options: { preset: 'plan', model: 'm', provider: 'p' } })
   assert.equal(parseCommand('project coordinator dot /a').action, 'usage')
   assert.equal(parseCommand('project coordinator dot memory=x').error, 'unknown option memory')
+  assert.deepEqual(parseCommand('project edit dot model= name=Dot Two'), { action: 'usage', error: 'project edit takes only key=value options, not Two', usage: parseCommand('').usage })
+  assert.deepEqual(parseCommand('project edit dot model= name=Dot2'), { action: 'project-edit', id: 'dot', options: { model: '', name: 'Dot2' } })
+  assert.equal(parseCommand('project edit dot').error, 'project edit needs at least one key=value option')
+  assert.equal(parseCommand('project edit dot dirs=/x').error, 'unknown option dirs')
+  assert.deepEqual(parseCommand('memory set dot  # Rules\n\n- tabs  '), { action: 'memory-set', projectId: 'dot', text: '# Rules\n\n- tabs' })
+  assert.deepEqual(parseCommand('memory append dot use pnpm'), { action: 'memory-append', projectId: 'dot', text: 'use pnpm' })
+  assert.equal(parseCommand('memory append dot').action, 'usage')
+  assert.equal(datedLine(' a\n  b ', new Date('2026-12-16T23:30:00Z')), '- 2026-12-16: a b')
 })
 
 test('reportText: structured attributes, task, and a summary cut at the bound', () => {
@@ -388,7 +396,13 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(coordinator.meta, { cwd: api, parentSession: 'user', agentPreset: 'plan' })
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread']], 'only the coordinator gets the spawn tool')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append']], 'only the coordinator gets the tools')
+
+  // The memory tool appends one dated line to the project's memory.
+  const memoryTool = registered[1][1]
+  assert.match(await memoryTool.execute({ text: 'API and web\ndeploy together' }), /appended to the memory of shop/)
+  assert.match(readFileSync(join(root, 'projects', 'shop', 'memory', 'MEMORY.md'), 'utf8'), /^- \d{4}-\d{2}-\d{2}: API and web deploy together\n$/)
+  await assert.rejects(memoryTool.execute({ text: ' ' }), /non-empty/)
 
   // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
   const tool = registered[0][1]
@@ -397,7 +411,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: web, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 1)
+  assert.equal(registered.length, 2)
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
 
   // Wake: the turn's last assistant text, once per turn, through the session controller.
@@ -435,4 +449,96 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(saved.projects.shop.coordinatorDefaults, { preset: 'plan', provider: '', model: '', reasoningEffort: '' })
   assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 3)
   assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
+})
+
+test('project edit changes only named fields and refuses an unknown model; memory set/append feed the next session', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const created = []
+  const injected = []
+  let catalog = { groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash', reasoning: { efforts: [{ id: 'high' }] } }] }] }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: {
+      create: async (o) => {
+        created.push(o)
+        const agent = { id: o.sessionId, session: { header: { cwd: o.meta.cwd } }, inject: (m) => injected.push([o.sessionId, m]), followup: () => {} }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
+    modelController: { catalog: async () => catalog },
+    agentPresets: { resolve: async (id) => ({ id: id ?? 'default' }), mount: async () => {} },
+  })
+  apply(ctx, { root, memoryMaxChars: 60 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo} preset=implement repos=o/r`)).kind, 'success')
+  const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
+  await run('thread dot warm up')
+  ctx.dispose()
+
+  // Edit: a refused model writes nothing; an accepted one reaches the next thread; unnamed fields stay.
+  const refused = await run('project edit dot provider=p model=nope name=Renamed')
+  assert.equal(refused.kind, 'error')
+  assert.match(refused.text, /unknown model "nope"/)
+  const edited = await run('project edit dot provider=p model=flash name=Dot Prime')
+  assert.equal(edited.kind, 'error', 'Prime is not key=value')
+  const ok = await run('project edit dot provider=p model=flash name=DotPrime memory=notes.md')
+  assert.equal(ok.kind, 'success', ok.text)
+  assert.match(ok.text, /no file was moved/)
+  ctx.dispose()
+  const project = stored()
+  assert.equal(project.id, 'dot')
+  assert.equal(project.name, 'DotPrime')
+  assert.deepEqual(project.threadDefaults, { provider: 'p', model: 'flash', reasoningEffort: '' })
+  assert.deepEqual([project.preset, project.repos, project.dirs], ['implement', ['o/r'], [repo]])
+  await run('thread dot go fast')
+  assert.equal(created.at(-1).agentOptions.model, 'flash')
+  assert.match((await run('project edit dot effort=bogus')).text, /unknown reasoning effort "bogus"/)
+  assert.match((await run('project edit dot provider=nope')).text, /unknown provider "nope"/)
+  // Two edits of the model at once: the later one is refused rather than storing a pair nobody checked.
+  const [first, second] = await Promise.all([run('project edit dot effort=high'), run('project edit dot model=m1')])
+  assert.equal(first.kind, 'success', first.text)
+  assert.match(second.text, /changed while this edit was checked/)
+  // A rename alone does not re-check the model, even once the catalog drops it.
+  catalog = { groups: [{ id: 'p', models: [{ id: 'm1' }] }] }
+  assert.equal((await run('project edit dot name=Dotty')).kind, 'success')
+  assert.match((await run('project edit dot model= effort=high')).text, /apply only with a model/)
+  assert.equal((await run('project edit dot model=')).kind, 'success', 'an empty model returns to the default')
+  ctx.dispose()
+  assert.deepEqual(stored().threadDefaults, { provider: '', model: '', reasoningEffort: '' })
+  await run('project edit dot name=DotPrime')
+  await run('thread dot go default')
+  assert.equal(created.at(-1).agentOptions.model, 'm1')
+
+  // Memory: set replaces and cuts with the injection marker; append adds a dated line and warns past the bound.
+  const file = join(root, 'projects', 'dot', 'notes.md')
+  assert.match((await run('memory set dot # Rules\nUse tabs.')).text, /replaced at .*notes\.md$/)
+  assert.equal(readFileSync(file, 'utf8'), '# Rules\nUse tabs.\n')
+  const appended = await run('memory append dot prefer pnpm')
+  assert.doesNotMatch(appended.text, /past memoryMaxChars/)
+  assert.match(readFileSync(file, 'utf8'), /^# Rules\nUse tabs\.\n- \d{4}-\d{2}-\d{2}: prefer pnpm\n$/)
+  assert.match((await run('memory append dot the build runs in CI only')).text, /past memoryMaxChars \(60\)/)
+  assert.match((await run(`memory set dot ${'x'.repeat(70)}`)).text, /cut at 60 characters$/)
+  assert.equal(readFileSync(file, 'utf8'), `${'x'.repeat(60)}\n\n[memory cut at 60 characters]\n`)
+  await run('memory set dot Use tabs, not spaces.')
+  const next = (await run('thread dot follow the rules')).text.split(' ')[1]
+  const [, message] = injected.findLast(([id]) => id === next)
+  assert.match(message.content[0].text, /<project-memory project="DotPrime">\nUse tabs, not spaces\.\n<\/project-memory>/, 'the next thread receives the new memory')
+  assert.equal((await run('memory set nope text')).kind, 'error')
+
+  // A memory file that is a link stays a link; its target gets the text and keeps its mode.
+  const target = join(tmp(), 'MEMORY.md')
+  writeFileSync(target, 'old\n')
+  chmodSync(target, 0o640)
+  const link = join(tmp(), 'linked.md')
+  symlinkSync(target, link)
+  await run(`project edit dot memory=${link}`)
+  await run('memory set dot linked text')
+  assert.ok(lstatSync(link).isSymbolicLink())
+  assert.equal(readFileSync(target, 'utf8'), 'linked text\n')
+  assert.equal(statSync(target).mode & 0o777, 0o640)
 })

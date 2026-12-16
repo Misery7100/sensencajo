@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sensencajo",
-    "description": "Registers projects with their directories and memory, injects a project's memory into sessions that work inside it, spawns worktree threads on a chosen preset and model, runs an optional coordinator session per project that each thread reports its finished turns to and that starts follow-up threads across the project's repositories, and lists projects, coordinators and threads in a sidebar panel."
+    "description": "Registers projects with their directories and memory, lets you edit a project and write its memory, injects a project's memory into sessions that work inside it, spawns worktree threads on a chosen preset and model, runs an optional coordinator session per project that each thread reports its finished turns to and that starts follow-up threads and records project memory, and lists projects, coordinators and threads in a sidebar panel."
   }
 }
