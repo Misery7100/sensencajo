@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, foldUsage, isPeak, parsePeakHours, reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, isPeak, parsePeakHours, reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -254,6 +254,9 @@ export function apply(ctx, config) {
       defaultCoordinatorModel: stored.defaultCoordinatorModel ?? NO_MODEL,
       defaultPreset: stored.defaultPreset ?? '',
       defaultCoordinatorPreset: stored.defaultCoordinatorPreset ?? '',
+      // What the usage figures are priced with (0006 rows 5, 7).
+      prices: stored.prices ?? [],
+      peakHours: stored.peakHours ?? DEFAULT_PEAK_HOURS,
     }
   }
 
@@ -264,6 +267,15 @@ export function apply(ctx, config) {
     // Keys this edit does not know, such as peakHours (0006 row 5), are kept.
     const next = { ...store.data.defaults, ...globalDefaults() }
     for (const [key, value] of Object.entries(changes)) {
+      if (key === 'prices') {
+        next.prices = checkPrices(value)
+        continue
+      }
+      if (key === 'peakHours') {
+        if (typeof value !== 'string' || parsePeakHours(value) === undefined) throw new Error(`peak hours must look like ${DEFAULT_PEAK_HOURS}`)
+        next.peakHours = value.trim()
+        continue
+      }
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
         if (typeof value !== 'string') throw new Error(`${key} must be a string`)
         if (value !== '') await ctx.get('agentPresets')?.resolve(value)
@@ -1261,6 +1273,11 @@ export function apply(ctx, config) {
           ? { used: pressure.pressureTokens, window: pressure.contextWindow } : undefined,
       }
     }
+    /** { total, cachedShare } and { cost } or { unpriced } over ledgers; undefined while nothing was spent (0006 rows 6, 8). */
+    const usageOf = (...ledgers) => {
+      const summary = usageSummary(...ledgers)
+      return summary && { ...summary, ...usageCost(store.data.defaults.prices, ...ledgers) }
+    }
     const archived = archivedIds()
     const threads = Object.entries(store.data.threads).filter(([, thread]) => thread.removedAt === undefined).map(([sessionId, thread]) => ({
       sessionId,
@@ -1270,7 +1287,7 @@ export function apply(ctx, config) {
       task: thread.task,
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
-      ...(thread.usage === undefined ? {} : { usage: usageSummary(thread.usage) }),
+      ...(thread.usage === undefined ? {} : { usage: usageOf(thread.usage) }),
       ...liveFields(sessionId),
       // Archived is DSH's archive set (0004 row 3); resolved is stored. The disk says whether DSH kept the worktree.
       ...(archived.has(sessionId) ? { state: 'archived', worktreeKept: existsSync(thread.worktree) }
@@ -1290,10 +1307,10 @@ export function apply(ctx, config) {
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
       coordinator: p.coordinatorSessionId === undefined ? undefined
-        : { sessionId: p.coordinatorSessionId, usage: usageSummary(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) },
+        : { sessionId: p.coordinatorSessionId, usage: usageOf(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) },
       // The coordinator and every thread not removed, archived ones included even where the card hides them (0018),
       // so archiving never lowers a project's spend (0006 row 6).
-      usage: usageSummary(p.coordinatorUsage, ...Object.values(store.data.threads)
+      usage: usageOf(p.coordinatorUsage, ...Object.values(store.data.threads)
         .filter((t) => t.projectId === p.id && t.removedAt === undefined).map((t) => t.usage)),
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
       maxOpenThreads: openThreadCap(cfg),

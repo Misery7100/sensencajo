@@ -1,0 +1,50 @@
+# telltale: the log of phase 2 of spec 0006: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 6
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T22:39:34Z"
+  plan: |-
+    index.js: globalDefaults gains prices ([] default) and peakHours (default string) for the state route; setDefaults accepts prices (list of { provider, model, hit, miss, output, peakFactor }, numbers >= 0, one per model) and peakHours (must parse) (row 7); panelState adds cost or unpriced to each usage (rows 8, 9). store.js: usageCost(prices, ...ledgers) per row 8. client.js: DefaultsSection gains a Prices group (peak hours field, one line per price with a model dropdown, four number fields, Remove; Add price) (row 7); defaultChanges compares the list; the usage figure appends the cost or titles the unpriced models (row 9). Tests: route validation, cost arithmetic with the peak multiplier, unpriced, the Settings group posting numbers, the row cost text. Unsettled: the host does not check a price's model against the live catalog (retired models keep their history priced); number fields stay text while edited and become numbers at save (an empty one is refused); an empty peak string is refused like any junk.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T22:46:11Z"
+  attempt: 1
+  claim: |-
+    Row 7 and §6 say a price names a listed model, but a ledger keeps usage of models the catalog may later drop, and a catalog outage would block every save.
+  evidence: store.js:135
+  action: departed
+  proposal: |-
+    ASSUMED: Prices live in store.json defaults.prices: a list of { provider, model, hit, miss, output, peakFactor }, USD per 1M tokens, numbers >= 0, peakFactor 1 only when absent (an emptied field is refused), one entry per provider/model; the host does not check the model against the live catalog, so retired models stay priced. DSH Settings › Sensencajo edits them in a Prices group: per line a model dropdown from the live catalog (a provider/model text field while the catalog is unavailable; a stored model it no longer lists shows as not listed), the three prices and the multiplier, and Remove; then Add price; buttons carry text labels. It edits defaults.peakHours in a 'Peak hours (UTC)' field, stored trimmed; a save with an unparseable or empty string is refused with 'peak hours must look like Mon-Fri 01:00-04:00, 06:00-10:00'. Refusals: 'prices must be a list of { provider, model, hit, miss, output, peakFactor }', 'each price names a provider and a model', 'two prices for <provider>/<model>', 'price for <provider>/<model>: <field> must be a number >= 0'. No price or model id is written in code (0001 row 7).
+  options:
+  - |-
+    refuse models the catalog does not list: retired models lose their price, and a catalog outage blocks saves
+  lean: no catalog check on the host
+- n: 3
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T22:46:11Z"
+  attempt: 1
+  claim: |-
+    Row 8 does not say whether a price change reprices past usage; the ledger keeps tokens, not money, so cost is worked out at each read.
+  evidence: index.js:1277
+  action: departed
+  proposal: |-
+    ASSUMED: Cost is worked out at each read of GET /sensencajo/state from the prices stored then, so editing a price or multiplier reprices all past usage. Cost of one bucket set = (miss * price.miss + write * price.miss + hit * price.hit + out * price.output) / 1e6, times peakFactor for the peak set; a ledger's cost is the sum over its models and periods; a project's covers its coordinator and every thread not removed, as its token figure does (row 6). Each usage carries cost (USD, unrounded) when every model in it is priced, else unpriced: the sorted '<provider>/<model>' names without a price.
+  options:
+  - |-
+    store money per call at fold time: needs prices before the first fold, and a corrected price never fixes history
+  lean: price at read
+- n: 4
+  at: "2026-12-16T22:46:11Z"
+  note: |-
+    Review: 13 findings. Fixed: an emptied peak multiplier was stored as 1 (now refused, as planned); '1000k' for totals from 999,500 (now M); no test read cost through the state route, nothing rendered '<$0.01' (both tested now). Logged: no catalog check and the editor's details (p2#2), price at read so edits reprice history (p2#3). Kept as built: a hidden archived thread's unpriced model hides the project cost and appears in its title, as row 6 sums every thread not removed; a call without a source files under 'undefined/undefined' (DSH always sets one); zero cost shows '$0.00'; cost follows the cached share; a Settings save writes prices: [] and the default peak string into store.json; the state route's defaults carry prices and peakHours. Design prose §5.2 and §8 predate rows 4 and 6's amendments; the rows hold.
+- n: 5
+  at: "2026-12-16T22:46:11Z"
+  review: |-
+    13 findings: 3 fixed (emptied multiplier, 1000k, untested cost wiring and <$0.01), 2 logged (p2#2, p2#3), 8 kept as built and noted (p2#4)

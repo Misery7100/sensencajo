@@ -59,6 +59,21 @@ window.__ModuleLoader__.load({
       metaModel: 'Model',
       metaUsage: 'Used',
       usageFigure: '{total} tokens · {share}% cached',
+      usageWithCost: '{figure} · {cost}',
+      unpriced: 'No price for {models}',
+      pricesTitle: 'Prices',
+      pricesHint: 'USD per 1M tokens, for the usage figures in the panel. A cache write costs a cache miss; the peak multiplier applies inside peak hours.',
+      peakHoursLabel: 'Peak hours (UTC)',
+      peakHoursHint: 'Days, then time ranges, for example Mon-Fri 01:00-04:00, 06:00-10:00.',
+      priceModel: 'Model',
+      priceChoose: 'Choose a model',
+      priceHit: 'Cache hit',
+      priceMiss: 'Cache miss',
+      priceOutput: 'Output',
+      pricePeak: 'Peak ×',
+      addPrice: 'Add price',
+      removePrice: 'Remove',
+      removePriceOf: 'Remove the price of {name}',
       metaDefault: 'default',
       settings: 'Settings',
       settingsOf: 'Settings for {name}',
@@ -214,6 +229,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-card { min-width: 0; padding: 0 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); }
 .sensencajo-srow { display: flex; align-items: center; gap: 8px; padding: 16px 0; }
 .sensencajo-srow + .sensencajo-srow { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.sensencajo-price { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 12px 0; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.sensencajo-price-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.sensencajo-price-field .sensencajo-input { width: 96px; }
+.sensencajo-price-add { padding: 12px 0; }
 .sensencajo-srow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 16px; }
 .sensencajo-srow-title { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .sensencajo-srow-desc, .sensencajo-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
@@ -238,10 +257,19 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return fill(t(one ? `${key}One` : key), { n })
     }
     const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
-    /** What a session or project has spent so far, in k or M (0006 row 6); undefined until it spent anything. */
-    const usageText = (usage, t) => usage && fill(t('usageFigure'), {
-      total: usage.total >= 1e6 ? `${(usage.total / 1e6).toFixed(usage.total >= 1e7 ? 0 : 1)}M` : compact(usage.total), share: usage.cachedShare,
-    })
+    /**
+     * What a session or project has spent so far: tokens in k or M and the cached share, then the cost once every model
+     * is priced, else a title naming the unpriced ones (0006 rows 6, 9). Undefined until it spent anything.
+     */
+    const usageNode = (usage, t) => {
+      if (usage === undefined) return undefined
+      // From 999,500 on, k would round to '1000k'.
+      const total = usage.total >= 999500 ? `${(usage.total / 1e6).toFixed(usage.total >= 1e7 ? 0 : 1)}M` : compact(usage.total)
+      const figure = fill(t('usageFigure'), { total, share: usage.cachedShare })
+      const cost = usage.cost === undefined ? undefined : usage.cost > 0 && usage.cost < 0.01 ? '<$0.01' : `$${usage.cost.toFixed(2)}`
+      return h('span', { key: 'usage', title: usage.unpriced === undefined ? undefined : fill(t('unpriced'), { models: usage.unpriced.join(', ') }) },
+        cost === undefined ? figure : fill(t('usageWithCost'), { figure, cost }))
+    }
     /** A component's children as separate arguments, so React checks no keys it would not check in JSX. */
     const kids = (children) => [].concat(children ?? [])
 
@@ -495,7 +523,36 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 
     /** The defaults that differ from `before`. */
     const defaultChanges = (before, form) => Object.fromEntries(Object.entries(form).filter(([key, value]) =>
-      (typeof value === 'string' ? value !== (before[key] ?? '') : !sameModel(value, before[key]))))
+      (typeof value === 'string' ? value !== (before[key] ?? '')
+        : Array.isArray(value) ? JSON.stringify(value) !== JSON.stringify(before[key] ?? []) : !sameModel(value, before[key]))))
+    const PRICE_FIELDS = { hit: 'priceHit', miss: 'priceMiss', output: 'priceOutput', peakFactor: 'pricePeak' }
+    /** A stored price with its numbers as text, as the fields edit them; and back, an empty field becoming null for the host to refuse. */
+    const priceText = (price) => ({ provider: price.provider, model: price.model, ...Object.fromEntries(Object.keys(PRICE_FIELDS).map((k) => [k, String(price[k] ?? '')])) })
+    const priceNumbers = (price) => ({ provider: price.provider, model: price.model,
+      ...Object.fromEntries(Object.keys(PRICE_FIELDS).map((k) => [k, String(price[k]).trim() === '' ? null : Number(price[k])])) })
+
+    /** One priced model: a model dropdown, its three prices and peak multiplier, and Remove (0006 row 7). */
+    function PriceLine({ price, models, onChange, onRemove, t }) {
+      const name = price.model ? `${price.provider} / ${price.model}` : t('priceChoose')
+      const listed = Array.isArray(models) ? models : []
+      const current = modelKey(price)
+      const options = [{ id: '', label: t('priceChoose') }]
+      if (current !== '' && !listed.some((m) => modelKey(m) === current)) options.push({ id: current, label: fill(t('notInList'), { value: name }) })
+      for (const m of listed) options.push({ id: modelKey(m), label: `${m.provider} / ${m.model}` })
+      const picker = models?.error !== undefined
+        ? h('input', {
+          className: 'sensencajo-input', 'aria-label': t('priceModel'), value: price.model ? `${price.provider}/${price.model}` : '', placeholder: t('modelText'),
+          onChange: (event) => onChange(parseModelText(event.target.value)),
+        })
+        : h(Dropdown, { label: t('priceModel'), value: current, options, onChange: (key) => onChange(parseModelKey(key)) })
+      const field = (key) => h('label', { key, className: 'sensencajo-price-field' }, h('span', null, t(PRICE_FIELDS[key])),
+        h('input', {
+          className: 'sensencajo-input', type: 'number', min: '0', step: 'any', inputMode: 'decimal', 'aria-label': `${t(PRICE_FIELDS[key])}: ${name}`,
+          value: price[key], onChange: (event) => onChange({ [key]: event.target.value }),
+        }))
+      return h('div', { className: 'sensencajo-price' }, picker, ...Object.keys(PRICE_FIELDS).map(field),
+        h(Button, { size: 'sm', 'aria-label': fill(t('removePriceOf'), { name }), onClick: onRemove }, t('removePrice')))
+    }
 
     /** The model catalog and preset list for the dropdowns; each is { error } when its route fails. */
     function useChoices() {
@@ -699,7 +756,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [state, save] = useSave('/sensencajo/defaults')
       React.useEffect(() => {
         getJson('/sensencajo/state').then(
-          (data) => { setLoaded({ defaults: data.defaults }); setForm(data.defaults) },
+          (data) => {
+            // Prices edit as text; the stored numbers come back through priceNumbers at save.
+            const defaults = { ...data.defaults, prices: (data.defaults.prices ?? []).map(priceText) }
+            setLoaded({ defaults })
+            setForm(defaults)
+          },
           (e) => setLoaded({ error: String(e?.message ?? e) }))
       }, [])
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
@@ -707,8 +769,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const dirty = Object.keys(changes).length > 0
       const onSave = async () => {
         const saved = form
-        if (await save({ changes }) !== undefined) setLoaded({ defaults: saved })
+        const body = changes.prices === undefined ? changes : { ...changes, prices: changes.prices.map(priceNumbers) }
+        if (await save({ changes: body }) !== undefined) setLoaded({ defaults: saved })
       }
+      const prices = form?.prices ?? []
+      const setPrices = (next) => set({ prices: next })
       return h('div', { className: 'sensencajo-section' },
         h('style', null, CSS),
         h('h2', { className: 'sensencajo-section-title' }, t('title')),
@@ -722,6 +787,16 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             label: t('coordinatorPresetLabel'), value: form.defaultCoordinatorPreset ?? '', presets,
             onChange: (defaultCoordinatorPreset) => set({ defaultCoordinatorPreset }), t,
           })),
+        form !== undefined && h(Group, { title: t('pricesTitle'), hint: t('pricesHint') },
+          h(Row, { title: t('peakHoursLabel'), hint: t('peakHoursHint') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('peakHoursLabel'), value: form.peakHours ?? '', onChange: (event) => set({ peakHours: event.target.value }) })),
+          ...prices.map((price, i) => h(PriceLine, {
+            key: i, price, models, t,
+            onChange: (patch) => setPrices(prices.map((p, j) => (j === i ? { ...p, ...patch } : p))),
+            onRemove: () => setPrices(prices.filter((_, j) => j !== i)),
+          })),
+          h('div', { className: 'sensencajo-price-add' },
+            h(Button, { size: 'sm', onClick: () => setPrices([...prices, { provider: '', model: '', hit: '', miss: '', output: '', peakFactor: '1' }]) }, t('addPrice')))),
         form !== undefined && h('div', { className: 'sensencajo-footer' },
           h(Button, { variant: 'primary', disabled: !dirty || state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),
           state.error !== undefined && h('p', { className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
@@ -853,7 +928,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
       if (thread.state === 'archived') meta.unshift(t('worktreeKept'), thread.worktree)
       if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)
-      meta.push(usageText(thread.usage, t))
+      meta.push(usageNode(thread.usage, t))
       return h('div', { className: 'sensencajo-thread' },
         h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
           h('span', { className: 'sensencajo-dot', 'data-state': thread.state, 'data-live': String(thread.live), title: thread.live ? undefined : t('notLoaded') }),
@@ -862,7 +937,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', { className: 'sensencajo-state', 'data-state': thread.state }, t(thread.state)),
             ...(thread.check === undefined ? [] : [h('span', { key: 'check', className: 'sensencajo-check', 'data-passed': String(thread.check.passed) },
               t(thread.check.passed ? 'checkPassed' : 'checkFailed'))]),
-            meta.filter(Boolean).map((m) => h('span', { key: m }, m)))),
+            meta.filter(Boolean).map((m) => (typeof m === 'string' ? h('span', { key: m }, m) : m)))),
         h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }),
         onArchive !== undefined && thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t }))
     }
@@ -919,7 +994,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
               shortNames(project.dirs).flatMap((name, i) => [i > 0 && ', ', h('span', { key: project.dirs[i], title: project.dirs[i] }, name)])),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaPreset')), project.preset || t('metaDefault')),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')),
-            project.usage && h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaUsage')), usageText(project.usage, t)))),
+            project.usage && h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaUsage')), usageNode(project.usage, t)))),
         dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
         dialog === 'archive' && h(ProjectArchiveModal, { project, onClose: close, onSaved: reload, t }),
         dialog === 'delete' && h(DeleteProjectModal, { project, onClose: close, onSaved: reload, t }),

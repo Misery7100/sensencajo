@@ -128,6 +128,54 @@ export function usageSummary(...ledgers) {
   return input + out === 0 ? undefined : { total: input + out, cachedShare: input === 0 ? 0 : Math.floor((100 * hit) / input) }
 }
 
+/**
+ * Check a price list from Settings: [{ provider, model, hit, miss, output, peakFactor }], USD per 1M tokens, every
+ * number >= 0, peakFactor 1 when absent, one entry per provider/model (0006 row 7). Returns the stored list.
+ */
+export function checkPrices(list) {
+  if (!Array.isArray(list)) throw new Error('prices must be a list of { provider, model, hit, miss, output, peakFactor }')
+  const seen = new Set()
+  return list.map((entry) => {
+    const { provider, model } = entry ?? {}
+    if (typeof provider !== 'string' || provider === '' || typeof model !== 'string' || model === '') throw new Error('each price names a provider and a model')
+    const name = `${provider}/${model}`
+    if (seen.has(name)) throw new Error(`two prices for ${name}`)
+    seen.add(name)
+    const price = { provider, model }
+    for (const field of ['hit', 'miss', 'output', 'peakFactor']) {
+      // Only an absent multiplier means 1; an emptied field arrives as null and is refused like the others.
+      const value = entry[field] === undefined && field === 'peakFactor' ? 1 : entry[field]
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`price for ${name}: ${field} must be a number >= 0`)
+      price[field] = value
+    }
+    return price
+  })
+}
+
+/**
+ * The cost of ledgers in USD: per bucket (miss + write) * miss + hit * hit + out * output per 1M tokens, the peak
+ * bucket times peakFactor (0006 row 8). { cost } when every model is priced, else { unpriced: ['<provider>/<model>'] }.
+ */
+export function usageCost(prices, ...ledgers) {
+  const byName = new Map((prices ?? []).map((price) => [`${price.provider}/${price.model}`, price]))
+  const unpriced = new Set()
+  let cost = 0
+  for (const ledger of ledgers) {
+    for (const [name, periods] of Object.entries(ledger ?? {})) {
+      const price = byName.get(name)
+      if (price === undefined) {
+        unpriced.add(name)
+        continue
+      }
+      for (const [period, b] of Object.entries(periods)) {
+        const usd = ((b.miss + b.write) * price.miss + b.hit * price.hit + b.out * price.output) / 1e6
+        cost += period === 'peak' ? usd * price.peakFactor : usd
+      }
+    }
+  }
+  return unpriced.size > 0 ? { unpriced: [...unpriced].sort() } : { cost }
+}
+
 /** Lowercase slug usable in a branch name. */
 export function slugify(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
