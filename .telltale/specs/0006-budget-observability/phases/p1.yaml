@@ -1,0 +1,94 @@
+# telltale: the log of phase 1 of spec 0006: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 6
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T22:23:43Z"
+  plan: |-
+    store.js: openStore keeps usageCursors (row 3); pure parsePeakHours/isPeak (row 5), foldUsage into the bucket shape (rows 1, 3), usageSummary (row 6). index.js: cursors and catchUp serialized per session reading sessionController.events newest page first (rows 1, 4); roots are non-removed threads and coordinators, subagent/start adds a child cursor under its parent's root (row 2); catch-up at start (after sessionController), at a root's turn/end, at subagent/end (row 4); panelState sends usage per thread, coordinator, project (row 6). client.js: row meta and a project head 'Used' item (row 6). Tests: ledger fold with two models, peak and off-peak, cache-less usage, a child, idempotent second catch-up, removed thread skipped; panel text. Unsettled: where a coordinator's ledger lives (it has no record of its own: on the project as coordinatorUsage); the peak default when the stored string does not parse (fall back to the default).
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T22:25:05Z"
+  attempt: 1
+  claim: |-
+    A coordinator has no record of its own in store.json: the project holds its session id, so 'each root record carries usage' has nowhere to put a coordinator's ledger.
+  evidence: index.js:1081-1087
+  action: departed
+  proposal: |-
+    ASSUMED: A thread's ledger is its record's usage; a coordinator's is its project's coordinatorUsage, so it outlives a replaced coordinator session and is summed with the next one. Ledger shape: { '<provider>/<model>': { offPeak: { miss, hit, write, out, calls }, peak: { same } } }; store.json gains usageCursors: { <sessionId>: { root: <root sessionId>, seq: <last folded seq> } }; the store format stays 1.
+  options:
+  - |-
+    a coordinators map keyed by session id: one more top-level key, a replaced coordinator's spend kept apart
+  lean: on the project
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T22:25:05Z"
+  attempt: 1
+  claim: |-
+    Row 6 does not say what a session that has spent nothing shows; a new thread before its first turn ends has an empty ledger.
+  evidence: store.js:115
+  action: departed
+  proposal: |-
+    ASSUMED: GET /sensencajo/state gives each thread and coordinator usage: { total, cachedShare } and each project the same summed over its coordinator and every thread it lists (resolved and archived included); total = miss + hit + write + out, cachedShare = floor(100 * hit / (miss + hit + write)), 0 when no input; usage is absent when total is 0, and then no usage figure shows. A row's meta shows '<total> tokens · <cachedShare>% cached' and the project head shows the same; the context-pressure figure stays.
+  options:
+  - "show '0 tokens · 0% cached': noise on every new row"
+  lean: absent until spent
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-16T22:25:30Z"
+  attempt: 1
+  claim: |-
+    Row 9 was written through a shell that expanded $0, so its below-a-cent text reads </usr/bin/zsh.01 instead of <$0.01.
+  evidence: ".telltale/specs/0006-budget-observability/decisions.yaml:63"
+  action: departed
+  proposal: |-
+    ASSUMED: A row or project head shows "$<cost>" (two decimals; "<$0.01" below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the title of the figure reads "No price for <provider>/<model>, …".
+- n: 5
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T22:26:18Z"
+  attempt: 1
+  claim: |-
+    DSH reads a subagent's log through a subagent address naming its direct parent, and maxMessages budgets assistant messages, not entries; a first catch-up reads a whole log.
+  evidence: |-
+    `sed -n 331,339p ~/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-session-controller/lib/types/types.d.ts` export type SessionAddress = { kind: 'session'; sessionId } | { kind: 'subagent'; parentSessionId; childSessionId; mode: 'one-shot' | 'continuable' | 'unknown' }
+  action: departed
+  proposal: |-
+    ASSUMED: catchUp(sessionId) reads log entries with seq above the session's cursor, newest page first, 200 assistant messages a page, stops at the cursor, folds them oldest first and moves the cursor; a root is read at { kind: 'session' }, a subagent at { kind: 'subagent', parentSessionId: <its direct parent>, childSessionId, mode: 'unknown' }, its cursor keeping parent. Calls for one session run one after another. It runs for every tracked session at plugin start, for a root at each of its turn/end, and for a subagent at its subagent/end. A removed thread is never caught up.
+  options:
+  - |-
+    50 a page, as the report re-send: four times the round trips on a first whole-log read
+  lean: "200 a page"
+- n: 6
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T22:32:11Z"
+  attempt: 1
+  claim: |-
+    Since 0018 the card hides archived threads whose worktree is gone, so a project figure over 'every thread it lists' would drop each time a thread is archived.
+  evidence: index.js:1294-1297
+  action: departed
+  proposal: |-
+    ASSUMED: GET /sensencajo/state gives each thread and coordinator usage: { total, cachedShare }, absent while total is 0, and each project the same summed over its coordinator ledger and every thread not removed, archived ones included even where the card hides them, so archiving never lowers a project's spend; total = miss + hit + write + out, cachedShare = floor(100 * hit / (miss + hit + write)), 0 when no input. A row's meta shows '<total> tokens · <cachedShare>% cached', the total in k below 1M and in M from 1M (one decimal below 10M); the project head shows it after a 'Used' label; the context-pressure figure and its format stay.
+  options:
+  - |-
+    sum only the rows the card shows: the project figure falls as threads are archived
+  lean: every thread not removed
+- n: 7
+  at: "2026-12-16T22:32:11Z"
+  note: |-
+    Review: 18 findings. Fixed: a Settings save rebuilt defaults from its four keys and would wipe peakHours and, in P2, prices (now kept, with a test that fails without it); no client test showed the usage text (now checked on a row and the project head); the M format started at 10M (now from 1M, the pressure format unchanged). Logged: the project sum (p1#6), plus p1#2, #3, #5 already. Kept as built, worth knowing: subagent/start reaching a plugin ctx.on is unproven in tests; DSH's dsh-tool-agent-team listens the same way (lib/index.js:161), and the owner's live check confirms it. Catch-up also runs at a subagent's own turn/end (harmless, its cursor guards). The start pass runs sessions one at a time. A stored peakHours that does not parse falls back to the default (unreachable before P2's refusing editor). The grammar allows week-wrapping day ranges and a 24:00 end, refuses midnight-crossing ranges and lowercase days. A call without a source files under 'undefined/undefined'; one without a time is off-peak. A failed read leaves the cursor and retries at the next trigger. Cursors are never pruned: one small entry per subagent ever seen. A replaced coordinator's unfolded tail is lost, since its root no longer resolves.
+- n: 8
+  at: "2026-12-16T22:32:11Z"
+  review: |-
+    18 findings: 3 fixed (defaults wipe, client usage test, M format), 1 logged (p1#6), 4 already logged (p1#2, #3, #4, #5), 10 kept as built and noted (p1#7)

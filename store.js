@@ -31,11 +31,11 @@ export function writeAtomic(file, text) {
  */
 export function openStore(root) {
   const file = join(root, 'store.json')
-  let data = { format: FORMAT, projects: {}, threads: {}, defaults: {} }
+  let data = { format: FORMAT, projects: {}, threads: {}, defaults: {}, usageCursors: {} }
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
     if (parsed?.format !== FORMAT) throw new Error(`sensencajo: ${file} has format ${parsed?.format}, expected ${FORMAT}`)
-    data = { format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {} }
+    data = { format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {}, usageCursors: parsed.usageCursors ?? {} }
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
   }
@@ -56,6 +56,76 @@ export function openStore(root) {
       if (timer !== undefined) write()
     },
   }
+}
+
+/** DeepSeek's peak windows, in UTC: the default peak hours (0006 row 5). */
+export const DEFAULT_PEAK_HOURS = 'Mon-Fri 01:00-04:00, 06:00-10:00'
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/**
+ * Peak hours as { days, ranges }: days a Set of UTC weekdays (0 is Sunday), ranges [from, to) in minutes of the UTC day;
+ * undefined when `text` does not parse. Grammar: an optional day range ('Mon-Fri' or 'Sat'; absent is every day), then
+ * comma-separated HH:MM-HH:MM ranges (0006 row 5).
+ */
+export function parsePeakHours(text) {
+  const match = /^\s*(?:([A-Z][a-z]{2})(?:-([A-Z][a-z]{2}))?\s+)?(\S.*)$/.exec(String(text ?? ''))
+  if (match === null) return undefined
+  const from = match[1] === undefined ? 0 : DAYS.indexOf(match[1])
+  const to = match[1] === undefined ? 6 : DAYS.indexOf(match[2] ?? match[1])
+  if (from < 0 || to < 0) return undefined
+  const days = new Set()
+  for (let day = from; ; day = (day + 1) % 7) {
+    days.add(day)
+    if (day === to) break
+  }
+  const ranges = []
+  for (const part of match[3].split(',')) {
+    const range = /^\s*(\d\d):([0-5]\d)-(\d\d):([0-5]\d)\s*$/.exec(part)
+    const start = range && Number(range[1]) * 60 + Number(range[2])
+    const end = range && Number(range[3]) * 60 + Number(range[4])
+    if (range === null || !(start < end && end <= 1440)) return undefined
+    ranges.push([start, end])
+  }
+  return { days, ranges }
+}
+
+/** Whether epoch-ms `time` falls inside parsed peak hours. */
+export function isPeak(time, peak) {
+  const date = new Date(time)
+  const minute = date.getUTCHours() * 60 + date.getUTCMinutes()
+  return peak.days.has(date.getUTCDay()) && peak.ranges.some(([start, end]) => minute >= start && minute < end)
+}
+
+const tokenCount = (n) => (Number.isFinite(n) && n > 0 ? n : 0)
+
+/**
+ * Add one model call's DSH TokenUsage to a ledger { '<provider>/<model>': { offPeak, peak } }: inputTokens is the
+ * uncached input, cache counts absent count 0 (0006 rows 1, 3).
+ */
+export function foldUsage(ledger, model, period, usage) {
+  const bucket = ((ledger[model] ??= {})[period] ??= { miss: 0, hit: 0, write: 0, out: 0, calls: 0 })
+  bucket.miss += tokenCount(usage.inputTokens)
+  bucket.hit += tokenCount(usage.cacheReadTokens)
+  bucket.write += tokenCount(usage.cacheWriteTokens)
+  bucket.out += tokenCount(usage.outputTokens)
+  bucket.calls += 1
+}
+
+/** { total, cachedShare } over ledgers, cachedShare in whole percent of input; undefined when nothing was spent (0006 row 6). */
+export function usageSummary(...ledgers) {
+  let miss = 0, hit = 0, write = 0, out = 0
+  for (const ledger of ledgers) {
+    for (const periods of Object.values(ledger ?? {})) {
+      for (const bucket of Object.values(periods)) {
+        miss += bucket.miss
+        hit += bucket.hit
+        write += bucket.write
+        out += bucket.out
+      }
+    }
+  }
+  const input = miss + hit + write
+  return input + out === 0 ? undefined : { total: input + out, cachedShare: input === 0 ? 0 : Math.floor((100 * hit) / input) }
 }
 
 /** Lowercase slug usable in a branch name. */

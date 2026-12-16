@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, foldUsage, isPeak, parsePeakHours, reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -261,7 +261,8 @@ export function apply(ctx, config) {
   async function setDefaults(changes) {
     if (typeof changes !== 'object' || changes === null) throw new Error('body must be { changes }')
     const before = store.data.defaults
-    const next = globalDefaults()
+    // Keys this edit does not know, such as peakHours (0006 row 5), are kept.
+    const next = { ...store.data.defaults, ...globalDefaults() }
     for (const [key, value] of Object.entries(changes)) {
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
         if (typeof value !== 'string') throw new Error(`${key} must be a string`)
@@ -1074,6 +1075,83 @@ export function apply(ctx, config) {
     }
   }
 
+  /**
+   * The usage ledger (0006). A root is a thread not removed, or a project's coordinator; its ledger is the thread's
+   * usage, or the project's coordinatorUsage. [owner, key], or undefined for any other session.
+   */
+  function rootOwner(sessionId) {
+    const thread = store.data.threads[sessionId]
+    if (thread !== undefined) return thread.removedAt === undefined ? [thread, 'usage'] : undefined
+    const project = Object.values(store.data.projects).find((p) => p.coordinatorSessionId === sessionId)
+    return project === undefined ? undefined : [project, 'coordinatorUsage']
+  }
+
+  /** A tracked session's cursor { root, seq }; a root gets one on first sight, a subagent at its start (0006 row 2). */
+  function cursorOf(sessionId) {
+    const cursors = store.data.usageCursors
+    if (cursors[sessionId] === undefined && rootOwner(sessionId) !== undefined) cursors[sessionId] = { root: sessionId, seq: -1 }
+    return cursors[sessionId]
+  }
+
+  /** Per session, the catch-up running now: calls for one session run one after another (0006 row 4). */
+  const catching = new Map()
+  function catchUp(sessionId) {
+    const next = (catching.get(sessionId) ?? Promise.resolve()).then(() => foldNew(sessionId)).catch((error) =>
+      ctx.logger?.warn?.(`sensencajo: usage of ${sessionId} not counted: ${error?.message ?? error}`))
+    catching.set(sessionId, next)
+    return next
+  }
+
+  /** Fold the session's log entries past its cursor into its root's ledger, newest page first (0006 rows 1, 4, 5). */
+  async function foldNew(sessionId) {
+    const controller = ctx.get('sessionController')
+    const cursor = cursorOf(sessionId)
+    if (typeof controller?.events !== 'function' || cursor === undefined || rootOwner(cursor.root) === undefined) return
+    // DSH reads a subagent's log through its direct parent.
+    const address = cursor.parent === undefined ? { kind: 'session', sessionId }
+      : { kind: 'subagent', parentSessionId: cursor.parent, childSessionId: sessionId, mode: 'unknown' }
+    const fresh = []
+    let beforeSeq
+    for (;;) {
+      const page = await controller.events({ address, maxMessages: 200, ...(beforeSeq === undefined ? {} : { beforeSeq }) }, new AbortController().signal)
+      const events = page.records.map((record) => record.event).filter((event) => Number.isFinite(event?.seq))
+      fresh.push(...events.filter((event) => event.seq > cursor.seq))
+      if (!page.hasMore || events.length === 0 || events[0].seq <= cursor.seq) break
+      beforeSeq = events[0].seq
+    }
+    // The root may have been removed while the log was read.
+    const owner = rootOwner(cursor.root)
+    if (fresh.length === 0 || owner === undefined) return
+    const peak = parsePeakHours(store.data.defaults.peakHours) ?? parsePeakHours(DEFAULT_PEAK_HOURS)
+    const ledger = (owner[0][owner[1]] ??= {})
+    for (const event of fresh.sort((a, b) => a.seq - b.seq)) {
+      if (event.type !== 'assistant/message' || event.data?.usage === undefined) continue
+      const source = event.data.message?.source ?? {}
+      foldUsage(ledger, `${source.provider}/${source.model}`, isPeak(event.time, peak) ? 'peak' : 'offPeak', event.data.usage)
+    }
+    cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
+    store.save()
+  }
+
+  ctx.on('session/event', (session, event) => {
+    if (event.type === 'turn/end' && cursorOf(session.id) !== undefined) catchUp(session.id)
+  })
+  ctx.on('subagent/start', ({ id, parentSessionId }) => {
+    const parent = cursorOf(parentSessionId)
+    if (parent === undefined || store.data.usageCursors[id] !== undefined) return
+    store.data.usageCursors[id] = { root: parent.root, parent: parentSessionId, seq: -1 }
+    store.save()
+  })
+  ctx.on('subagent/end', ({ id }) => {
+    if (store.data.usageCursors[id] !== undefined) catchUp(id)
+  })
+  // At start, every root and every subagent already seen, one session at a time.
+  ctx.inject(['sessionController'], () => {
+    const roots = [...Object.keys(store.data.threads), ...Object.values(store.data.projects).map((p) => p.coordinatorSessionId)]
+    const ids = new Set([...roots.filter((id) => id !== undefined && cursorOf(id) !== undefined), ...Object.keys(store.data.usageCursors)])
+    ;[...ids].reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
+  })
+
   /** Refuse a spawn past the project's open-thread cap; the owner's threads count too (0015 row 8). */
   function checkOpenThreads(project) {
     const archived = archivedIds()
@@ -1192,6 +1270,7 @@ export function apply(ctx, config) {
       task: thread.task,
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
+      ...(thread.usage === undefined ? {} : { usage: usageSummary(thread.usage) }),
       ...liveFields(sessionId),
       // Archived is DSH's archive set (0004 row 3); resolved is stored. The disk says whether DSH kept the worktree.
       ...(archived.has(sessionId) ? { state: 'archived', worktreeKept: existsSync(thread.worktree) }
@@ -1210,7 +1289,12 @@ export function apply(ctx, config) {
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
-      coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
+      coordinator: p.coordinatorSessionId === undefined ? undefined
+        : { sessionId: p.coordinatorSessionId, usage: usageSummary(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) },
+      // The coordinator and every thread not removed, archived ones included even where the card hides them (0018),
+      // so archiving never lowers a project's spend (0006 row 6).
+      usage: usageSummary(p.coordinatorUsage, ...Object.values(store.data.threads)
+        .filter((t) => t.projectId === p.id && t.removedAt === undefined).map((t) => t.usage)),
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
       maxOpenThreads: openThreadCap(cfg),
     }))

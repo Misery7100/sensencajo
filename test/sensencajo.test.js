@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
 import { apply } from '../index.js'
-import { reportStatus, catalogRejects, datedLine, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
+import { reportStatus, catalogRejects, datedLine, isPeak, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'sensencajo-')))
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -975,9 +975,9 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   const thread = (sessionId, task, state) => ({ sessionId, task, state, branch: `sensencajo/${sessionId}`, live: true })
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
-    maxOpenThreads: 5,
+    maxOpenThreads: 5, usage: { total: 12345, cachedShare: 40 },
     threads: [
-      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 } },
+      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 }, usage: { total: 2500000, cachedShare: 97 } },
       { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
     ],
   }
@@ -995,7 +995,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   }
   try {
     const templates = {
-      threadSummary: 'open {open}/{cap}, {working} working, {idle} idle', resolvedList: 'resolved {count}', keptList: 'kept {count}', summary: '{projects} {threads} {working}w',
+      threadSummary: 'open {open}/{cap}, {working} working, {idle} idle', resolvedList: 'resolved {count}', keptList: 'kept {count}', usageFigure: '{total} t {share}%', summary: '{projects} {threads} {working}w',
       threads: '{n} threads', threadsOne: '{n} thread', projects: '{n}p', projectsOne: '{n}p one',
     }
     const t = (key) => templates[key] ?? key
@@ -1014,7 +1014,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
 
     toggles()[0].props.onClick()
     tree = runtime.render(Page, { t })
-    for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1']) assert.ok(textOf(tree).includes(shown), shown)
+    for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1', '2.5M t 97%', 'metaUsage', '12k t 40%']) assert.ok(textOf(tree).includes(shown), shown)
     assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-check').map((n) => [textOf(n), n.props['data-passed']]),
       [['checkFailed', 'false'], ['checkPassed', 'true']], 'a chip on each checked thread, none on the others')
     assert.ok(!textOf(tree).includes('old task'), 'a resolved thread stays under the resolved toggle')
@@ -1066,6 +1066,8 @@ test('global defaults: checked like a project, copied into new projects only, ne
     modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash' }] }] }) },
     agentPresets: { list: async () => [], resolve: async (id) => { if (id !== 'plan') throw new Error(`Unknown agent preset: ${id}`); return { id } } },
   })
+  // A key the Settings page does not edit survives its saves (0006 row 5).
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { peakHours: 'Sat 01:00-02:00' } }))
   apply(ctx, { root })
   const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
   const post = async (changes) => {
@@ -1099,7 +1101,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
+  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
   const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],
@@ -2317,8 +2319,9 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
     sessionController: {
       resolveAgent: async (id) => resolveError !== undefined ? { error: resolveError } : ({ agent: live.get(id) ?? newAgent(id) }),
       // One record per page, read backward from the end, so paging and its stop are exercised.
-      events: async ({ address, beforeSeq }) => {
-        reads.push([address.sessionId, beforeSeq])
+      events: async ({ address, beforeSeq, maxMessages }) => {
+        // The re-send reads 50 a page; the usage ledger's reads (200 a page) are not what this test counts.
+        if (maxMessages === 50) reads.push([address.sessionId, beforeSeq])
         const all = log.get(address.sessionId) ?? []
         const end = beforeSeq === undefined ? all.length : all.findIndex((r) => r.event.seq >= beforeSeq)
         return { records: all.slice(Math.max(0, end - 1), end), hasMore: end > 1, cursor: 0 }
@@ -2786,4 +2789,83 @@ test('panel: the open-threads hint shows only when a card has nothing open and n
     runtime.unmount()
     ;[globalThis.fetch, globalThis.document] = saved
   }
+})
+
+test('usage ledger: each call counted once per model and period, subagents into their root, removed threads skipped (0006 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const sat = Date.UTC(2026, 11, 19, 12) // Saturday noon UTC: off-peak
+  const mon = Date.UTC(2026, 11, 14, 2, 30) // Monday 02:30 UTC: peak
+  const call = (seq, time, provider, model, usage) => ({ type: 'event', event: { type: 'assistant/message', seq, time, data: { message: { source: { kind: 'model', provider, model } }, usage } } })
+  const other = (seq) => ({ type: 'event', event: { type: 'user/message', seq, time: sat, data: {} } })
+  const logs = {
+    th: [other(1), call(2, sat, 'ds', 'pro', { inputTokens: 100, outputTokens: 10, cacheReadTokens: 900, cacheWriteTokens: 0 }), call(3, mon, 'qw', 'max', { inputTokens: 50, outputTokens: 5 })],
+    hub: [call(1, mon, 'ds', 'pro', { inputTokens: 10, outputTokens: 1, cacheReadTokens: 90 })],
+    gone: [call(1, sat, 'ds', 'pro', { inputTokens: 999, outputTokens: 999 })],
+    kid: [call(1, sat, 'ds', 'flash', { inputTokens: 20, outputTokens: 2, cacheReadTokens: 180 })],
+  }
+  const addresses = []
+  let route
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: {},
+    projects: { dot: { id: 'dot', name: 'Dot', dirs: [repo], preset: '', threadDefaults: { provider: '', model: '' }, coordinatorSessionId: 'hub' } },
+    threads: {
+      th: { projectId: 'dot', dir: repo, branch: 'b', worktree: '/w/th', task: 't', createdAt: 1 },
+      gone: { projectId: 'dot', dir: repo, branch: 'g', worktree: '/w/g', task: 'g', createdAt: 0, removedAt: 5 },
+    } }))
+  const ctx = fakeCtx({
+    commands: { register: () => () => {} },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
+    agents: { get: () => undefined },
+    sessionController: {
+      // Two records a page, read backward from the end, so paging and the stop at the cursor are exercised.
+      events: async ({ address, beforeSeq }) => {
+        addresses.push(address)
+        const all = logs[address.kind === 'session' ? address.sessionId : address.childSessionId] ?? []
+        const end = beforeSeq === undefined ? all.length : all.findIndex((r) => r.event.seq >= beforeSeq)
+        return { records: all.slice(Math.max(0, end - 2), end), hasMore: end > 2, cursor: 0 }
+      },
+    },
+  })
+  apply(ctx, { root })
+  await wait(20)
+  const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  await wait(300)
+  let data = stored()
+  assert.deepEqual(data.threads.th.usage, {
+    'ds/pro': { offPeak: { miss: 100, hit: 900, write: 0, out: 10, calls: 1 } },
+    'qw/max': { peak: { miss: 50, hit: 0, write: 0, out: 5, calls: 1 } },
+  }, 'per model and period; absent cache counts are 0')
+  assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { peak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } } }, 'the coordinator is a root, its ledger on the project')
+  assert.equal(data.threads.gone.usage, undefined, 'a removed thread is never caught up')
+  assert.deepEqual(data.usageCursors.th, { root: 'th', seq: 3 })
+
+  // A subagent of the thread counts toward it, read through its parent; a second catch-up adds nothing.
+  await ctx.listeners['subagent/start']({ id: 'kid', parentSessionId: 'th' })
+  await ctx.listeners['subagent/end']({ id: 'kid' })
+  await ctx.listeners['session/event']({ id: 'th' }, { type: 'turn/end', data: { turn: 1 } })
+  await wait(20)
+  assert.deepEqual(addresses.at(-2), { kind: 'subagent', parentSessionId: 'th', childSessionId: 'kid', mode: 'unknown' })
+  const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
+  const [project] = body.projects
+  // th: 100 + 900 + 10 + 50 + 5 + kid 20 + 180 + 2 = 1267 tokens, 1080 of 1250 input cached.
+  assert.deepEqual(project.threads.find((t) => t.sessionId === 'th').usage, { total: 1267, cachedShare: 86 })
+  assert.deepEqual(project.coordinator.usage, { total: 101, cachedShare: 90 })
+  assert.deepEqual(project.usage, { total: 1368, cachedShare: 86 }, 'the project sums its coordinator and listed threads')
+  assert.equal(project.threads.find((t) => t.sessionId === 'gone'), undefined)
+  ctx.dispose()
+  await wait(300)
+  data = stored()
+  assert.equal(data.threads.th.usage['ds/flash'].offPeak.calls, 1, 'the subagent call is counted once')
+  assert.equal(data.threads.th.usage['ds/pro'].offPeak.calls, 1, 'the second catch-up of the thread added nothing')
+})
+
+test('peak hours parse the default grammar and refuse junk (0006 row 5)', () => {
+  const peak = parsePeakHours('Mon-Fri 01:00-04:00, 06:00-10:00')
+  assert.deepEqual([[...peak.days].sort(), peak.ranges], [[1, 2, 3, 4, 5], [[60, 240], [360, 600]]])
+  assert.equal(isPeak(Date.UTC(2026, 11, 14, 3, 59), peak), true)
+  assert.equal(isPeak(Date.UTC(2026, 11, 14, 4, 0), peak), false, 'the end is exclusive')
+  assert.equal(isPeak(Date.UTC(2026, 11, 19, 3), peak), false, 'Saturday is off-peak')
+  assert.deepEqual([...parsePeakHours('Sat-Mon 00:00-24:00').days].sort(), [0, 1, 6], 'a day range may wrap the week')
+  assert.equal(parsePeakHours('22:00-23:00').days.size, 7, 'no days is every day')
+  for (const junk of ['', 'Mon-Fri', 'Funday 01:00-02:00', '04:00-01:00', '01:00-25:00', '1:00-2:00']) assert.equal(parsePeakHours(junk), undefined, junk)
 })

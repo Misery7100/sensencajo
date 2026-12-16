@@ -57,6 +57,8 @@ window.__ModuleLoader__.load({
       metaFolders: 'Folders',
       metaPreset: 'Preset',
       metaModel: 'Model',
+      metaUsage: 'Used',
+      usageFigure: '{total} tokens · {share}% cached',
       metaDefault: 'default',
       settings: 'Settings',
       settingsOf: 'Settings for {name}',
@@ -236,6 +238,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return fill(t(one ? `${key}One` : key), { n })
     }
     const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
+    /** What a session or project has spent so far, in k or M (0006 row 6); undefined until it spent anything. */
+    const usageText = (usage, t) => usage && fill(t('usageFigure'), {
+      total: usage.total >= 1e6 ? `${(usage.total / 1e6).toFixed(usage.total >= 1e7 ? 0 : 1)}M` : compact(usage.total), share: usage.cachedShare,
+    })
     /** A component's children as separate arguments, so React checks no keys it would not check in JSX. */
     const kids = (children) => [].concat(children ?? [])
 
@@ -847,6 +853,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
       if (thread.state === 'archived') meta.unshift(t('worktreeKept'), thread.worktree)
       if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)
+      meta.push(usageText(thread.usage, t))
       return h('div', { className: 'sensencajo-thread' },
         h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
           h('span', { className: 'sensencajo-dot', 'data-state': thread.state, 'data-live': String(thread.live), title: thread.live ? undefined : t('notLoaded') }),
@@ -911,7 +918,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaFolders')),
               shortNames(project.dirs).flatMap((name, i) => [i > 0 && ', ', h('span', { key: project.dirs[i], title: project.dirs[i] }, name)])),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaPreset')), project.preset || t('metaDefault')),
-            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')))),
+            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')),
+            project.usage && h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaUsage')), usageText(project.usage, t)))),
         dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
         dialog === 'archive' && h(ProjectArchiveModal, { project, onClose: close, onSaved: reload, t }),
         dialog === 'delete' && h(DeleteProjectModal, { project, onClose: close, onSaved: reload, t }),
