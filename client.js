@@ -4,6 +4,8 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const NS = 'sensencajo'
+    /** DSH's own directory-browser strings, bound in apply: the picker keeps them all but its title (0014 p0). */
+    let pickerStrings = (key) => key
     const EN = {
       title: 'Sensencajo',
       summary: '{projects} · {threads} · {working} working',
@@ -76,6 +78,7 @@ window.__ModuleLoader__.load({
       addDir: 'Add',
       browse: 'Browse…',
       pickFailed: 'Folder picker failed: {reason}',
+      pickTitle: 'Select Project Directory',
       remove: 'Remove',
       removeDir: 'Remove {dir}',
       modelText: 'provider/model, empty for the default model',
@@ -541,7 +544,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         append(dir)
         setTyped('')
       }
-      const picker = canPick && renderFactorySlot('directory.browser', {
+      const picker = canPick && renderFactorySlot('directory.browser.web', {
+        // DSH renders a Factory's input props over its injected ones, so this t replaces only the title.
+        t: (key, ...rest) => (key === 'browser.title' ? t('pickTitle') : pickerStrings(key, ...rest)),
         open: picking,
         busy: false,
         onPicked: (path) => { append(path); setPicking(false); setPickError(undefined) },
@@ -930,6 +935,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en: EN }), 'sensencajo: dictionary')
         const t = ctx.locale.bind(NS)
+        pickerStrings = ctx.locale.bind('directory-browser')
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: NS, order: 20, label: () => t('title'), locale: NS,
         }, Icon))

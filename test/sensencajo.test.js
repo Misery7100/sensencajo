@@ -1243,7 +1243,8 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     const picker = () => factory.at(-1)[1]
     const pick = (act) => { browse().props.onClick(); tree = runtime.render(Page, withPicker); assert.equal(picker().open, true); act(picker()); tree = runtime.render(Page, withPicker) }
     tree = runtime.render(Page, withPicker)
-    assert.deepEqual([factory.at(-1)[0], picker().open, picker().busy, factory.at(-1)[2].fallback.type.name], ['directory.browser', false, false, 'NoPicker'])
+    assert.deepEqual([factory.at(-1)[0], picker().open, picker().busy, factory.at(-1)[2].fallback.type.name], ['directory.browser.web', false, false, 'NoPicker'])
+    assert.deepEqual([picker().t('browser.title'), picker().t('browser.open')], ['pickTitle', 'browser.open'], 'only the title is sensencajo\'s')
     pick((p) => p.onPicked('/w/picked'))
     assert.equal(picker().open, false, 'a pick closes the picker')
     pick((p) => p.onPicked('/w/new'))
