@@ -1,0 +1,82 @@
+# telltale: the log of phase 1 of spec 0013: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 13
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T17:03:55Z"
+  plan: |-
+    store.js: projectHome(root, project) (rows 1-2); memoryPath reuses it; projectForCwd(projects, cwd, root) also matches each home (row 6). index.js: ensureHome (row 2) before the project is stored in addProject and before agents.create in createCoordinator and spawnThread; addProject ensureWorkspaces([home]) and editProject no workspace creation (row 3); createCoordinator meta.cwd home, join home, reply names home (row 4); spawnThread meta.cwd home, workingDirectory.set(agent, source) before worktrees.create inside the try, join home (row 5); memory injection passes cfg.root (row 6); backfill untouched (row 7); panelState carries home (row 8). client.js: Project folder row in the Settings modal (row 8). test/sensencajo.test.js: rewrite the 0010 workspace test for homes; fake workingDirectory; cwd assertions move to home. Unsettled: (a) a missing workingDirectory service: skip the move, since DSH's worktree runtime injects workingDirectory, so worktrees never exists without it; (b) the reply of project coordinator names the home instead of the first folder. Neither is load-bearing.
+- n: 2
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:10:15Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say what happens without DSH's working-directory service; DSH's worktree runtime injects that service, so worktrees never exists without it.
+  evidence: index.js:496
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes the thread half of 0010 row 4. spawnThread creates the thread with meta.cwd set to the project's home folder, then calls ctx.get('workingDirectory').set(agent, source) with the thread's source folder before worktrees.create, which finds the repository from that working directory; without the working-directory service the move is skipped, as DSH's worktree runtime cannot run without it. A failure of set fails the spawn as a failed worktrees.create does: the record is dropped and the session disposed. Once the worktree exists and the record is stored, the thread joins the home folder's workspace, before its task is sent. The thread record is unchanged; its dir stays the source folder.
+  options:
+  - |-
+    refuse the spawn without the service: an error no real DSH can reach, and every test fake would need the service
+  lean: skip the move
+- n: 3
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:10:15Z"
+  attempt: 1
+  claim: |-
+    Row 4 leaves the reply of '/sensencajo project coordinator' and Start coordinator alone, which named project.dirs[0] as the coordinator's folder.
+  evidence: index.js:576
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes the coordinator half of 0010 row 4 and 0002 row 15's 'runs in the project's first dir'. createCoordinator creates the coordinator with meta.cwd set to the project's home folder, leaves its working directory there, and attaches it to the home folder's workspace right after agents.create returns, as 0010 row 4 does today; its reply reads 'coordinator <sessionId> created for project <id> in <home>; its threads now report to it'. Its brief (0010 row 18) is unchanged.
+  options:
+  - |-
+    keep naming the first folder: a reply that names where the coordinator does not run
+  lean: name the home
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:10:15Z"
+  attempt: 1
+  claim: |-
+    Row 3 makes the home and its workspace on project add, but says nothing of projects added before this spec, which have neither until something creates them.
+  evidence: index.js:97
+  action: departed
+  proposal: |-
+    ASSUMED: A project added before this spec gets its home folder and the workspace there at its next coordinator or thread spawn (ensureHome, then joinWorkspace's create-or-reuse); nothing is made for it at plugin start, so no empty sidebar group appears for a project that starts nothing. Until then the Settings modal's Project folder names a path that does not exist yet.
+  options:
+  - |-
+    make every project's home and workspace at plugin start: an empty sidebar group for each idle project
+  lean: at the next spawn
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T17:10:28Z"
+  attempt: 1
+  claim: |-
+    §5.5 says a home is never a project folder, but checkedDirs accepts any existing directory, and every project now has a home that exists, so a project folder could equal or sit under another project's home and make projectForCwd ambiguous.
+  evidence: index.js:242
+  action: decided
+  proposal: |-
+    ASSUMED: project add and edit refuse a folder that is sensencajo's projects folder (<root>/projects) or inside it, with 'not a project folder: <dir> is inside sensencajo's data folder <root>/projects'.
+  options:
+  - |-
+    accept it: projectForCwd picks the first project at equal length, so memory may go to the wrong project
+  lean: refuse it
+- n: 6
+  at: "2026-12-16T17:10:35Z"
+  note: |-
+    Review findings fixed: two concurrent adds of one name both passed the duplicate check across the new mkdir await; the check now runs again after it (tested). A project folder inside <root>/projects is refused (p1#5, tested). Noted, kept: projectForCwd takes a homeOf callback rather than a root, so the caller gives canonical homes; ensureHome and homeOf return the home's realpath because DSH records canonical directories, falling back to the joined path before the folder exists; the Settings row is hidden when the state carries no home, which only an older host sends. Memory in the home is covered by the project-edit test, whose thread is born in the home. Live check (§6: coordinator and thread in the project workspace, a commit in the worktree under the sandbox, memory in both) is the owner's, pending.
+- n: 7
+  at: "2026-12-16T17:10:35Z"
+  review: |-
+    9 findings: 2 fixed (concurrent add race; a project folder inside the homes, p1#5), 4 logged (p1#2 move skipped without the service, p1#3 coordinator reply names the home, p1#4 existing projects get a home at the next spawn, p1#5), 3 noted (p1#6: homeOf callback, realpath homes, hidden row without home); live check pending

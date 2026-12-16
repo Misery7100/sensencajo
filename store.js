@@ -64,16 +64,17 @@ export function slugify(name) {
 }
 
 /**
- * The project whose dir equals or contains `cwd`; the longest dir wins.
+ * The project whose dir, or home folder (0013 row 6), equals or contains `cwd`; the longest one wins.
  * @param {Record<string, any>} projects
  * @param {string | undefined} cwd - absolute, canonical directory.
+ * @param {(project: any) => string} [homeOf] - a project's home folder, canonical.
  */
-export function projectForCwd(projects, cwd) {
+export function projectForCwd(projects, cwd, homeOf) {
   if (typeof cwd !== 'string' || cwd === '') return undefined
   let best
   let bestLength = -1
   for (const project of Object.values(projects)) {
-    for (const dir of project.dirs) {
+    for (const dir of homeOf === undefined ? project.dirs : [...project.dirs, homeOf(project)]) {
       if ((cwd === dir || cwd.startsWith(dir.endsWith(sep) ? dir : dir + sep)) && dir.length > bestLength) {
         best = project
         bestLength = dir.length
@@ -98,11 +99,20 @@ export function nextThreadName(threads, projectId) {
 }
 
 /**
- * Resolve a project's memory file: absolute as is, relative under `<root>/projects/<id>/`.
+ * A project's home folder, `<root>/projects/<id>/`: every session sensencajo creates for it starts there, in its
+ * DSH workspace (0013 row 1). Derived from the id, which never changes, so it never moves.
+ * @param {string} root @param {{ id: string }} project
+ */
+export function projectHome(root, project) {
+  return join(root, 'projects', project.id)
+}
+
+/**
+ * Resolve a project's memory file: absolute as is, relative under its home folder.
  * @param {string} root @param {{ id: string, memory: string }} project
  */
 export function memoryPath(root, project) {
-  return isAbsolute(project.memory) ? project.memory : join(root, 'projects', project.id, project.memory)
+  return isAbsolute(project.memory) ? project.memory : join(projectHome(root, project), project.memory)
 }
 
 const USAGE = [

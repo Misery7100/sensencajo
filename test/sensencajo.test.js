@@ -82,6 +82,11 @@ test('projectForCwd matches the dir itself and its descendants, longest dir firs
   assert.equal(projectForCwd(projects, '/r/sub/.agents/worktrees/b-1')?.id, 'b')
   assert.equal(projectForCwd(projects, '/rx'), undefined)
   assert.equal(projectForCwd(projects, undefined), undefined)
+  // 0013 row 6: with homeOf, a project's home and folders under it match too.
+  const homeOf = (p) => `/h/${p.id}`
+  assert.equal(projectForCwd(projects, '/h/a', homeOf)?.id, 'a')
+  assert.equal(projectForCwd(projects, '/h/b/memory', homeOf)?.id, 'b')
+  assert.equal(projectForCwd(projects, '/h/a', undefined), undefined, 'without homeOf, homes do not match')
 })
 
 test('nextThreadName counts past the highest recorded thread of the project', () => {
@@ -151,10 +156,21 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   const created = []
   const followups = []
   let failWorktree = false
+  let failMove = false
   let disposed = 0
   const mounted = []
+  const order = []
   let selection = { provider: 'p', model: 'm1' }
   const services = {
+    // 0013 row 5: a thread born in the home is moved into its repository before its worktree is made.
+    workingDirectory: {
+      get: () => undefined,
+      set: async (agent, path) => {
+        order.push(['set', agent.id, path])
+        if (failMove) throw new Error('working-directory: directory does not exist')
+        return path
+      },
+    },
     commands: { register: (def) => { command = def; return () => {} } },
     agents: {
       create: async (options) => {
@@ -172,6 +188,7 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
     },
     worktrees: {
       create: async (agent, { name }) => {
+        order.push(['worktree', agent.id])
         if (failWorktree) throw new Error('WORKTREE_ALREADY_EXISTS')
         return { path: `${repo}/.agents/worktrees/${name}`, branch: name, baseCommit: 'a'.repeat(40), repositoryRoot: repo }
       },
@@ -186,7 +203,9 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
 
   const first = await run('thread dot fix the bug')
   assert.equal(first.kind, 'success', first.text)
-  assert.deepEqual(created[0].meta, { cwd: repo, parentSession: 'caller', agentPreset: 'implement' })
+  const home = realpathSync(join(root, 'projects', 'dot'))
+  assert.deepEqual(created[0].meta, { cwd: home, parentSession: 'caller', agentPreset: 'implement' }, 'born in the project home')
+  assert.deepEqual(order, [['set', created[0].sessionId, repo], ['worktree', created[0].sessionId]], 'moved into its repository, then given its worktree')
   assert.deepEqual(mounted, [[`ctx-${created[0].sessionId}`, 'implement']], 'the preset is mounted in the create setup')
   assert.equal(created[0].agentOptions.model, 'm1')
   selection = { provider: 'p', model: 'm2' }
@@ -201,6 +220,11 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   assert.equal(failed.kind, 'error')
   assert.equal(disposed, 1)
   failWorktree = false
+  // A move that fails is a failed spawn: no record, the session disposed.
+  failMove = true
+  assert.match((await run('thread dot moved')).text, /directory does not exist/)
+  assert.equal(disposed, 2)
+  failMove = false
 
   assert.equal((await run(`project add Plain ${tmp()}`)).kind, 'success')
   assert.equal((await run('thread plain go')).kind, 'success')
@@ -421,13 +445,15 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.equal(infos.length, 1)
   assert.match(infos[0], /shop has no coordinator/)
 
-  // Create: in the first dir, on its own preset, not the project's thread preset; a concurrent or later call creates nothing.
+  // Create: in the project home (0013 row 4), on its own preset, not the project's thread preset; a concurrent or later call creates nothing.
   const [made, raced] = await Promise.all([run('project coordinator shop preset=plan'), run('project coordinator shop')])
   assert.equal(made.kind, 'success', made.text)
   assert.match(raced.text, /already has coordinator/)
   const coordinator = created.at(-1)
-  assert.equal(created.filter((o) => o.meta.parentSession === 'user' && o.meta.cwd === api && o.meta.agentPreset === 'plan').length, 1)
-  assert.deepEqual(coordinator.meta, { cwd: api, parentSession: 'user', agentPreset: 'plan' })
+  const shopHome = realpathSync(join(root, 'projects', 'shop'))
+  assert.equal(created.filter((o) => o.meta.parentSession === 'user' && o.meta.cwd === shopHome && o.meta.agentPreset === 'plan').length, 1)
+  assert.deepEqual(coordinator.meta, { cwd: shopHome, parentSession: 'user', agentPreset: 'plan' })
+  assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
   assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append']], 'only the coordinator gets the tools')
@@ -455,7 +481,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   const spawned = await tool.execute({ dir: web, task: 'wire the UI' }, { agent: live.get(coordinator.sessionId) })
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
-  assert.deepEqual(follow.meta, { cwd: web, parentSession: coordinator.sessionId, agentPreset: 'implement' })
+  assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
   assert.equal(registered.length, 2)
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
 
@@ -680,7 +706,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
   })
   const project = {
-    id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1',
+    id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [],
   }
   const posted = []
@@ -716,7 +742,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
     assert.equal(dialog.props['aria-modal'], 'true')
     const text = textOf(dialog)
-    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir']) {
+    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'projectFolder', 'projectFolderHint', '/h/dot', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir']) {
       assert.ok(text.includes(expected), expected)
     }
     assert.ok(text.includes('presetsUnavailable'), 'an unavailable preset list falls back to a text field')
@@ -1094,7 +1120,7 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.equal(state.projects[0].coordinator, undefined, 'adding a project starts no coordinator')
   const started = await post('/sensencajo/thread', { projectId: 'dot', dir: other, task: ' fix it \n' })
   assert.equal(started[0], 200, started[1].error)
-  assert.deepEqual(created[0].meta, { cwd: other, agentPreset: 'plan' }, 'a thread started from the panel has no parent session')
+  assert.deepEqual(created[0].meta, { cwd: realpathSync(join(root, 'projects', 'dot')), agentPreset: 'plan' }, 'a thread started from the panel has no parent session')
   assert.deepEqual([created[0].recorded?.provider, created[0].recorded?.model], ['p', 'm1'], 'a thread on its project\'s own model records it')
   assert.equal(followups.length, 1)
   assert.match(JSON.stringify(followups[0]), /fix it/)
@@ -1110,7 +1136,7 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.equal(ok, 200, made.error)
   assert.match(made.text, /^coordinator session-\S+ created for project dot in /)
   assert.equal(created.length, 2)
-  assert.equal(created[1].meta.cwd, repo, 'in the project\'s first folder')
+  assert.equal(created[1].meta.cwd, realpathSync(join(root, 'projects', 'dot')), 'in the project home')
   assert.equal(created[1].meta.agentPreset, 'review', 'on the coordinator preset set in Settings')
   assert.equal('parentSession' in created[1].meta, false, 'a coordinator started from the panel is a top-level session')
   assert.deepEqual([created[1].agentOptions.provider, created[1].agentOptions.model], ['p', 'm1'], 'on the coordinator model the project stored')
@@ -1624,11 +1650,12 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   await assert.rejects(spawn({ preset: 'plan' }), /sensencajo_spawn_thread sets preset "plan", but no preset registry is available/)
 })
 
-test('workspaces: sessions sensencajo creates join DSH\'s workspace at their folder, and earlier ones join at start', async () => {
+test('workspaces: sessions sensencajo creates join DSH\'s workspace at their project home, and earlier ones join at start', async () => {
   const root = tmp()
   const repo = tmp()
   const repo2 = tmp()
-  const refused = tmp()
+  // The home of project Three, whose workspace DSH refuses.
+  const refused = join(root, 'projects', 'three')
   let command
   const created = []
   const routes = {}
@@ -1700,28 +1727,29 @@ test('workspaces: sessions sensencajo creates join DSH\'s workspace at their fol
     'at start, only the unattached coordinator joins, at its stored folder; the attached thread and the deleted session are left alone')
   assert.deepEqual(warnings, [])
 
-  // project add creates or reuses a workspace per folder; a refusal is named and the project is still stored.
+  // project add makes the project home and DSH's workspace there, and none at its folders (0013 rows 2-3).
   calls.length = 0
-  const added = await run(`project add Two ${repo2} ${refused}`)
+  const home2 = join(root, 'projects', 'two')
+  const added = await run(`project add Two ${repo2}`)
   assert.equal(added.kind, 'success')
-  assert.match(added.text, new RegExp(`^project two added; memory: .*; DSH workspace for ${refused} not created: not a directory$`))
-  assert.deepEqual(calls, [['create', repo2], ['create', refused]])
-  assert.match((await run('project list')).text, /^two /m)
-  // The panel shows only a reply's warning, so the route carries the refusal there too.
-  const addReq = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ name: 'Three', dirs: [refused] })) } }
+  assert.ok(statSync(home2).isDirectory(), 'the home folder exists')
+  assert.deepEqual(calls, [['create', home2]])
+  // A home workspace DSH refuses is named in the reply's warning, which the panel shows; the project is still stored.
+  const addReq = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ name: 'Three', dirs: [repo2] })) } }
   const addRes = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
   await routes['/sensencajo/projects'].handler(addReq, addRes, { principal: { kind: 'owner' } })
   assert.equal(addRes.status, 200)
   assert.equal(addRes.body.warning, `DSH workspace for ${refused} not created: not a directory`)
+  assert.match((await run('project list')).text, /^three /m)
 
-  // A new thread and a new coordinator join the workspace at their creation folder.
+  // A new thread and a new coordinator join the workspace at the project home, whatever folder the thread works on.
   calls.length = 0
   assert.equal((await run(`thread two dir=${repo2} later work`)).kind, 'success')
   const later = created.at(-1).sessionId
   assert.equal((await run('project coordinator two')).kind, 'success')
   const hub2 = created.at(-1).sessionId
-  assert.deepEqual(calls, [['create', repo2], ['attach', repo2, later], ['create', repo2], ['attach', repo2, hub2]])
-  assert.ok(workspaces.get(repo2).sessionIds.includes(later) && workspaces.get(repo2).sessionIds.includes(hub2))
+  assert.deepEqual(calls, [['create', home2], ['attach', home2, later], ['create', home2], ['attach', home2, hub2]])
+  assert.ok(workspaces.get(home2).sessionIds.includes(later) && workspaces.get(home2).sessionIds.includes(hub2))
 
   // An attach failure is logged and the spawn still succeeds.
   const realCreate = base().agents.create
@@ -1730,14 +1758,28 @@ test('workspaces: sessions sensencajo creates join DSH\'s workspace at their fol
   assert.equal(spawned.kind, 'success', spawned.text)
   assert.match(warnings.at(-1), /^sensencajo: session session-\S+ did not join the DSH workspace at .*: its cwd resolves elsewhere$/)
 
-  // The Settings modal adding a folder creates its workspace; folders already there are not created again.
+  // Two adds of one name at once: one is stored, the other refused, though both waited on the home folder.
+  const both = await Promise.all([run(`project add Five ${repo2}`), run(`project add Five ${repo2}`)])
+  assert.deepEqual(both.map((r) => r.kind).sort(), ['error', 'success'])
+  assert.match(both.find((r) => r.kind === 'error').text, /project five already exists/)
+  // A folder inside sensencajo's project homes is not a project folder (0013 §5.5).
+  assert.match((await run(`project add Six ${home2}`)).text, /not a project folder: .* is inside sensencajo's data folder/)
+
+  // A home folder that cannot be made fails the add, and nothing is stored (0013 row 2).
+  writeFileSync(join(root, 'projects', 'four'), 'in the way')
+  const blocked = await run(`project add Four ${repo2}`)
+  assert.equal(blocked.kind, 'error')
+  assert.match(blocked.text, new RegExp(`project four home folder ${join(root, 'projects', 'four')} not created: `))
+  assert.doesNotMatch((await run('project list')).text, /^four /m)
+
+  // The Settings modal adding a folder creates no workspace (0013 row 3).
   calls.length = 0
   const repo3 = tmp()
   const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes: { dirs: [repo, repo3] } })) } }
   const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
   await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
   assert.equal(res.status, 200, JSON.stringify(res.body))
-  assert.deepEqual(calls, [['create', repo3]])
+  assert.deepEqual(calls, [])
   assert.equal(res.body.warning, undefined)
   ctx.dispose()
 })

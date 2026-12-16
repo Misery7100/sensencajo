@@ -70,6 +70,8 @@ window.__ModuleLoader__.load({
       coordinatorPresetLocked: 'The running coordinator keeps the preset it started with.',
       inheritPreset: 'Default preset',
       memoryPath: 'Memory file',
+      projectFolder: 'Project folder',
+      projectFolderHint: 'Its DSH workspace holds the project\'s coordinator and threads.',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
       dirPlaceholder: '/absolute/path/to/repository',
@@ -616,6 +618,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             label: t('coordinatorPresetLabel'), value: form.coordinatorPreset, presets, onChange: (coordinatorPreset) => set({ coordinatorPreset }),
             locked: project.coordinator ? t('coordinatorPresetLocked') : undefined, t,
           }),
+          project.home !== undefined && h(Row, { title: t('projectFolder'), hint: t('projectFolderHint') },
+            h('span', null, project.home)),
           h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
         h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }))

@@ -2,11 +2,11 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, reportText, slugify, writeAtomic } from './store.js'
+import { catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -60,6 +60,23 @@ export function apply(ctx, config) {
   /** The session's current directory, as the working-directory service records it. */
   const cwdOf = (session) => ctx.get('workingDirectory')?.get(session) ?? session.header?.cwd
 
+  /** A project's home folder (0013 row 1), canonical once it exists, as DSH records directories. */
+  const homeOf = (project) => {
+    const home = projectHome(cfg.root, project)
+    try { return realpathSync(home) } catch { return home }
+  }
+
+  /** Make the project's home folder (0013 row 2); every session sensencajo creates for the project starts there. */
+  async function ensureHome(project) {
+    const home = projectHome(cfg.root, project)
+    try {
+      await mkdir(home, { recursive: true })
+    } catch (error) {
+      throw new Error(`project ${project.id} home folder ${home} not created: ${error?.message ?? error}`)
+    }
+    return realpathSync(home)
+  }
+
   async function memoryText(project) {
     let text
     try {
@@ -77,7 +94,7 @@ export function apply(ctx, config) {
   // Memory goes in once per fresh context; a resumed session already holds it in its log.
   ctx.on('agent/created', async ({ agent, source }) => {
     if (!MEMORY_SOURCES.has(source)) return
-    const project = projectForCwd(store.data.projects, cwdOf(agent.session))
+    const project = projectForCwd(store.data.projects, cwdOf(agent.session), homeOf)
     if (project === undefined) return
     try {
       const text = await memoryText(project)
@@ -88,7 +105,8 @@ export function apply(ctx, config) {
   })
 
   /**
-   * Create or reuse DSH's workspace at each folder (0010 row 2); sensencajo never deletes, retitles or reorders one (row 1).
+   * Create or reuse DSH's workspace at each folder: a project's home (0013 row 3); sensencajo never deletes,
+   * retitles or reorders one (0010 row 1).
    * @returns one note per folder whose workspace could not be created.
    */
   async function ensureWorkspaces(dirs) {
@@ -126,6 +144,10 @@ export function apply(ctx, config) {
     if (id === '') throw new Error(`project name "${name}" has no letters or digits`)
     if (store.data.projects[id] !== undefined) throw new Error(`project ${id} already exists`)
     const canonical = checkedDirs(dirs)
+    // Made before the project is stored: a home that cannot exist fails the add and leaves nothing behind.
+    const home = await ensureHome({ id })
+    // Checked again after the await: a concurrent add of the same name may have stored it meanwhile.
+    if (store.data.projects[id] !== undefined) throw new Error(`project ${id} already exists`)
     const now = Date.now()
     // The global defaults are copied, never followed: changing them later leaves this project as it is.
     const defaults = globalDefaults()
@@ -146,7 +168,8 @@ export function apply(ctx, config) {
       updatedAt: now,
     }
     store.save()
-    const notes = await ensureWorkspaces(canonical)
+    // One workspace per project, at its home; its folders get none from sensencajo (0013 row 3).
+    const notes = await ensureWorkspaces([home])
     return {
       text: [`project ${id} added; memory: ${memoryPath(cfg.root, store.data.projects[id])}`, ...notes].join('; '),
       ...(notes.length === 0 ? {} : { warning: notes.join('; ') }),
@@ -222,7 +245,12 @@ export function apply(ctx, config) {
     const canonical = [...new Set(dirs.map((dir) => {
       if (!isAbsolute(dir)) throw new Error(`dir must be absolute: ${dir}`)
       if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`not a directory: ${dir}`)
-      return realpathSync(dir)
+      const real = realpathSync(dir)
+      // Project homes live there; a project folder among them would make projectForCwd ambiguous (0013 §5.5).
+      const homes = join(cfg.root, 'projects')
+      const realHomes = existsSync(homes) ? realpathSync(homes) : homes
+      if (real === realHomes || real.startsWith(realHomes + sep)) throw new Error(`not a project folder: ${dir} is inside sensencajo's data folder ${homes}`)
+      return real
     }))]
     if (canonical.length === 0) throw new Error('a project needs at least one dir')
     return canonical
@@ -238,7 +266,6 @@ export function apply(ctx, config) {
     if (options.name === '') throw new Error('name cannot be empty')
     if (options.memory === '') throw new Error('memory path cannot be empty')
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
-    const addedDirs = dirs?.filter((dir) => !project.dirs.includes(dir)) ?? []
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
     if (options.coordinatorPreset) await ctx.get('agentPresets')?.resolve(options.coordinatorPreset)
@@ -268,16 +295,12 @@ export function apply(ctx, config) {
     store.save()
     const notes = [`project ${id} updated: ${Object.keys(options).join(', ')}`]
     if (options.memory !== undefined) notes.push(`memory is now read from ${memoryPath(cfg.root, project)}, and no file was moved`)
-    const workspaceNotes = await ensureWorkspaces(addedDirs)
-    notes.push(...workspaceNotes)
     let warning
     if (coordinator !== undefined && project.coordinatorSessionId !== undefined) {
       const selected = await selectCoordinatorModel(project, coordinator)
       notes.push(selected.text)
       if (!selected.ok) warning = selected.text
     }
-    // The panel shows only the warning, so a folder left without a workspace is named there too.
-    if (workspaceNotes.length > 0) warning = [warning, ...workspaceNotes].filter(Boolean).join('; ')
     return { text: notes.join('; '), warning }
   }
 
@@ -463,6 +486,7 @@ export function apply(ctx, config) {
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
+    const home = await ensureHome(project)
     const name = `sensencajo/${nextThreadName(store.data.threads, project.id)}`
     const createdAt = Date.now()
     store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, task, createdAt }
@@ -470,9 +494,13 @@ export function apply(ctx, config) {
     try {
       handle = await ctx.agents.create({
         sessionId,
-        meta: { cwd: source, ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
+        meta: { cwd: home, ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
         ...composed,
       })
+      // Born in the project's home, so it joins the project's workspace; moved into its repository before the
+      // worktree is made, which DSH finds from the working directory (0013 row 5). DSH's worktree runtime needs
+      // the working-directory service, so wherever worktrees exists, so does this.
+      await ctx.get('workingDirectory')?.set(handle.agent, source)
       const worktree = await worktrees.create(handle.agent, { name })
       store.data.threads[sessionId] = {
         // A delete that landed while this spawn ran marked the reservation; the record keeps the mark.
@@ -492,7 +520,7 @@ export function apply(ctx, config) {
     }
     store.save()
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
-    await joinWorkspace(sessionId, source)
+    await joinWorkspace(sessionId, home)
     handle.agent.followup(userMessage(task, 'user'))
     const t = store.data.threads[sessionId]
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})`
@@ -524,11 +552,14 @@ export function apply(ctx, config) {
     project.coordinatorSessionId = sessionId
     project.coordinatorDefaults = defaults
     let handle
+    let home
     try {
       const { preset, ...composed } = await compose(project, defaults, defaults.preset)
+      home = await ensureHome(project)
+      // Born in the project's home and staying there: its writes go through threads (0013 row 4).
       handle = await ctx.agents.create({
         sessionId,
-        meta: { cwd: project.dirs[0], ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
+        meta: { cwd: home, ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
         ...composed,
       })
     } catch (error) {
@@ -542,14 +573,14 @@ export function apply(ctx, config) {
     project.updatedAt = Date.now()
     skipLogged.delete(id)
     store.save()
-    await joinWorkspace(sessionId, project.dirs[0])
+    await joinWorkspace(sessionId, home)
     // Its first turn takes it out of DSH's blank state, so the sidebar shows it (0010 row 18).
     try {
       handle.agent.followup(userMessage(coordinatorBrief(project), 'user'))
     } catch (error) {
       ctx.logger?.warn?.(`sensencajo: brief not sent to coordinator ${sessionId}: ${error?.message ?? error}`)
     }
-    return `coordinator ${sessionId} created for project ${id} in ${project.dirs[0]}; its threads now report to it`
+    return `coordinator ${sessionId} created for project ${id} in ${home}; its threads now report to it`
   }
 
   /** The project `sessionId` coordinates, if any. */
@@ -848,6 +879,7 @@ export function apply(ctx, config) {
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
+      home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
