@@ -1,6 +1,6 @@
 # Spec 0010 — Project lifecycle and DSH workspaces
 
-- **Status:** 🚧 In progress — phases 1–2 built 2026-12-16: sensencajo's sessions join DSH's workspace for their folder (new ones at spawn, older ones at plugin start), and projects can be archived, unarchived and deleted from the command and the panel; live check in DSH's sidebar (§6) pending. Depends on 0001, 0002, 0004, 0008.
+- **Status:** 🚧 In progress — phases 1–3 built 2026-12-16: sensencajo's sessions join DSH's workspace for their folder (new ones at spawn, older ones at plugin start), and projects can be archived, unarchived and deleted from the command and the panel; a card without a coordinator can start one; live check in DSH's sidebar (§6) pending. Depends on 0001, 0002, 0004, 0008.
 - **Scope:** Sessions sensencajo creates join DSH's workspace for their folder, a new
   project creates or reuses a workspace for each of its folders, and a project can be
   archived, unarchived and deleted from the panel as well as the command. Touches

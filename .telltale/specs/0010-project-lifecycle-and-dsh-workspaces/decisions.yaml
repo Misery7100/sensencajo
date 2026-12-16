@@ -177,9 +177,17 @@ decisions:
 - id: 15
   grade: ASSUMED
   text: |-
-    POST /sensencajo/project/coordinator takes { projectId } (a string), refused otherwise with 'body must be { projectId }'; other keys are ignored; it is an owner-only JSON route like the others. It runs the same createCoordinator as '/sensencajo project coordinator <projectId>' with no options, so the coordinator uses the coordinatorDefaults the Settings modal stored, or the project's defaults, and its reply text is the command's. A coordinator started from the panel has no parentSession: it is a top-level session, as a thread started from the panel is.
+    POST /sensencajo/project/coordinator takes { projectId } (a string), refused otherwise with 'body must be { projectId }'; other keys are ignored; it is an owner-only JSON route like the others. It runs the same createCoordinator as '/sensencajo project coordinator <projectId>' with no options: the coordinator runs on the project's stored coordinatorDefaults (copied at project add from the Settings › Sensencajo coordinator default, edited in the Settings modal), and an empty model or preset there inherits DSH's default model and configured default preset, never the project's thread model or preset. Its reply text is the command's. A coordinator started from the panel has no parentSession: it is a top-level session, as a thread started from the panel is.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T14:55:05Z"
+    field: text
+    was: |-
+      POST /sensencajo/project/coordinator takes { projectId } (a string), refused otherwise with 'body must be { projectId }'; other keys are ignored; it is an owner-only JSON route like the others. It runs the same createCoordinator as '/sensencajo project coordinator <projectId>' with no options, so the coordinator uses the coordinatorDefaults the Settings modal stored, or the project's defaults, and its reply text is the command's. A coordinator started from the panel has no parentSession: it is a top-level session, as a thread started from the panel is.
+    why: |-
+      Owner: amend row 15 as built, so the panel button and the command start the same coordinator.
+    from: p3#4
 - id: 16
   grade: ASSUMED
   text: |-
