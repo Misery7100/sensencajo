@@ -107,3 +107,19 @@ entries:
   at: "2026-12-16T15:00:55Z"
   audit: |-
     2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict. Row 1: every recorded thread, removed ones included, is denied session_send_message (index.js:643, at create and at start); wake sends only to the thread's own project's coordinator; a panel-started coordinator is a top-level session with the same tools. Row 2: index.js:692-695 marks the turn reported and flushes before the wake.
+- n: 13
+  decision: 15
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T15:19:40Z"
+  attempt: 1
+  claim: |-
+    Spec 0010 row 18 (phase 4) sends a new coordinator a role brief as its first user message, which this row rules out: the owner's live check found a coordinator that never ran a turn stays hidden from DSH's sidebar and opens as an empty composer, and the owner chose a brief over a blank coordinator.
+  evidence: index.js:537
+  action: departed
+  proposal: |-
+    ASSUMED: every thread recorded for a project reports to its coordinator, whoever spawned it; the coordinator session runs in the project's first dir with no worktree. At creation it gets one role brief as its first user message (0010 row 18); beyond that it has its tools' descriptions and the reports.
+  options:
+  - |-
+    no brief: the coordinator stays blank and hidden from the sidebar until its first report or prompt
+  lean: the brief, as the owner chose

@@ -1,0 +1,32 @@
+# telltale: the log of phase 4 of spec 0010: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 10
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-16T15:12:58Z"
+  plan: |-
+    Files: index.js: compose's setup takes (agentCtx, agent) and, when the wanted model is not empty, calls agent.model.select(selection) before mounting the preset (row 17); createCoordinator keeps the handle agents.create returns and, after joinWorkspace, sends coordinatorBrief(project) with followup as a 'user' message (row 18). test/sensencajo.test.js: fakes of agents.create that run setup with an agent whose model.select records; the route test checks the coordinator's recorded selection and its brief, the spawn test checks a thread's recorded selection and that an empty model records nothing. Unsettled: none load-bearing. The brief goes after save and joinWorkspace, so a failed followup cannot undo the coordinator; a followup failure is logged as a warning, not thrown.
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T15:14:02Z"
+  attempt: 1
+  claim: |-
+    Phase 4 changes compose's setup and createCoordinator only; workspaces are still reached only through joinWorkspace (create, then attach the session sensencajo created); nothing deletes, retitles or reorders one or calls archiveAllSessions.
+  evidence: "`timeout 100 node --test --test-timeout=8000 test/` ℹ pass 25 ℹ fail 0"
+  action: decided
+- n: 3
+  at: "2026-12-16T15:14:02Z"
+  note: |-
+    Against 0001's LOCKED rows: the recorded selection is DSH's own 'model/selection' event, appended through agent.model.select, not a new event type (0001 row 2); the model recorded is the one compose already checked against modelController.catalog() (0001 row 7). The brief is a 'user' message through agent.followup, as a thread's task is. Found in the owner's live check of P3: DSH's picker (dsh-client-ui-model-selection directory.ts: projected.next ?? catalog default) and DSH's blankness (dsh-session-query list-metadata.ts: blank until turn/start). A coordinator created before P4 has no recorded model and no brief; the owner picks its model once in DSH's picker, which records it.
+- n: 4
+  at: "2026-12-16T15:19:40Z"
+  note: |-
+    Review findings: (1) 0002 row 15's 'no role briefing' contradicts row 18: logged in 0002 p0 with a proposal. (2) 0001 row 4's weakest mechanism: the brief must start a turn, so it uses followup; logged in 0001 p0 with a proposal. (3) the brief follows joinWorkspace whether or not the attach succeeded or a registry exists; a failed attach is a warning and the session still works, so the brief still goes. (4) a failed send is a warning and the coordinator stays created, as plan p4#1 said. (5) project memory, injected on agent/created, precedes the brief: the brief is the first prompt, not the first message; both land in the first turn. (6) the Settings modal's inherit on a live coordinator records today's default (0007 row 8): DSH has no way to clear a recorded selection, so a coordinator once recorded cannot follow the default again; accepted, not phase 4's change. (7) no backfill for sessions created before phase 4: p4#3. (8) coordinatorBrief is no longer exported; the test checks the literal text. (9) the panel route test now checks that a thread on its project's own model records it.
+- n: 5
+  at: "2026-12-16T15:19:40Z"
+  review: |-
+    9 findings: 2 fixed (8 export dropped, 9 thread model tested), 2 logged as proposals on other specs' rows (1: 0002 p0, 2: 0001 p0), 5 settled in the note (3-7: p4#4)

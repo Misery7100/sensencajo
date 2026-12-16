@@ -362,7 +362,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
       id: sessionId,
       status: 'idle',
       session: { id: sessionId },
-      model: { current: () => undefined },
+      model: { current: () => undefined, select: (selection) => { agent.recorded = selection } },
       followups: [],
       storedAtWake: [],
       followup(m) {
@@ -388,6 +388,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
       create: async (options) => {
         created.push(options)
         const agent = newAgent(options.sessionId)
+        await options.setup?.({}, agent)
         await ctx.listeners['agent/created']({ agent, source: 'startup' })
         return { agent, dispose: async () => {} }
       },
@@ -422,6 +423,17 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
   assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append']], 'only the coordinator gets the tools')
+  // Its first message is the brief, as a user prompt; on the default model it records no selection.
+  const briefed = live.get(coordinator.sessionId)
+  assert.equal(briefed.followups.length, 1)
+  assert.equal(briefed.followups[0].source.kind, 'user')
+  assert.equal(briefed.followups[0].content[0].text, `You are the coordinator of the sensencajo project Shop (id shop), in ${api}, ${web}. `
+    + "Threads do the project's work: each is its own session in a git worktree. Start one with the sensencajo_spawn_thread tool. "
+    + 'When a thread ends a turn, its report arrives here; decide what comes next: a follow-up thread, a note to the owner, or nothing. '
+    + 'Save lasting facts about the project with sensencajo_memory_append. Now reply in one line that you are ready, and wait for the owner or a report.')
+  assert.equal(briefed.recorded, undefined)
+  briefed.followups.length = 0
+  briefed.storedAtWake.length = 0
 
   // The memory tool appends one dated line to the project's memory.
   const memoryTool = registered[1][1]
@@ -1004,7 +1016,9 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
       get: () => undefined,
       create: async (options) => {
         created.push(options)
-        return { agent: { id: options.sessionId, followup: (m) => followups.push(m) }, dispose: async () => {} }
+        const agent = { id: options.sessionId, followup: (m) => followups.push(m), model: { select: (selection) => { options.recorded = selection } } }
+        await options.setup?.({}, agent)
+        return { agent, dispose: async () => {} }
       },
     },
     agentPresets: { resolve: async (id) => ({ id: id ?? 'configured-default' }), mount: async () => {} },
@@ -1041,6 +1055,7 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   const started = await post('/sensencajo/thread', { projectId: 'dot', dir: other, task: ' fix it \n' })
   assert.equal(started[0], 200, started[1].error)
   assert.deepEqual(created[0].meta, { cwd: other, agentPreset: 'plan' }, 'a thread started from the panel has no parent session')
+  assert.deepEqual([created[0].recorded?.provider, created[0].recorded?.model], ['p', 'm1'], 'a thread on its project\'s own model records it')
   assert.equal(followups.length, 1)
   assert.match(JSON.stringify(followups[0]), /fix it/)
 
@@ -1057,6 +1072,9 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.equal(created[1].meta.cwd, repo, 'in the project\'s first folder')
   assert.equal('parentSession' in created[1].meta, false, 'a coordinator started from the panel is a top-level session')
   assert.deepEqual([created[1].agentOptions.provider, created[1].agentOptions.model], ['p', 'm1'], 'on the coordinator model the project stored')
+  assert.deepEqual([created[1].recorded?.provider, created[1].recorded?.model], ['p', 'm1'], 'recorded in the session, so DSH\'s picker shows it')
+  assert.equal(followups.length, 2)
+  assert.match(followups[1].content[0].text, /^You are the coordinator of the sensencajo project Dot \(id dot\)/, 'the brief starts its first turn')
   const after = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(after.projects[0].coordinator?.sessionId, made.text.split(' ')[1])
   assert.match((await post(coordinator, { projectId: 'dot' }))[1].text, /already has coordinator/, 'a second click creates nothing')
@@ -1444,9 +1462,10 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
         created.push(options)
         const agent = {
           id: options.sessionId, followup: () => {}, session: { id: options.sessionId, header: {} },
+          model: { select: (selection) => { options.recorded = selection } },
           ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([options.sessionId, tool]); return () => { tool.gone = true } }, restrict: () => () => {} } },
         }
-        await options.setup?.({})
+        await options.setup?.({}, agent)
         await ctx.listeners['agent/created']({ agent, source: 'startup' })
         return { agent, dispose: async () => {} }
       },
@@ -1478,12 +1497,14 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   await spawn({})
   assert.equal(created.at(-1).meta.agentPreset, 'implement')
   assert.equal(created.at(-1).agentOptions.model, 'cheap', 'the project model inherits the default')
+  assert.equal(created.at(-1).recorded, undefined, 'a session on the default model records no selection, so it follows the default')
 
   // Routed: this thread on review-loop and the strong model; the project keeps its values.
   await spawn({ preset: 'review-loop', provider: 'p', model: 'strong' })
   assert.equal(created.at(-1).meta.agentPreset, 'review-loop')
   assert.equal(mounted.at(-1), 'review-loop', 'the routed preset is the one mounted')
   assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'strong', reasoningEffort: undefined })
+  assert.deepEqual(created.at(-1).recorded, { provider: 'p', model: 'strong', reasoningEffort: undefined }, 'a routed model is recorded in the session, where DSH\'s picker reads it')
   assert.match((await run('project list')).text, /preset=implement model=inherit$/, 'routing never edits the project')
   await spawn({ preset: 'review-loop', provider: '', model: '' })
   assert.equal(created.at(-1).agentOptions.model, 'cheap', 'empty provider and model are unset')

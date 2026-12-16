@@ -37,6 +37,16 @@ const SPAWN_TOOL = 'sensencajo_spawn_thread'
 const MEMORY_TOOL = 'sensencajo_memory_append'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
+/** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
+function coordinatorBrief(project) {
+  return `You are the coordinator of the sensencajo project ${project.name} (id ${project.id}), in ${project.dirs.join(', ')}. `
+    + "Threads do the project's work: each is its own session in a git worktree. "
+    + `Start one with the ${SPAWN_TOOL} tool. `
+    + 'When a thread ends a turn, its report arrives here; decide what comes next: a follow-up thread, a note to the owner, or nothing. '
+    + `Save lasting facts about the project with ${MEMORY_TOOL}. `
+    + 'Now reply in one line that you are ready, and wait for the owner or a report.'
+}
+
 /** A frozen user-role message, the shape agent.inject() and agent.followup() take. */
 function userMessage(text, kind) {
   return Object.freeze({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind } })
@@ -412,8 +422,10 @@ export function apply(ctx, config) {
     return {
       ...(agentOptions === undefined ? {} : { agentOptions }),
       preset,
-      setup: async (agentCtx) => {
+      setup: async (agentCtx, agent) => {
         installModelSelection?.(agentCtx)
+        // Recorded in the session, where DSH's model picker reads it and a resume finds it; never saved as DSH's default (0010 row 17).
+        if (wanted.model !== '') agent.model.select(agentOptions)
         if (preset !== undefined) await presets.mount(agentCtx, preset)
       },
     }
@@ -500,9 +512,10 @@ export function apply(ctx, config) {
     const sessionId = `session-${randomUUID()}`
     project.coordinatorSessionId = sessionId
     project.coordinatorDefaults = defaults
+    let handle
     try {
       const { preset, ...composed } = await compose(project, defaults, defaults.preset)
-      await ctx.agents.create({
+      handle = await ctx.agents.create({
         sessionId,
         meta: { cwd: project.dirs[0], ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
         ...composed,
@@ -519,6 +532,12 @@ export function apply(ctx, config) {
     skipLogged.delete(id)
     store.save()
     await joinWorkspace(sessionId, project.dirs[0])
+    // Its first turn takes it out of DSH's blank state, so the sidebar shows it (0010 row 18).
+    try {
+      handle.agent.followup(userMessage(coordinatorBrief(project), 'user'))
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: brief not sent to coordinator ${sessionId}: ${error?.message ?? error}`)
+    }
     return `coordinator ${sessionId} created for project ${id} in ${project.dirs[0]}; its threads now report to it`
   }
 
