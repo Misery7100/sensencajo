@@ -875,7 +875,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   }
   try {
     const templates = {
-      threadSummary: '{threads}, {working} working, {idle} idle', archived: 'archived {count}', summary: '{projects} {threads} {working}w',
+      threadSummary: '{threads}, {working} working, {idle} idle', archivedList: 'archived {count}', summary: '{projects} {threads} {working}w',
       threads: '{n} threads', threadsOne: '{n} thread', projects: '{n}p', projectsOne: '{n}p one',
     }
     const t = (key) => templates[key] ?? key
@@ -1298,4 +1298,101 @@ test('thread lifecycle: resolve reopens on the next turn; archive goes through D
   const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads
   assert.deepEqual([saved[a].state, saved[g].state, saved[b].state], [undefined, 'resolved', undefined], 'only resolved is stored; archived is not')
   assert.ok(saved[b].worktree, 'an archived thread keeps its record')
+})
+
+test('panel: Resolve and Archive on thread rows, a confirm dialog that reports what the cleanup did, and archived rows say whether the worktree was kept', async () => {
+  const runtime = hookRuntime()
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const registered = {}
+  const ctx = {
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    uiWorkspace: { openSession: () => {} },
+  }
+  mod.factory(() => runtime.React).apply(ctx)
+  const thread = (sessionId, task, state, extra = {}) => ({ sessionId, task, state, live: true, branch: `sensencajo/${sessionId}`, ...extra })
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/dot'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    coordinator: { sessionId: 'c1', state: 'idle', live: true },
+    threads: [
+      thread('s1', 'busy', 'working'), thread('s2', 'quiet', 'idle'), thread('s3', 'done', 'resolved'),
+      thread('s4', 'dirty', 'archived', { worktreeKept: true }), thread('s5', 'clean', 'archived', { worktreeKept: false }),
+    ],
+  }
+  const posted = []
+  let refuse = false
+  const saved = [globalThis.fetch, globalThis.document]
+  globalThis.document = { activeElement: null }
+  globalThis.fetch = async (url, init) => {
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, projects: [project] })
+    posted.push([url, JSON.parse(init.body)])
+    if (refuse) return reply(400, { error: refuse })
+    // The archive lands: the next poll shows the thread archived, so its row loses its actions.
+    if (url === '/sensencajo/thread/archive') project.threads.find((x) => x.sessionId === JSON.parse(init.body).sessionId).state = 'archived'
+    return reply(200, { ok: true, text: 'thread archived; worktree kept at /w/x; it has uncommitted changes' })
+  }
+  try {
+    const texts = {
+      resolveOf: 'Resolve {task}', archiveOf: 'Archive {task}', resolveFailed: 'Not resolved: {reason}',
+      archiveConfirm: 'Archive {task}? branch {branch} kept', archivedList: 'Archived ({count})',
+    }
+    const t = (key) => texts[key] ?? key
+    const props = { ...registered.main.options.inject(), t }
+    const Page = registered.main.component
+    runtime.render(Page, props)
+    await settle()
+    let tree = runtime.render(Page, props)
+    for (const toggle of nodes(tree).filter((n) => n.props.className === 'sensencajo-toggle')) toggle.props.onClick()
+    tree = runtime.render(Page, props)
+    const labels = () => nodes(tree).map((n) => n.props['aria-label']).filter((l) => /^(Resolve|Archive) /.test(l ?? ''))
+    assert.deepEqual(labels(), ['Archive busy', 'Resolve quiet', 'Archive quiet', 'Archive done'],
+      'no actions on the coordinator or archived rows; no Resolve while working or once resolved')
+    const metaOf = (task) => textOf(nodes(nodes(tree).find((n) => n.props['aria-label'] === task)).find((n) => n.props.className === 'sensencajo-meta'))
+    assert.ok(metaOf('dirty').startsWith('archived worktreeKept'), metaOf('dirty'))
+    assert.ok(metaOf('clean').startsWith('archived worktreeRemoved'), metaOf('clean'))
+
+    // Resolve posts the session id; a refusal shows on the row.
+    const click = async (label) => { await nodes(tree).find((n) => n.props['aria-label'] === label).props.onClick(); await settle(); tree = runtime.render(Page, props) }
+    await click('Resolve quiet')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/thread/resolve', { sessionId: 's2' }])
+    refuse = 'thread s2 is working; resolve it once its turn ends'
+    await click('Resolve quiet')
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert')), 'Not resolved: thread s2 is working; resolve it once its turn ends')
+    refuse = false
+
+    // Archive a working thread: the confirm text, Stop and archive, then the host's report with a Close button.
+    await click('Archive busy')
+    const dialog = () => nodes(tree).find((n) => n.props.role === 'dialog')
+    assert.ok(textOf(dialog()).includes('Archive busy? branch sensencajo/s1 kept'))
+    const buttons = () => nodes(dialog()).filter((n) => n.type === 'button' && n.props.className !== 'sensencajo-modal-close').map(textOf)
+    assert.deepEqual(buttons(), ['cancel', 'stopAndArchive', 'archive'])
+    await nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'stopAndArchive').props.onClick()
+    await settle()
+    tree = runtime.render(Page, props)
+    await settle()
+    tree = runtime.render(Page, props)
+    assert.deepEqual(posted.at(-1), ['/sensencajo/thread/archive', { sessionId: 's1', stop: true }])
+    assert.ok(!labels().includes('Archive busy'), 'the reload shows the thread archived, without actions')
+    assert.equal(textOf(nodes(dialog()).find((n) => n.props.role === 'status')), 'thread archived; worktree kept at /w/x; it has uncommitted changes', 'the report outlives the row\'s actions')
+    assert.deepEqual(buttons(), ['done'])
+    nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'done').props.onClick()
+    tree = runtime.render(Page, props)
+    assert.equal(dialog(), undefined)
+
+    // An idle thread has no Stop and archive until DSH refuses it (a job or schedule the panel cannot see); Archive asks DSH not to stop anything.
+    await click('Archive quiet')
+    assert.deepEqual(buttons(), ['cancel', 'archive'])
+    refuse = 'thread s2 is still working (job); add stop to stop it and archive'
+    await nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'archive').props.onClick()
+    tree = runtime.render(Page, props)
+    assert.deepEqual(posted.at(-1), ['/sensencajo/thread/archive', { sessionId: 's2', stop: false }])
+    assert.deepEqual(buttons(), ['cancel', 'stopAndArchive', 'archive'], 'a refusal offers the stop')
+  } finally {
+    runtime.unmount()
+    globalThis.fetch = saved[0]
+    globalThis.document = saved[1]
+  }
 })

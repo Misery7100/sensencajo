@@ -24,6 +24,20 @@ window.__ModuleLoader__.load({
       copyIdOf: 'Copy the session ID of {task}',
       copied: 'Copied',
       copyFailed: 'Copy failed',
+      resolved: 'resolved',
+      archived: 'archived',
+      worktreeRemoved: 'worktree removed',
+      worktreeKept: 'worktree kept',
+      resolve: 'Resolve',
+      resolveOf: 'Resolve {task}',
+      resolveFailed: 'Not resolved: {reason}',
+      archive: 'Archive',
+      archiveOf: 'Archive {task}',
+      archiveTitle: 'Archive thread',
+      archiveConfirm: 'Archive {task}? Its worktree is removed if it has no uncommitted changes; the branch {branch} is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.',
+      archiving: 'Archiving…',
+      stopAndArchive: 'Stop and archive',
+      done: 'Close',
       newThread: 'New thread',
       newThreadIn: 'New thread in {name}',
       dirLabel: 'Directory',
@@ -71,7 +85,7 @@ window.__ModuleLoader__.load({
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
       threadSummary: '{threads} · {working} working · {idle} idle',
       threadList: 'Threads',
-      archived: 'Archived ({count})',
+      archivedList: 'Archived ({count})',
     }
 
     // Controls copy their host primitive (@deepseek-ai/dsh-client-ui-primitives/src/client), named under sensencajo-
@@ -108,6 +122,7 @@ window.__ModuleLoader__.load({
 .sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
 @keyframes sensencajo-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .sensencajo-dot[data-state="working"] { animation: none; } }
+.sensencajo-thread > .sensencajo-failed { margin: 0 8px; font-size: 12px; }
 .sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 .sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -612,9 +627,49 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return h(Button, { size: 'sm', 'aria-label': fill(t('copyIdOf'), { task }), onClick: copy }, t(outcome ?? 'copyId'))
     }
 
-    /** One session: a button named by its task that opens it in DSH, and a Copy ID action beside it. */
-    function Thread({ thread, openSession, t }) {
+    /** Confirm an archive: what DSH's cleanup will do, then the host's report of what it did. */
+    function ArchiveModal({ thread, onClose, onSaved, t }) {
+      const [state, save] = useSave('/sensencajo/thread/archive')
+      const [report, setReport] = React.useState(undefined)
+      const archive = (stop) => async () => {
+        const reply = await save({ sessionId: thread.sessionId, stop })
+        if (reply === undefined) return
+        onSaved()
+        // Kept open so the reason a worktree was kept is read.
+        setReport(reply.text)
+      }
+      const footer = report !== undefined
+        ? [h(Button, { key: 'done', variant: 'primary', onClick: onClose }, t('done'))]
+        : [
+            state.error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
+            h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
+            // DSH also refuses a busy job or schedule, which the panel cannot see, so a refusal offers the stop too.
+            (thread.state === 'working' || state.error !== undefined) && h(Button, { key: 'stop', variant: 'outline', disabled: state.saving, onClick: archive(true) }, t('stopAndArchive')),
+            h(Button, { key: 'archive', variant: 'primary', disabled: state.saving, onClick: archive(false) }, state.saving ? t('archiving') : t('archive')),
+          ]
+      return h(Modal, { title: t('archiveTitle'), onClose, footer, t },
+        report !== undefined
+          ? h('p', { className: 'sensencajo-note', role: 'status' }, report)
+          : h('p', { className: 'sensencajo-note' }, fill(t('archiveConfirm'), { task: thread.task, branch: thread.branch })))
+    }
+
+    /** Resolve and Archive for a thread that is not archived; Resolve only while it is open and not working. */
+    function CloseActions({ thread, reload, onArchive, t }) {
+      const [state, save] = useSave('/sensencajo/thread/resolve')
+      const resolve = async () => { if (await save({ sessionId: thread.sessionId }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('resolveFailed'), { reason: state.error })),
+        thread.state !== 'resolved' && thread.state !== 'working' && h(Button, {
+          key: 'resolve', size: 'sm', 'aria-label': fill(t('resolveOf'), { task: thread.task }), disabled: state.saving, onClick: resolve,
+        }, t('resolve')),
+        h(Button, { key: 'archive', size: 'sm', 'aria-label': fill(t('archiveOf'), { task: thread.task }), 'aria-haspopup': 'dialog', onClick: () => onArchive(thread) }, t('archive')),
+      ]
+    }
+
+    /** One session: a button named by its task that opens it in DSH, Copy ID, and on a thread its close actions. */
+    function Thread({ thread, openSession, reload, onArchive, t }) {
       const meta = [thread.branch, thread.model]
+      if (thread.state === 'archived') meta.unshift(t(thread.worktreeKept ? 'worktreeKept' : 'worktreeRemoved'))
       if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)
       return h('div', { className: 'sensencajo-thread' },
         h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
@@ -623,7 +678,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h('span', { className: 'sensencajo-meta' },
             h('span', { className: 'sensencajo-state', 'data-state': thread.state }, t(thread.state)),
             meta.filter(Boolean).map((m) => h('span', { key: m }, m)))),
-        h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }))
+        h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }),
+        onArchive !== undefined && thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t }))
     }
 
     const ARCHIVED = new Set(['resolved', 'archived'])
@@ -651,12 +707,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 
     function Project({ project, reload, openSession, t }) {
       const [dialog, setDialog] = React.useState(undefined)
+      // The thread being archived, held here: its row loses the actions once the archive lands, and the report must outlive that.
+      const [archiving, setArchiving] = React.useState(undefined)
       // Resolved and archived threads (spec 0004 sets these states) stay out of the counts and the main list.
       const archived = project.threads.filter((thread) => ARCHIVED.has(thread.state))
       const threads = project.threads.filter((thread) => !ARCHIVED.has(thread.state))
       const working = threads.filter((thread) => thread.state === 'working').length
       const close = () => setDialog(undefined)
-      const row = (thread) => h(Thread, { key: thread.sessionId, thread, openSession, t })
+      const row = (thread) => h(Thread, { key: thread.sessionId, thread, openSession, reload, onArchive: setArchiving, t })
       return h('section', { className: 'sensencajo-project' },
         h('div', { className: 'sensencajo-project-head' },
           h('div', { className: 'sensencajo-head-line' },
@@ -673,13 +731,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')))),
         dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, t }),
         dialog === 'thread' && h(NewThreadModal, { project, onClose: close, onSaved: reload, t }),
+        archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t }),
         project.coordinator
-          ? row({ ...project.coordinator, task: t('coordinator') })
+          ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, openSession, t })
           : h('div', { className: 'sensencajo-empty-threads' }, fill(t('noCoordinator'), { id: project.id })),
         threads.length === 0
           ? h('div', { className: 'sensencajo-empty-threads' }, t('noThreads'))
           : h(Collapsible, { label: t('threadList') }, threads.map(row)),
-        archived.length > 0 && h(Collapsible, { label: fill(t('archived'), { count: archived.length }) }, archived.map(row)))
+        archived.length > 0 && h(Collapsible, { label: fill(t('archivedList'), { count: archived.length }) }, archived.map(row)))
     }
 
     function Page({ t, openSession }) {

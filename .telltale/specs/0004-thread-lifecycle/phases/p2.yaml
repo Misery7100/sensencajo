@@ -1,0 +1,93 @@
+# telltale: the log of phase 2 of spec 0004: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 4
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T03:21:59Z"
+  plan: |-
+    Files:
+    - client.js:
+      - Thread takes a 'closable' flag; the coordinator row passes none.
+      - Open thread rows get ghost 'Resolve' and 'Archive' buttons beside Copy ID, shown by the existing hover, focus and touch rule (row 9). Resolve posts { sessionId } to /sensencajo/thread/resolve and reloads; a refusal shows as a row alert.
+      - Archive opens ArchiveModal: the row 9 confirm text, Cancel and Archive, plus 'Stop and archive' while working. It posts { sessionId, stop } to /sensencajo/thread/archive (rows 5 and 10).
+      - Line 2 of an archived row reads 'archived · worktree removed|kept' from worktreeKept (rows 9 and 12).
+      - New EN keys. The collapsible's key 'archived' is renamed 'archivedList', so t('archived') is free as the state label.
+    - test/sensencajo.test.js: buttons per row kind, confirm text, the working variant, the posts, the report shown, line 2, the resolve refusal.
+    Unsettled, decided in build:
+    - Archive also shows on resolved rows (row 9 says open rows).
+    - Resolve is not shown on working rows (follows p1#7).
+    - The archive dialog stays open after success, showing the host's reply with a Close button, so the kept-worktree reason is read.
+    - The collapsible key is renamed (a latent label bug: t('archived') was both the toggle and the state).
+    None load-bearing.
+- n: 2
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:23:06Z"
+  attempt: 1
+  claim: |-
+    Row 9 puts the buttons on open thread rows only, which would leave a resolved thread archivable only from the command; and Resolve on a working row would always be refused (p1#7).
+  evidence: client.js:662
+  action: departed
+  proposal: |-
+    ASSUMED: An open thread row has Resolve and Archive; a working row has Archive only; a resolved row in the collapsed section has Archive only; archived and coordinator rows have neither. The buttons are ghost text buttons beside Copy ID, shown by the same hover, focus and touch rule.
+  options:
+  - |-
+    row 9 as written: no Archive on a resolved row, and a Resolve on a working row that the host refuses
+  lean: "Archive on resolved rows; no Resolve while working"
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:23:06Z"
+  attempt: 1
+  claim: |-
+    Row 9 does not say what the archive dialog does after the host answers, but the reply carries the reason a worktree was kept (row 6), which closing at once would hide.
+  evidence: client.js:638
+  action: departed
+  proposal: |-
+    ASSUMED: After a successful archive, the dialog stays open showing the host's reply (role status) with a single Close button, and the panel reloads behind it; a refusal shows as 'Not saved: <reason>' above Cancel and the archive buttons.
+  options:
+  - |-
+    close at once like New thread: the kept-worktree reason is never shown; the row only reads 'worktree kept'
+  lean: show the reply, then Close
+- n: 4
+  at: "2026-12-16T03:23:06Z"
+  note: |-
+    Fixed a latent label clash: the EN key 'archived' named both the collapsible ('Archived ({count})') and the state text t(thread.state), so an archived row would have read 'Archived ({count})'. The collapsible's key is now 'archivedList' (client.js:88) and 'archived' is the state label; the 0007 panel test's dictionary was renamed with it.
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T03:27:09Z"
+  attempt: 1
+  claim: |-
+    DSH refuses a busy session for a running turn, a job, a subagent or a schedule, but the panel sees only a running turn (state working), so an idle-looking thread with a background job had no way to stop from the dialog.
+  evidence: client.js:647
+  action: departed
+  proposal: |-
+    ASSUMED: The archive dialog offers 'Stop and archive' while the thread is working and after any refusal of Archive, since DSH also refuses for jobs, subagents and schedules the panel cannot see.
+  options:
+  - |-
+    only while working: a thread busy with a job is refused and the dialog offers no stop
+  - |-
+    always offer it: a second button on every archive, even for a thread with nothing running
+  lean: while working or after a refusal
+- n: 6
+  at: "2026-12-16T03:27:09Z"
+  note: |-
+    Review finding 1 fixed: the archive dialog lived inside the row's actions, which unmount once a reload shows the thread archived, so the report (and the reason a worktree was kept) vanished and a poll could close the dialog mid-archive. The dialog is now held by the project card (client.js:734) with a snapshot of the thread; the test marks the thread archived on reload and asserts the report still shows. p2#3 holds as claimed.
+- n: 7
+  at: "2026-12-16T03:27:09Z"
+  note: |-
+    Review findings settled without a row: (5) the archive dialog has the Modal's title 'Archive thread', its header close button, 'Not saved: <reason>' on a refusal and the 'Archiving…' busy label, as every panel dialog does. (6) An archived row's line 2 reads the state and the worktree status first, then the branch, model and tokens the other rows show, spaced by the existing meta gap; row 9's ' · ' names the order, not a separator. (7) A refused Resolve shows 'Not resolved: <reason>' as an alert on the row until the next click; Resolve has no confirm, as it changes nothing on disk. (8) Archive is the primary button; Cancel and Stop and archive are outline. Findings 9–14 are host code logged in p1 (p1#3, p1#6–9).
+- n: 8
+  at: "2026-12-16T03:27:09Z"
+  note: |-
+    Smoke (design §6) still owed: it needs a live DSH. Steps 1–3 work from the command or the panel; step 4 (unarchive from DSH's sidebar, the panel shows the thread open again) is covered by the host test of row 3 but not seen live. Owed together with 0008's live check (p1#11).
+- n: 9
+  at: "2026-12-16T03:27:09Z"
+  review: |-
+    15 findings: 2 fixed (1 dialog lifted to the card, p2#6; 2 stop offered after a refusal, p2#5); 2 already logged (3 and 4, p2#2); 6 already logged in p1 (9-14: p1#3, p1#6-9); 4 settled in a note (5-8, p2#7); 1 owed (15 smoke, p2#8)
