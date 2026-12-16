@@ -91,3 +91,7 @@ entries:
   evidence: |-
     `node --test --test-name-pattern 'coordinator: created' test/` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 9
+  at: "2026-12-16T03:44:54Z"
+  audit: |-
+    2 LOCKED rows: 2 hold (1 hub-and-spoke: reports go only to the thread's own coordinator, an archived coordinator is skipped, threads are denied session_send_message; 2 one wake per turn: lastReportedTurn recorded and flushed before the wake), 0 not built, 0 superseded, 0 contradict

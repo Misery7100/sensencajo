@@ -192,3 +192,7 @@ entries:
   at: "2026-12-16T02:59:04Z"
   audit: |-
     4 LOCKED rows: 3 hold (2, 5, 7), 0 not built, 1 superseded in part (row 9's coordinator by spec 0002; the rest holds), 0 contradict
+- n: 20
+  at: "2026-12-16T03:45:20Z"
+  audit: |-
+    4 LOCKED rows: 3 hold (2, 5, 7), 0 not built, 1 superseded in part (row 9's coordinator by spec 0002; the rest holds), 0 contradict; the 0004 resolve/archive work changed none of these
