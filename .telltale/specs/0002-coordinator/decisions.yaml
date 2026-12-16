@@ -217,10 +217,18 @@ decisions:
 - id: 15
   grade: ASSUMED
   text: |-
-    every thread recorded for a project reports to its coordinator, whoever spawned it; the coordinator session runs in the project's first dir with no worktree and gets no role briefing beyond its tool's description and the reports.
+    every thread recorded for a project reports to its coordinator, whoever spawned it; the coordinator session runs in the project's first dir with no worktree. At creation it gets one role brief as its first user message (0010 row 18); beyond that it has its tools' descriptions and the reports.
   paths:
   - index.js
   from: p1#11
+  history:
+  - at: "2026-12-16T15:29:51Z"
+    field: text
+    was: |-
+      every thread recorded for a project reports to its coordinator, whoever spawned it; the coordinator session runs in the project's first dir with no worktree and gets no role briefing beyond its tool's description and the reports.
+    why: |-
+      Owner: amend row 15 to match the brief chosen in 0010 row 18, so a new coordinator knows its job and shows in the sidebar.
+    from: p0#13
 - id: 16
   grade: ASSUMED
   text: |-
