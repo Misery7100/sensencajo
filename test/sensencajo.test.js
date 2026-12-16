@@ -990,7 +990,12 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults, projects: [project] })
     if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }])
     if (url === '/sensencajo/presets') return reply(200, [{ id: 'plan', name: 'Plan' }])
-    if (url === '/sensencajo/defaults') { posted.push(JSON.parse(init.body)); return reply(200, { ok: true, text: 'defaults updated' }) }
+    if (url === '/sensencajo/defaults') {
+      const body = JSON.parse(init.body)
+      posted.push(body)
+      if (body.changes.prices?.some((p) => p.hit === null)) return reply(400, { error: 'price for p/flash: hit must be a number >= 0' })
+      return reply(200, { ok: true, text: 'defaults updated' })
+    }
     return reply(404, {})
   }
   try {
@@ -1049,28 +1054,42 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     assert.equal(save().props.disabled, true, 'a saved page has nothing left to save')
     assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'status')), 'saved')
 
-    // Prices (0006 row 7): Add price, pick a model, type the numbers; the save posts them as numbers.
+    // Prices (0006 row 7): Add price opens a dialog; its Save posts the whole list, numbers as numbers.
     const byLabel = (label) => nodes(tree).find((n) => n.props['aria-label'] === label)
     const click = (label) => { nodes(tree).find((n) => n.type !== 'input' && textOf(n) === label && typeof n.props.onClick === 'function').props.onClick(); tree = runtime.render(Section, { t }) }
+    assert.ok(textOf(tree).includes('noPrices'))
     click('addPrice')
     pills(tree).at(-1).props.onClick(pillClick)
     tree = runtime.render(Section, { t })
     menuItems(tree).find((n) => textOf(n).includes('p / flash')).props.onClick()
     tree = runtime.render(Section, { t })
-    for (const [field, value] of [['priceHit', '0.003'], ['priceMiss', '0.15'], ['priceOutput', '0.6'], ['pricePeak', '2']]) {
-      byLabel(`${field}: p / flash`).props.onChange({ target: { value } })
+    for (const [label, value] of [['priceHit', '0.003'], ['priceMiss', '0.15'], ['priceOutput', '0.6'], ['priceHours', '22:00-08:00'], ['pricePeak', '0.6']]) {
+      byLabel(label).props.onChange({ target: { value } })
       tree = runtime.render(Section, { t })
     }
-    byLabel('peakHoursLabel').props.onChange({ target: { value: 'Mon-Fri 01:00-04:00' } })
-    tree = runtime.render(Section, { t })
     posted.length = 0
-    await save().props.onClick()
-    assert.deepEqual(posted, [{ changes: { prices: [{ provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 2 }], peakHours: 'Mon-Fri 01:00-04:00' } }])
+    // The dialog's Save: the page's own Save stays disabled, nothing on the page changed.
+    await nodes(tree).find((n) => n.props['data-variant'] === 'primary' && !n.props.disabled).props.onClick()
     tree = runtime.render(Section, { t })
-    click('removePrice')
+    assert.deepEqual(posted, [{ changes: { prices: [{ provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6, hours: '22:00-08:00', peakFactor: 0.6 }] } }])
+    assert.equal(byLabel('priceHit'), undefined, 'the dialog closed')
+    assert.ok(textOf(tree).includes('p / flash') && textOf(tree).includes('priceWindow'), 'the list shows the line and its window')
+    // Edit opens the line's values; the host's refusal shows in the dialog, which stays open.
+    await byLabel('editPriceOf').props.onClick()
+    tree = runtime.render(Section, { t })
+    assert.equal(byLabel('priceHit').props.value, '0.003')
+    byLabel('priceHit').props.onChange({ target: { value: '' } })
+    tree = runtime.render(Section, { t })
+    await nodes(tree).find((n) => n.props['data-variant'] === 'primary' && !n.props.disabled).props.onClick()
+    tree = runtime.render(Section, { t })
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert')), 'saveFailed')
+    assert.equal(posted.at(-1).changes.prices[0].hit, null, 'an emptied field goes as null')
+    click('cancel')
     posted.length = 0
-    await save().props.onClick()
-    assert.deepEqual(posted, [{ changes: { prices: [] } }], 'Remove drops the line')
+    await byLabel('removePriceOf').props.onClick()
+    tree = runtime.render(Section, { t })
+    assert.deepEqual(posted, [{ changes: { prices: [] } }], 'Remove posts the list without the line')
+    assert.ok(textOf(tree).includes('noPrices'))
   } finally {
     runtime.unmount()
     ;[globalThis.fetch, globalThis.document] = saved
@@ -1103,7 +1122,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
   assert.deepEqual((await state()).defaults,
-    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], peakHours: 'Sat 01:00-02:00' })
+    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [] })
   // Prices and peak hours (0006 row 7): each refusal names what is wrong, and leaves the store alone.
   const price = { provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6 }
   for (const [changes, message] of [
@@ -1113,10 +1132,14 @@ test('global defaults: checked like a project, copied into new projects only, ne
     [{ prices: [{ ...price, hit: -1 }] }, /price for p\/flash: hit must be a number >= 0/],
     [{ prices: [{ ...price, output: null }] }, /output must be a number >= 0/],
     [{ prices: [{ ...price, peakFactor: null }] }, /peakFactor must be a number >= 0/],
-    [{ peakHours: 'whenever' }, /peak hours must look like Mon-Fri 01:00-04:00, 06:00-10:00/],
+    [{ prices: [{ ...price, hours: 'whenever' }] }, /price for p\/flash: hours must look like Mon-Fri 01:00-04:00, 06:00-10:00/],
+    [{ peakHours: 'Mon 01:00-02:00' }, /unknown change peakHours/],
   ]) assert.match((await post(changes))[1].error, message, JSON.stringify(changes))
-  assert.equal((await post({ prices: [price], peakHours: ' Mon-Fri 01:00-04:00 ' }))[0], 200)
-  assert.deepEqual([(await state()).defaults.prices, (await state()).defaults.peakHours], [[{ ...price, peakFactor: 1 }], 'Mon-Fri 01:00-04:00'], 'peakFactor defaults to 1; the peak string is trimmed')
+  // A line without hours, as saved before per-line hours, keeps the old global window (0006 row 5).
+  assert.equal((await post({ prices: [price] }))[0], 200)
+  assert.deepEqual((await state()).defaults.prices, [{ ...price, hours: 'Sat 01:00-02:00', peakFactor: 1 }], 'peakFactor defaults to 1; hours default to the old window')
+  assert.equal((await post({ prices: [{ ...price, hours: ' 22:00-08:00 ' }] }))[0], 200)
+  assert.equal((await state()).defaults.prices[0].hours, '22:00-08:00', 'hours are stored trimmed')
   await run(`project add Old ${repo}`)
 
   assert.match((await post({ defaultThreadModel: { provider: 'p', model: 'nope' } }))[1].error, /default thread model model override rejected: unknown model "nope"/)
@@ -1138,7 +1161,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { peakHours: 'Mon-Fri 01:00-04:00', prices: [{ provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
+  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
   const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],
@@ -2843,7 +2866,10 @@ test('usage ledger: each call counted once per model and period, subagents into 
   }
   const addresses = []
   let route
-  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: {},
+  const routes = {}
+  // Only qw/max has a price line with hours: its calls split by them, every other model's are off-peak (0006 row 5).
+  const qwen = { provider: 'qw', model: 'max', hit: 0, miss: 1, output: 1, hours: 'Mon-Fri 01:00-04:00', peakFactor: 2 }
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { prices: [qwen] },
     projects: { dot: { id: 'dot', name: 'Dot', dirs: [repo], preset: '', threadDefaults: { provider: '', model: '' }, coordinatorSessionId: 'hub' } },
     threads: {
       th: { projectId: 'dot', dir: repo, branch: 'b', worktree: '/w/th', task: 't', createdAt: 1 },
@@ -2851,7 +2877,7 @@ test('usage ledger: each call counted once per model and period, subagents into 
     } }))
   const ctx = fakeCtx({
     commands: { register: () => () => {} },
-    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; if (r.path === '/sensencajo/state') route = r; return () => {} } },
     agents: { get: () => undefined },
     sessionController: {
       // Two records a page, read backward from the end, so paging and the stop at the cursor are exercised.
@@ -2872,7 +2898,7 @@ test('usage ledger: each call counted once per model and period, subagents into 
     'ds/pro': { offPeak: { miss: 100, hit: 900, write: 0, out: 10, calls: 1 } },
     'qw/max': { peak: { miss: 50, hit: 0, write: 0, out: 5, calls: 1 } },
   }, 'per model and period; absent cache counts are 0')
-  assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { peak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } } }, 'the coordinator is a root, its ledger on the project')
+  assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { offPeak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } } }, 'the coordinator is a root, its ledger on the project; no hours, no peak')
   assert.equal(data.threads.gone.usage, undefined, 'a removed thread is never caught up')
   assert.deepEqual(data.usageCursors.th, { root: 'th', seq: 3 })
 
@@ -2885,15 +2911,32 @@ test('usage ledger: each call counted once per model and period, subagents into 
   const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
   const [project] = body.projects
   // th: 100 + 900 + 10 + 50 + 5 + kid 20 + 180 + 2 = 1267 tokens, 1080 of 1250 input cached.
-  assert.deepEqual(project.threads.find((t) => t.sessionId === 'th').usage, { total: 1267, cachedShare: 86, unpriced: ['ds/flash', 'ds/pro', 'qw/max'] })
+  assert.deepEqual(project.threads.find((t) => t.sessionId === 'th').usage, { total: 1267, cachedShare: 86, unpriced: ['ds/flash', 'ds/pro'] })
   assert.deepEqual(project.coordinator.usage, { total: 101, cachedShare: 90, unpriced: ['ds/pro'] })
-  assert.deepEqual(project.usage, { total: 1368, cachedShare: 86, unpriced: ['ds/flash', 'ds/pro', 'qw/max'] }, 'the project sums its coordinator and listed threads')
+  assert.deepEqual(project.usage, { total: 1368, cachedShare: 86, unpriced: ['ds/flash', 'ds/pro'] }, 'the project sums its coordinator and listed threads')
+
+  // New hours for ds/pro recount every log from the start (0006 row 11): the Monday call moves to peak, none doubles.
+  const post = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/defaults'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.status
+  }
+  const pro = { provider: 'ds', model: 'pro', hit: 0, miss: 1, output: 1, hours: 'Mon 00:00-24:00', peakFactor: 2 }
+  assert.equal(await post({ prices: [qwen, pro] }), 200)
+  await wait(50)
+  const readsBefore = addresses.length
+  assert.equal(await post({ prices: [qwen, { ...pro, miss: 2 }] }), 200)
+  await wait(50)
+  assert.equal(addresses.length, readsBefore, 'a price change alone recounts nothing')
   assert.equal(project.threads.find((t) => t.sessionId === 'gone'), undefined)
   ctx.dispose()
   await wait(300)
   data = stored()
-  assert.equal(data.threads.th.usage['ds/flash'].offPeak.calls, 1, 'the subagent call is counted once')
-  assert.equal(data.threads.th.usage['ds/pro'].offPeak.calls, 1, 'the second catch-up of the thread added nothing')
+  assert.equal(data.threads.th.usage['ds/flash'].offPeak.calls, 1, 'the subagent call is counted once, read again through its parent')
+  assert.deepEqual(data.threads.th.usage['ds/pro'], { offPeak: { miss: 100, hit: 900, write: 0, out: 10, calls: 1 } }, 'the Saturday call stays off-peak')
+  assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { peak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } } }, 'the Monday call is peak now')
+  assert.equal(data.threads.th.usage['qw/max'].peak.calls, 1)
 })
 
 test('peak hours parse the default grammar and refuse junk (0006 row 5)', () => {
@@ -2904,7 +2947,13 @@ test('peak hours parse the default grammar and refuse junk (0006 row 5)', () => 
   assert.equal(isPeak(Date.UTC(2026, 11, 19, 3), peak), false, 'Saturday is off-peak')
   assert.deepEqual([...parsePeakHours('Sat-Mon 00:00-24:00').days].sort(), [0, 1, 6], 'a day range may wrap the week')
   assert.equal(parsePeakHours('22:00-23:00').days.size, 7, 'no days is every day')
-  for (const junk of ['', 'Mon-Fri', 'Funday 01:00-02:00', '04:00-01:00', '01:00-25:00', '1:00-2:00']) assert.equal(parsePeakHours(junk), undefined, junk)
+  for (const junk of ['', 'Mon-Fri', 'Funday 01:00-02:00', '01:00-25:00', '24:00-02:00', '1:00-2:00']) assert.equal(parsePeakHours(junk), undefined, junk)
+  // A range whose end is not after its start crosses midnight (0006 row 5): Model Studio's 22:00-08:00.
+  const night = parsePeakHours('22:00-08:00')
+  assert.deepEqual([22, 23, 0, 7, 8, 12].map((hour) => isPeak(Date.UTC(2026, 11, 14, hour), night)), [true, true, true, true, false, false])
+  // Days are each minute's own: Mon-Fri 22:00-02:00 covers Monday 01:00 and Friday 23:00, not Saturday 01:00.
+  const weeknights = parsePeakHours('Mon-Fri 22:00-02:00')
+  assert.deepEqual([[14, 1], [18, 23], [19, 1]].map(([day, hour]) => isPeak(Date.UTC(2026, 11, day, hour), weeknights)), [true, true, false])
 })
 
 test('usage cost: priced per bucket with the peak multiplier, or the unpriced models named (0006 rows 8-9)', () => {
@@ -2937,7 +2986,9 @@ test('usage cost reaches the panel state from the stored prices (0006 rows 8-9)'
     agents: { get: () => undefined },
   })
   apply(ctx, { root })
-  const [project] = (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects
+  const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal(body.defaults.prices[0].hours, 'Mon-Fri 01:00-04:00, 06:00-10:00', 'a line stored without hours keeps the old global window (0006 row 5)')
+  const [project] = body.projects
   const byId = Object.fromEntries(project.threads.map((t) => [t.sessionId, t.usage]))
   assert.ok(Math.abs(byId.a.cost - 2.6) < 1e-9, 'off-peak: 1M * 0.6 + 1M * 2')
   assert.deepEqual(byId.b.unpriced, ['qw/max'])

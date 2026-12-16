@@ -254,26 +254,31 @@ export function apply(ctx, config) {
       defaultCoordinatorModel: stored.defaultCoordinatorModel ?? NO_MODEL,
       defaultPreset: stored.defaultPreset ?? '',
       defaultCoordinatorPreset: stored.defaultCoordinatorPreset ?? '',
-      // What the usage figures are priced with (0006 rows 5, 7).
-      prices: stored.prices ?? [],
-      peakHours: stored.peakHours ?? DEFAULT_PEAK_HOURS,
+      // What the usage figures are priced with, each line with its hours (0006 rows 5, 7).
+      prices: storedPrices(),
     }
   }
+
+  /** The stored prices, a line saved before per-line hours taking the old global window (0006 row 5). */
+  const storedPrices = () => (store.data.defaults.prices ?? []).map((price) => ({ ...price, hours: price.hours ?? legacyHours() }))
+  const legacyHours = () => store.data.defaults.peakHours ?? DEFAULT_PEAK_HOURS
+  /** '<provider>/<model>' to its parsed hours, for the lines that have any. */
+  const windowsOf = (prices) => new Map(prices.filter((p) => p.hours !== '').map((p) => [`${p.provider}/${p.model}`, parsePeakHours(p.hours)]))
+  /**
+   * Every line as '<provider>/<model> <hours>': what decides the buckets, so a change of it recounts. A line added or
+   * removed counts even without hours, so buckets folded under the old global window never meet a new multiplier.
+   */
+  const windowsKeys = (prices) => prices.map((p) => `${p.provider}/${p.model} ${p.hours}`)
 
   /** Change the named global defaults, each checked as a project's would be; no project changes. */
   async function setDefaults(changes) {
     if (typeof changes !== 'object' || changes === null) throw new Error('body must be { changes }')
     const before = store.data.defaults
-    // Keys this edit does not know, such as peakHours (0006 row 5), are kept.
+    // Keys this edit does not know are kept.
     const next = { ...store.data.defaults, ...globalDefaults() }
     for (const [key, value] of Object.entries(changes)) {
       if (key === 'prices') {
-        next.prices = checkPrices(value)
-        continue
-      }
-      if (key === 'peakHours') {
-        if (typeof value !== 'string' || parsePeakHours(value) === undefined) throw new Error(`peak hours must look like ${DEFAULT_PEAK_HOURS}`)
-        next.peakHours = value.trim()
+        next.prices = checkPrices(value, legacyHours())
         continue
       }
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
@@ -289,8 +294,11 @@ export function apply(ctx, config) {
       next[key] = pair
     }
     if (store.data.defaults !== before) throw new Error('the defaults changed while this edit was checked; save again')
+    const hours = (prices) => JSON.stringify([...windowsKeys(prices)].sort())
+    const recount = hours(storedPrices()) !== hours(next.prices)
     store.data.defaults = next
     store.save()
+    if (recount) recountUsage()
     return `defaults updated: ${Object.keys(changes).join(', ') || 'nothing'}; existing projects keep their values`
   }
 
@@ -1122,6 +1130,7 @@ export function apply(ctx, config) {
     // DSH reads a subagent's log through its direct parent.
     const address = cursor.parent === undefined ? { kind: 'session', sessionId }
       : { kind: 'subagent', parentSessionId: cursor.parent, childSessionId: sessionId, mode: 'unknown' }
+    const started = generation
     const fresh = []
     let beforeSeq
     for (;;) {
@@ -1134,15 +1143,33 @@ export function apply(ctx, config) {
     // The root may have been removed while the log was read.
     const owner = rootOwner(cursor.root)
     if (fresh.length === 0 || owner === undefined) return
-    const peak = parsePeakHours(store.data.defaults.peakHours) ?? parsePeakHours(DEFAULT_PEAK_HOURS)
+    // A recount started while the log was read: it reads this session again from the start.
+    if (generation !== started) return
+    const windows = windowsOf(storedPrices())
     const ledger = (owner[0][owner[1]] ??= {})
     for (const event of fresh.sort((a, b) => a.seq - b.seq)) {
       if (event.type !== 'assistant/message' || event.data?.usage === undefined) continue
       const source = event.data.message?.source ?? {}
-      foldUsage(ledger, `${source.provider}/${source.model}`, isPeak(event.time, peak) ? 'peak' : 'offPeak', event.data.usage)
+      const model = `${source.provider}/${source.model}`
+      const hours = windows.get(model)
+      foldUsage(ledger, model, hours !== undefined && isPeak(event.time, hours) ? 'peak' : 'offPeak', event.data.usage)
     }
     cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
     store.save()
+  }
+
+  /**
+   * Hours changed: clear every ledger, read every tracked log again from the start (0006 row 11). A fold in flight sees
+   * the generation move and drops what it read.
+   */
+  let generation = 0
+  function recountUsage() {
+    generation += 1
+    for (const thread of Object.values(store.data.threads)) delete thread.usage
+    for (const project of Object.values(store.data.projects)) delete project.coordinatorUsage
+    for (const cursor of Object.values(store.data.usageCursors)) cursor.seq = -1
+    store.save()
+    return Object.keys(store.data.usageCursors).reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
   }
 
   ctx.on('session/event', (session, event) => {

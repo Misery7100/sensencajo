@@ -1,0 +1,50 @@
+# telltale: the log of phase 3 of spec 0006: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 6
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-16T22:57:47Z"
+  plan: |-
+    store.js: parsePeakHours lets a range cross midnight; isPeak follows; checkPrices takes hours ('' none, else parseable; absent filled with the legacy window) (rows 5, 7). index.js: globalDefaults sends each price with its effective hours and no peakHours; setDefaults drops peakHours and recounts when any line's hours change (row 11): clear ledgers, cursors to -1, a generation counter so an in-flight fold drops its result, then catch everything up; foldNew picks each call's window from its model's price line (row 5). client.js: the Settings page loses the peak field and the inline price lines; a Prices group lists one summary line per price with Edit and Remove, and Add price; a dialog edits one line and posts the whole list, showing refusals (row 7). Tests: wrap grammar; window per model at fold; recount on an hours change with calls not doubled; refusals for bad hours; the list, dialog and Remove posting. Unsettled: a range crossing midnight on given days counts by the minute's own day (Mon-Fri 22:00-02:00 does not cover Saturday 01:00).
+- n: 2
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T23:04:58Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say which day a midnight-crossing range counts on, what a posted line without hours gets, or what whitespace or an equal start and end mean.
+  evidence: store.js:94
+  action: departed
+  proposal: |-
+    ASSUMED: Each price line carries hours: an optional day range (Mon..Sun, "A-B" or one day; absent is every day) then comma-separated HH:MM-HH:MM ranges in UTC, end exclusive; a range whose end is not after its start crosses midnight (22:00-08:00), and an equal start and end covers the whole day; days are checked against each minute's own UTC day, so "Mon-Fri 22:00-02:00" covers Monday 01:00 but not Saturday 01:00. Hours are stored trimmed; "" or whitespace means no window. A call folds into its model's peak bucket when its time falls inside the hours of its model's line at fold time, else offPeak; a model with no line or no hours folds as offPeak. A line without hours, stored before this row or posted without the field, takes the old global defaults.peakHours, or "Mon-Fri 01:00-04:00, 06:00-10:00" when unset; the state route serves each line with its hours, so the next save stores them. A POST carrying peakHours is refused as an unknown change.
+  options:
+  - |-
+    count a crossing range on its start day: needs the day before for minutes after midnight
+  lean: "each minute's own day"
+- n: 3
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T23:04:58Z"
+  attempt: 1
+  claim: |-
+    Ledgers folded in P1 and P2 split every model by the old global window; a line later added with no hours recounted nothing, so its multiplier met stale peak buckets.
+  evidence: index.js:271
+  action: departed
+  proposal: |-
+    ASSUMED: A save whose price lines differ from the stored ones in any '<provider>/<model> <hours>' (a line added or removed, or its hours changed) recounts all usage: every ledger is cleared, every usage cursor's seq is set back to -1 keeping its root and parent, and every tracked session is caught up again one after another, in the background after the save answers; meanwhile the panel shows partial figures. A fold already reading when a recount starts drops what it read and leaves its cursor. A save that changes only prices or multipliers recounts nothing (row 8). A replaced coordinator's usage is not refolded, since its session no longer resolves to the project.
+  options:
+  - |-
+    recount only on a change of hours: a line added with no hours multiplies old peak buckets
+  lean: recount on any line change
+- n: 4
+  at: "2026-12-16T23:04:58Z"
+  note: |-
+    Review: 17 findings. The first reviewer was handed a stale p3.diff (the 0015 P3 one; this phase's 'telltale review' had not been run) and read git diff HEAD instead, which is what the regenerated p3.diff holds. Fixed: recount on any added or removed line, not only lines with hours (logged p3#3); tests now cover a refusal inside the dialog, Edit opening a line's values, the minute's-own-day rule, and a line stored without hours served with the old window. Logged: row 5's grammar edges (p3#2), row 11's recount (p3#3). Kept as built: an empty list shows 'No prices yet'; the dialog repeats the hint and gives Hours a placeholder; a model the catalog no longer lists shows as not listed; the dialog's Save waits for a model; Remove posts at once and its refusal shows under Add price; any defaults save stores each line's effective hours (a legacy line migrates on its first save, without a recount since its hours do not change); the generation guard has no race test. Design prose §5.1, §5.3, §8 predate §5.5; §5.4 and §6 still call the report line P3 though §10 makes it P4.
+- n: 5
+  at: "2026-12-16T23:04:58Z"
+  review: |-
+    17 findings: 2 fixed with tests (recount on any line change; dialog refusal, Edit, day rule, legacy line), 2 logged (p3#2, p3#3), 11 kept as built and noted (p3#4), 2 spec prose items for the author

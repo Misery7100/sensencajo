@@ -63,9 +63,10 @@ export const DEFAULT_PEAK_HOURS = 'Mon-Fri 01:00-04:00, 06:00-10:00'
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 /**
- * Peak hours as { days, ranges }: days a Set of UTC weekdays (0 is Sunday), ranges [from, to) in minutes of the UTC day;
- * undefined when `text` does not parse. Grammar: an optional day range ('Mon-Fri' or 'Sat'; absent is every day), then
- * comma-separated HH:MM-HH:MM ranges (0006 row 5).
+ * Hours as { days, ranges }: days a Set of UTC weekdays (0 is Sunday), ranges [from, to) in minutes of the UTC day, a
+ * range whose end is not after its start crossing midnight; undefined when `text` does not parse. Grammar: an optional
+ * day range ('Mon-Fri' or 'Sat'; absent is every day), then comma-separated HH:MM-HH:MM ranges (0006 row 5). Days are
+ * checked against each minute's own day.
  */
 export function parsePeakHours(text) {
   const match = /^\s*(?:([A-Z][a-z]{2})(?:-([A-Z][a-z]{2}))?\s+)?(\S.*)$/.exec(String(text ?? ''))
@@ -83,7 +84,7 @@ export function parsePeakHours(text) {
     const range = /^\s*(\d\d):([0-5]\d)-(\d\d):([0-5]\d)\s*$/.exec(part)
     const start = range && Number(range[1]) * 60 + Number(range[2])
     const end = range && Number(range[3]) * 60 + Number(range[4])
-    if (range === null || !(start < end && end <= 1440)) return undefined
+    if (range === null || start >= 1440 || end > 1440) return undefined
     ranges.push([start, end])
   }
   return { days, ranges }
@@ -93,7 +94,7 @@ export function parsePeakHours(text) {
 export function isPeak(time, peak) {
   const date = new Date(time)
   const minute = date.getUTCHours() * 60 + date.getUTCMinutes()
-  return peak.days.has(date.getUTCDay()) && peak.ranges.some(([start, end]) => minute >= start && minute < end)
+  return peak.days.has(date.getUTCDay()) && peak.ranges.some(([start, end]) => (start < end ? minute >= start && minute < end : minute >= start || minute < end))
 }
 
 const tokenCount = (n) => (Number.isFinite(n) && n > 0 ? n : 0)
@@ -129,11 +130,12 @@ export function usageSummary(...ledgers) {
 }
 
 /**
- * Check a price list from Settings: [{ provider, model, hit, miss, output, peakFactor }], USD per 1M tokens, every
- * number >= 0, peakFactor 1 when absent, one entry per provider/model (0006 row 7). Returns the stored list.
+ * Check a price list from Settings: [{ provider, model, hit, miss, output, hours, peakFactor }], USD per 1M tokens, every
+ * number >= 0, peakFactor 1 when absent, hours '' (no window) or parseable and `legacyHours` when absent, one entry per
+ * provider/model (0006 rows 5, 7). Returns the stored list.
  */
-export function checkPrices(list) {
-  if (!Array.isArray(list)) throw new Error('prices must be a list of { provider, model, hit, miss, output, peakFactor }')
+export function checkPrices(list, legacyHours = DEFAULT_PEAK_HOURS) {
+  if (!Array.isArray(list)) throw new Error('prices must be a list of { provider, model, hit, miss, output, hours, peakFactor }')
   const seen = new Set()
   return list.map((entry) => {
     const { provider, model } = entry ?? {}
@@ -141,7 +143,9 @@ export function checkPrices(list) {
     const name = `${provider}/${model}`
     if (seen.has(name)) throw new Error(`two prices for ${name}`)
     seen.add(name)
-    const price = { provider, model }
+    const hours = entry.hours === undefined ? legacyHours : entry.hours
+    if (typeof hours !== 'string' || (hours.trim() !== '' && parsePeakHours(hours) === undefined)) throw new Error(`price for ${name}: hours must look like ${DEFAULT_PEAK_HOURS}`)
+    const price = { provider, model, hours: hours.trim() }
     for (const field of ['hit', 'miss', 'output', 'peakFactor']) {
       // Only an absent multiplier means 1; an emptied field arrives as null and is refused like the others.
       const value = entry[field] === undefined && field === 'peakFactor' ? 1 : entry[field]
