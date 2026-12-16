@@ -1,6 +1,6 @@
 # Spec 0018 — Panel thread sections
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-17: open threads, then Resolved (n), then Kept worktrees (n) only for archived threads whose worktree DSH kept; the hint shows only when nothing is open or resolved. Live check pending.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-17 and checked live by the owner: open threads, then Resolved (n), then Kept worktrees (n) only for archived threads whose worktree DSH kept; the hint shows only when nothing is open or resolved.
 - **Scope:** How a project card lists closed threads. Resolved threads get their own
   collapsed section; archived threads leave the card, except those whose worktree
   DSH kept; the empty-list hint shows only when nothing is open or resolved. Touches
