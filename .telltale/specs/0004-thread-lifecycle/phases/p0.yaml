@@ -1,0 +1,18 @@
+# telltale: the log of spec 0004 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 4
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T03:07:24Z"
+  attempt: 1
+  claim: |-
+    Row 1 was added while drafting; index.js and store.js as they stand run no Git command and remove no file, so no worktree or branch is deleted by sensencajo. No test exercises the row yet; phase 1 adds the archive path and owes a test that it calls only archiveSession.
+  evidence: |-
+    `grep -nE "worktree remove|branch -D|rmSync|rm\(|execFile|spawn\(|child_process" index.js store.js; echo exit=$?` exit=1
+  action: decided
