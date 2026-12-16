@@ -110,3 +110,33 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="client module|settings modal" test/` pass 2 fail 0
   action: decided
+- n: 11
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    0007 p2 hardcodes no model: the global defaults hold catalog pairs chosen in the modal, checked with catalogRejects, and empty means inherit agentDefaultModel
+  evidence: "`node --test test/` pass 17 fail 0"
+  action: decided
+- n: 12
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    0007 p2 adds the defaults modal and collapsible lists inside the same single lazy factory, importing only react
+  evidence: "`node --test test/` pass 17 fail 0"
+  action: decided
+- n: 13
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    0007 p2 adds no session event type: the global defaults live in store.json, not in any session
+  evidence: "`grep -c \"\\.append(\" index.js` 0"
+  action: decided

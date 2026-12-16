@@ -1,0 +1,170 @@
+# telltale: the log of phase 2 of spec 0007: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 7
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T01:54:17Z"
+  plan: |-
+    Phase 2 (design 10, P2): global defaults and the thread summary.
+    Files:
+    - store.js: openStore keeps a defaults object from store.json (format stays 1; an older build drops the key on its next save).
+    - index.js: store.data.defaults { defaultThreadModel: { provider, model }, defaultCoordinatorModel: { provider, model }, defaultPreset } (row 3, design 5.2). project add copies them into a new project's threadDefaults, preset and coordinatorDefaults only where the command names no value; existing projects are never touched (row 3). POST /sensencajo/defaults shares the owner-only JSON body handling of POST /sensencajo/project, validates models with catalogRejects (row 7) and the preset with agentPresets.resolve; GET /sensencajo/state carries defaults.
+    - client.js: a gear in the page header opens a defaults modal that reuses ModelField, PresetField and Modal (row 2, inherit = empty); each project card header shows 'N threads · W working · I idle' (row 5) and a toggle that expands the thread list, collapsed by default; threads in state resolved or archived go under a collapsed Archived section (row 5; no such state exists before 0004).
+    - test/sensencajo.test.js: defaults route and copy-at-creation, no overwrite of existing projects; card summary counts, collapsed list, archived hidden.
+    Unsettled by the spec (logged as reached): defaults are copied at creation rather than inherited live; the value shape of each default model ({ provider, model }, no effort); the coordinator row stays outside the collapsed thread list; no command path for defaults. None load-bearing beyond row 3's wording: ready.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:54:24Z"
+  attempt: 1
+  claim: |-
+    Row 3 says defaults apply to newly created projects and never overwrite existing values, but not whether a project copies them or keeps following them
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:76-79
+  action: departed
+  proposal: |-
+    ASSUMED: project add copies the global defaults into the new project (threadDefaults provider/model, preset, coordinatorDefaults provider/model) wherever the command names no value; a later change to the defaults reaches only projects created after it.
+  options:
+  - |-
+    inherit live: a project with an empty field follows the defaults; changing a default then changes every such project, which row 3 rules out
+  lean: copy at creation
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:54:24Z"
+  attempt: 1
+  claim: |-
+    The design names store.json defaults and its three keys but not the value of each, nor whether the store format changes
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:77-78
+  action: decided
+  proposal: |-
+    ASSUMED: store.json defaults is { defaultThreadModel: { provider, model }, defaultCoordinatorModel: { provider, model }, defaultPreset }, empty strings meaning inherit; it carries no reasoning effort; the store format stays 1, and a build without this phase drops the key on its next save.
+  options:
+  - |-
+    format 2 with a migration: an older build then refuses to start instead of dropping the defaults
+  lean: additive key, format 1
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:54:24Z"
+  attempt: 1
+  claim: The design names no route for reading or saving the global defaults
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:76-77
+  action: decided
+  proposal: |-
+    ASSUMED: GET /sensencajo/state carries defaults; POST /sensencajo/defaults takes { changes } with any of defaultThreadModel { provider, model }, defaultCoordinatorModel { provider, model } and defaultPreset, checked like POST /sensencajo/project (owner only, JSON only, 64 KiB), models against the catalog and the preset against the registry.
+  options:
+  - |-
+    fold defaults into POST /sensencajo/project under a reserved id: one route, but an id that cannot be a project
+  lean: a separate route
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    Row 5 hides resolved and archived threads but does not say whether the card's counts include them, nor where the coordinator row and the expand state live
+  evidence: client.js:364
+  action: departed
+  proposal: |-
+    ASSUMED: the card's 'N threads · W working · I idle' counts only threads outside resolved and archived, which sit under their own collapsed 'Archived (n)' toggle; both lists start collapsed each time the panel opens (the open state is not stored); the coordinator row stays visible outside the thread list.
+  options:
+  - |-
+    count every thread, archived included: the summary then disagrees with the list it opens
+  - |-
+    remember the open state per project in local storage: state to keep for a one-click toggle
+  lean: "count the visible threads; collapse on each open"
+- n: 6
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    project add can name a provider, a model, or both, so copying the default thread model needs a rule for a partial override
+  evidence: index.js:86
+  action: departed
+  proposal: |-
+    ASSUMED: project add copies the default thread model only when it names neither provider= nor model=; naming either takes both from the command, as before.
+  options:
+  - |-
+    fill a missing half from the default: a provider from one source and a model from another can make a pair the catalog lacks
+  lean: all or nothing
+- n: 7
+  at: "2026-12-16T01:57:23Z"
+  note: |-
+    Deliberately not built: a /sensencajo command for the global defaults. The design gives them only the header gear and modal; add a command if a headless host needs them.
+- n: 8
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T02:00:10Z"
+  attempt: 1
+  claim: |-
+    Owner, looking at the live panel: the gear glyph reads as a sun, and an icon alone does not say what it opens
+  evidence: client.js:107-111
+  action: departed
+  proposal: |-
+    ASSUMED: each project card has a 'Settings' button and the page header a 'Global settings' button, each showing the host's settings-outline cog beside its text label; both open their modal as before.
+  options:
+  - "icon only, redrawn as a cog: still unlabelled"
+  lean: cog plus text label, as the owner asked
+- n: 9
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:01:17Z"
+  attempt: 1
+  claim: |-
+    Design 5.4 allows closed threads to be shown under a collapsed archived section or omitted once 0004 sets their state; until 0004 no thread is ever closed, so the choice cannot be tested against real data
+  evidence: client.js:403
+  action: departed
+  proposal: |-
+    ASSUMED: threads whose stored state is resolved or archived show under a collapsed 'Archived (n)' toggle and are never omitted; a card whose threads are all closed shows the no-threads hint above that toggle; 0004 may omit them later.
+  options:
+  - |-
+    omit closed threads entirely: nothing to expand, and a closed thread can no longer be found from the panel
+  lean: keep a collapsed archived section
+- n: 10
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:01:17Z"
+  attempt: 1
+  claim: A project has two presets, but design 5.2 names one defaultPreset
+  evidence: index.js:95
+  action: departed
+  proposal: |-
+    ASSUMED: defaultPreset fills only a new project's thread preset (project.preset); a new project's coordinatorDefaults.preset starts empty, so its coordinator uses the configured default preset.
+  options:
+  - |-
+    apply defaultPreset to the coordinator too: a thread-oriented preset would then run the coordinator
+  lean: thread preset only, as in the settings modal (p1#13)
+- n: 11
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T02:01:17Z"
+  attempt: 1
+  claim: |-
+    project add stores its model options unchecked until a thread spawns, and an effort= named alone now combines with the copied default thread model
+  evidence: index.js:94
+  action: departed
+  proposal: |-
+    ASSUMED: 'project add effort=<id>' without provider= or model= keeps the copied default thread model and stores that effort, unchecked until the next spawn validates the pair, as project add has always stored its options.
+  options:
+  - |-
+    validate project add's model options against the catalog at add time: a new check on a command that never had one
+  lean: unchecked until spawn, as before
+- n: 12
+  at: "2026-12-16T02:01:17Z"
+  review: |-
+    17 findings: 5 fixed (stored resolved/archived state now reaches the panel, summary moved into the card header, page caption counts like the cards, overlapping defaults saves refuse the later one, tests for archived state, thread model/tokens/branch and the inherit option), 4 logged (p2#9-11), 8 already logged (p2#2-5, p1#10, p1#16). Owner request mid-phase: labelled Settings / Global settings buttons with the host cog (p2#8).

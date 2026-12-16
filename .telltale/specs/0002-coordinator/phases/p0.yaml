@@ -49,3 +49,23 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="coordinator: created" test/` pass 1 fail 0
   action: decided
+- n: 5
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    0007 p2 adds defaults and panel layout and no message path between threads
+  evidence: "`node --test test/` pass 17 fail 0"
+  action: decided
+- n: 6
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:57:23Z"
+  attempt: 1
+  claim: |-
+    0007 p2 leaves the wake path alone; the coordinator test still sees one wake per thread turn
+  evidence: "`node --test test/` pass 17 fail 0"
+  action: decided
