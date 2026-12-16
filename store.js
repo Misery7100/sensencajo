@@ -251,11 +251,36 @@ const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quo
  * @param {number} max - longest task and summary, in characters.
  */
 export function reportText(report, summary, max) {
-  const head = ['session', 'project', 'turn', 'reason', 'dir', 'branch']
-    .map((key) => `${key}="${attr(report[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
+  const fields = { ...report, status: reportStatus(summary) }
+  const head = ['session', 'project', 'turn', 'reason', 'status', 'dir', 'branch']
+    .map((key) => `${key}="${attr(fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
     .join(' ')
-  const body = summary?.trim() ? cut(summary.trim(), max, 'summary') : '(the turn produced no assistant text)'
+  const body = summary?.trim() ? cutSummary(summary.trim(), max) : '(the turn produced no assistant text)'
   return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}\n</thread-report>`
+}
+
+/** A summary cut to `max`, keeping its report block whole: the prose before the last Status line is what gives way. */
+function cutSummary(text, max) {
+  const at = text.length > max ? [...text.matchAll(STATUS_LINE)].at(-1)?.index : undefined
+  if (at === undefined) return cut(text, max, 'summary')
+  const block = text.slice(at)
+  const room = max - block.length
+  // A block that alone fills the bound is cut like any summary, so a report never grows past it.
+  if (room <= 0) return cut(block, max, 'summary')
+  const prose = text.slice(0, at).trimEnd()
+  return prose === '' ? block : `${cut(prose, room, 'summary')}\n${block}`
+}
+
+// Tolerates the Markdown a model may wrap the line in: indent, bullet or quote, emphasis, code.
+const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/gim
+
+/**
+ * The status a thread's report block gives: the last `Status:` line's value, or 'unknown' (0015 row 5).
+ * @param {string | undefined} text - the turn's last assistant text.
+ */
+export function reportStatus(text) {
+  const matches = [...String(text ?? '').matchAll(STATUS_LINE)]
+  return matches.length === 0 ? 'unknown' : matches.at(-1)[1].toLowerCase()
 }
 
 /**

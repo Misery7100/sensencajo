@@ -1,0 +1,85 @@
+# telltale: the log of phase 1 of spec 0015: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 15
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T17:41:08Z"
+  plan: |-
+    index.js: coordinatorProtocol(project, cfg) and threadProtocol(project, thread) beside coordinatorBrief (rows 2-4); equip registers the sensencajo-coordinator section with the coordinator tools and the sensencajo-thread section with the thread restriction, removed threads get no section (rows 1, 3); messageTool(project) registered for coordinators (rows 6-7). store.js: reportStatus(text) and reportText gains status after reason (row 5). test/sensencajo.test.js: sections, reportStatus, envelope status, message tool. Unsettled: (a) rows 1 and 3 say agent.ctx.get('systemPrompt')?.section(...); DSH's own per-agent sections go through agent.ctx.inject(['systemPrompt'], (scope) => scope.systemPrompt.section(...)) and dispose the fiber, which is what scopes them to that agent; I take DSH's pattern and log it. (b) P1's sizing clause says 'four' until P2 (design §5.1). Neither is load-bearing.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T17:41:14Z"
+  attempt: 1
+  claim: |-
+    A per-agent prompt section is scoped by registering through the agent's own scope: DSH's plugins call agent.ctx.inject(['systemPrompt'], (scope) => scope.systemPrompt.section(...)) and dispose the returned fiber; agent.ctx.get('systemPrompt') is not shown to scope the registration.
+  evidence: |-
+    `sed -n 61,62p dsh-file-reference-local/src/index.ts`  const fiber = agent.ctx.inject(['systemPrompt'], (scope) => {  scope.systemPrompt.section({
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes 0002 row 15's 'beyond that it has its tools' descriptions and the reports'. equip registers on each coordinator, inside the same agent.ctx.effect as its tools, agent.ctx.inject(['systemPrompt'], (scope) => scope.systemPrompt.section({ name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })) and disposes that fiber with the tools, so a coordinator that already exists receives the section as one system update at its next step; without the systemPrompt service nothing is registered. The brief (0010 row 18) is unchanged.
+  options:
+  - |-
+    agent.ctx.get('systemPrompt')?.section(...): may register in the service's own scope, reaching every agent
+  lean: "agent.ctx.inject, as DSH's plugins do"
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T17:41:34Z"
+  attempt: 1
+  claim: |-
+    Models often format a label line as Markdown, so the row's regex would read '**Status:** done', '- Status: done' or an indented line as unknown and lose the status.
+  evidence: store.js:266
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes 0002 row 3's attribute list. store.js::reportStatus(text) returns the lowercased value of the last line of text matching /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/im (a Status line, optionally indented, bulleted, quoted or in Markdown emphasis or code), or 'unknown' when none does or text is empty. reportText puts status="<value>" after reason in the <thread-report> element; the summary keeps the report block as the thread wrote it.
+  options:
+  - |-
+    the strict regex: bolded or bulleted status lines read as unknown, and P3 then may hold or send them wrongly
+  lean: tolerate Markdown decoration
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:42:23Z"
+  attempt: 1
+  claim: |-
+    The report block ends the summary, and 0002 row 11 cuts a long summary by keeping its first wakeSummaryChars characters, so on any long final message the coordinator would lose exactly the block row 5 says the summary keeps.
+  evidence: store.js:231
+  action: departed
+  proposal: |-
+    ASSUMED: When the turn's last assistant text holds a Status line and is longer than wakeSummaryChars, the report keeps the text from that last Status line to the end whole, and cuts the prose before it to the remaining characters with the usual '[summary cut at N characters]' marker; with no Status line, 0002 row 11's cut applies unchanged.
+  options:
+  - |-
+    keep 0002 row 11's head cut: long reports arrive without their status block
+  - |-
+    keep the tail instead of the head: loses the start of the explanation, and texts without a block change too
+  lean: keep the block whole, cut the prose
+- n: 5
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:48:35Z"
+  attempt: 1
+  claim: |-
+    Row 6 lists the tool's refusals but not what happens without DSH's sessionController service, which the tool needs to reach the thread.
+  evidence: index.js:766
+  action: departed
+  proposal: |-
+    ASSUMED: Coordinators, never threads, get the tool sensencajo_message_thread { thread: session id, text }, registered in equip with the other coordinator tools. It refuses, in this order: 'text must be a non-empty string'; '<thread> is not a thread of project <projectId>' for a thread not recorded for the coordinator's project or removed; 'thread <thread> is archived; unarchive it or start a new thread' for one in workspaceRegistry.archivedSessionIds; 'the sessionController service is unavailable to reach the thread' without that service; then the archive check again after resolving. It delivers through sessionController.resolveAgent(thread) and agent.steer(message), message being a user message with text 'Your coordinator sent a message:\n' + text.trim() and source { kind: 'agent-message', form: 'relay', senderSessionId: the calling coordinator's id, or the project's recorded coordinator when the call names no agent }, and replies 'message sent to thread <thread>'.
+  options:
+  - |-
+    skip the message silently: the coordinator would believe it was delivered
+  lean: refuse with the reason
+- n: 6
+  at: "2026-12-16T17:48:35Z"
+  note: |-
+    Review: 11 findings plus one on existing code. Fixed: the kept report block is now bounded, cut like any summary when it alone fills wakeSummaryChars (amends p1#4's effect, tested); the tool description reads 'open or resolved threads' as §5.3 says; the sizing clause reads 'four at once' as §5.1 says for P1; tests now cover a removed thread's refusal and the sections' disposal on unload. Logged: p1#2 (inject), p1#3 (Markdown status; note that 'Status:' and its value on separate lines now read unknown), p1#4 (kept block), p1#5 (no sessionController; the senderSessionId fallback). Kept as built: coordinatorProtocol(project) takes cfg in P2 when it needs maxOpenThreads; a thread whose project record is gone gets no section, which only happens after the owner deleted the project, when the thread is removed too; equip's existing early return without the tools service also skips the sections, and DSH always mounts tools. Live check of P1 is the owner's, pending.
+- n: 7
+  at: "2026-12-16T17:48:35Z"
+  review: |-
+    11 findings and 1 on existing code: 5 fixed (bounded block, tool description, P1 sizing wording, removed-thread test, disposal test), 4 already logged (p1#2-4) plus 1 logged now (p1#5), 2 kept as built and noted (p1#6), 1 on existing code noted (p1#6)

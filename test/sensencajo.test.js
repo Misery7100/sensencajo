@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
 import { apply } from '../index.js'
-import { catalogRejects, datedLine, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
+import { reportStatus, catalogRejects, datedLine, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'sensencajo-')))
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -71,8 +71,25 @@ test('parseCommand covers every action and rejects junk', () => {
 test('reportText: structured attributes, task, and a summary cut at the bound', () => {
   const report = { sessionId: 's1', projectId: 'dot', turn: 3, reason: 'completed', dir: '/r', branch: 'sensencajo/dot-1', task: 'fix "it"' }
   const text = reportText(report, 'x'.repeat(30), 10)
-  assert.match(text, /^<thread-report session="s1" project="dot" turn="3" reason="completed" dir="\/r" branch="sensencajo\/dot-1">\nTask: fix "it"\n\nx{10}\n\[summary cut at 10 characters\]\n<\/thread-report>$/)
+  assert.match(text, /^<thread-report session="s1" project="dot" turn="3" reason="completed" status="unknown" dir="\/r" branch="sensencajo\/dot-1">\nTask: fix "it"\n\nx{10}\n\[summary cut at 10 characters\]\n<\/thread-report>$/)
   assert.match(reportText(report, '  ', 10), /\(the turn produced no assistant text\)/)
+  // 0015 rows 4-5: the status comes from the block, and a long summary keeps its block whole.
+  const block = '**Status:** done\nChanged: abc123\nDeviations: none\nQuestions: none\nVerified: npm test, 12 passed'
+  const long = reportText(report, `${'y'.repeat(200)}\n${block}`, 120)
+  assert.match(long, /status="done"/)
+  assert.ok(long.endsWith(`\n${block}\n</thread-report>`), long)
+  assert.match(long, /\n\[summary cut at \d+ characters\]\n\*\*Status/)
+  // A block that alone fills the bound is cut like any summary.
+  assert.match(reportText(report, `Status: done\n${'z'.repeat(300)}`, 50), /status="done"[^]*\nStatus: done\nz{37}\n\[summary cut at 50 characters\]\n<\/thread-report>$/)
+})
+
+test('reportStatus reads the last Status line, tolerating Markdown, else unknown', () => {
+  const cases = [
+    ['Status: done', 'done'], ['**Status:** working', 'working'], ['- Status: blocked', 'blocked'], ['  status: QUESTION', 'question'],
+    ['> Status: `done`', 'done'], ['Status: done\nmore\nStatus: blocked', 'blocked'], ['Status: finished', 'unknown'],
+    ['My Status: done', 'unknown'], ['', 'unknown'], [undefined, 'unknown'],
+  ]
+  for (const [text, status] of cases) assert.equal(reportStatus(text), status, JSON.stringify(text))
 })
 
 test('projectForCwd matches the dir itself and its descendants, longest dir first', () => {
@@ -389,6 +406,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   const infos = []
   const registered = []
   const denied = []
+  // Prompt sections registered through each agent's own scope (0015 rows 1, 3).
+  const sections = []
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId,
@@ -403,6 +422,11 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
       },
       ctx: {
         effect: (fn) => fn(),
+        inject: (names, fn) => {
+          assert.deepEqual(names, ['systemPrompt'])
+          fn({ systemPrompt: { section: (section) => sections.push([sessionId, section]) } })
+          return { dispose: () => {} }
+        },
         tools: {
           register: (tool) => { registered.push([sessionId, tool]); return () => {} },
           restrict: (filter) => { denied.push([sessionId, filter.deny]); return () => {} },
@@ -456,7 +480,15 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_message_thread']], 'only the coordinator gets the tools')
+  // Each agent gets its protocol as a section on its own scope: the lone thread first, then the coordinator.
+  assert.deepEqual(sections.map(([id, x]) => [id, x.name, x.order]), [[lone, 'sensencajo-thread', 9500], [coordinator.sessionId, 'sensencajo-coordinator', 9500]])
+  assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
+  assert.match(sections[0][1].text(), /\nStatus: done \| blocked \| question \| working\nChanged: [^\n]*\nDeviations: [^\n]*\nQuestions: [^\n]*\nVerified: /)
+  assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
+  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than four at once/]) {
+    assert.match(sections[1][1].text(), rule)
+  }
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
   const briefed = live.get(coordinator.sessionId)
   assert.equal(briefed.followups.length, 1)
@@ -482,8 +514,10 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 2)
+  assert.equal(registered.length, 3)
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
+  assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
+  assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
 
   // Wake: the turn's last assistant text, once per turn, through the session controller.
   const event = (type, data) => ctx.listeners['session/event']({ id: follow.sessionId }, { type, data })
@@ -498,7 +532,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(resolved, [coordinator.sessionId])
   const report = hub.followups[0]
   assert.equal(report.source.kind, 'sensencajo-report')
-  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n</thread-report>$`))
+  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" status="unknown" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n</thread-report>$`))
   await event('turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'X' } } })
   await wait(0)
   assert.equal(hub.followups.length, 2)
@@ -2068,4 +2102,93 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     [globalThis.fetch, globalThis.document] = saved
     runtime.unmount()
   }
+})
+
+test('message tool: the coordinator steers its own threads; others, removed and archived ones are refused', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const registered = []
+  const sections = []
+  const denied = []
+  const archived = []
+  const retired = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, steers: [],
+      followup: () => {}, steer(m) { this.steers.push(m) },
+      ctx: {
+        effect: (fn) => fn(),
+        inject: (_names, fn) => { fn({ systemPrompt: { section: (x) => sections.push([sessionId, x.name]) } }); return { dispose: () => retired.push(sessionId) } },
+        tools: { register: (tool) => { registered.push([sessionId, tool]); return () => {} }, restrict: (f) => { denied.push([sessionId, f.deny]); return () => {} } },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  let onResolve = () => {}
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => { onResolve(id); return { agent: live.get(id) ?? newAgent(id) } } },
+    workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
+  })
+  apply(ctx, { root })
+  const run = async (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run(`project add Two ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = registered[0][0]
+  const tool = registered.find(([, t]) => t.name === 'sensencajo_message_thread')[1]
+  assert.deepEqual(tool.parameters.required, ['thread', 'text'])
+  const mine = (await run('thread dot first task')).text.split(' ')[1]
+  const theirs = (await run('thread two other task')).text.split(' ')[1]
+  assert.equal(registered.filter(([id]) => id !== hub).length, 0, 'threads get no tools')
+
+  // Delivered into the thread with steer, from the coordinator, as DSH's own relay messages are.
+  assert.equal(await tool.execute({ thread: mine, text: '  rename the flag  ' }, { agent: live.get(hub) }), `message sent to thread ${mine}`)
+  const [message] = live.get(mine).steers
+  assert.equal(message.role, 'user')
+  assert.equal(message.content[0].text, 'Your coordinator sent a message:\nrename the flag')
+  assert.deepEqual(message.source, { kind: 'agent-message', form: 'relay', senderSessionId: hub })
+
+  // Refused, in order: empty text, another project's or an unknown thread, an archived one (also once resumed).
+  await assert.rejects(tool.execute({ thread: mine, text: ' ' }), /^Error: text must be a non-empty string$/)
+  await assert.rejects(tool.execute({ thread: theirs, text: 'x' }), new RegExp(`^Error: ${theirs} is not a thread of project dot$`))
+  await assert.rejects(tool.execute({ thread: 'session-nope', text: 'x' }), /^Error: session-nope is not a thread of project dot$/)
+  archived.push(mine)
+  await assert.rejects(tool.execute({ thread: mine, text: 'x' }), new RegExp(`^Error: thread ${mine} is archived; unarchive it or start a new thread$`))
+  archived.length = 0
+  onResolve = (id) => archived.push(id)
+  await assert.rejects(tool.execute({ thread: mine, text: 'x' }), /is archived; unarchive it/)
+  assert.equal(live.get(mine).steers.length, 1, 'nothing was sent after a refusal')
+  archived.length = 0
+  onResolve = () => {}
+
+  // A resumed thread gets its section again; a removed one keeps its isolation but gets no section.
+  const before = sections.length
+  for (const id of [mine, theirs]) await ctx.listeners['agent/disposed']({ agent: { id } })
+  assert.equal((await run('project rm two')).kind, 'success')
+  for (const id of [mine, theirs]) await ctx.listeners['agent/created']({ agent: live.get(id), source: 'resume' })
+  assert.deepEqual(sections.slice(before), [[mine, 'sensencajo-thread']])
+  assert.deepEqual(denied.slice(-2), [[mine, ['session_send_message']], [theirs, ['session_send_message']]])
+
+  // A thread whose project the owner deleted is removed, and no longer the coordinator's to message.
+  assert.equal((await run('project rm dot')).kind, 'success')
+  await assert.rejects(tool.execute({ thread: mine, text: 'x' }), new RegExp(`^Error: ${mine} is not a thread of project dot$`))
+
+  // Unloading the plugin retires the sections with the tools.
+  retired.length = 0
+  ctx.dispose()
+  assert.deepEqual(retired.sort(), [hub, mine].sort())
 })

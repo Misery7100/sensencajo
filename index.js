@@ -35,6 +35,7 @@ const MEMORY_SOURCES = new Set(['startup', 'clear', 'compact'])
 
 const SPAWN_TOOL = 'sensencajo_spawn_thread'
 const MEMORY_TOOL = 'sensencajo_memory_append'
+const MESSAGE_TOOL = 'sensencajo_message_thread'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -45,6 +46,55 @@ function coordinatorBrief(project) {
     + 'When a thread ends a turn, its report arrives here; decide what comes next: a follow-up thread, a note to the owner, or nothing. '
     + `Save lasting facts about the project with ${MEMORY_TOOL}. `
     + 'Now reply in one line that you are ready, and wait for the owner or a report.'
+}
+
+/** The coordinator's standing protocol, a system prompt section on its own agent (0015 rows 1-2). */
+function coordinatorProtocol(project) {
+  return `You coordinate the sensencajo project ${project.name} for the owner. You plan, delegate and check; you never edit the project's repositories yourself.
+
+Who does what
+- Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
+- Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself.
+- Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than four at once.
+
+Before writers start
+- For anything bigger than a one-thread fix, write a short spec in specs/<slug>.md in your working folder: the goal, acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN, and what is out of scope. Show it to the owner and wait until they settle it.
+
+A thread's task
+- Write it as: goal; context (files, and the spec's absolute path); constraints; definition of done, naming the command that must pass; when to stop and ask. The thread sees only this text and the project memory.
+
+Reports
+- Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
+- done: check the change against the spec with a fresh read-only reviewer subagent told to skip style. Send rework to the same thread with ${MESSAGE_TOOL}, at most two rounds, then ask the owner.
+- question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
+- A task that failed twice goes to the owner, not to a new thread.
+
+Never
+- Push, merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
+- Use Agent Teams or the workflow tool unless the owner asks.
+
+Record lasting decisions and conventions with ${MEMORY_TOOL}, not progress.`
+}
+
+/** A thread's standing duties and the report block that ends its every turn (0015 rows 3-4). */
+function threadProtocol(project, thread) {
+  return `You are a thread of the sensencajo project ${project.name}: a session on branch ${thread.branch} in its own git worktree, working on the task your first message gives. Your project's coordinator reads what you report and may send you messages.
+- Stay inside the task. If it turns out wrong, unclear or bigger than it says, stop and ask rather than guess.
+- You may use subagents for read-only lookups: spawn them, never fork.
+- Commit your work on your branch. Never push, merge or release, and never touch secrets: the owner does that.
+- End every turn with these five lines, last:
+Status: done | blocked | question | working
+Changed: the commits or files, or nothing
+Deviations: where you departed from the task, or none
+Questions: what you need answered, or none
+Verified: the command you ran and its result, or not run
+- Use working when you stop mid-task, for example while subagents run.`
+}
+
+/** Register a system prompt section on one agent's own scope; returns its disposer (0015 row 1). */
+function promptSection(agent, section) {
+  const fiber = agent.ctx.inject?.(['systemPrompt'], (scope) => { scope.systemPrompt.section(section) })
+  return () => { fiber?.dispose?.() }
 }
 
 /** A frozen user-role message, the shape agent.inject() and agent.followup() take. */
@@ -690,6 +740,45 @@ export function apply(ctx, config) {
     }
   }
 
+  /** The coordinator's way back to its own threads, for answers and rework (0015 rows 6-7); hub to spoke only. */
+  function messageTool(project) {
+    return {
+      name: MESSAGE_TOOL,
+      description: `Send a message to one of project ${project.name}'s threads: an answer to its question, or rework after a review. It arrives in the thread's current turn if it is working, or starts a new turn if it is idle. Only this project's open or resolved threads can receive one.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          thread: { type: 'string', description: 'The thread\'s session id, as its <thread-report session="…"> gives it.' },
+          text: { type: 'string', description: 'The message.' },
+        },
+        required: ['thread', 'text'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args, exec) {
+        if (typeof args?.text !== 'string' || args.text.trim() === '') throw new Error('text must be a non-empty string')
+        const id = args.thread
+        const thread = typeof id === 'string' ? store.data.threads[id] : undefined
+        if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
+        const archived = `thread ${id} is archived; unarchive it or start a new thread`
+        if (archivedIds().has(id)) throw new Error(archived)
+        const resolver = ctx.get('sessionController')
+        if (resolver === undefined) throw new Error('the sessionController service is unavailable to reach the thread')
+        const resolved = await resolver.resolveAgent(id)
+        if (resolved.error !== undefined) throw resolved.error
+        // Archived while it was being resumed: DSH's own message tool checks again here too.
+        if (archivedIds().has(id)) throw new Error(archived)
+        resolved.agent.steer(Object.freeze({
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text: `Your coordinator sent a message:\n${args.text.trim()}` }],
+          source: { kind: 'agent-message', form: 'relay', senderSessionId: exec?.agent?.id ?? project.coordinatorSessionId },
+        }))
+        return `message sent to thread ${id}`
+      },
+    }
+  }
+
   // Per-agent registrations live on agent.ctx; their disposers are also kept here, so unloading the plugin removes them.
   const toolDisposers = new Map()
   ctx.effect(() => () => {
@@ -706,6 +795,8 @@ export function apply(ctx, config) {
         const built = JSON.stringify(roster)
         let spawn = agent.ctx.tools.register(spawnTool(project, roster))
         const memory = agent.ctx.tools.register(memoryTool(project))
+        const message = agent.ctx.tools.register(messageTool(project))
+        const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project) })
         let live = true
         loadRoster().then((fresh) => {
           if (!live || JSON.stringify(fresh) === built) return
@@ -716,10 +807,22 @@ export function apply(ctx, config) {
           live = false
           spawn()
           memory()
+          message()
+          prompt()
         }
       }, 'sensencajo: coordinator tools'))
     } else if (store.data.threads[agent.id] !== undefined) {
-      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: ['session_send_message'] }), 'sensencajo: thread isolation'))
+      const thread = store.data.threads[agent.id]
+      toolDisposers.set(agent.id, agent.ctx.effect(() => {
+        const isolation = agent.ctx.tools.restrict({ deny: ['session_send_message'] })
+        // A removed thread keeps its isolation but has no project left to work for (0015 row 3).
+        const project = thread.removedAt === undefined ? store.data.projects[thread.projectId] : undefined
+        const prompt = project === undefined ? () => {} : promptSection(agent, { name: 'sensencajo-thread', order: 9500, text: () => threadProtocol(project, thread) })
+        return () => {
+          isolation()
+          prompt()
+        }
+      }, 'sensencajo: thread isolation'))
     }
   }
   ctx.on('agent/created', ({ agent }) => equip(agent))
