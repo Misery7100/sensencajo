@@ -1,0 +1,265 @@
+# telltale: the log of phase 1 of spec 0007: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 7
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T01:42:34Z"
+  plan: |-
+    Phase 1 (design 10, P1): settings modal, dirs, sidebar label.
+    Files:
+    - index.js: GET /sensencajo/models returns [{ provider, model }] from modelController.catalog() (row 2; 503 when no catalog, so the client falls back to text fields, design 8). GET /sensencajo/presets returns [{ id, name }] from agentPresets.list() for the preset dropdown. POST /sensencajo/project, a webServer handler route (resources take only GET/HEAD) with required auth and a JSON body { id, changes }, maps changes onto editProject (rows 1, 7). editProject gains dirs (absolute, existing, canonical, at least one; removal leaves threads and worktrees, row 6) and a coordinator model (validated through the same modelOptions, row 7; applied to the coordinator session with agent.model.select). createCoordinator overlays command options on stored coordinatorDefaults. panelState adds memory, threadModel and coordinatorModel so the modal opens prefilled.
+    - client.js: title 'Sensencajo' (row 4); a gear on each project card opens a modal (role dialog, focus on open, Tab kept inside, Escape and backdrop close, focus back to the gear) with thread model, coordinator model, preset, memory path and dirs; model and preset dropdowns from the two routes with an empty inherit option (row 2), text fields when the catalog is unavailable; Save posts the changed fields only and reloads the panel state.
+    - test/sensencajo.test.js: routes, dirs validation, coordinator model applied live, client modal render and save payload.
+    Unsettled by the spec (logged as reached): editing the coordinator model departs from 0003 row 9 (ASSUMED, coordinators out of project edit); the preset list needs a route the spec does not name; the spec's modal has no reasoning effort, so a model change clears the stored effort; the POST carries CSRF exposure, which the Connection's Origin and sec-fetch-site checks cover, plus a JSON content-type requirement; the coordinator's cwd and its spawn tool's dir list after dirs change. One load-bearing (the coordinator model): ready.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:54Z"
+  attempt: 1
+  claim: |-
+    Row 1 has the modal edit the coordinator model, but 0003 row 9 keeps coordinators out of project edit and a running coordinator keeps the model its session recorded; agent.model.select() records a new selection on a live session with the existing model/selection event
+  evidence: |-
+    `sed -n 113,116p /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-agent/src/model-selection.ts`   select(selection: Readonly<ModelSelection>): void { / if (sameModelSelection(this.recordedSelection(), selection)) return / this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort)) / }
+  action: departed
+  proposal: |-
+    ASSUMED: the settings modal edits the coordinator model: it is validated like the thread model, stored in coordinatorDefaults (preset kept), and, when the project has a coordinator, selected on its session through sessionController.resolveAgent and agent.model.select; inherit selects the default model current at save time. 'project coordinator' then overlays its options on the stored coordinatorDefaults.
+  options:
+  - |-
+    store coordinatorDefaults only, as 0003 row 9: the field changes nothing while a coordinator exists
+  - |-
+    show the coordinator model read-only once a coordinator exists: no way to change it from the panel
+  lean: store and select it on the live coordinator
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:42:54Z"
+  attempt: 1
+  claim: |-
+    The modal's preset field is a dropdown of presets, but the spec names only the models route; agentPresets.list() returns { id, name, description, order, broken } per preset
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:66-67
+  action: decided
+  proposal: |-
+    ASSUMED: GET /sensencajo/presets returns [{ id, name }] from agentPresets.list(), broken presets left out, for the preset dropdown; it answers 503 when no preset registry is mounted, and the modal then shows a text field.
+  options:
+  - |-
+    add presets to the /sensencajo/models response: one fetch, but the route no longer returns the catalog the spec names
+  lean: a separate presets route
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:42:54Z"
+  attempt: 1
+  claim: |-
+    The modal has no reasoning-effort field, but a stored effort that the newly chosen model lacks would make the save fail with an error the modal cannot fix
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:66-67
+  action: decided
+  proposal: |-
+    ASSUMED: when the modal changes a thread or coordinator model it sends an empty effort, clearing the stored one; the effort stays settable with '/sensencajo project edit <id> effort=<id>'.
+  options:
+  - |-
+    an effort dropdown from the catalog's reasoning efforts: a third field per model
+  lean: clear the effort when the model changes
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:42:54Z"
+  attempt: 1
+  claim: |-
+    POST /sensencajo/project changes state with a cookie-authenticated request; webServer resources take only GET and HEAD, and the Connection refuses a foreign Origin and sec-fetch-site cross-site on every matched route
+  evidence: |-
+    `grep -c 'sec-fetch-site: cross-site' /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-connection/README.md` 1
+  action: decided
+  proposal: |-
+    ASSUMED: POST /sensencajo/project is a webServer handler route with required auth; it accepts only Content-Type application/json and a body of at most 64 KiB, answers { ok, text } or 400 { error }, and relies on the Connection's Origin and sec-fetch-site checks against cross-site requests.
+  options:
+  - "a GET resource with the change in the query: a state change on GET"
+  lean: a JSON POST handler route
+- n: 6
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:54Z"
+  attempt: 1
+  claim: |-
+    Row 6 governs adding and removing dirs but not the last dir, the coordinator's cwd, or the coordinator spawn tool's list of dirs
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:66-67
+  action: departed
+  proposal: |-
+    ASSUMED: the modal saves dirs as one list: each absolute, existing, stored canonical, duplicates dropped, at least one; a removed dir keeps its threads and worktrees; a running coordinator keeps its cwd, and its spawn tool lists the new dirs from its next creation or resume.
+  options:
+  - |-
+    re-register the coordinator's tools on every dirs change: tool churn mid-session for a rare edit
+  lean: "the new dirs reach the tool at the coordinator's next load"
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T01:43:08Z"
+  attempt: 1
+  claim: |-
+    A signed-in Peer is not always the owner: shipped mutating routes such as open-in-app's POST answer 403 unless peer.principal.kind is owner
+  evidence: |-
+    `sed -n 229,233p /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-host-open-in-app/src/index.ts` handler: async (req, res, peer) => { / if (peer?.principal.kind !== 'owner') { / sendJson(res, 403, { code: 'forbidden', message: 'owner access required' })
+  action: decided
+  proposal: |-
+    ASSUMED: POST /sensencajo/project answers 403 to any Peer whose principal is not the owner; the read routes stay open to every signed-in Peer, as /sensencajo/state is.
+  options:
+  - |-
+    any signed-in Peer may edit: a shared viewer could change models and dirs
+  lean: owner only for the POST
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:48:19Z"
+  attempt: 1
+  claim: |-
+    The panel polls every refreshMs while the modal is open, so diffing the form against the polled project would send back, as a change, a field someone else edited after the modal opened
+  evidence: client.js:215
+  action: decided
+  proposal: |-
+    ASSUMED: the settings modal sends only the fields that differ from the project as it was when the modal opened; a field edited elsewhere in the meantime is kept, unless the modal changed it too, and then the save wins.
+  options:
+  - "diff against the latest poll: a concurrent edit is silently reverted"
+  - |-
+    refuse the save when the project changed since opening: safe, but a rename elsewhere blocks a model change here
+  lean: diff against the open-time snapshot
+- n: 9
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    A coordinator that is not loaded runs its recorded model when next resumed, not coordinatorDefaults, so a saved coordinator model reaches it only if the save resumes it
+  evidence: index.js:186
+  action: departed
+  proposal: |-
+    ASSUMED: saving a coordinator model resumes a coordinator that is not loaded, through sessionController.resolveAgent, and selects the model on it; when that fails the store keeps the change, the reply carries a warning, and the modal stays open showing it.
+  options:
+  - |-
+    select only on a loaded coordinator and apply coordinatorDefaults on its next agent/created: no resume, but a second path that selects models
+  lean: resume and select at save
+- n: 10
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    With no model catalog the modal falls back to a text field, but the shared validation refuses every typed model without a catalog, so the fallback can only save inherit
+  evidence: index.js:236
+  action: departed
+  proposal: |-
+    ASSUMED: when the catalog is unavailable the modal's model fields are text fields whose typed models are refused by the host's catalog validation; only inherit (empty) saves until the catalog is back.
+  options:
+  - |-
+    accept a typed model unchecked when there is no catalog: an unknown model is stored and fails at the next spawn, against row 7
+  lean: "keep validation; the fallback saves only inherit"
+- n: 11
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    The design draws each model as a provider dropdown plus a model dropdown, but the catalog lists provider/model pairs, and two independent dropdowns can pick a pair the catalog lacks
+  evidence: client.js:183
+  action: departed
+  proposal: |-
+    ASSUMED: each model field is one dropdown of the catalog's 'provider / model' pairs, with an empty 'Default model' option first and a '(not listed)' option for a stored pair the catalog no longer lists.
+  options:
+  - |-
+    two dropdowns, provider then model filtered by it: two controls per model and an invalid state between picks
+  lean: one dropdown of pairs
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    The modal opens prefilled, but the state the panel reads carried only a model label, not the memory path or the provider/model pairs
+  evidence: index.js:519
+  action: decided
+  proposal: |-
+    ASSUMED: each project in GET /sensencajo/state also carries memory (the stored path), threadModel { provider, model } and coordinatorModel { provider, model }, empty strings meaning inherit.
+  options:
+  - |-
+    a separate GET per project for its settings: a second fetch when the modal opens
+  lean: extend the state
+- n: 13
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    Row 1 names one preset field, but a project holds two presets: project.preset for threads and coordinatorDefaults.preset for the coordinator
+  evidence: client.js:199
+  action: departed
+  proposal: |-
+    ASSUMED: the modal's preset field edits the thread preset (project.preset), with an empty 'Default preset' option; the coordinator's preset is set only by 'project coordinator preset=', and an unknown preset id is refused at save.
+  options:
+  - |-
+    a second dropdown for the coordinator preset: changing it does not change a running coordinator's mounted preset
+  lean: thread preset only
+- n: 14
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    The dir rules row 6 sets for the modal now run through the same helper as 'project add', which therefore also drops duplicate dirs
+  evidence: index.js:82
+  action: departed
+  proposal: |-
+    ASSUMED: 'project add' and the settings modal check dirs alike: each absolute and an existing directory, stored canonical (realpath), duplicates dropped, at least one.
+  options:
+  - "keep project add's own copy of the check: two copies to keep in step"
+  lean: one shared check
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: The design does not say how the modal opens, closes or keeps focus
+  evidence: client.js:142
+  action: decided
+  proposal: |-
+    ASSUMED: the settings modal is a dialog (role dialog, aria-modal) that takes focus on open, keeps Tab inside, closes on Escape, a backdrop click or Cancel without saving, and returns focus to the gear.
+  options:
+  - |-
+    keep edits on close: a half-made edit lingers in a modal the user dismissed
+  lean: close discards
+- n: 16
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T01:53:29Z"
+  attempt: 1
+  claim: |-
+    The spec puts the sidebar label in locale/en.json title, but that file holds only the bundle's meta (meta.title already reads Sensencajo); the panel's strings live in client.js's EN dictionary, whose title the page heading also uses
+  evidence: client.js:8
+  action: departed
+  proposal: |-
+    ASSUMED: the sidebar label and the page heading both read client.js EN.title, 'Sensencajo'; locale/en.json keeps only the bundle meta.
+  options:
+  - |-
+    a separate key so the page heading stays 'Projects': two names for one panel
+  lean: one title
+- n: 17
+  at: "2026-12-16T01:53:33Z"
+  review: |-
+    21 findings: 4 fixed (coordinator warning surfaced in the modal, name dropped from the POST, unknown preset refused at save, tests for the label and for a dir removal keeping its threads), 8 logged (p1#9-16), 9 already logged (p1#2-8, 0003 p0#1)

@@ -27,3 +27,25 @@ entries:
   evidence: |-
     `node --test --test-name-pattern=coordinator test/` ✔ coordinator: created per project, spawns threads by tool, woken once per thread turn (27.52859ms) ℹ pass 1 ℹ fail 0
   action: decided
+- n: 3
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:48:11Z"
+  attempt: 1
+  claim: |-
+    0007 p1 adds settings routes and a modal and no message path: threads still report only to their coordinator and still have session_send_message denied
+  evidence: |-
+    `node --test --test-name-pattern="coordinator: created" test/` pass 1 fail 0
+  action: decided
+- n: 4
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:48:11Z"
+  attempt: 1
+  claim: |-
+    0007 p1 leaves the wake path alone: selecting a coordinator model on save sends no followup, and the coordinator test still sees one wake per thread turn
+  evidence: |-
+    `node --test --test-name-pattern="coordinator: created" test/` pass 1 fail 0
+  action: decided

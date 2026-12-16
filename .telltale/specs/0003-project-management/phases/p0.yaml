@@ -1,0 +1,23 @@
+# telltale: the log of spec 0003 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 3
+phase: 0
+entries:
+- n: 1
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:54Z"
+  attempt: 1
+  claim: |-
+    Spec 0007 row 1 has the settings modal edit the coordinator model, which this row keeps out of project edit; the 0007 build stores coordinatorDefaults and selects the model on the coordinator session (0007 p1#2)
+  evidence: |-
+    .telltale/specs/0007-ui-project-settings-and-panel-polish/design.md:66-67
+  action: departed
+  proposal: |-
+    ASSUMED: the project edit command does not change coordinatorDefaults or the coordinator session; the settings modal of spec 0007 changes the coordinator model, stored in coordinatorDefaults and selected on the coordinator session; replacing or clearing a coordinator waits for a spec that owns coordinator lifecycle.
+  options:
+  - keep the row as written and drop the coordinator field from the modal
+  lean: the modal edits the coordinator model

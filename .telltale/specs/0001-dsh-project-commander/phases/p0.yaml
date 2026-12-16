@@ -78,3 +78,35 @@ entries:
   evidence: |-
     `node --test --test-name-pattern='project edit|model override' test/` ✔ a model override is validated against the live catalog at spawn (3.041266ms) ✔ project edit changes only named fields and refuses an unknown model; memory set/append feed the next session (5.034117ms) ℹ pass 2 ℹ fail 0
   action: decided
+- n: 8
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:48:11Z"
+  attempt: 1
+  claim: |-
+    0007 p1 changes index.js and adds no session event type: the coordinator model change goes through agent.model.select, which appends the existing core model/selection event, and sensencajo itself appends nothing
+  evidence: "`grep -c \"\\.append(\" index.js` 0"
+  action: decided
+- n: 9
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:48:11Z"
+  attempt: 1
+  claim: |-
+    0007 p1 hardcodes no model or provider: the dropdowns list GET /sensencajo/models from modelController.catalog(), inherit stores an empty model, and inherit on the coordinator selects agentDefaultModel.currentSelection() at save time
+  evidence: |-
+    `node --test --test-name-pattern="settings routes|model override" test/` pass 2 fail 0
+  action: decided
+- n: 10
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:48:11Z"
+  attempt: 1
+  claim: |-
+    0007 p1 adds the settings modal inside the same single lazy factory; React still comes only from require('react'), and the modal is hand-built with no other import
+  evidence: |-
+    `node --test --test-name-pattern="client module|settings modal" test/` pass 2 fail 0
+  action: decided
