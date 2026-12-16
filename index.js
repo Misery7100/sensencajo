@@ -182,7 +182,7 @@ export function apply(ctx, config) {
     if (projects.length === 0) return 'no projects'
     return projects.map((p) => {
       const model = p.threadDefaults.model === '' ? 'inherit' : `${p.threadDefaults.provider}/${p.threadDefaults.model}`
-      return `${p.id}  ${p.dirs.join(', ')}  preset=${p.preset || 'default'} model=${model}`
+      return `${p.id}  ${p.dirs.join(', ')}  preset=${p.preset || 'default'} model=${model}${p.archivedAt === undefined ? '' : '  archived'}`
     }).join('\n')
   }
 
@@ -307,11 +307,65 @@ export function apply(ctx, config) {
     return `appended to the memory of ${project.id} at ${file}${over}`
   }
 
+  /**
+   * Forget a project; everything on disk and in DSH stays (0010 row 7). Its thread records are kept, marked removed:
+   * they still deny each thread session_send_message when it resumes (0002 row 1), and still count in branch numbers,
+   * so a project re-added under the same id never reuses a kept branch.
+   */
   function removeProject(id) {
     if (store.data.projects[id] === undefined) throw new Error(`unknown project ${id}`)
     delete store.data.projects[id]
+    const removedAt = new Date().toISOString()
+    for (const thread of Object.values(store.data.threads)) {
+      if (thread.projectId === id && thread.removedAt === undefined) thread.removedAt = removedAt
+    }
     store.save()
-    return `project ${id} removed; its threads' sessions and worktrees are left in place`
+    return `project ${id} removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept`
+  }
+
+  /**
+   * Archive a project after archiving its threads, then its coordinator, one by one in DSH (0010 rows 5-6);
+   * never archiveAllSessions, which would take the owner's other sessions in that folder (row 1).
+   * Unarchive brings its coordinator back, so reports reach it again; finished threads stay archived.
+   */
+  async function archiveProject(id, archived, stop) {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    const registry = ctx.get('workspaceRegistry')
+    const hub = project.coordinatorSessionId
+    if (!archived) {
+      if (project.archivedAt === undefined) return `project ${id} is not archived`
+      // The coordinator first: if DSH refuses, the project stays archived rather than open with a deaf coordinator.
+      const withHub = hub !== undefined && archivedIds().has(hub)
+      if (withHub) await registry.unarchiveSession(hub)
+      delete project.archivedAt
+      project.updatedAt = Date.now()
+      store.save()
+      return withHub ? `project ${id} unarchived, and its coordinator with it` : `project ${id} unarchived`
+    }
+    if (project.archivedAt !== undefined) return `project ${id} was already archived`
+    const done = archivedIds()
+    const sessions = [...Object.keys(store.data.threads).filter((s) => store.data.threads[s].projectId === id && store.data.threads[s].removedAt === undefined), hub]
+      .filter((s) => s !== undefined && !done.has(s))
+    if (sessions.length > 0 && registry === undefined) throw new Error('archiving a project with sessions needs the workspaceRegistry service')
+    let gone = 0
+    for (const [i, sessionId] of sessions.entries()) {
+      try {
+        await registry.archiveSession(sessionId, stop ? { stopActivity: true } : {})
+      } catch (error) {
+        // A session deleted in DSH has nothing left to archive.
+        if (error?.name === 'WorkspaceUnknownSessionError') { gone++; continue }
+        if (!Array.isArray(error?.activity)) throw error
+        const what = sessionId === hub ? 'its coordinator' : `thread ${sessionId}`
+        const before = i === 0 ? '' : `; ${i} of its sessions were archived before it`
+        throw new Error(`project ${id} not archived: ${what} is still working (${[...new Set(error.activity.map((a) => a.kind))].join(', ')}); add stop to stop it and archive${before}`)
+      }
+    }
+    project.archivedAt = new Date().toISOString()
+    project.updatedAt = Date.now()
+    store.save()
+    const count = sessions.length - gone
+    return `project ${id} archived; ${count} ${count === 1 ? 'session' : 'sessions'} archived in DSH${gone === 0 ? '' : `; ${gone} no longer in DSH`}`
   }
 
   /**
@@ -372,6 +426,7 @@ export function apply(ctx, config) {
   async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, via = 'thread' }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
+    if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
@@ -397,6 +452,8 @@ export function apply(ctx, config) {
       })
       const worktree = await worktrees.create(handle.agent, { name })
       store.data.threads[sessionId] = {
+        // A delete that landed while this spawn ran marked the reservation; the record keeps the mark.
+        ...(store.data.threads[sessionId]?.removedAt === undefined ? {} : { removedAt: store.data.threads[sessionId].removedAt }),
         projectId: project.id,
         dir: source,
         branch: worktree.branch,
@@ -424,6 +481,7 @@ export function apply(ctx, config) {
   async function createCoordinator(caller, { id, options }) {
     const project = store.data.projects[id]
     if (project === undefined) throw new Error(`unknown project ${id}`)
+    if (project.archivedAt !== undefined) throw new Error(`project ${id} is archived; unarchive it first`)
     if (project.coordinatorSessionId !== undefined) {
       const ignored = Object.keys(options).length === 0 ? '' : `; ${Object.keys(options).join(', ')} not applied`
       return `project ${id} already has coordinator ${project.coordinatorSessionId}${ignored}`
@@ -485,7 +543,7 @@ export function apply(ctx, config) {
     const attached = new Set(registry.list().flatMap((workspace) => workspace.sessionIds))
     const owned = [
       ...Object.values(store.data.projects).map((p) => p.coordinatorSessionId),
-      ...Object.entries(store.data.threads).filter(([, t]) => store.data.projects[t.projectId] !== undefined).map(([id]) => id),
+      ...Object.entries(store.data.threads).filter(([, t]) => t.removedAt === undefined && store.data.projects[t.projectId] !== undefined).map(([id]) => id),
     ].filter((id) => id !== undefined && !attached.has(id))
     for (const sessionId of owned) {
       // The stored header names the folder DSH checks; a session with none was deleted, and gets no workspace.
@@ -595,7 +653,8 @@ export function apply(ctx, config) {
   const lastText = new Map()
   ctx.on('session/event', (session, event) => {
     const thread = store.data.threads[session.id]
-    if (thread === undefined) return
+    // A thread of a deleted project reports to no one, even if a project with its id is added again (0010 row 8).
+    if (thread === undefined || thread.removedAt !== undefined) return
     if (event.type === 'turn/start') {
       lastText.delete(session.id)
       // A resolved thread that runs again is open again.
@@ -715,6 +774,7 @@ export function apply(ctx, config) {
       case 'project-add': return (await addProject(command)).text
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)
+      case 'project-archive': return archiveProject(command.id, command.archived, command.stop)
       default:
         if (command.error === undefined) return command.usage
         throw new Error(`${command.error}\n${command.usage}`)
@@ -738,7 +798,7 @@ export function apply(ctx, config) {
       }
     }
     const archived = archivedIds()
-    const threads = Object.entries(store.data.threads).map(([sessionId, thread]) => ({
+    const threads = Object.entries(store.data.threads).filter(([, thread]) => thread.removedAt === undefined).map(([sessionId, thread]) => ({
       sessionId,
       projectId: thread.projectId,
       branch: thread.branch,
@@ -757,6 +817,7 @@ export function apply(ctx, config) {
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
+      ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
       coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
@@ -833,6 +894,19 @@ export function apply(ctx, config) {
     return body
   }
 
+  /** `{ projectId, archived, stop? }` from the panel's Archive, Stop and archive, and Unarchive. */
+  function projectArchiveRequest(body) {
+    if (typeof body?.projectId !== 'string' || typeof body.archived !== 'boolean' || (body.stop !== undefined && typeof body.stop !== 'boolean')) {
+      throw new Error('body must be { projectId, archived, stop? }')
+    }
+    return body
+  }
+
+  function projectDeleteRequest(body) {
+    if (typeof body?.projectId !== 'string') throw new Error('body must be { projectId }')
+    return body.projectId
+  }
+
   const BODY_LIMIT = 64 * 1024
 
   /**
@@ -891,6 +965,14 @@ export function apply(ctx, config) {
       kind: 'exact', path: '/sensencajo/thread/resolve', auth: 'required', handler: jsonPost(async (body) => ({ text: resolveThread(resolveRequest(body)) })),
     }), 'sensencajo: thread resolve route')
     ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/project/archive', auth: 'required',
+      handler: jsonPost(async (body) => { const { projectId, archived, stop } = projectArchiveRequest(body); return { text: await archiveProject(projectId, archived, stop === true) } }),
+    }), 'sensencajo: project archive route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/project/delete', auth: 'required',
+      handler: jsonPost(async (body) => ({ text: removeProject(projectDeleteRequest(body)) })),
+    }), 'sensencajo: project delete route')
+    ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/thread/archive', auth: 'required',
       handler: jsonPost(async (body) => { const { sessionId, stop } = archiveRequest(body); return { text: await archiveThread(sessionId, stop === true) } }),
     }), 'sensencajo: thread archive route')
@@ -900,7 +982,7 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
       description: 'Manage sensencajo projects, coordinators and project memory, and spawn, resolve and archive worktree threads',
-      input: { hint: 'project add|list|edit|rm|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>' },
+      input: { hint: 'project add|list|edit|rm|archive|unarchive|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }

@@ -86,6 +86,21 @@ window.__ModuleLoader__.load({
       threadSummary: '{threads} · {working} working · {idle} idle',
       threadList: 'Threads',
       archivedList: 'Archived ({count})',
+      archivedProjects: 'Archived projects ({count})',
+      archiveProject: 'Archive project',
+      unarchiveProject: 'Unarchive project',
+      unarchive: 'Unarchive',
+      unarchiveOf: 'Unarchive {name}',
+      unarchiveFailed: 'Not unarchived: {reason}',
+      archiveProjectTitle: 'Archive {name}',
+      archiveProjectConfirm: 'Archive {name}? Its {sessions} are archived in DSH, which removes clean worktrees and keeps every branch. New threads are refused until you unarchive it.',
+      sessions: '{n} sessions',
+      sessionsOne: '{n} session',
+      deleteProject: 'Delete project',
+      deleteProjectTitle: 'Delete {name}',
+      deleteProjectConfirm: 'Delete {name}? Its sessions, worktrees, branches, memory file and DSH workspaces are kept; only sensencajo forgets the project.',
+      delete: 'Delete',
+      deleting: 'Deleting…',
     }
 
     // Controls copy their host primitive (@deepseek-ai/dsh-client-ui-primitives/src/client), named under sensencajo-
@@ -166,6 +181,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-modal-body { display: flex; flex-direction: column; gap: 20px; min-height: 0; overflow: auto; padding: 0 24px; }
 .sensencajo-modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 24px; }
 .sensencajo-modal-footer > .sensencajo-failed { flex: 1; }
+.sensencajo-footer-start { display: flex; gap: 8px; margin-right: auto; }
+/* Destructive actions: dsh-client-ui-connectors CustomServers.module.css (.danger, .dangerButton). */
+.sensencajo-button[data-danger] { color: var(--dsw-alias-state-error-primary); --dsw-alias-interactive-bg-hover: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
+.sensencajo-button[data-danger][data-variant="outline"] { box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent); }
+.sensencajo-button[data-danger][data-variant="primary"] { --dsw-alias-button-primary-fill: var(--dsw-alias-state-error-primary); --dsw-alias-button-primary-hover: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-primary-foreground); }
 
 /* Settings pages: GeneralSection.module.css (section, group, card) and PermissionRow.module.css (row). */
 .sensencajo-section { display: flex; flex-direction: column; gap: 28px; width: 100%; min-width: 0; padding: 8px 0; color: var(--dsw-alias-label-primary); }
@@ -504,7 +524,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(Button, { size: 'sm', variant: 'outline', onClick: add }, t('addDir'))))
     }
 
-    function SettingsModal({ project: polled, onClose, onSaved, t }) {
+    function SettingsModal({ project: polled, onClose, onSaved, onDialog, t }) {
       // The project as the modal opened: a later poll must not turn an edit made elsewhere into a change of ours.
       const [project] = React.useState(polled)
       const { models, presets } = useChoices()
@@ -522,7 +542,21 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         // A warning (the coordinator kept its model) keeps the dialog open so it is read.
         return reply.warning === undefined ? onClose() : undefined
       }
-      const footer = footerOf({ state, onClose, onSubmit: onSave, idle: t('save'), busy: t('saving'), t })
+      const [unarchiving, unarchive] = useSave('/sensencajo/project/archive')
+      const onUnarchive = async () => {
+        if (await unarchive({ projectId: project.id, archived: false }) === undefined) return
+        onSaved()
+        onClose()
+      }
+      // Archive and Delete open their own confirmation in place of this dialog; Unarchive needs none.
+      const footer = [
+        h('div', { key: 'start', className: 'sensencajo-footer-start' },
+          project.archivedAt === undefined
+            ? h(Button, { variant: 'outline', 'aria-haspopup': 'dialog', onClick: () => onDialog('archive') }, t('archiveProject'))
+            : h(Button, { variant: 'outline', disabled: unarchiving.saving, onClick: onUnarchive }, t('unarchiveProject')),
+          h(Button, { variant: 'outline', 'data-danger': true, 'aria-haspopup': 'dialog', onClick: () => onDialog('delete') }, t('deleteProject'))),
+        ...footerOf({ state: unarchiving.error !== undefined ? unarchiving : state, onClose, onSubmit: onSave, idle: t('save'), busy: t('saving'), t }),
+      ]
       return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, t },
         h(Group, { title: t('models') },
           h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
@@ -655,6 +689,55 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           : h('p', { className: 'sensencajo-note' }, fill(t('archiveConfirm'), { task: thread.task, branch: thread.branch })))
     }
 
+    /** Archive a project and, first, its sessions in DSH; Stop and archive while a thread works or after a refusal (0010 row 6). */
+    function ProjectArchiveModal({ project, onClose, onSaved, t }) {
+      const [state, save] = useSave('/sensencajo/project/archive')
+      const open = project.threads.filter((thread) => thread.state !== 'archived')
+      const archive = (stop) => async () => {
+        if (await save({ projectId: project.id, archived: true, stop }) === undefined) return
+        onSaved()
+        onClose()
+      }
+      const footer = [
+        state.error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
+        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
+        (open.some((thread) => thread.state === 'working') || project.coordinator?.state === 'working' || state.error !== undefined)
+          && h(Button, { key: 'stop', variant: 'outline', disabled: state.saving, onClick: archive(true) }, t('stopAndArchive')),
+        h(Button, { key: 'archive', variant: 'primary', disabled: state.saving, onClick: archive(false) }, state.saving ? t('archiving') : t('archive')),
+      ]
+      return h(Modal, { title: fill(t('archiveProjectTitle'), { name: project.name }), onClose, footer, t },
+        h('p', { className: 'sensencajo-note' }, fill(t('archiveProjectConfirm'), {
+          name: project.name, sessions: plural(t, 'sessions', open.length + (project.coordinator?.state === 'archived' || project.coordinator === undefined ? 0 : 1)),
+        })))
+    }
+
+    /** Forget a project; the dialog says what stays (0010 row 10). */
+    function DeleteProjectModal({ project, onClose, onSaved, t }) {
+      const [state, save] = useSave('/sensencajo/project/delete')
+      const onDelete = async () => {
+        if (await save({ projectId: project.id }) === undefined) return
+        onSaved()
+        onClose()
+      }
+      const footer = [
+        state.error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
+        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
+        h(Button, { key: 'delete', variant: 'primary', 'data-danger': true, disabled: state.saving, onClick: onDelete }, state.saving ? t('deleting') : t('delete')),
+      ]
+      return h(Modal, { title: fill(t('deleteProjectTitle'), { name: project.name }), onClose, footer, t },
+        h('p', { className: 'sensencajo-note' }, fill(t('deleteProjectConfirm'), { name: project.name })))
+    }
+
+    /** An archived card's Unarchive; a refusal shows beside it. */
+    function UnarchiveButton({ project, reload, t }) {
+      const [state, save] = useSave('/sensencajo/project/archive')
+      const onUnarchive = async () => { if (await save({ projectId: project.id, archived: false }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('unarchiveFailed'), { reason: state.error })),
+        h(Button, { key: 'unarchive', size: 'sm', 'aria-label': fill(t('unarchiveOf'), { name: project.name }), disabled: state.saving, onClick: onUnarchive }, t('unarchive')),
+      ]
+    }
+
     /** Resolve and Archive for a thread that is not archived; Resolve only while it is open and not working. */
     function CloseActions({ thread, reload, onArchive, t }) {
       const [state, save] = useSave('/sensencajo/thread/resolve')
@@ -722,7 +805,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h('div', { className: 'sensencajo-head-line' },
             h('span', { className: 'sensencajo-project-name', title: project.name }, project.name),
             h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: plural(t, 'threads', threads.length), working, idle: threads.length - working })),
-            h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread')),
+            // An archived project starts nothing new (0010 row 5): Unarchive takes New thread's place.
+            project.archivedAt === undefined
+              ? h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread'))
+              : h(UnarchiveButton, { project, reload, t }),
             h(Button, {
               size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setDialog('settings'),
             }, h(GearIcon), t('settings'))),
@@ -731,7 +817,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
               shortNames(project.dirs).flatMap((name, i) => [i > 0 && ', ', h('span', { key: project.dirs[i], title: project.dirs[i] }, name)])),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaPreset')), project.preset || t('metaDefault')),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')))),
-        dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, t }),
+        dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
+        dialog === 'archive' && h(ProjectArchiveModal, { project, onClose: close, onSaved: reload, t }),
+        dialog === 'delete' && h(DeleteProjectModal, { project, onClose: close, onSaved: reload, t }),
         dialog === 'thread' && h(NewThreadModal, { project, onClose: close, onSaved: reload, t }),
         archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t }),
         project.coordinator
@@ -746,7 +834,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     function Page({ t, openSession }) {
       const { data, error, loading, reload } = usePanelState()
       const [adding, setAdding] = React.useState(false)
-      const projects = data?.projects ?? []
+      const all = data?.projects ?? []
+      // Archived projects sit in their own collapsed section and stay out of the counts, as archived threads do.
+      const projects = all.filter((p) => p.archivedAt === undefined)
+      const archivedProjects = all.filter((p) => p.archivedAt !== undefined)
       const threads = projects.flatMap((p) => p.threads).filter((thread) => !ARCHIVED.has(thread.state))
       return h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
@@ -759,8 +850,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         })),
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
         loading && !data && !error && h('div', { className: 'sensencajo-note' }, t('loading')),
-        data && projects.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
-        projects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })))
+        data && all.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
+        projects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })),
+        archivedProjects.length > 0 && h(Collapsible, { label: fill(t('archivedProjects'), { count: archivedProjects.length }) },
+          archivedProjects.map((project) => h(Project, { key: project.id, project, reload, openSession, t }))))
     }
 
     return {

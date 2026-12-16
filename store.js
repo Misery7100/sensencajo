@@ -110,6 +110,8 @@ const USAGE = [
   '  /sensencajo project add <name> <dir> [<dir>...] [memory=<path>] [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>] [repos=<owner/repo,...>]',
   '  /sensencajo project list',
   '  /sensencajo project rm <projectId>',
+  '  /sensencajo project archive <projectId> [stop]',
+  '  /sensencajo project unarchive <projectId>',
   '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]',
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo memory set|append <projectId> <text>',
@@ -138,6 +140,13 @@ export function parseCommand(rawInput) {
   if (group === 'project' && verb === 'list' && rest.length === 0) return { action: 'project-list' }
   if (group === 'project' && verb === 'rm') {
     return rest.length === 1 ? { action: 'project-rm', id: rest[0] } : usage('project rm takes one project id')
+  }
+  if (group === 'project' && (verb === 'archive' || verb === 'unarchive')) {
+    const [id, flag, ...extra] = rest
+    if (id === undefined || extra.length > 0 || (flag !== undefined && (verb === 'unarchive' || flag !== 'stop'))) {
+      return usage(verb === 'archive' ? 'project archive takes one project id and an optional stop' : 'project unarchive takes one project id')
+    }
+    return { action: 'project-archive', id, archived: verb === 'archive', stop: flag === 'stop' }
   }
   if (group === 'project' && verb === 'add') {
     const [name, ...args] = rest

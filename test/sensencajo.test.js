@@ -1621,3 +1621,226 @@ test('workspaces: sessions sensencajo creates join DSH\'s workspace at their fol
   assert.equal(res.body.warning, undefined)
   ctx.dispose()
 })
+
+test('project lifecycle: archive archives its sessions one by one, refuses new work, unarchives its coordinator; delete forgets the project and its threads', async () => {
+  assert.deepEqual(parseCommand('project archive dot'), { action: 'project-archive', id: 'dot', archived: true, stop: false })
+  assert.deepEqual(parseCommand('project archive dot stop'), { action: 'project-archive', id: 'dot', archived: true, stop: true })
+  assert.deepEqual(parseCommand('project unarchive dot'), { action: 'project-archive', id: 'dot', archived: false, stop: false })
+  assert.equal(parseCommand('project unarchive dot stop').error, 'project unarchive takes one project id')
+  assert.equal(parseCommand('project archive dot now').error, 'project archive takes one project id and an optional stop')
+
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const created = []
+  const routes = {}
+  const archivedSessionIds = []
+  const archiveCalls = []
+  const unarchived = []
+  let busy
+  let deleted
+  const denied = []
+  const workspaceRegistry = {
+    get archivedSessionIds() { return archivedSessionIds },
+    list: () => [],
+    create: async () => ({ attachSession: async () => {} }),
+    archiveSession: async (id, options) => {
+      archiveCalls.push([id, options])
+      if (id === deleted) throw Object.assign(new Error(`unknown session ${id}`), { name: 'WorkspaceUnknownSessionError' })
+      if (id === busy && !options.stopActivity) throw Object.assign(new Error('busy'), { activity: [{ kind: 'turn' }] })
+      archivedSessionIds.push(id)
+    },
+    unarchiveSession: async (id) => { unarchived.push(id); archivedSessionIds.splice(archivedSessionIds.indexOf(id), 1) },
+    archiveAllSessions: async () => { throw new Error('row 1: never called') },
+  }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = { id: options.sessionId, followup: () => {}, session: { id: options.sessionId, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } } }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    tools: {},
+    // DSH refuses a branch that already exists, as dsh-experimental-worktree does.
+    worktrees: {
+      create: async (_a, { name }) => {
+        if (branches.has(name)) throw new Error(`worktree branch already exists: ${name}`)
+        branches.add(name)
+        return { path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }
+      },
+      cleanupOf: async () => null,
+    },
+    workspaceRegistry,
+  }
+  const branches = new Set()
+  const ctx = fakeCtx(services)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const ok = async (rawInput) => { const r = await run(rawInput); assert.equal(r.kind, 'success', r.text); return r.text }
+  await ok(`project add Dot ${repo}`)
+  await ok('project coordinator dot')
+  const hub = created.at(-1).sessionId
+  await ok('thread dot first')
+  const t1 = created.at(-1).sessionId
+  await ok('thread dot second')
+  const t2 = created.at(-1).sessionId
+
+  // The second thread is working: the first is archived, then the refusal names what to do; the project stays open.
+  busy = t2
+  assert.deepEqual(await run('project archive dot'), { kind: 'error', text: `sensencajo: project dot not archived: thread ${t2} is still working (turn); add stop to stop it and archive; 1 of its sessions were archived before it` })
+  assert.match(await ok('thread dot still open'), /^thread session-/)
+  const t3 = created.at(-1).sessionId
+  archiveCalls.length = 0
+  deleted = t3
+  assert.equal(await ok('project archive dot stop'), 'project dot archived; 2 sessions archived in DSH; 1 no longer in DSH')
+  assert.deepEqual(archiveCalls, [[t2, { stopActivity: true }], [t3, { stopActivity: true }], [hub, { stopActivity: true }]],
+    'threads not yet archived, then the coordinator, one by one; a session deleted in DSH is skipped; never archiveAllSessions')
+  assert.match(await ok('project list'), /^dot .*  archived$/m)
+  assert.ok(![t1].some((id) => archiveCalls.some(([x]) => x === id)), 'an archived session is not archived again')
+
+  // An archived project starts nothing new and says so.
+  assert.deepEqual(await run('thread dot more'), { kind: 'error', text: 'sensencajo: project dot is archived; unarchive it first' })
+  assert.deepEqual(await run('project coordinator dot'), { kind: 'error', text: 'sensencajo: project dot is archived; unarchive it first' })
+  assert.equal(await ok('project archive dot'), 'project dot was already archived')
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects
+  assert.match((await state())[0].archivedAt, /^\d{4}-\d\d-\d\dT/)
+
+  // Unarchive brings the coordinator back; the threads stay archived.
+  assert.equal(await ok('project unarchive dot'), 'project dot unarchived, and its coordinator with it')
+  assert.deepEqual(unarchived, [hub])
+  assert.equal((await state())[0].archivedAt, undefined)
+  assert.equal(await ok('project unarchive dot'), 'project dot is not archived')
+  assert.match(await ok('thread dot after'), /sensencajo\/dot-4 /, 'an unarchived project starts threads again')
+
+  // The routes: archive takes { projectId, archived, stop? }; delete takes { projectId }.
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return [res.status, res.body]
+  }
+  assert.deepEqual(await post('/sensencajo/project/archive', { projectId: 'dot' }), [400, { error: 'body must be { projectId, archived, stop? }' }])
+  assert.deepEqual(await post('/sensencajo/project/delete', {}), [400, { error: 'body must be { projectId }' }])
+
+  // Delete from the panel and from the command forget the project and its threads.
+  await ok(`project add Two ${repo}`)
+  assert.deepEqual(await post('/sensencajo/project/delete', { projectId: 'two' }),
+    [200, { ok: true, text: 'project two removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept' }])
+  assert.equal(await ok('project rm dot'), 'project dot removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept')
+  assert.equal(await ok('project list'), 'no projects')
+
+  // Re-added under the same id: no threads shown, and branch numbers go on, since the old branches are kept.
+  await ok(`project add Dot ${repo}`)
+  assert.deepEqual((await state())[0].threads, [])
+  assert.match(await ok('thread dot fresh'), /sensencajo\/dot-5 /)
+
+  // A deleted project's thread, resumed, is still denied session_send_message (0002 row 1), and reports to no one.
+  const restrict = (rule) => { denied.push(rule); return () => {} }
+  await ctx.listeners['agent/disposed']({ agent: { id: t1 } })
+  await ctx.listeners['agent/created']({ agent: { id: t1, session: { id: t1, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict } } }, source: 'resume' })
+  assert.deepEqual(denied, [{ deny: ['session_send_message'] }])
+  ctx.dispose()
+})
+
+test('panel: Archive, Unarchive and Delete from the Settings modal, and archived projects in a collapsed section', async () => {
+  const runtime = hookRuntime()
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const registered = {}
+  const ctx = {
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    uiWorkspace: { openSession: () => {} },
+  }
+  mod.factory(() => runtime.React).apply(ctx)
+  const base = { dirs: ['/w/dot'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' } }
+  const projects = [
+    { ...base, id: 'dot', name: 'Dot', threads: [{ sessionId: 's1', task: 'busy', state: 'working', live: true, branch: 'b1' }] },
+    { ...base, id: 'old', name: 'Old', archivedAt: '2026-12-01T00:00:00.000Z', threads: [{ sessionId: 's2', task: 'gone', state: 'idle', live: true, branch: 'b2' }] },
+  ]
+  const posted = []
+  let refuse = false
+  const saved = [globalThis.fetch, globalThis.document]
+  globalThis.document = { activeElement: null }
+  globalThis.fetch = async (url, init) => {
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, projects })
+    if (url === '/sensencajo/models' || url === '/sensencajo/presets') return reply(200, [])
+    posted.push([url, JSON.parse(init.body)])
+    if (refuse) return reply(400, { error: refuse })
+    return reply(200, { text: 'ok' })
+  }
+  try {
+    const texts = {
+      settingsOf: 'Settings for {name}', unarchiveOf: 'Unarchive {name}', archivedProjects: 'Archived projects ({count})',
+      archiveProjectConfirm: 'Archive {name}? {sessions}', deleteProjectConfirm: 'Delete {name}? all kept', threads: '{n} threads', threadsOne: '{n} thread',
+      sessions: '{n} sessions', sessionsOne: '{n} session',
+      summary: '{projects} {threads} {working}', projects: '{n} projects', projectsOne: '{n} project', saveFailed: 'Not saved: {reason}',
+    }
+    const t = (key) => texts[key] ?? key
+    const props = { ...registered.main.options.inject(), t }
+    const Page = registered.main.component
+    runtime.render(Page, props)
+    await settle()
+    let tree = runtime.render(Page, props)
+    const find = (pred) => nodes(tree).find(pred)
+    const button = (label) => find((n) => n.type === 'button' && (n.props['aria-label'] === label || textOf(n) === label))
+    const click = async (label) => { await button(label).props.onClick(); await settle(); tree = runtime.render(Page, props); await settle(); tree = runtime.render(Page, props) }
+    assert.equal(textOf(find((n) => n.props.className === 'sensencajo-caption')), '1 project 1 thread 1', 'the archived project stays out of the counts')
+    assert.equal(button('Unarchive Old'), undefined, 'archived projects are collapsed')
+    await click('Archived projects (1)')
+    const cardOf = (name) => nodes(tree).find((n) => n.props.className === 'sensencajo-project' && nodes(n).some((m) => textOf(m) === name && m.props.className === 'sensencajo-project-name'))
+    const cardButtons = (name) => nodes(cardOf(name)).filter((n) => n.type === 'button' && n.props.className === 'sensencajo-button').map((n) => textOf(n).trim())
+    assert.deepEqual(cardButtons('Old'), ['unarchive', 'settings'], 'an archived card offers only Unarchive and Settings')
+    assert.deepEqual(cardButtons('Dot'), ['newThread', 'settings'])
+
+    // Unarchive on the card posts at once.
+    await click('Unarchive Old')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/archive', { projectId: 'old', archived: false }])
+    // So does the Settings modal's Unarchive project, which then closes.
+    await click('Settings for Old')
+    const footerButtons = () => nodes(nodes(find((n) => n.props.role === 'dialog')).find((n) => n.props.className === 'sensencajo-modal-footer')).filter((n) => n.type === 'button').map(textOf)
+    assert.deepEqual(footerButtons(), ['unarchiveProject', 'deleteProject', 'cancel', 'save'])
+    posted.length = 0
+    await click('unarchiveProject')
+    assert.deepEqual(posted, [['/sensencajo/project/archive', { projectId: 'old', archived: false }]])
+    assert.equal(find((n) => n.props.role === 'dialog'), undefined)
+
+    // Settings › Archive project opens the confirmation; a working thread offers Stop and archive.
+    await click('Settings for Dot')
+    const dialog = () => find((n) => n.props.role === 'dialog')
+    const dialogButtons = () => nodes(nodes(dialog()).find((n) => n.props.className === 'sensencajo-modal-footer')).filter((n) => n.type === 'button').map(textOf)
+    assert.deepEqual(dialogButtons(), ['archiveProject', 'deleteProject', 'cancel', 'save'])
+    assert.equal(button('deleteProject').props['data-danger'], true)
+    await click('archiveProject')
+    assert.ok(textOf(dialog()).includes('Archive Dot? 1 session'), 'a project with no coordinator counts only its threads')
+    assert.deepEqual(dialogButtons(), ['cancel', 'stopAndArchive', 'archive'])
+    refuse = 'project dot not archived: thread s1 is still working (turn); add stop to stop it and archive'
+    await click('archive')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/archive', { projectId: 'dot', archived: true, stop: false }])
+    assert.equal(textOf(find((n) => n.props.role === 'alert')), `Not saved: ${refuse}`)
+    refuse = false
+    await click('stopAndArchive')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/archive', { projectId: 'dot', archived: true, stop: true }])
+    assert.equal(dialog(), undefined, 'the dialog closes once archived')
+
+    // Settings › Delete project: the dialog says what is kept; Delete posts the project id.
+    await click('Settings for Dot')
+    await click('deleteProject')
+    assert.ok(textOf(dialog()).includes('Delete Dot? all kept'))
+    assert.deepEqual(dialogButtons(), ['cancel', 'delete'])
+    assert.equal(button('delete').props['data-danger'], true)
+    await click('delete')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/delete', { projectId: 'dot' }])
+    assert.equal(dialog(), undefined)
+  } finally {
+    [globalThis.fetch, globalThis.document] = saved
+    runtime.unmount()
+  }
+})

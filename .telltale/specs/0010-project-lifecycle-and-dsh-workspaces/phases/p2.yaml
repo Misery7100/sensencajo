@@ -1,0 +1,156 @@
+# telltale: the log of phase 2 of spec 0010: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 10
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-16T05:00:08Z"
+  plan: |-
+    Files:
+    - store.js: 'project archive <id> [stop]' and 'project unarchive <id>' (row 9); usage lines.
+    - index.js: archiveProject(id, archived, stop) archives the coordinator and each thread not yet archived with workspaceRegistry.archiveSession one by one (rows 1, 6), then sets archivedAt (row 5); unarchive deletes it. spawnThread and createCoordinator refuse an archived project (row 5). removeProject also drops the project's thread records, with row 7's reply. panelState gives archivedAt. Routes POST /sensencajo/project/archive and /sensencajo/project/delete (row 9).
+    - client.js: the Settings modal footer gets Archive/Unarchive project and a destructive Delete project (row 10); an archive confirmation dialog with Stop and archive (row 6); the delete dialog (row 10); archived projects in a collapsed 'Archived projects (n)' section, their cards with Unarchive and Settings only (row 5). Destructive buttons copy DSH's connector styles (error-coloured outline; error-filled primary).
+    - test/sensencajo.test.js: parser, host archive/unarchive/delete, client sections and dialogs.
+    Unsettled, decided in build:
+    - The archive route and command take an optional stop (row 9 names only projectId and archived), since row 6's Stop and archive needs it.
+    - Unarchive also unarchives the coordinator, so the project's reports reach it again; threads stay archived.
+    - A refusal mid-way leaves the sessions archived before it archived; the project stays unarchived, and a retry skips them.
+    - Without workspaceRegistry, archive is refused only when the project has sessions to archive.
+    - Archived projects are left out of the page caption's counts, as archived threads are.
+    None load-bearing.
+- n: 2
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T05:09:02Z"
+  attempt: 1
+  claim: |-
+    Row 9 gives the archive route { projectId, archived } and the command no stop, but row 6's Stop and archive needs a way to ask DSH to stop a working session.
+  evidence: index.js:885
+  action: departed
+  proposal: |-
+    ASSUMED: POST /sensencajo/project/archive takes { projectId, archived, stop? } (stop a boolean), refused otherwise with 'body must be { projectId, archived, stop? }'; POST /sensencajo/project/delete takes { projectId }, refused otherwise with 'body must be { projectId }'. The command is '/sensencajo project archive <projectId> [stop]' and '/sensencajo project unarchive <projectId>'.
+  options:
+  - |-
+    no stop: a project with a working thread can be archived only after stopping it in DSH
+  lean: an optional stop, as thread archive has
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T05:09:02Z"
+  attempt: 1
+  claim: |-
+    Row 6 does not say in which order the sessions are archived or what a refusal half-way leaves; archiving the coordinator first would drop the reports of threads still running if a later thread refused.
+  evidence: index.js:326
+  action: departed
+  proposal: |-
+    ASSUMED: Archiving a project archives its threads not yet archived, in the order they were created, then its coordinator, each with archiveSession (stopActivity when stop is given). A refusal stops there with 'project <id> not archived: <thread <sessionId>|its coordinator> is still working (<kinds>); add stop to stop it and archive', plus '; <n> of its sessions were archived before it' when some were; those stay archived, the project stays unarchived, and a retry skips them. Without workspaceRegistry, archiving is refused only for a project that has sessions to archive. Archiving an archived project replies 'project <id> was already archived'.
+  options:
+  - |-
+    coordinator first: one refusal later leaves running threads reporting to an archived coordinator
+  - |-
+    check every session's activity before archiving any: DSH exposes the activity question only inside archiveSession
+  lean: threads first, coordinator last, stop at the first refusal
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T05:09:02Z"
+  attempt: 1
+  claim: |-
+    Row 5 says unarchive deletes archivedAt, but row 6 archived the coordinator with the project; left archived, it would get no reports, which DSH's gate drops silently (0004).
+  evidence: index.js:338
+  action: departed
+  proposal: |-
+    ASSUMED: Unarchiving a project deletes archivedAt and unarchives its coordinator if it is in DSH's archive set (reply 'project <id> unarchived, and its coordinator with it'); its threads stay archived. Unarchiving an open project replies 'project <id> is not archived'.
+  options:
+  - |-
+    project flag only: the owner unarchives the coordinator in DSH before reports reach it again
+  - "unarchive every thread too: finished threads come back to the list"
+  lean: bring the coordinator back, leave the threads
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T05:09:02Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say whether archived projects count in the page caption, or what replaces New thread on an archived card.
+  evidence: client.js:834
+  action: departed
+  proposal: |-
+    ASSUMED: Archived projects are left out of the page caption's project and thread counts, as archived threads are; the 'Archived projects (<n>)' section is collapsed on every open. An archived card shows Unarchive where New thread was, then Settings; a refused unarchive shows 'Not unarchived: <reason>' beside it.
+  options:
+  - "count every project: the caption disagrees with the cards shown"
+  lean: count the open projects
+- n: 6
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T05:09:02Z"
+  attempt: 1
+  claim: |-
+    Row 10 places Archive project in the Settings modal and gives Delete a dialog, but says nothing of a dialog for Archive, which row 6's Stop and archive needs, or of how the destructive buttons look.
+  evidence: client.js:691
+  action: departed
+  proposal: |-
+    ASSUMED: Archive project opens a dialog in place of the Settings modal: 'Archive <name>? Its coordinator and <n> threads are archived in DSH, which removes clean worktrees and keeps every branch. New threads are refused until you unarchive it.' with Cancel, Stop and archive (while a thread or the coordinator is working, or after a refusal) and Archive; it closes once archived. Unarchive project acts at once. Delete project opens row 10's dialog in place of the Settings modal. Delete project and the dialog's Delete use DSH's destructive style (dsh-client-ui-connectors .danger and .dangerButton: error-coloured outline, error-filled primary).
+  options:
+  - |-
+    archive at once from the Settings modal: no place to offer Stop and archive
+  lean: a confirmation dialog like thread archive
+- n: 7
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T05:09:02Z"
+  attempt: 1
+  claim: |-
+    Project archive calls archiveSession per session and unarchiveSession for the coordinator; the test's registry throws from archiveAllSessions and records every archive call, and the exact call list holds. Nothing deletes, retitles or reorders a workspace.
+  evidence: |-
+    `node --test --test-name-pattern="project lifecycle" test/` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 8
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T05:14:32Z"
+  attempt: 1
+  claim: |-
+    Review: deleting a project's thread records breaks two things. nextThreadName numbers branches from the records, so a project re-added under the same id reuses a kept branch, which DSH's worktree service refuses on every spawn; and equip denies session_send_message only to sessions with a record, so a deleted project's thread resumed after a restart could message other sessions, against 0002 row 1 (LOCKED).
+  evidence: index.js:312
+  action: departed
+  proposal: |-
+    ASSUMED: project rm and the panel's Delete call the same removeProject, which deletes the project record and marks each of its thread records removedAt (ISO time) instead of deleting it: a removed thread is left out of the panel, the start-up backfill and project archive, and its turns report to no one, but it still counts in branch numbers and is still denied session_send_message. Sessions, worktrees, branches, the memory file and DSH workspaces are kept. The reply reads 'project <id> removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept'. A project re-added under the same name gets the same id, no threads shown, branch numbers continuing after the old ones, and the same memory file. A spawn running when the delete lands keeps the mark.
+  options:
+  - |-
+    delete the records as row 7 says: a re-added project cannot start threads in that repo, and resumed old threads lose their isolation
+  - |-
+    delete the records but keep a per-project branch counter: still loses the isolation
+  lean: keep the records, marked removed
+- n: 9
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T05:14:32Z"
+  attempt: 1
+  claim: |-
+    Review: archiveSession throws WorkspaceUnknownSessionError for a session the owner deleted in DSH, which would make such a project impossible to archive.
+  evidence: index.js:356
+  action: departed
+  proposal: |-
+    ASSUMED: Project archive skips a session DSH no longer knows (WorkspaceUnknownSessionError) and counts it: the reply reads 'project <id> archived; <n> sessions archived in DSH; <m> no longer in DSH'. Any error other than that and an activity refusal stops the archive and is shown as DSH gave it.
+  options:
+  - |-
+    stop on any error: a project with one deleted session can never be archived
+  lean: skip sessions DSH no longer knows
+- n: 10
+  at: "2026-12-16T05:14:32Z"
+  note: |-
+    Review findings settled: (1, 6) fixed by p2#8: thread records are kept and marked removed, which also settles (13): a removed thread's turns are dropped in the session/event handler, whatever project holds its id later. (2) fixed by p2#9. (3) unarchive now unarchives the coordinator before clearing archivedAt, so a DSH refusal leaves the project archived (p2#4's proposal holds, in that order). (4) unarchiveSession acts on the archive set of a session sensencajo created, as row 6 and 0004 do with archiveSession; row 1 governs workspaces, none of which is deleted, retitled or reordered, and archiveAllSessions is never called. (5) a delete during a spawn keeps the removed mark (p2#8); an archive during a spawn skips the not-yet-created session, and the new thread stays open in the archived project until the owner archives it: accepted, since the owner starts both. (9) the archive dialog now counts sessions, the coordinator only when it is not archived, so a project without one is not said to have one. (10) an archived card keeps its coordinator and thread rows; after an archive none is open, so no row offers Resolve or Archive. (12) project list now ends an archived project's line with '  archived'. (14) the tests now cover a spawn after unarchive, project rm, and the Settings modal's Unarchive project; the coordinator's spawn tool and the panel's New thread reach the same refusal in spawnThread. (7, 8, 11) already logged in p2#2, p2#3, p2#5, p2#6.
+- n: 11
+  at: "2026-12-16T05:14:32Z"
+  review: |-
+    14 findings: 7 fixed (1, 6, 13 records kept and marked removed: p2#8; 2 deleted sessions skipped: p2#9; 3 unarchive order; 9 dialog count; 12 list marks archived; 14 tests), 5 already logged (4: p2#4; 7: p2#2; 8: p2#3; 11: p2#5, p2#6), 2 settled in the note (5, 10: p2#10)
