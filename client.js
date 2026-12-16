@@ -562,11 +562,13 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [dirs, setDirs] = React.useState([])
       const [state, save] = useSave('/sensencajo/projects')
       const onAdd = async () => {
-        if (await save({ name, dirs }) === undefined) return
+        const reply = await save({ name, dirs })
+        if (reply === undefined) return
         onSaved()
-        onClose()
+        // Added, but a folder got no DSH workspace: the dialog stays open on the warning, with Add spent.
+        if (reply.warning === undefined) onClose()
       }
-      const footer = footerOf({ state, onClose, onSubmit: onAdd, idle: t('add'), busy: t('adding'), disabled: name.trim() === '' || dirs.length === 0, t })
+      const footer = footerOf({ state, onClose, onSubmit: onAdd, idle: t('add'), busy: t('adding'), disabled: name.trim() === '' || dirs.length === 0 || state.done === true, t })
       return h(Modal, { title: t('addProject'), onClose, footer, t },
         h(Group, { title: t('projectGroup'), hint: t('addProjectHint') },
           h(Row, { title: t('nameLabel') },

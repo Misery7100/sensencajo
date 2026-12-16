@@ -1,0 +1,99 @@
+# telltale: the log of phase 1 of spec 0010: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 10
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T04:49:31Z"
+  plan: |-
+    Files:
+    - index.js: a joinWorkspace(sessionId, dir) helper: workspaceRegistry.create(dir) (create-or-reuse, row 3), then attachSession; failures logged, never thrown (row 4). addProject becomes async and calls ensureWorkspaces(dirs) after storing, naming failures in its reply (row 2); editProject does it for added folders. spawnThread and createCoordinator call joinWorkspace once the session exists (row 4). A backfill registered with ctx.inject(['workspaceRegistry']) attaches each coordinator and thread record that is in no workspace (row 4). Only create and attachSession are called (row 1, LOCKED).
+    - test/sensencajo.test.js: a fake registry with create/list/attachSession; add, edit, spawn, coordinator, backfill, failures.
+    Unsettled, decided in build:
+    - A thread is attached after its worktree is created and its record stored, not straight after agents.create: a failed worktree disposes the session, and attaching first would leave a dead id in the workspace.
+    - The backfill uses the recorded folder (a coordinator's project.dirs[0], a thread's dir); a coordinator whose project's first folder changed since it was created fails DSH's cwd check and is logged.
+    - A session whose header is gone is recognised by DSH's error text ('holds no such session'), since the registry offers no public header lookup.
+    None load-bearing.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T04:54:00Z"
+  attempt: 1
+  claim: |-
+    Attaching a thread right after agents.create would leave a dead session id in the workspace whenever worktrees.create then fails, since the spawn disposes that session; the header cwd the attach checks does not change when the worktree is created, so attaching later loses nothing.
+  evidence: index.js:408
+  action: departed
+  proposal: |-
+    ASSUMED: A coordinator joins its workspace right after agents.create succeeds; a thread joins once its worktree exists and its record is stored, before its task is sent. A failed spawn never reaches a workspace.
+  options:
+  - |-
+    attach straight after agents.create as row 4 says: a failed worktree leaves a session id in the workspace that no longer exists
+  lean: attach once the spawn has succeeded
+- n: 3
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T04:54:00Z"
+  attempt: 1
+  claim: |-
+    Row 4 does not say which folder the start-up backfill attaches to or how a session whose header is gone is recognised; DSH's registry has no public header lookup, and attachSession checks the session's header cwd.
+  evidence: index.js:489
+  action: departed
+  proposal: |-
+    ASSUMED: At start, a coordinator is attached at its project's first folder and a thread at its recorded dir (the folders they were created in), creating the workspace if missing; threads of deleted projects are left alone. A session DSH no longer holds (its attach fails with 'session persistence holds no such session') is skipped silently; any other failure is a warning, including a coordinator whose project's first folder changed after it was created. A failure of the backfill as a whole is one warning and stops nothing.
+  options:
+  - |-
+    read each session's header to attach at its real cwd: needs DSH's session persistence, which the plugin does not use elsewhere
+  lean: attach at the recorded folder
+- n: 4
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T04:54:00Z"
+  attempt: 1
+  claim: |-
+    Phase 1 calls only workspaceRegistry.create and Workspace.attachSession; the test's registry records every call and the exact call lists hold for start-up, project add, spawns and the Settings modal.
+  evidence: "`node --test --test-name-pattern=\"workspaces:\" test/` ℹ pass 1 ℹ fail 0"
+  action: decided
+- n: 5
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T04:59:04Z"
+  attempt: 1
+  claim: |-
+    Review: the backfill as first built (p1#3) created the workspace before attaching, so a session DSH no longer holds, or one created in another folder, made an empty workspace at every start, and it recognised a deleted session by DSH's error text. DSH's sessionPersistence.stat(id) returns the stored header, whose cwd is what attachSession checks, or undefined for a deleted session.
+  evidence: index.js:491
+  action: departed
+  proposal: |-
+    ASSUMED: At start, once workspaceRegistry and sessionPersistence are up, each project's coordinator and each thread of an existing project that is in no workspace is attached at the cwd of its stored header (sessionPersistence.stat), the workspace created there if missing. A session with no stored header is skipped and gets no workspace. A failure is a warning; a failure of the backfill as a whole is one warning. This supersedes p1#3.
+  options:
+  - |-
+    attach at the recorded folder (p1#3): an empty workspace at every start for a deleted or moved session, and an error-text match
+  lean: "attach at the stored header's cwd"
+- n: 6
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T04:59:04Z"
+  attempt: 1
+  claim: |-
+    Review: row 2 names a workspace failure in the reply, but the panel shows a reply only through its warning: Add project closed on success and the Settings modal shows warning, not text, so a folder left without a workspace showed only in the host log.
+  evidence: index.js:258
+  action: departed
+  proposal: |-
+    ASSUMED: A folder whose DSH workspace could not be created is also named in the reply's warning ('DSH workspace for <dir> not created: <reason>'), from project add and from the Settings modal. The Add project dialog then stays open on 'Saved, but <warning>.' with Add disabled, as the Settings modal does with its warnings.
+  options:
+  - |-
+    host log only: the owner adding a project from the panel never learns a folder has no workspace
+  lean: "show it as the dialog's warning"
+- n: 7
+  at: "2026-12-16T04:59:04Z"
+  note: |-
+    Review findings settled: (1, 3, 5) fixed by p1#6: the backfill reads the stored header, creates nothing for a deleted session and matches no error text. (6) fixed by p1#7. (7) the test now backfills an unattached coordinator and leaves an attached thread and a deleted session alone. (9) the project edit command has no dirs option (0003 row 8: name, provider, model, effort, preset, memory), so a folder is added only from the Settings modal, which the test covers. (10) the add reply keeps its memory part before the workspace note, as before 0010. (11) the backfill runs whenever both services are provided, which is once per host start; a second run attaches only what is still unattached. (12) removeProject leaving thread records is phase 2's row 7; the backfill skips threads of deleted projects meanwhile. (8) the live check (a new project's coordinator under its folder in DSH's sidebar) is owed to the owner. (2, 4) already logged in p1#2 and p1#3.
+- n: 8
+  at: "2026-12-16T04:59:04Z"
+  review: |-
+    12 findings: 5 fixed (1, 3, 5 backfill by stored header: p1#6; 6 warning in the panel: p1#7; 7 test), 3 already logged (2: p1#2; 4: p1#3; 12: phase 2 row 7), 4 settled in a note (8, 9, 10, 11: p1#8)

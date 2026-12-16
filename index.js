@@ -77,7 +77,41 @@ export function apply(ctx, config) {
     }
   })
 
-  function addProject({ name, dirs, options }) {
+  /**
+   * Create or reuse DSH's workspace at each folder (0010 row 2); sensencajo never deletes, retitles or reorders one (row 1).
+   * @returns one note per folder whose workspace could not be created.
+   */
+  async function ensureWorkspaces(dirs) {
+    const registry = ctx.get('workspaceRegistry')
+    if (registry === undefined) return []
+    const notes = []
+    for (const dir of dirs) {
+      try {
+        await registry.create(dir)
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: DSH workspace for ${dir} not created: ${error?.message ?? error}`)
+        notes.push(`DSH workspace for ${dir} not created: ${error?.message ?? error}`)
+      }
+    }
+    return notes
+  }
+
+  /**
+   * Put a session sensencajo created into DSH's workspace at its creation folder, created if missing,
+   * as DSH's own session controller does (0010 rows 3-4). A failure is logged, never thrown: the session works,
+   * it only misses the sidebar.
+   */
+  async function joinWorkspace(sessionId, dir) {
+    const registry = ctx.get('workspaceRegistry')
+    if (registry === undefined) return
+    try {
+      await (await registry.create(dir)).attachSession(sessionId)
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: session ${sessionId} did not join the DSH workspace at ${dir}: ${error?.message ?? error}`)
+    }
+  }
+
+  async function addProject({ name, dirs, options }) {
     const id = slugify(name)
     if (id === '') throw new Error(`project name "${name}" has no letters or digits`)
     if (store.data.projects[id] !== undefined) throw new Error(`project ${id} already exists`)
@@ -100,7 +134,11 @@ export function apply(ctx, config) {
       updatedAt: now,
     }
     store.save()
-    return `project ${id} added; memory: ${memoryPath(cfg.root, store.data.projects[id])}`
+    const notes = await ensureWorkspaces(canonical)
+    return {
+      text: [`project ${id} added; memory: ${memoryPath(cfg.root, store.data.projects[id])}`, ...notes].join('; '),
+      ...(notes.length === 0 ? {} : { warning: notes.join('; ') }),
+    }
   }
 
   const NO_MODEL = { provider: '', model: '' }
@@ -187,6 +225,7 @@ export function apply(ctx, config) {
     if (options.name === '') throw new Error('name cannot be empty')
     if (options.memory === '') throw new Error('memory path cannot be empty')
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
+    const addedDirs = dirs?.filter((dir) => !project.dirs.includes(dir)) ?? []
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
     const threadBefore = project.threadDefaults
@@ -208,12 +247,16 @@ export function apply(ctx, config) {
     store.save()
     const notes = [`project ${id} updated: ${Object.keys(options).join(', ')}`]
     if (options.memory !== undefined) notes.push(`memory is now read from ${memoryPath(cfg.root, project)}, and no file was moved`)
+    const workspaceNotes = await ensureWorkspaces(addedDirs)
+    notes.push(...workspaceNotes)
     let warning
     if (coordinator !== undefined && project.coordinatorSessionId !== undefined) {
       const selected = await selectCoordinatorModel(project, coordinator)
       notes.push(selected.text)
       if (!selected.ok) warning = selected.text
     }
+    // The panel shows only the warning, so a folder left without a workspace is named there too.
+    if (workspaceNotes.length > 0) warning = [warning, ...workspaceNotes].filter(Boolean).join('; ')
     return { text: notes.join('; '), warning }
   }
 
@@ -368,6 +411,8 @@ export function apply(ctx, config) {
       throw error
     }
     store.save()
+    // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
+    await joinWorkspace(sessionId, source)
     handle.agent.followup(userMessage(task, 'user'))
     const t = store.data.threads[sessionId]
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})`
@@ -414,6 +459,7 @@ export function apply(ctx, config) {
     project.updatedAt = Date.now()
     skipLogged.delete(id)
     store.save()
+    await joinWorkspace(sessionId, project.dirs[0])
     return `coordinator ${sessionId} created for project ${id} in ${project.dirs[0]}; its threads now report to it`
   }
 
@@ -430,6 +476,23 @@ export function apply(ctx, config) {
     return roster
   }
   loadRoster().catch((error) => ctx.logger?.warn?.(`sensencajo: the preset list failed: ${error?.message ?? error}`))
+
+  /** Sessions created before 0010 join their workspace once, when the registry is up (0010 row 4). */
+  ctx.inject(['workspaceRegistry', 'sessionPersistence'], () => backfillWorkspaces().catch((error) =>
+    ctx.logger?.warn?.(`sensencajo: attaching earlier sessions to DSH workspaces failed: ${error?.message ?? error}`)))
+  async function backfillWorkspaces() {
+    const registry = ctx.get('workspaceRegistry')
+    const attached = new Set(registry.list().flatMap((workspace) => workspace.sessionIds))
+    const owned = [
+      ...Object.values(store.data.projects).map((p) => p.coordinatorSessionId),
+      ...Object.entries(store.data.threads).filter(([, t]) => store.data.projects[t.projectId] !== undefined).map(([id]) => id),
+    ].filter((id) => id !== undefined && !attached.has(id))
+    for (const sessionId of owned) {
+      // The stored header names the folder DSH checks; a session with none was deleted, and gets no workspace.
+      const cwd = (await ctx.get('sessionPersistence').stat(sessionId))?.header?.cwd
+      if (cwd !== undefined) await joinWorkspace(sessionId, cwd)
+    }
+  }
 
   /** `presets` is the roster as the tool is built; without one the tool takes no preset (0009 row 4). */
   function spawnTool(project, presets) {
@@ -649,7 +712,7 @@ export function apply(ctx, config) {
       case 'project-edit': return (await editProject(command)).text
       case 'memory-set': return setMemory(projectOf(command.projectId), command.text)
       case 'memory-append': return appendMemory(projectOf(command.projectId), command.text)
-      case 'project-add': return addProject(command)
+      case 'project-add': return (await addProject(command)).text
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)
       default:
@@ -822,7 +885,7 @@ export function apply(ctx, config) {
       kind: 'exact', path: '/sensencajo/thread', auth: 'required', handler: jsonPost(async (body) => ({ text: await spawnThread(undefined, threadRequest(body)) })),
     }), 'sensencajo: thread route')
     ctx.effect(() => ctx.webServer.register({
-      kind: 'exact', path: '/sensencajo/projects', auth: 'required', handler: jsonPost(async (body) => ({ text: addProject(projectRequest(body)) })),
+      kind: 'exact', path: '/sensencajo/projects', auth: 'required', handler: jsonPost((body) => addProject(projectRequest(body))),
     }), 'sensencajo: projects route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/thread/resolve', auth: 'required', handler: jsonPost(async (body) => ({ text: resolveThread(resolveRequest(body)) })),

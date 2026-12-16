@@ -1503,3 +1503,121 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   assert.doesNotMatch(tool().description, /Presets a thread can run on/, 'no roster, no preset section')
   await assert.rejects(spawn({ preset: 'plan' }), /sensencajo_spawn_thread sets preset "plan", but no preset registry is available/)
 })
+
+test('workspaces: sessions sensencajo creates join DSH\'s workspace at their folder, and earlier ones join at start', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const repo2 = tmp()
+  const refused = tmp()
+  let command
+  const created = []
+  const routes = {}
+  const base = () => ({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = { id: options.sessionId, followup: () => {}, session: { id: options.sessionId, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } } }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+
+  // Before 0010: no registry, so nothing is attached and nothing fails.
+  let ctx = fakeCtx(base())
+  apply(ctx, { root })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = created.at(-1).sessionId
+  assert.equal((await run('thread dot early work')).kind, 'success')
+  const early = created.at(-1).sessionId
+  ctx.dispose()
+  const file = join(root, 'store.json')
+  const stored = JSON.parse(readFileSync(file, 'utf8'))
+  stored.threads['session-gone'] = { projectId: 'dot', dir: repo, branch: 'sensencajo/dot-9', task: 'deleted', createdAt: 1 }
+  writeFileSync(file, JSON.stringify(stored))
+
+  // A registry that records every call, refuses one folder, and knows no 'session-gone'.
+  const calls = []
+  const workspaces = new Map()
+  const failAttach = new Set()
+  const workspaceRegistry = {
+    archivedSessionIds: [],
+    list: () => [...workspaces.values()],
+    create: async (path) => {
+      calls.push(['create', path])
+      if (path === refused) throw new Error('not a directory')
+      if (!workspaces.has(path)) {
+        const ws = {
+          path, sessionIds: [],
+          attachSession: async (id) => {
+            calls.push(['attach', path, id])
+            if (id === 'session-gone') throw new Error(`cannot validate session '${id}': session persistence holds no such session`)
+            if (failAttach.has(id)) throw new Error('its cwd resolves elsewhere')
+            ws.sessionIds.push(id)
+          },
+        }
+        workspaces.set(path, ws)
+      }
+      return workspaces.get(path)
+    },
+  }
+  // The early thread already sits in a workspace: the backfill leaves it alone.
+  workspaces.set('/elsewhere', { path: '/elsewhere', sessionIds: [early], attachSession: async () => { throw new Error('not called') } })
+  // DSH's stored headers: 'session-gone' has none, as after its history was deleted.
+  const sessionPersistence = { stat: async (id) => ([hub, early].includes(id) ? { header: { id, cwd: repo } } : undefined) }
+  const warnings = []
+  ctx = fakeCtx({ ...base(), workspaceRegistry, sessionPersistence })
+  ctx.logger.warn = (m) => warnings.push(m)
+  apply(ctx, { root })
+  await wait(0)
+  assert.deepEqual(calls, [['create', repo], ['attach', repo, hub]],
+    'at start, only the unattached coordinator joins, at its stored folder; the attached thread and the deleted session are left alone')
+  assert.deepEqual(warnings, [])
+
+  // project add creates or reuses a workspace per folder; a refusal is named and the project is still stored.
+  calls.length = 0
+  const added = await run(`project add Two ${repo2} ${refused}`)
+  assert.equal(added.kind, 'success')
+  assert.match(added.text, new RegExp(`^project two added; memory: .*; DSH workspace for ${refused} not created: not a directory$`))
+  assert.deepEqual(calls, [['create', repo2], ['create', refused]])
+  assert.match((await run('project list')).text, /^two /m)
+  // The panel shows only a reply's warning, so the route carries the refusal there too.
+  const addReq = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ name: 'Three', dirs: [refused] })) } }
+  const addRes = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+  await routes['/sensencajo/projects'].handler(addReq, addRes, { principal: { kind: 'owner' } })
+  assert.equal(addRes.status, 200)
+  assert.equal(addRes.body.warning, `DSH workspace for ${refused} not created: not a directory`)
+
+  // A new thread and a new coordinator join the workspace at their creation folder.
+  calls.length = 0
+  assert.equal((await run(`thread two dir=${repo2} later work`)).kind, 'success')
+  const later = created.at(-1).sessionId
+  assert.equal((await run('project coordinator two')).kind, 'success')
+  const hub2 = created.at(-1).sessionId
+  assert.deepEqual(calls, [['create', repo2], ['attach', repo2, later], ['create', repo2], ['attach', repo2, hub2]])
+  assert.ok(workspaces.get(repo2).sessionIds.includes(later) && workspaces.get(repo2).sessionIds.includes(hub2))
+
+  // An attach failure is logged and the spawn still succeeds.
+  const realCreate = base().agents.create
+  ctx.agents.create = async (options) => { failAttach.add(options.sessionId); return realCreate(options) }
+  const spawned = await run('thread dot fails to join')
+  assert.equal(spawned.kind, 'success', spawned.text)
+  assert.match(warnings.at(-1), /^sensencajo: session session-\S+ did not join the DSH workspace at .*: its cwd resolves elsewhere$/)
+
+  // The Settings modal adding a folder creates its workspace; folders already there are not created again.
+  calls.length = 0
+  const repo3 = tmp()
+  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes: { dirs: [repo, repo3] } })) } }
+  const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+  await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  assert.deepEqual(calls, [['create', repo3]])
+  assert.equal(res.body.warning, undefined)
+  ctx.dispose()
+})
