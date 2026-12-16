@@ -1,0 +1,18 @@
+# telltale: the log of spec 0016 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 16
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T17:39:33Z"
+  attempt: 1
+  claim: |-
+    index.js changed on this branch (spec 0013: project homes, pinning) before 0016 is built; it runs no check command and no shell service, and its only process call is the fixed read-only 'git -C <worktree> status --porcelain' when archiving, with no model text in it. No test covers row 1 yet; the gate does not exist.
+  evidence: |-
+    `grep -nE "ctx.get\('shell'\)|child_process|execFile|git\('git'" index.js` 2:import { execFile } from 'node:child_process' / 817: const git = promisify(execFile) / 837: const { stdout } = await git('git', ['-C', thread.worktree, 'status', '--porcelain'], { timeout: 5000 })
+  action: decided
