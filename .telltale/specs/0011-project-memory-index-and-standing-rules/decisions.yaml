@@ -1,0 +1,70 @@
+# telltale: the graded decision rows of spec 0011. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 11
+decisions:
+- id: 1
+  grade: OPEN
+  text: How project memory is structured.
+  paths:
+  - index.js
+  - store.js
+  options:
+  - |-
+    index plus topic files: MEMORY.md holds one dated line per fact and is always injected; detail goes to memory/<topic>.md, named once in the index and read on demand; the coordinator has to choose a topic
+  - |-
+    one file, newest kept: MEMORY.md stays the only file and injection keeps its newest lines (row 2); old facts drop out of the block but stay readable with the read tool
+  - |-
+    search over embeddings: a vector store and an embedding model to run for one project's notes
+  lean: index plus topic files
+- id: 2
+  grade: ASSUMED
+  text: |-
+    When MEMORY.md is longer than memoryMaxChars, injection drops whole lines from the start until the rest fits and begins the block with '[<n> older lines omitted; read them with sensencajo_memory_read]'; a single line longer than the budget is cut at its end with '[memory cut at <max> characters]'. memory set keeps its own cut (0003 row 3). The memory append reply (0003 row 7) says the oldest lines are omitted from injection, not the newest.
+  paths:
+  - index.js
+  - store.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_read is registered on every session that belongs to a project, coordinator and threads. With no argument it returns the whole MEMORY.md, uncapped; with topic it returns <topic>.md in the folder of MEMORY.md. A missing file reads 'no memory topic <topic>; topics: <comma-separated list>' (or 'project <id> has no memory yet' for MEMORY.md).
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A memory topic name matches [a-z0-9-]{1,40} and is not 'rules'; any other name is refused with 'topic must be 1-40 lowercase letters, digits or hyphens, and not rules' before any file is read or written.
+  paths:
+  - index.js
+  - store.js
+- id: 5
+  grade: OPEN
+  text: "Where the owner's standing rules for a project live."
+  paths:
+  - index.js
+  - client.js
+  options:
+  - |-
+    rules.md per project at <root>/projects/<id>/rules.md: owner-written in the Settings modal or with '/sensencajo rules set', injected before memory as <project-rules>, no agent tool writes it
+  - |-
+    repository AGENTS.md only: DSH already injects it per repository; rules for a project spanning several repositories have no home
+  - |-
+    a rules section inside MEMORY.md: no new file, but the coordinator's appended lines can contradict or bury it
+  - "defer: decide after a week of use shows what rules are needed"
+  lean: rules.md per project
+- id: 6
+  grade: ASSUMED
+  text: |-
+    With topic, sensencajo_memory_append and '/sensencajo memory append <projectId> [topic=<topic>] <text>' append the dated line to <topic>.md next to MEMORY.md. The first line filed under a new topic also appends '- YYYY-MM-DD: topic <topic>: <text>' to MEMORY.md; later lines under that topic touch only the topic file. Existing MEMORY.md files are the index as they stand; nothing is moved or rewritten.
+  paths:
+  - index.js
+  - store.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    rules.md is injected at the same moments as memory (startup, clear, compact), before it, as <project-rules project="<name>">…</project-rules>, cut at rulesMaxChars (config, default 8000) with '[rules cut at <max> characters]'. The owner sets it in the project Settings modal (a multi-line 'Standing rules' field) or with '/sensencajo rules set <projectId> <text>'; an empty text deletes the file. No agent tool writes it.
+  paths:
+  - index.js
+  - store.js
+  - client.js

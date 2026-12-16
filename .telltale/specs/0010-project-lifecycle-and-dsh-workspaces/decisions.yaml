@@ -1,0 +1,79 @@
+# telltale: the graded decision rows of spec 0010. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 10
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    sensencajo never deletes, retitles or reorders a DSH workspace and never calls workspaceRegistry.archiveAllSessions: a workspace may hold the owner's own sessions. It only creates or reuses workspaces with workspaceRegistry.create(dir) and attaches sessions it created.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    project add calls workspaceRegistry.create(dir) for each of the project's folders after storing it, and project edit (command or Settings modal) does so for each folder it adds. A failure is logged as a warning and named in the reply ('DSH workspace for <dir> not created: <reason>'); the project is stored either way. Without the workspaceRegistry service nothing is attempted.
+  paths:
+  - index.js
+- id: 3
+  grade: OPEN
+  text: |-
+    When a coordinator or thread is created and no workspace exists at its creation folder (a project added before 0010, or a workspace the owner removed in DSH), sensencajo either creates it or leaves the session unattached.
+  paths:
+  - index.js
+  options:
+  - |-
+    create-or-reuse at spawn with workspaceRegistry.create: the session always lands in the sidebar; a workspace the owner removed comes back on the next spawn
+  - |-
+    attach only to an existing workspace (resolveByPath), else log a warning: a removed workspace stays removed; that project's sessions are detached again
+  lean: create-or-reuse at spawn
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Right after agents.create returns, createCoordinator and spawnThread attach the new session to the workspace at its creation cwd (project.dirs[0] for a coordinator, the thread's source folder for a thread) with Workspace.attachSession, as DSH's session controller does. An attach failure is logged as a warning and does not fail the spawn. On plugin start, each project's coordinator and each thread record whose session is in no workspace's sessionIds is attached the same way once; a session whose header is gone is skipped.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A stored project gains archivedAt (ISO time); archive sets it, unarchive deletes it. An archived project is listed in a collapsed 'Archived projects (<n>)' section at the end of the panel with only Unarchive and Settings, refuses new threads from the panel, the command and its coordinator's spawn tool with 'project <id> is archived; unarchive it first', refuses project coordinator the same way, and keeps its memory, settings and thread records.
+  paths:
+  - index.js
+  - client.js
+- id: 6
+  grade: OPEN
+  text: What archiving a project does to its sessions.
+  paths:
+  - index.js
+  options:
+  - |-
+    archive its coordinator and every thread not yet archived with archiveSession one by one: they leave DSH's sidebar and clean worktrees are reclaimed; a working one refuses unless the owner picks Stop and archive, as 0004 row 5
+  - |-
+    project flag only: its sessions stay where they are; the owner archives them in DSH or one by one from the panel
+  lean: archive its sessions one by one
+- id: 7
+  grade: ASSUMED
+  text: |-
+    project rm and the panel's Delete call the same removeProject, which deletes the project record and its thread records from store.json and nothing else: sessions, worktrees, branches, the memory file and DSH workspaces are kept. Its reply reads 'project <id> removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept'. A project re-added under the same name gets the same id, no threads, and the same memory file.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Delete is allowed while a thread is working: the turn finishes and its report is dropped, since wake finds no project.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    Commands: '/sensencajo project archive <projectId>' and '/sensencajo project unarchive <projectId>'; project rm stays. Routes: POST /sensencajo/project/archive takes { projectId, archived } with archived a boolean, POST /sensencajo/project/delete takes { projectId }; both are owner-only JSON routes and ignore other keys.
+  paths:
+  - store.js
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The project Settings modal has a footer row left of Cancel and Save with 'Archive project' (or 'Unarchive project') and a destructive 'Delete project'. Delete opens a dialog 'Delete <name>? Its sessions, worktrees, branches, memory file and DSH workspaces are kept; only sensencajo forgets the project.' with Cancel and a destructive Delete. The card header keeps New thread and Settings only.
+  paths:
+  - client.js
