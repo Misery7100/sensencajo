@@ -7,10 +7,18 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Each project card has a gear button that opens a settings modal editing the coordinator model, thread model, preset, memory path, and dirs; saving goes through the host edit path with model validation.
+    Each project card has a 'Settings' button (the DSH settings-outline cog beside its text label) that opens a settings modal editing the coordinator model, thread model, preset, memory path, and dirs; saving goes through the host edit path with model validation.
   paths:
   - client.js
   - index.js
+  history:
+  - at: "2026-12-16T02:05:21Z"
+    field: text
+    was: |-
+      Each project card has a gear button that opens a settings modal editing the coordinator model, thread model, preset, memory path, and dirs; saving goes through the host edit path with model validation.
+    why: |-
+      Owner, looking at the live panel: the gear read as a sun; buttons get the host cog and a text label.
+    from: p2#8
 - id: 2
   grade: ASSUMED
   text: |-
@@ -34,3 +42,177 @@ decisions:
   grade: ASSUMED
   text: |-
     The settings modal reuses the 0003 editProject model validation (catalogRejects) instead of a second validation path.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    the settings modal edits the coordinator model: it is validated like the thread model, stored in coordinatorDefaults (preset kept), and, when the project has a coordinator, selected on its session through sessionController.resolveAgent and agent.model.select; inherit selects the default model current at save time. 'project coordinator' then overlays its options on the stored coordinatorDefaults.
+  paths:
+  - index.js
+  - client.js
+  from: p1#2
+- id: 9
+  grade: ASSUMED
+  text: |-
+    saving a coordinator model resumes a coordinator that is not loaded, through sessionController.resolveAgent, and selects the model on it; when that fails the store keeps the change, the reply carries a warning, and the modal stays open showing it.
+  paths:
+  - index.js
+  - client.js
+  from: p1#9
+- id: 10
+  grade: ASSUMED
+  text: |-
+    when the modal changes a thread or coordinator model it sends an empty effort, clearing the stored one; the effort stays settable with '/sensencajo project edit <id> effort=<id>'.
+  paths:
+  - client.js
+  from: p1#4
+- id: 11
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/presets returns [{ id, name }] from agentPresets.list(), broken presets left out, for the preset dropdown; it answers 503 when no preset registry is mounted, and the modal then shows a text field.
+  paths:
+  - index.js
+  - client.js
+  from: p1#3
+- id: 12
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/project is a webServer handler route with required auth; it accepts only Content-Type application/json and a body of at most 64 KiB, answers { ok, text } or 400 { error }, and relies on the Connection's Origin and sec-fetch-site checks against cross-site requests.
+  paths:
+  - index.js
+  from: p1#5
+- id: 13
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/project answers 403 to any Peer whose principal is not the owner; the read routes stay open to every signed-in Peer, as /sensencajo/state is.
+  paths:
+  - index.js
+  from: p1#7
+- id: 14
+  grade: ASSUMED
+  text: |-
+    each project in GET /sensencajo/state also carries memory (the stored path), threadModel { provider, model } and coordinatorModel { provider, model }, empty strings meaning inherit.
+  paths:
+  - index.js
+  from: p1#12
+- id: 15
+  grade: ASSUMED
+  text: |-
+    the settings modal sends only the fields that differ from the project as it was when the modal opened; a field edited elsewhere in the meantime is kept, unless the modal changed it too, and then the save wins.
+  paths:
+  - client.js
+  from: p1#8
+- id: 16
+  grade: ASSUMED
+  text: |-
+    when the catalog is unavailable the modal's model fields are text fields whose typed models are refused by the host's catalog validation; only inherit (empty) saves until the catalog is back.
+  paths:
+  - index.js
+  - client.js
+  from: p1#10
+- id: 17
+  grade: ASSUMED
+  text: |-
+    each model field is one dropdown of the catalog's 'provider / model' pairs, with an empty 'Default model' option first and a '(not listed)' option for a stored pair the catalog no longer lists.
+  paths:
+  - client.js
+  from: p1#11
+- id: 18
+  grade: ASSUMED
+  text: |-
+    the modal's preset field edits the thread preset (project.preset), with an empty 'Default preset' option; the coordinator's preset is set only by 'project coordinator preset=', and an unknown preset id is refused at save.
+  paths:
+  - client.js
+  - index.js
+  from: p1#13
+- id: 19
+  grade: ASSUMED
+  text: |-
+    the modal saves dirs as one list: each absolute, existing, stored canonical, duplicates dropped, at least one; a removed dir keeps its threads and worktrees; a running coordinator keeps its cwd, and its spawn tool lists the new dirs from its next creation or resume.
+  paths:
+  - index.js
+  from: p1#6
+- id: 20
+  grade: ASSUMED
+  text: |-
+    'project add' and the settings modal check dirs alike: each absolute and an existing directory, stored canonical (realpath), duplicates dropped, at least one.
+  paths:
+  - index.js
+  from: p1#14
+- id: 21
+  grade: ASSUMED
+  text: |-
+    the settings modal is a dialog (role dialog, aria-modal) that takes focus on open, keeps Tab inside, closes on Escape, a backdrop click or Cancel without saving, and returns focus to the gear.
+  paths:
+  - client.js
+  from: p1#15
+- id: 22
+  grade: ASSUMED
+  text: |-
+    the sidebar label and the page heading both read client.js EN.title, 'Sensencajo'; locale/en.json keeps only the bundle meta.
+  paths:
+  - client.js
+  from: p1#16
+- id: 23
+  grade: ASSUMED
+  text: |-
+    project add copies the global defaults into the new project (threadDefaults provider/model, preset, coordinatorDefaults provider/model) wherever the command names no value; a later change to the defaults reaches only projects created after it.
+  paths:
+  - index.js
+  from: p2#2
+- id: 24
+  grade: ASSUMED
+  text: |-
+    store.json defaults is { defaultThreadModel: { provider, model }, defaultCoordinatorModel: { provider, model }, defaultPreset }, empty strings meaning inherit; it carries no reasoning effort; the store format stays 1, and a build without this phase drops the key on its next save.
+  paths:
+  - store.js
+  - index.js
+  from: p2#3
+- id: 25
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state carries defaults; POST /sensencajo/defaults takes { changes } with any of defaultThreadModel { provider, model }, defaultCoordinatorModel { provider, model } and defaultPreset, checked like POST /sensencajo/project (owner only, JSON only, 64 KiB), models against the catalog and the preset against the registry.
+  paths:
+  - index.js
+  from: p2#4
+- id: 26
+  grade: ASSUMED
+  text: |-
+    project add copies the default thread model only when it names neither provider= nor model=; naming either takes both from the command, as before.
+  paths:
+  - index.js
+  from: p2#6
+- id: 27
+  grade: ASSUMED
+  text: |-
+    defaultPreset fills only a new project's thread preset (project.preset); a new project's coordinatorDefaults.preset starts empty, so its coordinator uses the configured default preset.
+  paths:
+  - index.js
+  from: p2#10
+- id: 28
+  grade: ASSUMED
+  text: |-
+    'project add effort=<id>' without provider= or model= keeps the copied default thread model and stores that effort, unchecked until the next spawn validates the pair, as project add has always stored its options.
+  paths:
+  - index.js
+  from: p2#11
+- id: 29
+  grade: ASSUMED
+  text: |-
+    the card's 'N threads · W working · I idle' counts only threads outside resolved and archived, which sit under their own collapsed 'Archived (n)' toggle; both lists start collapsed each time the panel opens (the open state is not stored); the coordinator row stays visible outside the thread list.
+  paths:
+  - client.js
+  from: p2#5
+- id: 30
+  grade: ASSUMED
+  text: |-
+    threads whose stored state is resolved or archived show under a collapsed 'Archived (n)' toggle and are never omitted; a card whose threads are all closed shows the no-threads hint above that toggle; 0004 may omit them later.
+  paths:
+  - client.js
+  - index.js
+  from: p2#9
+- id: 31
+  grade: ASSUMED
+  text: |-
+    The page header has a 'Global settings' button (the DSH settings-outline cog beside its text label) that opens the global defaults modal of row 3.
+  paths:
+  - client.js

@@ -1,6 +1,6 @@
 # Spec 0007 — UI: project settings and panel polish
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phases 1–2 built 2026-12-16: per-project Settings modal (models, preset, memory path, dirs) and Global settings defaults through owner-only JSON routes, Sensencajo sidebar label, card thread summary with collapsed and archived lists; visual check in light and dark (§6) pending.
 - **Scope:** sensencajo client+host UI polish: a per-project settings modal (gear) that
   edits the coordinator model, thread model, preset, memory path and dirs; a global
   defaults settings; the sidebar label; and a thread summary that collapses resolved or

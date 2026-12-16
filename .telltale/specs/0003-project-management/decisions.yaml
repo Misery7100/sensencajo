@@ -136,10 +136,18 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    project edit does not change coordinatorDefaults or the coordinator session; a running coordinator keeps the model and preset its session recorded, and replacing a coordinator waits for a spec that owns coordinator lifecycle.
+    the project edit command does not change coordinatorDefaults or the coordinator session; the settings modal of spec 0007 changes the coordinator model, stored in coordinatorDefaults and selected on the coordinator session; replacing or clearing a coordinator waits for a spec that owns coordinator lifecycle.
   paths:
   - index.js
   from: p1#7
+  history:
+  - at: "2026-12-16T02:03:27Z"
+    field: text
+    was: |-
+      project edit does not change coordinatorDefaults or the coordinator session; a running coordinator keeps the model and preset its session recorded, and replacing a coordinator waits for a spec that owns coordinator lifecycle.
+    why: |-
+      Owner: the settings modal of 0007 edits the coordinator model; the command still does not.
+    from: p0#1
 - id: 10
   grade: ASSUMED
   text: |-
