@@ -24,57 +24,121 @@ decisions:
   - index.js
   - store.js
 - id: 4
-  grade: OPEN
-  text: What resolve means.
+  grade: ASSUMED
+  text: |-
+    Resolve stores state 'resolved' on the thread record and changes nothing else: the session and worktree are untouched, and the panel moves the row into the card's collapsed section. The thread's next turn start deletes the state, so messaging a resolved thread reopens it; there is no reopen verb.
   paths:
   - index.js
-  options:
-  - |-
-    label until reopen: store state 'resolved'; it stays until a 'thread reopen <id>' verb clears it. A third verb, and the row reads 'resolved' even while the thread runs again
-  - |-
-    label that clears itself: store state 'resolved' (session and worktree untouched); the thread's next turn start deletes it, so messaging a resolved thread reopens it. One branch in the existing agent event listener, no reopen verb
-  - |-
-    no resolve: archive only. Nothing to mark a thread done while keeping its worktree for review
-  lean: label that clears itself
+  history:
+  - at: "2026-12-16T03:07:09Z"
+    field: text
+    was: What resolve means.
+    why: "Owner: a self-clearing label, no reopen command."
+  - at: "2026-12-16T03:07:09Z"
+    field: grade
+    was: OPEN
+    why: "Owner settled row 4: self-clearing label."
+  - at: "2026-12-16T03:07:09Z"
+    field: options
+    was:
+    - |-
+      label until reopen: store state 'resolved'; it stays until a 'thread reopen <id>' verb clears it. A third verb, and the row reads 'resolved' even while the thread runs again
+    - |-
+      label that clears itself: store state 'resolved' (session and worktree untouched); the thread's next turn start deletes it, so messaging a resolved thread reopens it. One branch in the existing agent event listener, no reopen verb
+    - |-
+      no resolve: archive only. Nothing to mark a thread done while keeping its worktree for review
+    why: "Owner settled row 4: self-clearing label."
+  - at: "2026-12-16T03:07:09Z"
+    field: lean
+    was: label that clears itself
+    why: "Owner settled row 4: self-clearing label."
 - id: 5
-  grade: OPEN
-  text: Archiving a thread that is still working.
+  grade: ASSUMED
+  text: |-
+    Archive calls archiveSession without stopActivity unless asked to stop. DSH's refusal of a busy session is replied as 'thread <id> is still working (<activity kinds, comma-separated>); add stop to stop it and archive'. 'thread archive <id> stop', a route body with stop: true, and the panel's 'Stop and archive' pass stopActivity: true, which cancels a running turn and discards queued input.
   paths:
   - index.js
   - client.js
-  options:
-  - |-
-    refuse unless stop: archiveSession without stopActivity; DSH's refusal is replied as 'thread <id> is still working (<activity>); add stop to stop it and archive'; 'thread archive <id> stop' and the panel's 'Stop and archive' pass stopActivity: true
-  - |-
-    always stop: every archive passes stopActivity: true, so one click cancels a running turn and discards queued input
-  - "always refuse: the user stops the turn in DSH first"
-  lean: refuse unless stop
+  history:
+  - at: "2026-12-16T03:07:09Z"
+    field: text
+    was: Archiving a thread that is still working.
+    why: "Owner: refuse a busy thread unless stop is asked for."
+  - at: "2026-12-16T03:07:09Z"
+    field: grade
+    was: OPEN
+    why: "Owner settled row 5: refuse unless stop."
+  - at: "2026-12-16T03:07:09Z"
+    field: options
+    was:
+    - |-
+      refuse unless stop: archiveSession without stopActivity; DSH's refusal is replied as 'thread <id> is still working (<activity>); add stop to stop it and archive'; 'thread archive <id> stop' and the panel's 'Stop and archive' pass stopActivity: true
+    - |-
+      always stop: every archive passes stopActivity: true, so one click cancels a running turn and discards queued input
+    - "always refuse: the user stops the turn in DSH first"
+    why: "Owner settled row 5: refuse unless stop."
+  - at: "2026-12-16T03:07:09Z"
+    field: lean
+    was: refuse unless stop
+    why: "Owner settled row 5: refuse unless stop."
 - id: 6
-  grade: OPEN
-  text: "How archive reports what DSH's cleanup did with the worktree."
+  grade: ASSUMED
+  text: |-
+    After archiving, the reply waits up to 10 s on worktrees.cleanupOf for the attempt to settle and says 'worktree removed', 'worktree kept at <path>', 'worktree cleanup failed; branch <branch> kept', or 'worktree cleanup still running'. When kept, one read-only 'git -C <worktree> status --porcelain' adds '; it has uncommitted changes' if it prints anything, else '; retainOnArchive is on or another session uses it'. No attempt (cleanupOf null) reads 'no worktree to reclaim'.
   paths:
   - index.js
-  options:
-  - |-
-    status only: wait up to 10 s on worktrees.cleanupOf for the attempt to settle and reply 'worktree removed', 'worktree kept at <path>', 'worktree cleanup failed; branch <branch> kept' or 'worktree cleanup still running'
-  - |-
-    status and reason: as status only, and when kept run one read-only 'git -C <worktree> status --porcelain': output adds 'it has uncommitted changes', none adds 'retainOnArchive is on or another session uses it'. One subprocess per kept archive
-  - |-
-    background only: reply at once 'worktree cleanup runs in the background'; only the panel shows the result
-  lean: status and reason
+  history:
+  - at: "2026-12-16T03:07:09Z"
+    field: text
+    was: "How archive reports what DSH's cleanup did with the worktree."
+    why: "Owner: report the status and the reason the worktree was kept."
+  - at: "2026-12-16T03:07:09Z"
+    field: grade
+    was: OPEN
+    why: "Owner settled row 6: status and reason."
+  - at: "2026-12-16T03:07:09Z"
+    field: options
+    was:
+    - |-
+      status only: wait up to 10 s on worktrees.cleanupOf for the attempt to settle and reply 'worktree removed', 'worktree kept at <path>', 'worktree cleanup failed; branch <branch> kept' or 'worktree cleanup still running'
+    - |-
+      status and reason: as status only, and when kept run one read-only 'git -C <worktree> status --porcelain': output adds 'it has uncommitted changes', none adds 'retainOnArchive is on or another session uses it'. One subprocess per kept archive
+    - |-
+      background only: reply at once 'worktree cleanup runs in the background'; only the panel shows the result
+    why: "Owner settled row 6: status and reason."
+  - at: "2026-12-16T03:07:09Z"
+    field: lean
+    was: status and reason
+    why: "Owner settled row 6: status and reason."
 - id: 7
-  grade: OPEN
-  text: Who can resolve and archive a thread.
+  grade: ASSUMED
+  text: |-
+    Threads are resolved and archived through '/sensencajo thread resolve|archive' and the panel's buttons (owner only, through the routes of row 10). The coordinator gets no tool to close threads.
   paths:
   - index.js
   - client.js
-  options:
-  - |-
-    command and panel: '/sensencajo thread resolve|archive' and the panel's buttons (owner only); the coordinator gets no tool
-  - |-
-    also the coordinator: a sensencajo_close_thread tool beside its spawn tool. Widens 0002 row 1's hub-and-spoke contract
-  - "panel only: no command verbs"
-  lean: command and panel
+  history:
+  - at: "2026-12-16T03:07:09Z"
+    field: text
+    was: Who can resolve and archive a thread.
+    why: "Owner: command and panel; no coordinator tool."
+  - at: "2026-12-16T03:07:09Z"
+    field: grade
+    was: OPEN
+    why: "Owner settled row 7: command and panel."
+  - at: "2026-12-16T03:07:09Z"
+    field: options
+    was:
+    - |-
+      command and panel: '/sensencajo thread resolve|archive' and the panel's buttons (owner only); the coordinator gets no tool
+    - |-
+      also the coordinator: a sensencajo_close_thread tool beside its spawn tool. Widens 0002 row 1's hub-and-spoke contract
+    - "panel only: no command verbs"
+    why: "Owner settled row 7: command and panel."
+  - at: "2026-12-16T03:07:09Z"
+    field: lean
+    was: command and panel
+    why: "Owner settled row 7: command and panel."
 - id: 8
   grade: ASSUMED
   text: |-

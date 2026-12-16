@@ -188,7 +188,7 @@ Smoke in DSH:
 
 ## 9. Unresolved questions
 
-Settled before build: rows 4–7 (`OPEN`, each with a lean). Free for implementation: the
+None load-bearing: the owner settled rows 4–7 on 2026-12-16 (self-clearing resolve, refuse a busy thread unless stop, status and reason, command and panel). Free for implementation: the
 wording of replies beyond the texts the rows give.
 
 ## 10. Decisions
