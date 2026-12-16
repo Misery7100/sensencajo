@@ -195,6 +195,18 @@ decisions:
   paths:
   - index.js
   - client.js
+- id: 17
+  grade: ASSUMED
+  text: |-
+    A session sensencajo creates on an explicit model (a thread on its routed, project or default thread model, a coordinator on its coordinator model, whenever that model is not empty) records the model in its setup, before publication, with agent.model.select: the 'model/selection' event DSH's model picker reads, so the picker shows the model the session runs on, and a resumed session keeps it. It is never saved as DSH's default model. A session on an empty model records nothing and follows DSH's default.
+  paths:
+  - index.js
+- id: 18
+  grade: ASSUMED
+  text: |-
+    Once a new coordinator has joined its workspace, sensencajo sends it one brief as a user message (source kind 'user'), whose first turn runs on the coordinator's model and takes the session out of DSH's blank state, so it shows in the sidebar: 'You are the coordinator of the sensencajo project <name> (id <id>), in <dirs, comma-separated>. Threads do the project's work: each is its own session in a git worktree. Start one with the sensencajo_spawn_thread tool. When a thread ends a turn, its report arrives here; decide what comes next: a follow-up thread, a note to the owner, or nothing. Save lasting facts about the project with sensencajo_memory_append. Now reply in one line that you are ready, and wait for the owner or a report.' It is sent once, at creation, from the panel and the command alike; a project that already has a coordinator gets none.
+  paths:
+  - index.js
 declined:
 - from: p1#2
   at: "2026-12-16T13:18:33Z"

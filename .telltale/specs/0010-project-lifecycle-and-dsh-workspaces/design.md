@@ -158,6 +158,20 @@ every project would be a session in DSH's sidebar the owner did not ask for. Rej
 starting one on add, or a `Start a coordinator` checkbox in the Add project dialog; the
 button covers new and existing projects alike.
 
+### 5.9 A coordinator starts visible, on its model
+
+The owner's live check of P3 found two things. DSH's model picker shows a session's
+recorded selection (`modelSelection.next`) or, with none, the owner's last-used model; a
+session sensencajo created on an explicit model recorded none, so a coordinator set to
+one model showed another, and a resumed one would run on DSH's default. And DSH hides a
+session that has never started a turn: a new coordinator was missing from the sidebar
+and opened as an empty composer.
+
+So a session sensencajo creates on an explicit model records it in its setup, before
+publication, with `agent.model.select`, as DSH's session controller records a preset;
+it is never saved as DSH's default. And a new coordinator gets one brief as its first
+message, which tells it its role and starts its first turn on its own model.
+
 ## 6. Tests
 
 - Host: `project add` calls `workspaceRegistry.create` for each folder; a refusal is in
@@ -198,3 +212,4 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 - **P2 — archive and delete.** §5.4–5.7: the record field, the commands and routes, the
   panel. Rows 5–10.
 - **P3 — Start coordinator.** §5.8: the route and the card's button. Rows 14–16.
+- **P4 — coordinator starts visible.** §5.9: the recorded model and the brief. Rows 17–18.
