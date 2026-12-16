@@ -123,3 +123,7 @@ entries:
   - |-
     no brief: the coordinator stays blank and hidden from the sidebar until its first report or prompt
   lean: the brief, as the owner chose
+- n: 14
+  at: "2026-12-16T15:53:34Z"
+  audit: |-
+    2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict. Row 1: every recorded thread, removed ones included, is denied session_send_message (index.js:673); a report goes only to the thread's own project's coordinator; the coordinator preset change touches no wake or isolation code. Row 2: index.js:722-725 marks the turn reported and flushes before the wake.

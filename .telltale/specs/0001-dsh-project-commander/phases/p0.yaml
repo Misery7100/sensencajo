@@ -224,3 +224,7 @@ entries:
   - |-
     inject the brief without waking: the coordinator stays hidden from the sidebar
   lean: followup, which starts the turn
+- n: 25
+  at: "2026-12-16T15:55:26Z"
+  audit: |-
+    4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict. Row 2: no new event types; sessions reached through agent.inject, agent.followup and DSH's own agent.model.select; data in store.json. Row 5: client.js is one __ModuleLoader__.load with React from require('react'), no import, JSX or build step. Row 7: no hardcoded model ids; every create path runs the live catalog check first. Row 9: no PR polling, routines, reminders, budget or native-list shadowing; the coordinator is 0002's.
