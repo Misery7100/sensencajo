@@ -1,0 +1,11 @@
+# telltale: the log of spec 0006 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 6
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-16T22:37:38Z"
+  note: |-
+    Owner's live check of P1 passed (2026-12-17): after a DSH restart the panel showed usage on the project head, coordinator and thread rows; a smoke thread whose subagent counted .md files was archived by the coordinator, and the subagent was tracked (a cursor with parent in store.json).

@@ -19,16 +19,32 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    Each root record in store.json carries usage: { '<provider>/<model>': { offPeak: { miss, hit, write, out, calls }, peak: { same } } }; store.json gains usageCursors: { <sessionId>: { root: <root sessionId>, seq: <last folded seq> } }; the store format stays 1.
+    A thread's ledger is its record's usage; a coordinator's is its project's coordinatorUsage, so it outlives a replaced coordinator session and is summed with the next one. Ledger shape: { '<provider>/<model>': { offPeak: { miss, hit, write, out, calls }, peak: { same } } }; store.json gains usageCursors: { <sessionId>: { root: <root sessionId>, seq: <last folded seq> } }; the store format stays 1.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-16T22:38:19Z"
+    field: text
+    was: |-
+      Each root record in store.json carries usage: { '<provider>/<model>': { offPeak: { miss, hit, write, out, calls }, peak: { same } } }; store.json gains usageCursors: { <sessionId>: { root: <root sessionId>, seq: <last folded seq> } }; the store format stays 1.
+    why: |-
+      Owner accepted as built: a coordinator has no record of its own, so its project keeps its ledger.
+    from: p1#2
 - id: 4
   grade: ASSUMED
   text: |-
-    catchUp(sessionId) reads log entries with seq above the session's cursor, newest page first (50 entries a page), stops at the cursor, folds them oldest first and moves the cursor; calls for one session run one after another. It runs for every tracked session at plugin start, for a root at each of its turn/end, and for a subagent at its subagent/end. A removed thread is never caught up.
+    catchUp(sessionId) reads log entries with seq above the session's cursor, newest page first, 200 assistant messages a page, stops at the cursor, folds them oldest first and moves the cursor; a root is read at { kind: 'session' }, a subagent at { kind: 'subagent', parentSessionId: <its direct parent>, childSessionId, mode: 'unknown' }, its cursor keeping parent. Calls for one session run one after another. It runs for every tracked session at plugin start, for a root at each of its turn/end, and for a subagent at its subagent/end. A removed thread is never caught up.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T22:38:19Z"
+    field: text
+    was: |-
+      catchUp(sessionId) reads log entries with seq above the session's cursor, newest page first (50 entries a page), stops at the cursor, folds them oldest first and moves the cursor; calls for one session run one after another. It runs for every tracked session at plugin start, for a root at each of its turn/end, and for a subagent at its subagent/end. A removed thread is never caught up.
+    why: |-
+      Owner accepted as built: DSH reads a subagent through its parent; 200 a page cuts a first whole-log read.
+    from: p1#5
 - id: 5
   grade: ASSUMED
   text: |-
@@ -39,10 +55,18 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    GET /sensencajo/state gives each thread and coordinator usage: { total, cachedShare } and each project the same summed over its coordinator and every thread it lists (resolved and archived included); total = miss + hit + write + out, cachedShare = floor(100 * hit / (miss + hit + write)), 0 when no input. A row's meta shows '<total> tokens · <cachedShare>% cached' (total in k/M like the pressure figure) and the project head shows the same; the context-pressure figure stays.
+    GET /sensencajo/state gives each thread and coordinator usage: { total, cachedShare }, absent while total is 0, and each project the same summed over its coordinator ledger and every thread not removed, archived ones included even where the card hides them, so archiving never lowers a project's spend; total = miss + hit + write + out, cachedShare = floor(100 * hit / (miss + hit + write)), 0 when no input. A row's meta shows '<total> tokens · <cachedShare>% cached', the total in k below 1M and in M from 1M (one decimal below 10M); the project head shows it after a 'Used' label; the context-pressure figure and its format stay.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-16T22:38:19Z"
+    field: text
+    was: |-
+      GET /sensencajo/state gives each thread and coordinator usage: { total, cachedShare } and each project the same summed over its coordinator and every thread it lists (resolved and archived included); total = miss + hit + write + out, cachedShare = floor(100 * hit / (miss + hit + write)), 0 when no input. A row's meta shows '<total> tokens · <cachedShare>% cached' (total in k/M like the pressure figure) and the project head shows the same; the context-pressure figure stays.
+    why: |-
+      Owner accepted as built: archiving never lowers a project's spend; no figure before anything is spent.
+    from: p1#6
 - id: 7
   grade: ASSUMED
   text: |-
@@ -60,9 +84,16 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A row or project head shows '$<cost>' (two decimals; '</usr/bin/zsh.01' below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the figure's title reads 'No price for <provider>/<model>, …'.
+    A row or project head shows "$<cost>" (two decimals; "<$0.01" below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the title of the figure reads "No price for <provider>/<model>, …".
   paths:
   - client.js
+  history:
+  - at: "2026-12-16T22:38:19Z"
+    field: text
+    was: |-
+      A row or project head shows '$<cost>' (two decimals; '</usr/bin/zsh.01' below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the figure's title reads 'No price for <provider>/<model>, …'.
+    why: "Owner approved fixing the shell-mangled text; the meaning is unchanged."
+    from: p1#4
 - id: 10
   grade: ASSUMED
   text: |-
@@ -70,3 +101,7 @@ decisions:
   paths:
   - store.js
   - index.js
+declined:
+- from: p1#3
+  at: "2026-12-16T22:38:19Z"
+  why: Folded into p1#6, which the owner accepted for row 6.

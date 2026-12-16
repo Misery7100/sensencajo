@@ -1,6 +1,6 @@
 # Spec 0006 — Usage ledger and cost
 
-- **Status:** 📝 Draft — rewritten 2026-12-17 from the orchestration research (roadmap #6); the 2026-12-16 draft leaned on `tokenMeter.measure` and dsh-context's prices and is replaced.
+- **Status:** 🚧 In progress — phase 1 built 2026-12-17 and checked live by the owner: each thread's and coordinator's tokens, subagents included, counted per model and peak period from DSH's logs; the panel shows tokens and cache-hit share per row and project. Next: prices and cost (P2), usage in reports (P3).
 - **Scope:** sensencajo counts the tokens every thread and coordinator spends, their
   subagents included, split into cache miss, cache hit, cache write and output, per
   model and per peak or off-peak hour; prices them from a list the owner keeps in DSH
