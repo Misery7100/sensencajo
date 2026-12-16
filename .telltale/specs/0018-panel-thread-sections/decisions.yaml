@@ -1,0 +1,28 @@
+# telltale: the graded decision rows of spec 0018. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 18
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Supersedes 0007 rows 29-30's single 'Archived (n)' toggle. A project card lists, after its coordinator row: its open threads (neither resolved nor archived) in the existing collapsed thread list; then, when any, a collapsed 'Resolved (n)' toggle with the threads whose state is resolved, keeping their Archive button (0004 row 9); then, when any, a collapsed 'Kept worktrees (n)' toggle (row 2). Each list is newest first; every toggle starts collapsed each time the panel opens.
+  paths:
+  - client.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Archived threads (state archived, from DSH's archive set) are left off the card, except those with worktreeKept true, which show under 'Kept worktrees (n)' with the meta 'worktree kept', the worktree path, then the branch and model. Owner chose (2026-12-17): a kept worktree holds uncommitted work only the panel points to; a removed one needs nothing more, and DSH's sidebar still lists it.
+  paths:
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The card's empty hint reads 'No open threads. Start one with New thread.' (replacing 'No threads yet. Start one with New thread.') and shows only when the card has no open and no resolved thread.
+  paths:
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state is unchanged: it still carries every thread that is not removed, with its state and worktreeKept; the client does the filtering, and the page caption's counts are unchanged.
