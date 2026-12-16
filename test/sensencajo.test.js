@@ -2268,3 +2268,153 @@ test('open-thread cap: a spawn past it is refused on every path before any sessi
     c.dispose()
   }
 })
+
+test('report discipline: mid-task turns are held; a report a crash left pending is sent at start only when the coordinator never got it', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  let running = 0
+  const log = new Map()
+  const reads = []
+  const hubArchive = []
+  let resolveError
+  // A page record as DSH's sessionController.events returns it.
+  const record = (seq, time, data) => ({ type: 'event', event: { type: 'user/message', seq, time, data } })
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [],
+      followup(m) { this.followups.push(m); (log.get(sessionId) ?? log.set(sessionId, []).get(sessionId)).push(record(0, Date.now(), m)) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const services = () => ({
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    subagents: { capacityOf: () => ({ running, limit: 8 }) },
+    workspaceRegistry: { archivedSessionIds: hubArchive, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    sessionController: {
+      resolveAgent: async (id) => resolveError !== undefined ? { error: resolveError } : ({ agent: live.get(id) ?? newAgent(id) }),
+      // One record per page, read backward from the end, so paging and its stop are exercised.
+      events: async ({ address, beforeSeq }) => {
+        reads.push([address.sessionId, beforeSeq])
+        const all = log.get(address.sessionId) ?? []
+        const end = beforeSeq === undefined ? all.length : all.findIndex((r) => r.event.seq >= beforeSeq)
+        return { records: all.slice(Math.max(0, end - 1), end), hasMore: end > 1, cursor: 0 }
+      },
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'f'.repeat(40), repositoryRoot: repo }) },
+  })
+  let ctx = fakeCtx(services())
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hubId = [...live.keys()][0]
+  const hub = live.get(hubId)
+  hub.followups.length = 0
+  const thread = (await run('thread dot build it')).text.split(' ')[1]
+  const turn = async (n, text) => {
+    const event = (type, data) => ctx.listeners['session/event']({ id: thread }, { type, data })
+    await event('turn/start', { turn: n })
+    await event('assistant/message', { message: { content: [{ type: 'text', text }] } })
+    await event('turn/end', { turn: n, reason: { kind: 'completed' } })
+    await wait(0)
+  }
+  // What is on disk now; the store writes lazily, and flushes when it records a reported turn.
+  const stored = () => { try { return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[thread] } catch { return {} } }
+
+  // Held: the thread says it is working, or says nothing while its subagents run (0015 row 10).
+  await turn(1, 'Delegated the search.\nStatus: working')
+  running = 2
+  await turn(2, 'Waiting on two subagents.')
+  assert.equal(hub.followups.length, 0)
+  assert.equal(stored().lastReportedTurn, undefined, 'a held turn is not marked reported')
+  // Sent: a plain turn with no children, and a done turn even while children run.
+  await turn(3, 'Found it.\nStatus: done')
+  running = 0
+  await turn(4, 'Nothing else.')
+  assert.deepEqual(hub.followups.map((m) => [m.id, /status="(\w+)"/.exec(m.content[0].text)[1]]), [[`sensencajo-report-${thread}-3`, 'done'], [`sensencajo-report-${thread}-4`, 'unknown']])
+  assert.equal(stored().lastReportedTurn, 4)
+  ctx.dispose()
+  assert.equal(stored().pendingReport, undefined, 'a delivered report is not left pending')
+
+  // A crash between recording the turn and waking the coordinator leaves the report pending (0015 row 12).
+  const file = join(root, 'store.json')
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  const lost = { turn: 5, id: `sensencajo-report-${thread}-5`, text: '<thread-report turn="5">lost</thread-report>', at: Date.now() - 1000 }
+  const got = { turn: 6, id: `sensencajo-report-${thread}-6`, text: '<thread-report turn="6">got</thread-report>', at: Date.now() - 1000 }
+  data.threads[thread].pendingReport = lost
+  writeFileSync(file, JSON.stringify(data))
+  hub.followups.length = 0
+  live.delete(hubId)
+  // Its log ends with records older than the report: reading stops at the first of them.
+  // A newer report's id that lost's id is a prefix of does not count as lost's.
+  log.set(hubId, [record(1, lost.at - 9000, {}), record(2, lost.at - 5000, { id: `${lost.id}0` })])
+  reads.length = 0
+  ctx = fakeCtx(services())
+  apply(ctx, { root })
+  await wait(0)
+  await wait(0)
+  assert.deepEqual(live.get(hubId)?.followups.map((m) => [m.id, m.content[0].text, m.source.kind]), [[lost.id, lost.text, 'sensencajo-report']], 'sent once, with its own id')
+  assert.deepEqual(reads, [[hubId, undefined]], 'one page: its records predate the report')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
+
+  // One the coordinator's log already holds is not sent again, and is cleared.
+  ctx.dispose()
+  const again = JSON.parse(readFileSync(file, 'utf8'))
+  again.threads[thread].pendingReport = got
+  writeFileSync(file, JSON.stringify(again))
+  // The report sits one page back, behind a newer record.
+  log.set(hubId, [record(8, Date.now(), { id: got.id, role: 'user' }), record(9, Date.now(), {})])
+  live.get(hubId).followups.length = 0
+  reads.length = 0
+  ctx = fakeCtx(services())
+  apply(ctx, { root })
+  await wait(0)
+  await wait(0)
+  assert.equal(live.get(hubId).followups.length, 0, 'never twice (0002 row 2)')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
+  assert.deepEqual(reads, [[hubId, undefined], [hubId, 9]], 'paged back to the report')
+
+  // A failed resend, and one whose coordinator is archived, are tried once and dropped.
+  const restart = (pending) => {
+    ctx.dispose()
+    const d = JSON.parse(readFileSync(file, 'utf8'))
+    d.threads[thread].pendingReport = pending
+    writeFileSync(file, JSON.stringify(d))
+    live.get(hubId).followups.length = 0
+    log.set(hubId, [])
+    ctx = fakeCtx(services())
+    apply(ctx, { root })
+  }
+  resolveError = new Error('gone')
+  restart({ ...lost, id: `${lost.id}-a` })
+  await wait(0)
+  await wait(0)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined, 'a failed resend is not retried')
+  resolveError = undefined
+  hubArchive.push(hubId)
+  restart({ ...lost, id: `${lost.id}-b` })
+  await wait(0)
+  await wait(0)
+  assert.equal(live.get(hubId).followups.length, 0, 'an archived coordinator gets nothing')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
+  hubArchive.length = 0
+
+  // A thread DSH has unloaded counts as having no running subagents: its silent turn reports.
+  running = 3
+  live.delete(thread)
+  await turn(7, 'Back after a restart.')
+  assert.deepEqual(live.get(hubId).followups.map((m) => m.id), [`sensencajo-report-${thread}-7`])
+  ctx.dispose()
+})

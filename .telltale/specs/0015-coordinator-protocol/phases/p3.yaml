@@ -1,0 +1,67 @@
+# telltale: the log of phase 3 of spec 0015: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 15
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-16T17:54:04Z"
+  plan: |-
+    index.js: wake holds the report when reportStatus(summary) is working, or unknown with ctx.get('subagents')?.capacityOf(agent).running > 0, before lastReportedTurn changes (row 10); followup stays the wake (row 11); wake records pendingReport { turn, id, text, at } in the same save as lastReportedTurn, sends the report with that message id, then deletes it (row 12); resendReports() at start, under ctx.inject(['sessionController']), pages the coordinator's events backward from the end until a record older than pendingReport.at, sends the report once when no record mentions its id, and deletes pendingReport either way (row 12); userMessage takes an optional id. Tests: hold on working and on unknown with running children, send with none; lastReportedTurn unchanged; pendingReport set before the wake and cleared after; start-up resend when the id is absent, none when present, cleared both ways. Unsettled: (a) how to find the report in the coordinator's log: a record whose JSON contains the id, the id being unique; (b) where to stop paging: at a record older than the pending report, so a long log is not read whole; (c) a pending report whose coordinator is gone or archived is dropped. Not load-bearing.
+- n: 2
+  decision: 12
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T17:55:49Z"
+  attempt: 1
+  claim: |-
+    Paging a coordinator's whole log at every start to look for one report is unbounded on a long-lived coordinator, and the row does not say what to do when the resend itself fails or the coordinator is gone or archived.
+  evidence: index.js:920-952
+  action: departed
+  proposal: |-
+    ASSUMED: A report lost to a host crash is re-sent once. wake stores thread.pendingReport = { turn, id: 'sensencajo-report-<sessionId>-<turn>', text, at: epoch ms } in the same save that records lastReportedTurn, sends the report as a user message with that id, then deletes pendingReport and saves. Once DSH's sessionController is mounted, sensencajo reads each pending report's coordinator log backward through sessionController.events, 50 messages a page, stopping at the first page whose oldest record is older than at; a record whose data mentions the id counts as delivered. With no such record it sends the report once, then deletes pendingReport and flushes the store. It deletes pendingReport without sending when the thread is removed, its project has no coordinator, or the coordinator is in DSH's archive set. When the read or the send fails it logs a warning and keeps pendingReport for the next start. 0002 row 2 (LOCKED) holds: lastReportedTurn is still recorded before the wake, and a report already in the coordinator's log is never sent again.
+  options:
+  - "page the whole log every start: unbounded reads on old coordinators"
+  - "delete pendingReport after a failed resend: the report is lost after all"
+  lean: "read back to the report's time; keep it on failure"
+- n: 3
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:55:49Z"
+  attempt: 1
+  claim: |-
+    Row 10 passes ctx.agents.get(sessionId) to capacityOf, which is undefined for a thread DSH has unloaded; the row does not say how that counts.
+  evidence: index.js:898-906
+  action: departed
+  proposal: |-
+    ASSUMED: At a thread's turn/end, sensencajo sends no report for that turn and leaves lastReportedTurn unchanged when reportStatus(summary) is working, or when it is unknown and the thread's running subagents, ctx.get('subagents')?.capacityOf(ctx.agents.get(sessionId)).running, are more than 0. A thread not loaded, a host without the subagents service, or a capacityOf that throws counts as 0 running, so the report is sent. The turn DSH starts when the children settle reports as usual.
+  options:
+  - |-
+    hold when the count is unknown: a report could be held with no later turn to send it
+  lean: count it as 0
+- n: 4
+  decision: 12
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T18:00:58Z"
+  attempt: 1
+  claim: |-
+    Review found the start-up resend read DSH's page records flat, while sessionController.events returns { type: 'event', event: { seq, time, data } }, so no report was ever re-sent; fixing it, the resend also settles how a match is made and what a failure does, replacing p3#2's proposal.
+  evidence: index.js:920-959
+  action: departed
+  proposal: |-
+    ASSUMED: A report lost to a host crash is re-sent once. wake stores thread.pendingReport = { turn, id: 'sensencajo-report-<sessionId>-<turn>', text, at: epoch ms } in the same save that records lastReportedTurn, sends the report as a user message with that id, then deletes pendingReport and saves; a send that fails leaves it for the next start. Once DSH's sessionController and workspaceRegistry are mounted, sensencajo reads each pending report's coordinator log backward through sessionController.events, 50 messages a page, each record's event.data checked for the id as an exact JSON string, stopping at the first page whose oldest event is older than at. With no match it sends the report once. It sends nothing when the thread is removed, its project has no coordinator, or the coordinator is in DSH's archive set. Sent, found, skipped or failed (a warning is logged), it then deletes pendingReport, unless a newer one replaced it meanwhile, and flushes the store. 0002 row 2 (LOCKED) holds: lastReportedTurn is still recorded before the wake, and a report already in the coordinator's log is never sent again.
+  options:
+  - |-
+    keep a failed report for the next start (p3#2): retries forever on a deleted coordinator
+  - "match the id as a substring: a report's id is a prefix of a later turn's"
+  lean: once, exact id
+- n: 5
+  at: "2026-12-16T18:00:58Z"
+  note: |-
+    Review: 14 findings. Fixed: the resend reads DSH's record shape { type: 'event', event } (the test fake now uses it too, so the test fails on the old code); the id must match as an exact JSON string; a failed resend is dropped after a warning, as row 12 says (p3#4 supersedes p3#2, whose proposal should be declined); the resend waits for workspaceRegistry too, so an archived coordinator is never mistaken for a live one; it clears only the report it read; the spawn tool's description now says a turn ended still working reports later; tests cover a failed resend, an archived coordinator and an unloaded thread. Kept as built: a report wake could not send during a normal run (no sessionController, a resolveAgent error) stays pending and is tried at the next start, which is row 12's 'sends, then deletes' read literally; the hold is decided inside wake after the coordinator check, so a held turn with no coordinator still logs the 'reports are skipped' line. Live check of P3 (a delegating thread reports once, after its children) is the owner's, pending.
+- n: 6
+  at: "2026-12-16T18:00:58Z"
+  review: |-
+    14 findings: 7 fixed (record shape, exact id match, once-only on failure, registry wait, identity check, tool description, tests), 5 already logged (p3#2-3, now p3#4), 2 kept as built and noted (p3#5), live check owed to the owner

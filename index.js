@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, writeAtomic } from './store.js'
+import { reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -102,8 +102,8 @@ function promptSection(agent, section) {
 }
 
 /** A frozen user-role message, the shape agent.inject() and agent.followup() take. */
-function userMessage(text, kind) {
-  return Object.freeze({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind } })
+function userMessage(text, kind, id = randomUUID()) {
+  return Object.freeze({ id, role: 'user', content: [{ type: 'text', text }], source: { kind } })
 }
 
 export function apply(ctx, config) {
@@ -695,7 +695,7 @@ export function apply(ctx, config) {
     return {
       name: SPAWN_TOOL,
       // One line per preset, from the registry, so the coordinator routes without guessing (0009 row 5).
-      description: `Start a worktree thread for project ${project.name}: a new session that works on the task on its own git branch, in a worktree of one of the project's repositories. Each turn the thread finishes is reported back to you as a <thread-report>. Start one thread per repository a change touches.`
+      description: `Start a worktree thread for project ${project.name}: a new session that works on the task on its own git branch, in a worktree of one of the project's repositories. Each turn the thread finishes is reported back to you as a <thread-report>, except one it ends still working (its status working, or its subagents still running): that work arrives in the report of a later turn. Start one thread per repository a change touches.`
         + (offered === undefined ? '' : `\nPresets a thread can run on:\n${offered.map((p) => `- ${p.id}${p.description ? ` — ${p.description}` : ''}`).join('\n')}`),
       parameters: {
         type: 'object',
@@ -879,15 +879,79 @@ export function apply(ctx, config) {
       return
     }
     if (turn <= (thread.lastReportedTurn ?? 0)) return
+    // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
+    const status = reportStatus(summary)
+    if (status === 'working' || (status === 'unknown' && runningChildren(sessionId) > 0)) return
+    const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task }, summary, cfg.wakeSummaryChars)
+    // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
+    const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
+    thread.pendingReport = pending
     store.save()
     store.flush()
+    await deliverReport(project, pending)
+    if (thread.pendingReport === pending) delete thread.pendingReport
+    store.save()
+  }
+
+  /** Occupied subagent slots in a live session's tree; 0 when it is not loaded or DSH has no subagents. */
+  function runningChildren(sessionId) {
+    const agent = ctx.agents.get(sessionId)
+    try {
+      return agent === undefined ? 0 : ctx.get('subagents')?.capacityOf(agent)?.running ?? 0
+    } catch {
+      return 0
+    }
+  }
+
+  /** Wake the coordinator with one stored report, under the report's own message id. */
+  async function deliverReport(project, report) {
     const resolver = ctx.get('sessionController')
     if (resolver === undefined) throw new Error('the sessionController service is unavailable to wake the coordinator')
     const resolved = await resolver.resolveAgent(project.coordinatorSessionId)
     if (resolved.error !== undefined) throw resolved.error
-    const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task }, summary, cfg.wakeSummaryChars)
-    resolved.agent.followup(userMessage(text, 'sensencajo-report'))
+    resolved.agent.followup(userMessage(report.text, 'sensencajo-report', report.id))
+  }
+
+  /**
+   * Send, once, each report a crash left pending: only when the coordinator's log has no record of its id, so no
+   * report arrives twice (0002 row 2, 0015 row 12). The log is read backward and only as far as the report's time.
+   */
+  async function resendReports() {
+    const controller = ctx.get('sessionController')
+    for (const thread of Object.values(store.data.threads)) {
+      const report = thread.pendingReport
+      if (report === undefined) continue
+      const project = store.data.projects[thread.projectId]
+      const hub = project?.coordinatorSessionId
+      try {
+        if (thread.removedAt === undefined && hub !== undefined && !archivedIds().has(hub) && !(await logHas(controller, hub, report))) {
+          await deliverReport(project, report)
+        }
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: pending report ${report.id} not re-sent: ${error?.message ?? error}`)
+      }
+      // Sent, found or failed, it is tried once (0015 row 12); a newer report a live wake stored meanwhile stays.
+      if (thread.pendingReport === report) delete thread.pendingReport
+      store.save()
+    }
+    store.flush()
+  }
+
+  /**
+   * Whether a session's stored events hold `report.id`, as a user message or as one queued for it, at or after the
+   * report's time. DSH's page records are { type: 'event', event: { seq, time, data } }.
+   */
+  async function logHas(controller, sessionId, report) {
+    const id = JSON.stringify(report.id)
+    let beforeSeq
+    for (;;) {
+      const page = await controller.events({ address: { kind: 'session', sessionId }, maxMessages: 50, ...(beforeSeq === undefined ? {} : { beforeSeq }) }, new AbortController().signal)
+      const events = page.records.map((record) => record.event)
+      if (events.some((event) => JSON.stringify(event?.data ?? null).includes(id))) return true
+      if (!page.hasMore || events.length === 0 || !(events[0].time >= report.at)) return false
+      beforeSeq = events[0].seq
+    }
   }
 
   /** Refuse a spawn past the project's open-thread cap; the owner's threads count too (0015 row 8). */
@@ -900,6 +964,10 @@ export function apply(ctx, config) {
 
   /** Session ids in DSH's archive set; empty without the workspaceRegistry service. */
   const archivedIds = () => new Set(ctx.get('workspaceRegistry')?.archivedSessionIds ?? [])
+
+  // After archivedIds exists: the resend reads it before its first await, and needs the registry for it.
+  ctx.inject(['sessionController', 'workspaceRegistry'], () => resendReports().catch((error) =>
+    ctx.logger?.warn?.(`sensencajo: pending reports not re-sent: ${error?.message ?? error}`)))
 
   function threadOf(sessionId) {
     const thread = store.data.threads[sessionId]
