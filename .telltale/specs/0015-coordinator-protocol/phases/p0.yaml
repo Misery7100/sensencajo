@@ -9,3 +9,7 @@ entries:
   at: "2026-12-16T20:58:02Z"
   note: |-
     Owner's live checks of P1-P3 passed (2026-12-16): reports carry status="done"; sensencajo_message_thread reached a thread, which replied; a thread that used two subagents reported once, after both finished; with 5 open threads two of five spawns were refused with the cap message.
+- n: 2
+  at: "2026-12-16T21:16:14Z"
+  note: |-
+    Fix from the 0002 audit (2026-12-17): the start-up re-send could send a report a live wake was still sending, so it arrived twice. Live wakes now mark their report id in flight, and the re-send skips it; row 12 is unchanged. Test: 'a re-send at start leaves alone a report a live wake is still sending' fails without the fix.

@@ -971,10 +971,18 @@ export function apply(ctx, config) {
     thread.pendingReport = pending
     store.save()
     store.flush()
-    await deliverReport(project, pending)
+    delivering.add(pending.id)
+    try {
+      await deliverReport(project, pending)
+    } finally {
+      delivering.delete(pending.id)
+    }
     if (thread.pendingReport === pending) delete thread.pendingReport
     store.save()
   }
+
+  /** Ids of reports a live wake is sending now: the start-up re-send leaves them alone, so none arrives twice. */
+  const delivering = new Set()
 
   /** Occupied subagent slots in a live session's tree; 0 when it is not loaded or DSH has no subagents. */
   function runningChildren(sessionId) {
@@ -1003,7 +1011,7 @@ export function apply(ctx, config) {
     const controller = ctx.get('sessionController')
     for (const thread of Object.values(store.data.threads)) {
       const report = thread.pendingReport
-      if (report === undefined) continue
+      if (report === undefined || delivering.has(report.id)) continue
       const project = store.data.projects[thread.projectId]
       const hub = project?.coordinatorSessionId
       try {

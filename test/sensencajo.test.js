@@ -2598,3 +2598,62 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   assert.equal(runs.length, before)
   ctx.dispose()
 })
+
+test('a re-send at start leaves alone a report a live wake is still sending', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  let slow = false
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    sessionController: {
+      resolveAgent: async (id) => { if (slow) await gate; return { agent: live.get(id) } },
+      events: async () => ({ records: [], hasMore: false, cursor: 0 }),
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
+  }
+  const ctx = fakeCtx(services)
+  // Keep the start-up callbacks, to run the re-send again as a service remount would.
+  const injected = []
+  const inject = ctx.inject
+  ctx.inject = (names, fn) => { injected.push([names, fn]); inject(names, fn) }
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  hub.followups.length = 0
+  const thread = (await run('thread dot build')).text.split(' ')[1]
+  slow = true
+  await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await wait(0)
+  const resend = injected.find(([names]) => names.includes('sessionController') && names.includes('workspaceRegistry'))[1]
+  resend(ctx)
+  await wait(0)
+  release()
+  await wait(0)
+  await wait(0)
+  assert.equal(hub.followups.length, 1, 'the report arrives once (0002 row 2)')
+  ctx.dispose()
+})

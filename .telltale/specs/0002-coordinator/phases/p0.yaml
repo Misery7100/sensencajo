@@ -142,3 +142,18 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="report discipline|coordinator: created" test/` pass 2, fail 0
   action: decided
+- n: 17
+  at: "2026-12-16T21:15:38Z"
+  audit: |-
+    rows 1 and 2 hold: threads cannot reach any session but their own coordinator's report; lastReportedTurn is checked, recorded and flushed before the first await of the wake. Noted beyond the rows: a start-up re-send could race a live wake's pending report (0015 row 12), fixed separately
+- n: 18
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T21:16:14Z"
+  attempt: 1
+  claim: |-
+    The start-up re-send now skips a report a live wake is sending, closing the one path the audit found by which a report could reach the coordinator twice.
+  evidence: |-
+    `node --test --test-name-pattern="re-send at start leaves|report discipline" test/` pass 2, fail 0
+  action: decided

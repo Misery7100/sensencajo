@@ -40,3 +40,7 @@ entries:
   at: "2026-12-16T17:29:20Z"
   audit: |-
     Row 1 holds: the only git command is a read-only 'git -C <worktree> status --porcelain' (index.js:837); archiving goes through workspaceRegistry.archiveSession; nothing deletes files; 0010 and 0013 keep worktrees, branches and homes.
+- n: 8
+  at: "2026-12-16T21:13:47Z"
+  audit: |-
+    row 1 holds: the only Git command is a read-only status of a kept worktree; archive goes through workspaceRegistry.archiveSession and only reads cleanupOf; project archive and remove delete nothing; the check command runs through DSH's sandboxed shell
