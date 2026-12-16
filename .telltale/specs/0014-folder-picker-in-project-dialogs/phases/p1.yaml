@@ -1,0 +1,35 @@
+# telltale: the log of phase 1 of spec 0014: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 14
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T16:49:44Z"
+  plan: |-
+    client.js: FolderIcon from DSH's folder-open-outline artwork (row 1); FactoryContext provided by Page from its renderFactorySlot prop (row 3); DirsGroup gains picking/pickError state, the Browse… button and the directory.browser render (rows 1-2); strings browse and pickFailed. test/sensencajo.test.js: a client test with a fake renderFactorySlot covering show/hide, open, pick, duplicate, cancel and error (§6). Unsettled: none load-bearing; the picker dialog's stacking over sensencajo's modal is a live check (§8).
+- n: 2
+  at: "2026-12-16T16:55:24Z"
+  note: |-
+    Review findings fixed to match row 2: Escape pressed in DSH's picker bubbled through the React tree to sensencajo's Modal, which closed the whole dialog; Modal now ignores key events from outside its own DOM. The picker error moved out of the Directories card to just under it. An Add with an empty field also clears it. The test now checks the reason is in the message. Kept: aria-haspopup='dialog' on Browse…, as on Add project. Live check (§6, §8 stacking) is the owner's, pending.
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T16:55:30Z"
+  attempt: 1
+  claim: |-
+    DSH registers directory.browser only when the host advertises a usable picker, and renderFactorySlot returns a component, not the fallback, so with { fallback: null } a Browse… without a picker would open nothing and leave picking stuck.
+  evidence: |-
+    `grep -c 'registerFactory' /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-host-directory-picker-auto/src/client/index.ts` 1
+  action: departed
+  proposal: |-
+    ASSUMED: client.js::DirsGroup, used by the Add project dialog and the project Settings modal, shows a 'Browse…' button (DSH's folder-open-outline artwork and the text) between its typed-path field and Add, when the page received DSH's renderFactorySlot. Browse… opens DSH's folder picker by rendering the directory.browser Factory with { open, busy: false, onPicked, onCancel, onError }, DSH's directory-flow contract; its fallback is an invisible component that, if DSH has no picker registered, hides Browse… and ends the pick for as long as that dialog stays open. Typing a path and Add stay as they are.
+  options:
+  - |-
+    fallback null: a Browse… that silently does nothing on a host without a picker
+  lean: "an invisible fallback that hides Browse…"
+- n: 4
+  at: "2026-12-16T16:56:17Z"
+  review: |-
+    7 findings: 4 fixed (Escape in DSH's picker closed sensencajo's dialog; error moved under the card; empty Add clears it; test checks the reason), 1 departed (p1#3: an invisible fallback hides Browse… without a picker), 2 noted (p1#2: aria-haspopup kept; live check pending)

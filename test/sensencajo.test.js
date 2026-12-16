@@ -296,11 +296,19 @@ test('client module: one lazy factory registering the sidebar entry and the main
   assert.equal(mod.id, 'sensencajo')
   let panelState
   const React = {
-    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }),
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.flat() }, children: children.flat() }),
     // Only usePanelState starts from { loading: true }; every other hook keeps its initial value.
     useState: (initial) => [initial?.loading ? (panelState ?? initial) : initial, () => {}],
     useEffect: () => {},
     useRef: () => ({ current: null }),
+    // A context holds the last Provider value: the tree has one Provider, expanded depth first.
+    createContext: (value) => {
+      const context = { value }
+      context.Provider = function Provider({ value: next, children }) { context.value = next; return children }
+      return context
+    },
+    useContext: (context) => context.value,
+    Fragment: function Fragment({ children }) { return children },
   }
   const required = []
   const api = mod.factory((name) => { required.push(name); return React })
@@ -609,6 +617,14 @@ function hookRuntime() {
       }
     },
     useRef: () => current.slots[slot(() => ({ current: null }))],
+    // A context holds the last Provider value: the tree has one Provider, expanded depth first.
+    createContext: (value) => {
+      const context = { value }
+      context.Provider = function Provider({ value: next, children }) { context.value = next; return children }
+      return context
+    },
+    useContext: (context) => context.value,
+    Fragment: function Fragment({ children }) { return children },
   }
   /** The host tree with every function component expanded, each keeping its hooks under its position. */
   const expand = (node, path) => {
@@ -1215,8 +1231,42 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     tree = runtime.render(Page, props)
     nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'addDir').props.onClick()
     tree = runtime.render(Page, props)
+
+    // Without DSH's renderFactorySlot there is no Browse…; with it, Browse… opens DSH's folder picker (0014 rows 1-3).
+    const browse = () => nodes(tree).find((n) => n.type === 'button' && textOf(n).includes('browse'))
+    assert.equal(browse(), undefined)
+    const factory = []
+    const withPicker = {
+      ...props, t: (key) => (key === 'pickFailed' ? 'failed: {reason}' : key),
+      renderFactorySlot: (name, owner, options) => { factory.push([name, owner, options]); return null },
+    }
+    const picker = () => factory.at(-1)[1]
+    const pick = (act) => { browse().props.onClick(); tree = runtime.render(Page, withPicker); assert.equal(picker().open, true); act(picker()); tree = runtime.render(Page, withPicker) }
+    tree = runtime.render(Page, withPicker)
+    assert.deepEqual([factory.at(-1)[0], picker().open, picker().busy, factory.at(-1)[2].fallback.type.name], ['directory.browser', false, false, 'NoPicker'])
+    pick((p) => p.onPicked('/w/picked'))
+    assert.equal(picker().open, false, 'a pick closes the picker')
+    pick((p) => p.onPicked('/w/new'))
+    assert.deepEqual(nodes(tree).filter((n) => n.props['aria-label']?.startsWith?.('removeDir')).length, 2, 'a listed folder is not added twice')
+    pick((p) => p.onCancel())
+    assert.equal(picker().open, false)
+    pick((p) => p.onError('denied'))
+    assert.equal(picker().open, false)
+    assert.ok(nodes(tree).some((n) => n.props.role === 'alert' && textOf(n) === 'failed: denied'), 'a failed picker says why')
+    pick((p) => p.onPicked('/w/picked'))
+    assert.equal(nodes(tree).some((n) => n.props.role === 'alert' && textOf(n) === 'failed: denied'), false, 'the next pick clears it')
+    // Escape pressed in DSH's picker, portalled out of this dialog, is the picker's: this dialog stays open.
+    const outside = { key: 'Escape', target: {}, currentTarget: { contains: () => false }, preventDefault() {}, stopPropagation() {} }
+    nodes(tree).find((n) => n.props.className === 'sensencajo-modal-root').props.onKeyDown(outside)
+    tree = runtime.render(Page, withPicker)
+    assert.ok(nodes(tree).some((n) => n.props.role === 'dialog'), 'the dialog stays open')
+    // A host without a picker: the fallback renders, and Browse… goes away.
+    const noPicker = { ...props, renderFactorySlot: (_name, _owner, options) => options.fallback }
+    tree = runtime.render(Page, noPicker)
+    tree = runtime.render(Page, noPicker)
+    assert.equal(browse(), undefined, 'no picker, no Browse…')
     await start().props.onClick()
-    assert.deepEqual(posted.at(-1), ['/sensencajo/projects', { name: 'New', dirs: ['/w/new'] }])
+    assert.deepEqual(posted.at(-1), ['/sensencajo/projects', { name: 'New', dirs: ['/w/new', '/w/picked'] }])
   } finally {
     runtime.unmount()
     globalThis.fetch = saved[0]

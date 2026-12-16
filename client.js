@@ -74,6 +74,8 @@ window.__ModuleLoader__.load({
       dirsLabel: 'Directories',
       dirPlaceholder: '/absolute/path/to/repository',
       addDir: 'Add',
+      browse: 'Browse…',
+      pickFailed: 'Folder picker failed: {reason}',
       remove: 'Remove',
       removeDir: 'Remove {dir}',
       modelText: 'provider/model, empty for the default model',
@@ -241,6 +243,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     const CloseIcon = () => outline('0 0 16 16', 14, 'M2.5 2.5L13.5 13.5', 'M13.5 2.5L2.5 13.5')
     const ChevronIcon = () => outline('1 1 14 14', 14, 'M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6')
     const CheckIcon = () => outline('0 0 16 16', 14, 'M2.25 8.5L5.49732 11.7473C5.90519 12.1552 6.57263 12.1344 6.95426 11.7018L13.75 4')
+    // DSH's folder-open-outline artwork (dsh-client-ui-primitives icons/artwork.ts).
+    const FolderIcon = () => outline('0 0 16 16', 14,
+      'M12.3994 13.5986H2.04956C1.49728 13.5986 1.04956 13.1509 1.04956 12.5986V3.40137C1.04956 2.84908 1.49728 2.40137 2.04956 2.40137H4.76632C5.01016 2.40137 5.24561 2.49046 5.42836 2.6519L6.94088 3.98799C7.12364 4.14943 7.35908 4.23852 7.60293 4.23852H12.3994C12.9517 4.23852 13.3994 4.68624 13.3994 5.23852V7.16991',
+      'M2.55911 7.93683C2.67584 7.49906 3.07229 7.19446 3.52536 7.19446H13.6491C14.3061 7.19446 14.7846 7.81725 14.6153 8.45209L13.4411 12.856C13.3244 13.2938 12.9279 13.5984 12.4748 13.5984H2.35113C1.69411 13.5984 1.21562 12.9756 1.38489 12.3407L2.55911 7.93683Z')
+    /** DSH's renderFactorySlot, which every slot component receives; Page provides it so DirsGroup can open DSH's folder picker (0014 row 3). */
+    const FactoryContext = React.createContext(undefined)
     const GearIcon = () => outline('.5 .5 15 15', 16,
       'M8 9.75C8.97 9.75 9.75 8.97 9.75 8C9.75 7.03 8.97 6.25 8 6.25C7.03 6.25 6.25 7.03 6.25 8C6.25 8.97 7.03 9.75 8 9.75Z',
       'M13.01 7.79C12.95 7.89 12.92 7.94 12.92 8C12.92 8.05 12.95 8.1 13.01 8.21L13.98 9.83C14.05 9.93 14.08 9.98 14.08 10.04C14.08 10.09 14.05 10.14 13.98 10.24L13 11.88C12.95 11.97 12.92 12.02 12.87 12.05C12.83 12.07 12.77 12.07 12.66 12.07H10.67C10.56 12.07 10.5 12.07 10.46 12.1C10.41 12.12 10.38 12.17 10.33 12.27L9.34 13.91C9.28 14.01 9.25 14.06 9.21 14.08C9.16 14.11 9.11 14.11 9 14.11H7C6.89 14.11 6.84 14.11 6.79 14.08C6.75 14.06 6.72 14.01 6.66 13.91L5.67 12.27C5.62 12.17 5.59 12.12 5.54 12.1C5.5 12.07 5.44 12.07 5.33 12.07H3.34C3.23 12.07 3.17 12.07 3.13 12.05C3.08 12.02 3.05 11.97 3 11.88L2.02 10.24C1.96 10.14 1.93 10.09 1.93 10.04C1.93 9.98 1.96 9.93 2.02 9.83L2.99 8.21C3.05 8.1 3.08 8.05 3.08 8C3.08 7.94 3.05 7.89 2.99 7.79L2.02 6.17C1.96 6.07 1.93 6.02 1.93 5.96C1.93 5.91 1.96 5.86 2.02 5.76L3 4.12C3.05 4.03 3.08 3.98 3.13 3.95C3.17 3.93 3.23 3.93 3.34 3.93H5.33C5.44 3.93 5.5 3.93 5.54 3.9C5.59 3.88 5.62 3.83 5.67 3.73L6.66 2.09C6.72 1.99 6.75 1.94 6.79 1.92C6.84 1.89 6.89 1.89 7 1.89H9C9.11 1.89 9.16 1.89 9.21 1.92C9.25 1.94 9.28 1.99 9.34 2.09L10.33 3.73C10.38 3.83 10.41 3.88 10.46 3.9C10.5 3.93 10.56 3.93 10.67 3.93H12.66C12.77 3.93 12.83 3.93 12.87 3.95C12.92 3.98 12.95 4.03 13 4.12L13.98 5.76C14.05 5.86 14.08 5.91 14.08 5.96C14.08 6.02 14.05 6.07 13.98 6.17L13.01 7.79Z')
@@ -312,6 +320,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         return () => opener?.focus?.()
       }, [])
       const onKeyDown = (event) => {
+        // A key from a dialog opened over this one (DSH's folder picker, portalled elsewhere) is that dialog's (0014 row 2).
+        if (event.target && event.currentTarget?.contains && !event.currentTarget.contains(event.target)) return
         // As the host's modal layer: a plain Escape closes once (not on key repeat, not mid-composition) and is
         // prevented, so no document listener closes something else too.
         if (event.key === 'Escape' && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent?.isComposing)) {
@@ -511,16 +521,34 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
     }
 
-    /** Directories as a group of rows, each with Remove, closed by a row that adds a typed path; `min` rows always stay. */
+    /**
+     * Directories as a group of rows, each with Remove, closed by a row that adds a typed path or, inside DSH,
+     * one picked in DSH's own folder picker (0014 rows 1-2); `min` rows always stay.
+     */
     function DirsGroup({ dirs, min, onChange, t }) {
+      const renderFactorySlot = React.useContext(FactoryContext)
       const [typed, setTyped] = React.useState('')
+      const [picking, setPicking] = React.useState(false)
+      const [pickError, setPickError] = React.useState(undefined)
+      // DSH registers its picker only when the host has one; the fallback then hides Browse… (0014 row 1).
+      const [noPicker, setNoPicker] = React.useState(false)
+      const canPick = typeof renderFactorySlot === 'function' && !noPicker
+      const append = (dir) => { if (!dirs.includes(dir)) onChange([...dirs, dir]) }
       const add = () => {
+        setPickError(undefined)
         const dir = typed.trim()
         if (dir === '') return
-        if (!dirs.includes(dir)) onChange([...dirs, dir])
+        append(dir)
         setTyped('')
       }
-      return h(Group, { title: t('dirsLabel') },
+      const picker = canPick && renderFactorySlot('directory.browser', {
+        open: picking,
+        busy: false,
+        onPicked: (path) => { append(path); setPicking(false); setPickError(undefined) },
+        onCancel: () => setPicking(false),
+        onError: (message) => { setPicking(false); setPickError(message) },
+      }, { fallback: h(NoPicker, { onMissing: () => { setNoPicker(true); setPicking(false) } }) })
+      return [h(Group, { key: 'dirs', title: t('dirsLabel') },
         dirs.map((dir) => h(Row, { key: dir, title: dir },
           h(Button, {
             size: 'sm', variant: 'outline', disabled: dirs.length <= min, 'aria-label': fill(t('removeDir'), { dir }),
@@ -532,7 +560,16 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             onChange: (event) => setTyped(event.target.value),
             onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); add() } },
           }),
-          h(Button, { size: 'sm', variant: 'outline', onClick: add }, t('addDir'))))
+          canPick && h(Button, { size: 'sm', variant: 'outline', 'aria-haspopup': 'dialog', onClick: () => setPicking(true) }, h(FolderIcon), t('browse')),
+          h(Button, { size: 'sm', variant: 'outline', onClick: add }, t('addDir')))),
+        pickError !== undefined && h('p', { key: 'pick-failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('pickFailed'), { reason: pickError })),
+        picker ? h(React.Fragment, { key: 'picker' }, picker) : null]
+    }
+
+    /** Rendered only when DSH has no folder picker registered: tells DirsGroup once, shows nothing. */
+    function NoPicker({ onMissing }) {
+      React.useEffect(() => { onMissing() }, [])
+      return null
     }
 
     function SettingsModal({ project: polled, onClose, onSaved, onDialog, t }) {
@@ -863,7 +900,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         archived.length > 0 && h(Collapsible, { label: fill(t('archivedList'), { count: archived.length }) }, archived.map(row)))
     }
 
-    function Page({ t, openSession }) {
+    function Page({ t, openSession, renderFactorySlot }) {
       const { data, error, loading, reload } = usePanelState()
       const [adding, setAdding] = React.useState(false)
       const all = data?.projects ?? []
@@ -871,7 +908,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const projects = all.filter((p) => p.archivedAt === undefined)
       const archivedProjects = all.filter((p) => p.archivedAt !== undefined)
       const threads = projects.flatMap((p) => p.threads).filter((thread) => !ARCHIVED.has(thread.state))
-      return h('div', { className: 'sensencajo-page' },
+      return h(FactoryContext.Provider, { value: renderFactorySlot }, h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
         h('div', { className: 'sensencajo-header' },
           h('h1', null, t('title')),
@@ -885,7 +922,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         data && all.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
         projects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })),
         archivedProjects.length > 0 && h(Collapsible, { label: fill(t('archivedProjects'), { count: archivedProjects.length }) },
-          archivedProjects.map((project) => h(Project, { key: project.id, project, reload, openSession, t }))))
+          archivedProjects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })))))
     }
 
     return {
