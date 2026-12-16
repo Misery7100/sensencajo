@@ -55,16 +55,33 @@ decisions:
   paths:
   - index.js
 - id: 9
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    Whether the coordinator may choose which check runs for a thread it spawns.
+    The owner sets one check command per project folder; the coordinator neither chooses nor changes which check runs for a thread, and sensencajo_spawn_thread takes no check parameter.
   paths:
   - index.js
-  options:
-  - |-
-    owner per folder only (lean): one command per repository, set by the owner; simplest and row 1 holds trivially
-  - |-
-    named checks: the owner stores several named commands per folder and sensencajo_spawn_thread takes a check name from that list; the coordinator picks, never writes, the command
-  - |-
-    free text from the coordinator: runs a model-written command outside the approval flow; contradicts row 1
-  lean: owner per folder only
+  history:
+  - at: "2026-12-16T17:39:13Z"
+    field: text
+    was: |-
+      Whether the coordinator may choose which check runs for a thread it spawns.
+    why: |-
+      Owner chose one owner-set command per repository; the coordinator cannot choose.
+  - at: "2026-12-16T17:39:13Z"
+    field: grade
+    was: OPEN
+    why: "Owner chose: one per repo."
+  - at: "2026-12-16T17:39:13Z"
+    field: options
+    was:
+    - |-
+      owner per folder only (lean): one command per repository, set by the owner; simplest and row 1 holds trivially
+    - |-
+      named checks: the owner stores several named commands per folder and sensencajo_spawn_thread takes a check name from that list; the coordinator picks, never writes, the command
+    - |-
+      free text from the coordinator: runs a model-written command outside the approval flow; contradicts row 1
+    why: "Owner chose: one per repo."
+  - at: "2026-12-16T17:39:13Z"
+    field: lean
+    was: owner per folder only
+    why: "Owner chose: one per repo."

@@ -72,16 +72,33 @@ decisions:
   paths:
   - index.js
 - id: 12
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    Whether and how a report lost to a host crash between recording lastReportedTurn and the coordinator's followup is re-sent. 0002 row 2 (LOCKED) requires at most one wake per thread turn, recorded before the wake.
+    A report lost to a host crash is re-sent once. wake stores thread.pendingReport = { turn, id: 'sensencajo-report-<sessionId>-<turn>', text } in the same save that records lastReportedTurn, sends the report as a user message with that id, then deletes pendingReport and saves. At plugin start, for each thread with a pendingReport, sensencajo pages the coordinator's stored events through sessionController and sends the report once when no user message with that id is there; either way it deletes pendingReport. 0002 row 2 (LOCKED) holds: lastReportedTurn is still recorded before the wake, and a report already in the coordinator's log is never sent again.
   paths:
   - index.js
-  options:
-  - |-
-    log check (lean): wake stores pendingReport { turn, id: 'sensencajo-report-<sessionId>-<turn>', text } with lastReportedTurn, sends with that message id, then deletes it; at start, a pendingReport whose id is absent from the coordinator's stored events is sent once; costs a paging read of the coordinator's log per pending report, after crashes only
-  - |-
-    do nothing: keep at-most-once as today; a crash in that window loses the report for good
-  - |-
-    at-least-once: re-send every pendingReport at start without checking; needs the owner to amend LOCKED 0002 row 2, and a coordinator may get a report twice
-  lean: log check
+  history:
+  - at: "2026-12-16T17:39:13Z"
+    field: text
+    was: |-
+      Whether and how a report lost to a host crash between recording lastReportedTurn and the coordinator's followup is re-sent. 0002 row 2 (LOCKED) requires at most one wake per thread turn, recorded before the wake.
+    why: |-
+      Owner chose: resend at start only when the coordinator's log lacks the report, so 0002 row 2 holds.
+  - at: "2026-12-16T17:39:13Z"
+    field: grade
+    was: OPEN
+    why: "Owner chose: resend if missing."
+  - at: "2026-12-16T17:39:13Z"
+    field: options
+    was:
+    - |-
+      log check (lean): wake stores pendingReport { turn, id: 'sensencajo-report-<sessionId>-<turn>', text } with lastReportedTurn, sends with that message id, then deletes it; at start, a pendingReport whose id is absent from the coordinator's stored events is sent once; costs a paging read of the coordinator's log per pending report, after crashes only
+    - |-
+      do nothing: keep at-most-once as today; a crash in that window loses the report for good
+    - |-
+      at-least-once: re-send every pendingReport at start without checking; needs the owner to amend LOCKED 0002 row 2, and a coordinator may get a report twice
+    why: "Owner chose: resend if missing."
+  - at: "2026-12-16T17:39:13Z"
+    field: lean
+    was: log check
+    why: "Owner chose: resend if missing."
