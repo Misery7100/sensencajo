@@ -236,3 +236,7 @@ entries:
   at: "2026-12-16T21:15:42Z"
   audit: |-
     rows 2, 5, 7 and 9 hold: no custom event types or seeds; client is one module loader factory requiring only react; no hardcoded model ids, overrides checked against the live catalog; no PR polling, routines, budget or own fan-out engine
+- n: 28
+  at: "2026-12-16T21:33:54Z"
+  audit: |-
+    rows 2, 5, 7 and 9 hold after 0016 and 0017: sessions are reached only through DSH's inject, followup, steer and archive; custom source kinds are message fields, not event types; client is one module loader factory; no hardcoded model ids; no own fan-out engine

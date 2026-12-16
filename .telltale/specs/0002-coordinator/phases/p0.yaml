@@ -157,3 +157,7 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="re-send at start leaves|report discipline" test/` pass 2, fail 0
   action: decided
+- n: 19
+  at: "2026-12-16T21:32:18Z"
+  audit: |-
+    rows 1 and 2 hold after 0017: threads keep session_send_message denied from creation; the message and close tools go only from a coordinator to its own project's threads; lastReportedTurn is checked and flushed before any send, and the re-send skips reports in flight
