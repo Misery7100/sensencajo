@@ -99,3 +99,7 @@ entries:
   at: "2026-12-16T04:40:28Z"
   audit: |-
     2 LOCKED rows: 2 hold (1 hub-and-spoke: wake reaches only the thread's own coordinator, coordinator tools only on coordinators, session_send_message denied on every thread, 0009's routed spawns included; 2 lastReportedTurn checked, set and flushed in one synchronous step before the wake), 0 not built, 0 superseded, 0 contradict
+- n: 11
+  at: "2026-12-16T13:21:19Z"
+  audit: |-
+    2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict. Row 1: index.js:641-642 denies session_send_message to every recorded thread, including those of deleted projects (records kept, marked removed, index.js:311-324); index.js:655-657 sends a removed thread's report to no one. Row 2: index.js:691-694 marks the turn reported and flushes before the wake.
