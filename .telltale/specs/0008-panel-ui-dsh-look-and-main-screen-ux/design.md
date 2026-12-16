@@ -1,6 +1,6 @@
 # Spec 0008 — Panel UI: DSH look and main-screen UX
 
-- **Status:** 🚧 In progress — phases 1–2 built 2026-12-16, with fixes from the owner's live review: DSH-styled controls, a Sensencajo page in DSH Settings for the defaults, two-line project cards, rows that open their session and copy its id, New thread and Add project dialogs; live check of light and dark and of opening a blank coordinator (§6) pending.
+- **Status:** ✅ Implemented — phases 1–2 built 2026-12-16, with fixes from the owner's live review: DSH-styled controls, a Sensencajo page in DSH Settings for the defaults, two-line project cards, rows that open their session and copy its id, New thread and Add project dialogs; light and dark and opening a coordinator checked live by the owner.
 - **Scope:** The sensencajo client takes on the host's look. Its controls copy the markup and
   CSS of DSH's own controls. Global settings moves into the DSH Settings window as a page. The
   project settings modal is restyled. The main screen gets a clearer card header and thread

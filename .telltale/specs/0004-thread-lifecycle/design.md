@@ -1,6 +1,6 @@
 # Spec 0004 — Thread lifecycle (resolve + worktree reclaim)
 
-- **Status:** 🚧 In progress — phases 1–2 built 2026-12-16: thread resolve and archive from the command and the panel through DSH's session archive, a report of what its worktree cleanup did and why, archived state read from DSH; live smoke in DSH (§6) pending.
+- **Status:** ✅ Implemented — phases 1–2 built 2026-12-16: thread resolve and archive from the command and the panel through DSH's session archive, a report of what its worktree cleanup did and why, archived state read from DSH; checked live by the owner.
 - **Scope:** A thread gets an end of life. `resolve` marks it done and leaves its session and
   worktree alone. `archive` archives its DSH session, which is the same archive as DSH's own
   sidebar action, and leaves worktree reclaim to DSH's archive cleanup. The thread's reply and
