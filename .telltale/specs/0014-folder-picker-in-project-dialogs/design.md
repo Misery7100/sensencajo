@@ -1,6 +1,6 @@
 # Spec 0014 — Folder picker in project dialogs
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-16 and checked live by the owner: Browse… in Add project and project Settings opens DSH's own folder picker; its title stays DSH's.
 - **Scope:** The Directories group of the Add project dialog and of the project
   Settings modal gets a Browse… button that opens DSH's own folder picker, the
   "Select Workspace Directory" dialog DSH shows when adding a workspace. A picked

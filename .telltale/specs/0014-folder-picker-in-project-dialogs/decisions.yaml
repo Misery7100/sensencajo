@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    client.js::DirsGroup, used by the Add project dialog and the project Settings modal, shows a 'Browse…' button (DSH's folder-open-outline artwork and the text) between its typed-path field and Add, only when the page received DSH's renderFactorySlot. Browse… opens DSH's folder picker by rendering the directory.browser Factory with { open, busy: false, onPicked, onCancel, onError } and { fallback: null }, DSH's directory-flow contract. Typing a path and Add stay as they are.
+    client.js::DirsGroup, used by the Add project dialog and the project Settings modal, shows a 'Browse…' button (DSH's folder-open-outline artwork and the text) between its typed-path field and Add, when the page received DSH's renderFactorySlot. Browse… opens DSH's folder picker by rendering the directory.browser Factory with { open, busy: false, onPicked, onCancel, onError }, DSH's directory-flow contract; its fallback is an invisible component that, if DSH has no picker registered, hides Browse… and ends the pick for as long as that dialog stays open. Typing a path and Add stay as they are.
   paths:
   - client.js
+  history:
+  - at: "2026-12-16T17:02:49Z"
+    field: text
+    was: |-
+      client.js::DirsGroup, used by the Add project dialog and the project Settings modal, shows a 'Browse…' button (DSH's folder-open-outline artwork and the text) between its typed-path field and Add, only when the page received DSH's renderFactorySlot. Browse… opens DSH's folder picker by rendering the directory.browser Factory with { open, busy: false, onPicked, onCancel, onError } and { fallback: null }, DSH's directory-flow contract. Typing a path and Add stay as they are.
+    why: |-
+      Owner: amend row 1 as built; Browse… hides itself where DSH has no picker.
+    from: p1#3
 - id: 2
   grade: ASSUMED
   text: |-
@@ -22,3 +30,8 @@ decisions:
     Page passes the renderFactorySlot it receives as a DSH slot component to DirsGroup through a React context, so both dialogs reach it without new props on ProjectCard or SettingsModal. DSH Settings › Sensencajo has no folder field and is unchanged.
   paths:
   - client.js
+declined:
+- from: p0#1
+  at: "2026-12-16T17:02:34Z"
+  why: |-
+    Owner keeps DSH's 'Select Workspace Directory' title: DSH refuses a caller's t, and the change was reverted (p0#2).
