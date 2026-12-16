@@ -1,0 +1,11 @@
+# telltale: the log of spec 0015 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 15
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-16T20:58:02Z"
+  note: |-
+    Owner's live checks of P1-P3 passed (2026-12-16): reports carry status="done"; sensencajo_message_thread reached a thread, which replied; a thread that used two subagents reported once, after both finished; with 5 open threads two of five spawns were refused with the cap message.

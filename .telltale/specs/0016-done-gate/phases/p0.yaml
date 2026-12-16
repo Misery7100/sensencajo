@@ -16,3 +16,7 @@ entries:
   evidence: |-
     `grep -nE "ctx.get\('shell'\)|child_process|execFile|git\('git'" index.js` 2:import { execFile } from 'node:child_process' / 817: const git = promisify(execFile) / 837: const { stdout } = await git('git', ['-C', thread.worktree, 'status', '--porcelain'], { timeout: 5000 })
   action: decided
+- n: 2
+  at: "2026-12-16T20:58:02Z"
+  note: |-
+    Owner's live check of P1 passed (2026-12-16): a failing check went back into the same turn, the thread fixed it, and the report read check="passed"; with exit 1 the thread was sent back twice and the report read check="failed" with 'Check failed: exit 1' and '[exit code: 1]'.
