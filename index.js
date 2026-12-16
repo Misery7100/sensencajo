@@ -1,9 +1,11 @@
 /** Host half of sensencajo: project registry, memory injection and write-back, worktree threads, and per-project coordinators. */
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+import { promisify } from 'node:util'
 import { catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, reportText, slugify, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
@@ -476,7 +478,14 @@ export function apply(ctx, config) {
   ctx.on('session/event', (session, event) => {
     const thread = store.data.threads[session.id]
     if (thread === undefined) return
-    if (event.type === 'turn/start') lastText.delete(session.id)
+    if (event.type === 'turn/start') {
+      lastText.delete(session.id)
+      // A resolved thread that runs again is open again.
+      if (thread.state === 'resolved') {
+        delete thread.state
+        store.save()
+      }
+    }
     if (event.type === 'assistant/message') {
       const text = event.data.message.content.filter((b) => b.type === 'text').map((b) => b.text).join('')
       if (text.trim() !== '') lastText.set(session.id, text)
@@ -493,10 +502,12 @@ export function apply(ctx, config) {
   /** Report one finished thread turn to its project's coordinator, at most once per turn. */
   async function wake(sessionId, thread, { turn, reason }, summary) {
     const project = store.data.projects[thread.projectId]
-    if (project?.coordinatorSessionId === undefined) {
+    // DSH's archived-session gate would block a follow-up to an archived coordinator without a sound.
+    const archived = project?.coordinatorSessionId !== undefined && archivedIds().has(project.coordinatorSessionId)
+    if (project?.coordinatorSessionId === undefined || archived) {
       if (project !== undefined && !skipLogged.has(project.id)) {
         skipLogged.add(project.id)
-        ctx.logger?.info?.(`sensencajo: ${project.id} has no coordinator; thread reports are skipped`)
+        ctx.logger?.info?.(`sensencajo: ${project.id} ${archived ? 'has an archived coordinator' : 'has no coordinator'}; thread reports are skipped`)
       }
       return
     }
@@ -512,9 +523,73 @@ export function apply(ctx, config) {
     resolved.agent.followup(userMessage(text, 'sensencajo-report'))
   }
 
+  /** Session ids in DSH's archive set; empty without the workspaceRegistry service. */
+  const archivedIds = () => new Set(ctx.get('workspaceRegistry')?.archivedSessionIds ?? [])
+
+  function threadOf(sessionId) {
+    const thread = store.data.threads[sessionId]
+    if (thread !== undefined) return thread
+    if (Object.values(store.data.projects).some((p) => p.coordinatorSessionId === sessionId)) throw new Error(`session ${sessionId} is a coordinator, not a thread`)
+    throw new Error(`unknown thread ${sessionId}`)
+  }
+
+  function resolveThread(sessionId) {
+    const thread = threadOf(sessionId)
+    // A running thread is open by the same rule that reopens a resolved one at its next turn.
+    if (ctx.agents.get(sessionId)?.status === 'running') throw new Error(`thread ${sessionId} is working; resolve it once its turn ends`)
+    thread.state = 'resolved'
+    store.save()
+    return `thread ${sessionId} resolved; it reopens when it starts a new turn`
+  }
+
+  /** Archive through DSH, which also reclaims a clean worktree; sensencajo itself deletes nothing (0004 row 1). */
+  async function archiveThread(sessionId, stop) {
+    const thread = threadOf(sessionId)
+    const registry = ctx.get('workspaceRegistry')
+    if (registry === undefined) throw new Error('archiving a thread needs the workspaceRegistry service')
+    if (archivedIds().has(sessionId)) return `thread ${sessionId} was already archived; ${await cleanupReport(sessionId, thread)}`
+    try {
+      await registry.archiveSession(sessionId, stop ? { stopActivity: true } : {})
+    } catch (error) {
+      if (!Array.isArray(error?.activity)) throw error
+      throw new Error(`thread ${sessionId} is still working (${[...new Set(error.activity.map((a) => a.kind))].join(', ')}); add stop to stop it and archive`)
+    }
+    return `thread ${sessionId} archived; ${await cleanupReport(sessionId, thread)}`
+  }
+
+  const git = promisify(execFile)
+
+  /** What DSH's archive cleanup did with the thread's worktree, waiting up to 10 s for it to settle. */
+  async function cleanupReport(sessionId, thread) {
+    const worktrees = ctx.get('worktrees')
+    let cleanup = await worktrees?.cleanupOf(sessionId, null) ?? null
+    if (cleanup?.status === 'scheduled') {
+      let timer
+      const timeout = new Promise((resolve) => { timer = setTimeout(resolve, 10_000, 'timeout') })
+      cleanup = await Promise.race([worktrees.cleanupOf(sessionId, cleanup.revision), timeout]).finally(() => clearTimeout(timer))
+      if (cleanup === 'timeout') return 'worktree cleanup still running'
+    }
+    // With retainOnArchive on, or without archive cleanup, DSH registers no attempt and keeps every checkout.
+    if (cleanup === null) {
+      return existsSync(thread.worktree) ? `worktree kept at ${thread.worktree}; DSH did not try to remove it (retainOnArchive is on, or archive cleanup is unavailable)` : 'no worktree to reclaim'
+    }
+    if (cleanup.status === 'removed') return 'worktree removed'
+    if (cleanup.status === 'failed') return `worktree cleanup failed; branch ${thread.branch} kept`
+    let why
+    try {
+      const { stdout } = await git('git', ['-C', thread.worktree, 'status', '--porcelain'], { timeout: 5000 })
+      why = stdout.trim() === '' ? 'it has no uncommitted changes; DSH kept it for another reason, such as another session using it or a locked worktree' : 'it has uncommitted changes'
+    } catch {
+      why = 'its status could not be read'
+    }
+    return `worktree kept at ${thread.worktree}; ${why}`
+  }
+
   async function run(agent, command) {
     switch (command.action) {
       case 'thread': return spawnThread(agent, command)
+      case 'thread-resolve': return resolveThread(command.sessionId)
+      case 'thread-archive': return archiveThread(command.sessionId, command.stop)
       case 'project-coordinator': return createCoordinator(agent, command)
       case 'project-edit': return (await editProject(command)).text
       case 'memory-set': return setMemory(projectOf(command.projectId), command.text)
@@ -544,6 +619,7 @@ export function apply(ctx, config) {
           ? { used: pressure.pressureTokens, window: pressure.contextWindow } : undefined,
       }
     }
+    const archived = archivedIds()
     const threads = Object.entries(store.data.threads).map(([sessionId, thread]) => ({
       sessionId,
       projectId: thread.projectId,
@@ -552,8 +628,9 @@ export function apply(ctx, config) {
       task: thread.task,
       createdAt: thread.createdAt,
       ...liveFields(sessionId),
-      // A closed thread keeps the state stored for it; spec 0004 sets these.
-      ...(thread.state === 'resolved' || thread.state === 'archived' ? { state: thread.state } : {}),
+      // Archived is DSH's archive set (0004 row 3); resolved is stored. The disk says whether DSH kept the worktree.
+      ...(archived.has(sessionId) ? { state: 'archived', worktreeKept: existsSync(thread.worktree) }
+        : thread.state === 'resolved' ? { state: 'resolved' } : {}),
     }))
     const projects = Object.values(store.data.projects).map((p) => ({
       id: p.id,
@@ -626,6 +703,18 @@ export function apply(ctx, config) {
     return { name: body.name.trim(), dirs: body.dirs, options: {} }
   }
 
+  /** `{ sessionId }` from the panel's Resolve button. */
+  function resolveRequest(body) {
+    if (typeof body?.sessionId !== 'string') throw new Error('body must be { sessionId }')
+    return body.sessionId
+  }
+
+  /** `{ sessionId, stop? }` from the panel's Archive and Stop and archive buttons. */
+  function archiveRequest(body) {
+    if (typeof body?.sessionId !== 'string' || (body.stop !== undefined && typeof body.stop !== 'boolean')) throw new Error('body must be { sessionId, stop? }')
+    return body
+  }
+
   const BODY_LIMIT = 64 * 1024
 
   /**
@@ -680,13 +769,20 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/projects', auth: 'required', handler: jsonPost(async (body) => ({ text: addProject(projectRequest(body)) })),
     }), 'sensencajo: projects route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/thread/resolve', auth: 'required', handler: jsonPost(async (body) => ({ text: resolveThread(resolveRequest(body)) })),
+    }), 'sensencajo: thread resolve route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/thread/archive', auth: 'required',
+      handler: jsonPost(async (body) => { const { sessionId, stop } = archiveRequest(body); return { text: await archiveThread(sessionId, stop === true) } }),
+    }), 'sensencajo: thread archive route')
   })
 
   ctx.inject(['commands'], (ctx) => {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
-      description: 'Manage sensencajo projects, coordinators and project memory, and spawn worktree threads',
-      input: { hint: 'project add|list|edit|rm|coordinator …, thread <projectId> <task>, memory set|append <projectId> <text>' },
+      description: 'Manage sensencajo projects, coordinators and project memory, and spawn, resolve and archive worktree threads',
+      input: { hint: 'project add|list|edit|rm|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }

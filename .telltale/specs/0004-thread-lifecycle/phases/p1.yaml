@@ -1,0 +1,147 @@
+# telltale: the log of phase 1 of spec 0004: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 4
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T03:14:17Z"
+  plan: |-
+    Files:
+    - store.js: parseCommand gains 'thread resolve <id>' and 'thread archive <id> [stop]', where the verb wins over a project id (row 8); USAGE lists both.
+    - index.js:
+      - resolveThread sets thread.state 'resolved' (row 4); the session/event listener deletes it on turn/start (row 4).
+      - archiveThread calls ctx.get('workspaceRegistry').archiveSession(id, stop ? { stopActivity: true } : {}) (rows 2, 5) and runs no Git command that deletes (row 1). A busy refusal is detected by error.activity and replied with its kinds (row 5).
+      - cleanupReport reads worktrees.cleanupOf(id, null), then waits on that revision with a 10 s race (row 6). When kept, it runs a read-only 'git -C <worktree> status --porcelain' via execFile with a 5 s timeout for the reason (row 6).
+      - threadOf(id) refuses an unknown thread or a coordinator id with the row 8 texts.
+      - panelState derives archived from workspaceRegistry.archivedSessionIds (row 3) and adds worktreeKept from existsSync(worktree) for archived threads (row 12).
+      - wake skips an archived coordinator, logged once via skipLogged (row 11).
+      - Routes /sensencajo/thread/resolve and /sensencajo/thread/archive go through jsonPost with shape checks (row 10). The command hint is updated (row 7).
+    - test/sensencajo.test.js: parser verbs; resolve and its reopen on turn/start; archive idle, busy, and busy with stop; each cleanup outcome, with real git repos for the kept reasons; the archived state read from the set; routes (403, 415, shape); wake skipping an archived coordinator.
+    Unsettled, decided in build and none load-bearing:
+    - the panelState field name worktreeKept;
+    - resolve of an archived thread is allowed (archived wins in display);
+    - a git status failure on a kept worktree adds '; its status could not be read'.
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T03:16:24Z"
+  attempt: 1
+  claim: |-
+    archiveThread only calls workspaceRegistry.archiveSession; the one Git command sensencajo runs is the read-only 'git -C <worktree> status --porcelain' of row 6. The test archives seven threads and observes removal only inside the fake DSH cleanup.
+  evidence: |-
+    `node --test test/ 2>&1 | grep -E "thread lifecycle|^ℹ (pass|fail)"` ✔ thread lifecycle: resolve reopens on the next turn; archive goes through DSH and reports what its cleanup did; ℹ pass 20; ℹ fail 0
+  action: decided
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:16:24Z"
+  attempt: 1
+  claim: |-
+    Row 6 does not say what a kept worktree reports when its git status cannot be read (the directory is gone, or Git fails).
+  evidence: index.js:557-562
+  action: departed
+  proposal: |-
+    ASSUMED: When the read-only git status of a kept worktree fails, the archive reply reads 'worktree kept at <path>; its status could not be read'.
+  options:
+  - |-
+    drop the reason: 'worktree kept at <path>' alone, which hides that the check failed
+  lean: say the status could not be read
+- n: 4
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:16:24Z"
+  attempt: 1
+  claim: |-
+    Rows 3 and 4 do not say which state a thread shows when it is both resolved (stored) and archived (DSH's set).
+  evidence: index.js:596-598
+  action: departed
+  proposal: |-
+    ASSUMED: A thread in DSH's archive set reads archived even when its record says resolved; the stored resolved label stays and shows again if the thread is unarchived without a new turn.
+  options:
+  - |-
+    clear resolved on archive: one more store write, and an unarchived thread comes back open
+  lean: "archived wins; resolved kept"
+- n: 5
+  at: "2026-12-16T03:16:33Z"
+  note: |-
+    Evidence correction: p1#3 cites index.js:557-562 but the line is index.js:576 ('its status could not be read'); p1#4 cites index.js:596-598 but the code is index.js:625-626 (archived wins, then resolved). The line numbers were read before the edit settled.
+- n: 6
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T03:21:14Z"
+  attempt: 1
+  claim: |-
+    DSH's worktree service registers no cleanup attempt while retainOnArchive is on (or without archive cleanup), so cleanupOf returns null for a worktree that is still on disk; and it keeps a clean checkout for reasons other than retainOnArchive (another session using it, a lock, a detached HEAD, a submodule).
+  evidence: |-
+    `grep -n "if (this.host.retainOnArchive()) return" ~/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-worktree/src/archive.ts` 126:    if (this.host.retainOnArchive()) return
+  action: departed
+  proposal: |-
+    ASSUMED: After archiving, the reply waits up to 10 s on worktrees.cleanupOf. 'removed' reads 'worktree removed'; 'failed' reads 'worktree cleanup failed; branch <branch> kept'; a wait past 10 s reads 'worktree cleanup still running'. 'retained' reads 'worktree kept at <path>; ' plus, from one read-only 'git -C <worktree> status --porcelain', 'it has uncommitted changes' when it prints anything, 'it has no uncommitted changes; DSH kept it for another reason, such as another session using it or a locked worktree' when it prints nothing, or 'its status could not be read' when it fails. No attempt (cleanupOf null) reads 'worktree kept at <path>; DSH did not try to remove it (retainOnArchive is on, or archive cleanup is unavailable)' while the directory exists, else 'no worktree to reclaim'.
+  options:
+  - |-
+    keep row 6's texts: 'no worktree to reclaim' beside a worktree still on disk, and a reason naming retainOnArchive that can never be the cause
+  lean: the corrected texts
+- n: 7
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:21:14Z"
+  attempt: 1
+  claim: |-
+    Row 4 is silent on resolving a thread mid-turn; the stored label would hide 'working' in the panel until the next turn start cleared it.
+  evidence: index.js:539
+  action: departed
+  proposal: |-
+    ASSUMED: Resolving a thread whose agent is running is refused with 'thread <id> is working; resolve it once its turn ends', by the same rule that reopens a resolved thread when it runs again.
+  options:
+  - |-
+    allow it: the row reads 'resolved' while the thread still works, until its next turn start
+  lean: refuse while working
+- n: 8
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:21:14Z"
+  attempt: 1
+  claim: |-
+    Rows 5 and 6 are silent on archiving a thread already in DSH's archive set; DSH resolves without writing or stopping, so stop is meaningless.
+  evidence: index.js:550
+  action: departed
+  proposal: |-
+    ASSUMED: Archiving a thread already in DSH's archive set calls nothing and replies 'thread <id> was already archived; ' plus the row 6 cleanup report.
+  options:
+  - |-
+    call archiveSession again: DSH ignores it, and the reply says 'archived' as if this call did it
+  lean: say it was already archived
+- n: 9
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T03:21:14Z"
+  attempt: 1
+  claim: |-
+    Row 10 says any other body shape is refused, but the shape checks only test sessionId and stop, so extra keys pass, as in 0008's thread and projects routes.
+  evidence: index.js:708
+  action: departed
+  proposal: |-
+    ASSUMED: The resolve and archive routes refuse a body whose sessionId is not a string or whose stop is present and not a boolean; other keys are ignored, as the 0008 panel routes do.
+  options:
+  - "refuse unknown keys: a stricter check than every other sensencajo route"
+  lean: ignore extra keys, as the other routes
+- n: 10
+  at: "2026-12-16T03:21:14Z"
+  note: |-
+    Review findings settled without a row: (8) worktreeKept is a boolean set only on archived rows; row 12 names the meaning, not the field. (10) A DSH session that no longer exists surfaces DSH's own WorkspaceUnknownSessionError text; the busy refusal matches any error carrying an activity array, since the plugin cannot import DSH's error class. (11) Without the worktrees service the null path applies: 'worktree kept at <path>; DSH did not try to remove it…' while the directory exists. (12) Repeated activity kinds are listed once (turn, job), which row 5's comma-separated list allows.
+- n: 11
+  at: "2026-12-16T03:21:14Z"
+  note: |-
+    Smoke (design §6) not run in this phase: it needs a live DSH with the plugin loaded, which this session does not drive. It is owed with 0008's live check; steps 1–3 work from the command alone, and step 3 should be run once with the worktree plugin's retainOnArchive on.
+- n: 12
+  at: "2026-12-16T03:21:14Z"
+  review: |-
+    12 findings: 4 fixed (1 retainOnArchive null path, 2 clean-kept reason, 6 resolve mid-turn refused, 9 already archived) and logged p1#6-8; 1 logged (3, extra keys: p1#9); 1 already logged (5, p1#3); 1 already logged (7, p1#4); 4 settled in a note (8, 10, 11, 12: p1#10); 1 owed (4, smoke: p1#11)

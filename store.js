@@ -114,6 +114,8 @@ const USAGE = [
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo memory set|append <projectId> <text>',
   '  /sensencajo thread <projectId> [dir=<dir>] <task>',
+  '  /sensencajo thread resolve <sessionId>',
+  '  /sensencajo thread archive <sessionId> [stop]',
 ].join('\n')
 
 /**
@@ -161,6 +163,15 @@ export function parseCommand(rawInput) {
     if (parsed.error !== undefined) return usage(parsed.error)
     if (parsed.positional.length > 0) return usage(`project coordinator takes only key=value options, not ${parsed.positional[0]}`)
     return { action: 'project-coordinator', id, options: parsed.options }
+  }
+  // resolve and archive are verbs here, so a project with either id gets no threads through the command.
+  if (group === 'thread' && verb === 'resolve') {
+    return rest.length === 1 ? { action: 'thread-resolve', sessionId: rest[0] } : usage('thread resolve takes one session id')
+  }
+  if (group === 'thread' && verb === 'archive') {
+    const [sessionId, flag, ...extra] = rest
+    if (sessionId === undefined || extra.length > 0 || (flag !== undefined && flag !== 'stop')) return usage('thread archive takes one session id and an optional stop')
+    return { action: 'thread-archive', sessionId, stop: flag === 'stop' }
   }
   if (group === 'thread' && verb !== undefined) {
     let args = rest

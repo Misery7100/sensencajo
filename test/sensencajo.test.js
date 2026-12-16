@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import { apply } from '../index.js'
 import { catalogRejects, datedLine, nextThreadName, openStore, parseCommand, projectForCwd, reportText } from '../store.js'
 
@@ -51,6 +52,12 @@ test('parseCommand covers every action and rejects junk', () => {
   assert.deepEqual(parseCommand('memory append dot use pnpm'), { action: 'memory-append', projectId: 'dot', text: 'use pnpm' })
   assert.equal(parseCommand('memory append dot').action, 'usage')
   assert.equal(datedLine(' a\n  b ', new Date('2026-12-16T23:30:00Z')), '- 2026-12-16: a b')
+  assert.deepEqual(parseCommand('thread resolve session-1'), { action: 'thread-resolve', sessionId: 'session-1' })
+  assert.deepEqual(parseCommand('thread archive session-1'), { action: 'thread-archive', sessionId: 'session-1', stop: false })
+  assert.deepEqual(parseCommand('thread archive session-1 stop'), { action: 'thread-archive', sessionId: 'session-1', stop: true })
+  assert.equal(parseCommand('thread archive session-1 now').error, 'thread archive takes one session id and an optional stop')
+  assert.equal(parseCommand('thread resolve').error, 'thread resolve takes one session id')
+  assert.equal(parseCommand('thread resolve fix the bug').action, 'usage', 'resolve is a verb, not a project id')
 })
 
 test('reportText: structured attributes, task, and a summary cut at the bound', () => {
@@ -781,7 +788,7 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.deepEqual(await read('/sensencajo/presets'), [200, [{ id: 'implement', name: 'Implement' }, { id: 'plan', name: 'plan' }]])
   const project = (await read('/sensencajo/state'))[1].projects[0]
   assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }])
-  assert.deepEqual(project.threads.map((x) => x.state), ['idle', 'archived'], 'a stored archived state reaches the panel')
+  assert.deepEqual(project.threads.map((x) => x.state), ['idle', 'idle'], 'a stored archived state is ignored: DSH\'s archive set decides (0004 row 3)')
   assert.equal(project.coordinator.tokens, undefined, 'no token figure before the first turn')
 
   const post = async (body, { method = 'POST', type = 'application/json', owner = true } = {}) => {
@@ -1141,4 +1148,154 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     globalThis.document = saved[1]
     if (saved[2]) Object.defineProperty(globalThis, 'navigator', saved[2])
   }
+})
+
+test('thread lifecycle: resolve reopens on the next turn; archive goes through DSH and reports what its cleanup did', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const pool = tmp()
+  const routes = {}
+  const created = []
+  const resolvedAgents = []
+  const infos = []
+  let command
+  const archived = []
+  const busy = new Set()
+  const archiveCalls = []
+  const cleanups = new Map()
+  const services = {
+    logger: { warn: () => {}, info: (m) => infos.push(m) },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    commands: { register: (c) => { command = c; return () => {} } },
+    agents: {
+      get: () => undefined,
+      create: async (options) => {
+        created.push(options)
+        return { agent: { id: options.sessionId, followup: () => {} }, dispose: async () => {} }
+      },
+    },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+    sessionController: { resolveAgent: async (id) => { resolvedAgents.push(id); return { agent: { followup: () => {} } } } },
+    worktrees: {
+      create: async (_agent, { name }) => {
+        const path = join(pool, name.replace('/', '-'))
+        execFileSync('git', ['init', '-q', path])
+        return { path, branch: name, baseCommit: 'a'.repeat(40), repositoryRoot: repo }
+      },
+      cleanupOf: async (id, revision) => {
+        const c = cleanups.get(id)
+        if (c === undefined) return null
+        return revision === null ? { revision: 1, status: 'scheduled' } : c()
+      },
+    },
+    workspaceRegistry: {
+      get archivedSessionIds() { return archived },
+      archiveSession: async (id, options) => {
+        archiveCalls.push([id, options])
+        if (busy.has(id) && options.stopActivity !== true) {
+          throw Object.assign(new Error(`cannot archive session '${id}'`), { activity: [{ kind: 'turn' }, { kind: 'job' }, { kind: 'turn' }] })
+        }
+        if (!archived.includes(id)) archived.push(id)
+      },
+    },
+  }
+  const ctx = fakeCtx(services)
+  ctx.logger = services.logger
+  apply(ctx, { root })
+  const run = (raw) => command.handler({ agent: { id: 'user' }, rawInput: raw })
+  const post = async (path, body, owner = true, type = 'application/json') => {
+    const req = { method: 'POST', headers: { 'content-type': type }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: owner ? 'owner' : 'guest' } })
+    return [res.status, res.body]
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  const threadState = async (id) => (await state()).threads.find((t) => t.sessionId === id)
+
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  for (let i = 1; i <= 7; i++) assert.equal((await run(`thread dot task ${i}`)).kind, 'success')
+  const [a, b, c, d, e, f, g] = created.map((o) => o.sessionId)
+  const worktree = (id) => join(pool, `sensencajo-dot-${created.findIndex((o) => o.sessionId === id) + 1}`)
+
+  // Resolve is a stored label; the thread's next turn start clears it.
+  assert.deepEqual(await run(`thread resolve ${a}`), { kind: 'success', text: `thread ${a} resolved; it reopens when it starts a new turn` })
+  assert.equal((await threadState(a)).state, 'resolved')
+  await ctx.listeners['session/event']({ id: a }, { type: 'turn/start', data: { turn: 1 } })
+  assert.equal((await threadState(a)).state, 'idle')
+  services.agents.get = (id) => (id === a ? { status: 'running', model: { current: () => undefined } } : undefined)
+  assert.deepEqual(await run(`thread resolve ${a}`), { kind: 'error', text: `sensencajo: thread ${a} is working; resolve it once its turn ends` })
+  services.agents.get = () => undefined
+
+  // Only threads can be closed.
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = created.at(-1).sessionId
+  assert.deepEqual(await run(`thread archive ${hub}`), { kind: 'error', text: `sensencajo: session ${hub} is a coordinator, not a thread` })
+  assert.deepEqual(await run('thread resolve nope'), { kind: 'error', text: 'sensencajo: unknown thread nope' })
+  const registry = services.workspaceRegistry
+  delete services.workspaceRegistry
+  assert.deepEqual(await run(`thread archive ${a}`), { kind: 'error', text: 'sensencajo: archiving a thread needs the workspaceRegistry service' })
+  services.workspaceRegistry = registry
+
+  // A busy thread is refused unless stop is asked for; then DSH stops it first.
+  busy.add(b)
+  writeFileSync(join(worktree(b), 'draft.txt'), 'wip')
+  cleanups.set(b, async () => ({ revision: 1, status: 'retained' }))
+  assert.deepEqual(await run(`thread archive ${b}`), { kind: 'error', text: `sensencajo: thread ${b} is still working (turn, job); add stop to stop it and archive` })
+  assert.ok(!archived.includes(b))
+  assert.deepEqual(await run(`thread archive ${b} stop`), { kind: 'success', text: `thread ${b} archived; worktree kept at ${worktree(b)}; it has uncommitted changes` })
+  assert.deepEqual(archiveCalls.at(-1), [b, { stopActivity: true }])
+
+  // What DSH's cleanup did, with the reason a worktree was kept.
+  cleanups.set(a, async () => { rmSync(worktree(a), { recursive: true, force: true }); return { revision: 1, status: 'removed' } })
+  cleanups.set(c, async () => ({ revision: 1, status: 'retained' }))
+  cleanups.set(d, async () => ({ revision: 1, status: 'failed' }))
+  cleanups.set(f, async () => { rmSync(worktree(f), { recursive: true }); return { revision: 1, status: 'retained' } })
+  assert.equal((await run(`thread archive ${a}`)).text, `thread ${a} archived; worktree removed`)
+  assert.deepEqual(archiveCalls.at(-1), [a, {}], 'no stopActivity unless asked')
+  assert.equal((await run(`thread archive ${c}`)).text, `thread ${c} archived; worktree kept at ${worktree(c)}; it has no uncommitted changes; DSH kept it for another reason, such as another session using it or a locked worktree`)
+  assert.equal((await run(`thread archive ${d}`)).text, `thread ${d} archived; worktree cleanup failed; branch sensencajo/dot-4 kept`)
+  assert.equal((await run(`thread archive ${e}`)).text, `thread ${e} archived; worktree kept at ${worktree(e)}; DSH did not try to remove it (retainOnArchive is on, or archive cleanup is unavailable)`)
+  assert.equal((await run(`thread archive ${a}`)).text, `thread ${a} was already archived; worktree removed`)
+  assert.equal(archiveCalls.filter(([id]) => id === a).length, 1, 'an archived thread is not archived again')
+  assert.equal((await run(`thread archive ${f}`)).text, `thread ${f} archived; worktree kept at ${worktree(f)}; its status could not be read`)
+
+  // Routes: owner only, JSON only, shape-checked; a cleanup that outlasts 10 s is reported as still running.
+  for (const path of ['/sensencajo/thread/resolve', '/sensencajo/thread/archive']) {
+    assert.equal(routes[path].auth, 'required', path)
+    assert.equal((await post(path, { sessionId: g }, true, 'text/plain'))[0], 415, path)
+    assert.equal((await post(path, { sessionId: g }, false))[0], 403, path)
+  }
+  assert.deepEqual(await post('/sensencajo/thread/resolve', { id: g }), [400, { error: 'body must be { sessionId }' }])
+  assert.deepEqual(await post('/sensencajo/thread/archive', { sessionId: g, stop: 'yes' }), [400, { error: 'body must be { sessionId, stop? }' }])
+  assert.deepEqual(await post('/sensencajo/thread/resolve', { sessionId: g }), [200, { ok: true, text: `thread ${g} resolved; it reopens when it starts a new turn` }])
+  cleanups.set(g, () => new Promise(() => {}))
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const pending = post('/sensencajo/thread/archive', { sessionId: g, stop: false })
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+    mock.timers.tick(10_000)
+    assert.deepEqual(await pending, [200, { ok: true, text: `thread ${g} archived; worktree cleanup still running` }])
+  } finally {
+    mock.timers.reset()
+  }
+
+  // Archived is read from DSH's set, so DSH's own Unarchive reopens a thread; the disk says whether the worktree was kept.
+  const shown = await state()
+  const by = Object.fromEntries(shown.threads.map((t) => [t.sessionId, t]))
+  assert.deepEqual([by[a].state, by[a].worktreeKept, by[b].state, by[b].worktreeKept], ['archived', false, 'archived', true])
+  assert.equal(by[g].state, 'archived', 'archived wins over resolved')
+  archived.splice(archived.indexOf(c), 1)
+  assert.deepEqual([(await threadState(c)).state, (await threadState(c)).worktreeKept], ['idle', undefined])
+
+  // An archived coordinator is skipped like a missing one, logged once.
+  archived.push(hub)
+  await ctx.listeners['session/event']({ id: c }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await ctx.listeners['session/event']({ id: c }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  await wait(0)
+  assert.deepEqual(resolvedAgents, [])
+  assert.deepEqual(infos.filter((m) => /archived coordinator/.test(m)), ['sensencajo: dot has an archived coordinator; thread reports are skipped'])
+  ctx.dispose()
+  const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads
+  assert.deepEqual([saved[a].state, saved[g].state, saved[b].state], [undefined, 'resolved', undefined], 'only resolved is stored; archived is not')
+  assert.ok(saved[b].worktree, 'an archived thread keeps its record')
 })

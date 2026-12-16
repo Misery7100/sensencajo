@@ -9,3 +9,23 @@ entries:
   at: "2026-12-16T02:14:43Z"
   note: |-
     Fix (owner report, 2026-12-16): '1 projects' / '1 threads'. The locale service has no plural rules, so the panel picks key or keyOne with Intl.PluralRules for the page language (client.js plural). Rows 29's counts are unchanged; only the noun agrees with the number.
+- n: 2
+  decision: 30
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T03:16:24Z"
+  attempt: 1
+  claim: |-
+    Spec 0004 row 3 reads a thread's archived state from DSH's workspaceRegistry.archivedSessionIds, not from the store, so a stored state 'archived' no longer reaches the panel; only a stored 'resolved' does. The 0007 settings-route test now expects a stored archived thread to read idle.
+  evidence: index.js:596-598
+  action: departed
+  proposal: |-
+    ASSUMED: Threads that are resolved (stored state) or archived (in DSH's archive set, per 0004 row 3) show under a collapsed 'Archived (n)' toggle and are never left out. A card whose threads are all closed shows the no-threads hint above that toggle.
+  options:
+  - |-
+    keep honouring a stored 'archived' too: a second source that DSH's sidebar Unarchive cannot clear
+  lean: "DSH's set only"
+- n: 3
+  at: "2026-12-16T03:16:33Z"
+  note: |-
+    Evidence correction: p0#2 cites index.js:596-598; the code is index.js:625-626, where panelState reads archived from DSH's set and resolved from the store.
