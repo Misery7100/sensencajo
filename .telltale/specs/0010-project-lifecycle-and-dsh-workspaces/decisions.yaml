@@ -13,9 +13,17 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    project add calls workspaceRegistry.create(dir) for each of the project's folders after storing it, and project edit (command or Settings modal) does so for each folder it adds. A failure is logged as a warning and named in the reply ('DSH workspace for <dir> not created: <reason>'); the project is stored either way. Without the workspaceRegistry service nothing is attempted.
+    project add calls workspaceRegistry.create(dir) for each of the project's folders after storing it, and project edit (command or Settings modal) does so for each folder it adds. A failure is logged as a warning and named in the reply's text and in its warning ('DSH workspace for <dir> not created: <reason>'); the project is stored either way. The Add project dialog then stays open on 'Saved, but <warning>.' with Add disabled, as the Settings modal does with its warnings. Without the workspaceRegistry service nothing is attempted.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T13:18:33Z"
+    field: text
+    was: |-
+      project add calls workspaceRegistry.create(dir) for each of the project's folders after storing it, and project edit (command or Settings modal) does so for each folder it adds. A failure is logged as a warning and named in the reply ('DSH workspace for <dir> not created: <reason>'); the project is stored either way. Without the workspaceRegistry service nothing is attempted.
+    why: |-
+      Owner: amend row 2 as built, so the panel shows a folder left without a workspace.
+    from: p1#6
 - id: 3
   grade: ASSUMED
   text: |-
@@ -47,9 +55,17 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    Right after agents.create returns, createCoordinator and spawnThread attach the new session to the workspace at its creation cwd (project.dirs[0] for a coordinator, the thread's source folder for a thread) with Workspace.attachSession, as DSH's session controller does. An attach failure is logged as a warning and does not fail the spawn. On plugin start, each project's coordinator and each thread record whose session is in no workspace's sessionIds is attached the same way once; a session whose header is gone is skipped.
+    createCoordinator attaches a new coordinator to the workspace at project.dirs[0] right after agents.create returns; spawnThread attaches a new thread to the workspace at its source folder once its worktree exists and its record is stored, before its task is sent, so a failed spawn never reaches a workspace. Each uses workspaceRegistry.create(dir) (create or reuse) and Workspace.attachSession, as DSH's session controller does; an attach failure is logged as a warning and does not fail the spawn. On plugin start, once workspaceRegistry and sessionPersistence are up, each project's coordinator and each thread of an existing project that is in no workspace's sessionIds is attached at the cwd of its stored header (sessionPersistence.stat), the workspace created there if missing. A session with no stored header is skipped and gets no workspace. A failure is a warning; a failure of the start-up pass as a whole is one warning and stops nothing.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T13:18:33Z"
+    field: text
+    was: |-
+      Right after agents.create returns, createCoordinator and spawnThread attach the new session to the workspace at its creation cwd (project.dirs[0] for a coordinator, the thread's source folder for a thread) with Workspace.attachSession, as DSH's session controller does. An attach failure is logged as a warning and does not fail the spawn. On plugin start, each project's coordinator and each thread record whose session is in no workspace's sessionIds is attached the same way once; a session whose header is gone is skipped.
+    why: |-
+      Owner: amend row 4 as built; a failed spawn never reaches a workspace, and the start-up pass attaches at the stored header's cwd.
+    from: p1#5
 - id: 5
   grade: ASSUMED
   text: |-
@@ -60,7 +76,7 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    Archiving a project archives its coordinator and every thread not yet archived with workspaceRegistry.archiveSession, one by one, never archiveAllSessions: they leave DSH's sidebar and clean worktrees are reclaimed by DSH. A working session is refused as in 0004 row 5, and the archive dialog then offers Stop and archive; the project is archived only once every session is.
+    Archiving a project archives its threads not yet archived (not removed), in the order they were created, then its coordinator, each with workspaceRegistry.archiveSession (stopActivity when stop is given), never archiveAllSessions: they leave DSH's sidebar and clean worktrees are reclaimed by DSH. A working session is refused as in 0004 row 5: the archive stops there with 'project <id> not archived: <thread <sessionId>|its coordinator> is still working (<kinds>); add stop to stop it and archive', plus '; <n> of its sessions were archived before it' when some were; those stay archived, the project stays unarchived, a retry skips them, and the archive dialog offers Stop and archive. A session DSH no longer knows (WorkspaceUnknownSessionError) is skipped and counted. The project is archived once every session is; the reply reads 'project <id> archived; <n> sessions archived in DSH', plus '; <m> no longer in DSH' when any were skipped. Any other error stops the archive and is shown as DSH gave it. Without workspaceRegistry, archiving is refused only for a project with sessions to archive. Archiving an archived project replies 'project <id> was already archived'.
   paths:
   - index.js
   history:
@@ -84,12 +100,27 @@ decisions:
     field: lean
     was: archive its sessions one by one
     why: "Owner chose to archive the project's sessions one by one."
+  - at: "2026-12-16T13:18:33Z"
+    field: text
+    was: |-
+      Archiving a project archives its coordinator and every thread not yet archived with workspaceRegistry.archiveSession, one by one, never archiveAllSessions: they leave DSH's sidebar and clean worktrees are reclaimed by DSH. A working session is refused as in 0004 row 5, and the archive dialog then offers Stop and archive; the project is archived only once every session is.
+    why: |-
+      Owner: amend row 6 as built: threads first, coordinator last, stop at the first refusal; sessions deleted in DSH are skipped.
+    from: p2#3
 - id: 7
   grade: ASSUMED
   text: |-
-    project rm and the panel's Delete call the same removeProject, which deletes the project record and its thread records from store.json and nothing else: sessions, worktrees, branches, the memory file and DSH workspaces are kept. Its reply reads 'project <id> removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept'. A project re-added under the same name gets the same id, no threads, and the same memory file.
+    project rm and the panel's Delete call the same removeProject, which deletes the project record and marks each of its thread records removedAt (ISO time) instead of deleting it. A removed thread is left out of the panel, the start-up pass and project archive, and its turns report to no one, but it still counts in branch numbers and is still denied session_send_message. Sessions, worktrees, branches, the memory file and DSH workspaces are kept. The reply reads 'project <id> removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept'. A project re-added under the same name gets the same id, no threads shown, branch numbers continuing after the old ones, and the same memory file. A spawn running when the delete lands keeps the mark.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T13:18:33Z"
+    field: text
+    was: |-
+      project rm and the panel's Delete call the same removeProject, which deletes the project record and its thread records from store.json and nothing else: sessions, worktrees, branches, the memory file and DSH workspaces are kept. Its reply reads 'project <id> removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept'. A project re-added under the same name gets the same id, no threads, and the same memory file.
+    why: |-
+      Owner: amend row 7 as built; deleting the records would reuse kept branches and lift 0002 row 1's messaging deny from resumed threads.
+    from: p2#8
 - id: 8
   grade: ASSUMED
   text: |-
@@ -99,13 +130,52 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    Commands: '/sensencajo project archive <projectId>' and '/sensencajo project unarchive <projectId>'; project rm stays. Routes: POST /sensencajo/project/archive takes { projectId, archived } with archived a boolean, POST /sensencajo/project/delete takes { projectId }; both are owner-only JSON routes and ignore other keys.
+    Commands: '/sensencajo project archive <projectId> [stop]' and '/sensencajo project unarchive <projectId>'; project rm stays. Routes: POST /sensencajo/project/archive takes { projectId, archived, stop? } with archived a boolean and stop, if present, a boolean, refused otherwise with 'body must be { projectId, archived, stop? }'; POST /sensencajo/project/delete takes { projectId }, refused otherwise with 'body must be { projectId }'. Both are owner-only JSON routes and ignore other keys.
   paths:
   - store.js
   - index.js
+  history:
+  - at: "2026-12-16T13:19:13Z"
+    field: text
+    was: |-
+      Commands: '/sensencajo project archive <projectId>' and '/sensencajo project unarchive <projectId>'; project rm stays. Routes: POST /sensencajo/project/archive takes { projectId, archived } with archived a boolean, POST /sensencajo/project/delete takes { projectId }; both are owner-only JSON routes and ignore other keys.
+    why: "Owner: amend row 9 as built; Stop and archive needs an optional stop."
+    from: p2#2
 - id: 10
   grade: ASSUMED
   text: |-
     The project Settings modal has a footer row left of Cancel and Save with 'Archive project' (or 'Unarchive project') and a destructive 'Delete project'. Delete opens a dialog 'Delete <name>? Its sessions, worktrees, branches, memory file and DSH workspaces are kept; only sensencajo forgets the project.' with Cancel and a destructive Delete. The card header keeps New thread and Settings only.
   paths:
   - client.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Unarchiving a project deletes archivedAt and unarchives its coordinator if it is in DSH's archive set (reply 'project <id> unarchived, and its coordinator with it'); its threads stay archived. Unarchiving an open project replies 'project <id> is not archived'.
+  paths:
+  - index.js
+  from: p2#4
+- id: 12
+  grade: ASSUMED
+  text: |-
+    Archived projects are left out of the page caption's project and thread counts, as archived threads are; the 'Archived projects (<n>)' section is collapsed on every open. An archived card shows Unarchive where New thread was, then Settings; a refused unarchive shows 'Not unarchived: <reason>' beside it.
+  paths:
+  - client.js
+  from: p2#5
+- id: 13
+  grade: ASSUMED
+  text: |-
+    Archive project opens a dialog in place of the Settings modal: 'Archive <name>? Its <n> sessions are archived in DSH, which removes clean worktrees and keeps every branch. New threads are refused until you unarchive it.', where <n> counts the open threads and the coordinator when it exists and is not archived ('1 session' for one). Its buttons are Cancel, Stop and archive (while a thread or the coordinator is working, or after a refusal of Archive) and Archive; it closes once archived. Unarchive project acts at once. Delete project opens row 10's dialog in place of the Settings modal. Delete project and the dialog's Delete use DSH's destructive style (dsh-client-ui-connectors .danger and .dangerButton: error-coloured outline, error-filled primary).
+  paths:
+  - client.js
+  from: p2#6
+declined:
+- from: p1#2
+  at: "2026-12-16T13:18:33Z"
+  why: "Owner: folded into row 4, amended from p1#5 with p1#2's join timing."
+- from: p1#3
+  at: "2026-12-16T13:18:33Z"
+  why: "Owner: superseded by p1#5, which row 4 now states."
+- from: p2#9
+  at: "2026-12-16T13:18:33Z"
+  why: |-
+    Owner: folded into row 6, amended from p2#3 with p2#9's skip of sessions deleted in DSH.
