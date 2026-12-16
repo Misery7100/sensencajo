@@ -168,6 +168,25 @@ decisions:
   paths:
   - client.js
   from: p2#6
+- id: 14
+  grade: ASSUMED
+  text: |-
+    A project card with no coordinator shows 'No coordinator: thread results are not reported.' and, unless the project is archived, a 'Start coordinator' button beside it (accessible name 'Start a coordinator for <name>'). The button posts POST /sensencajo/project/coordinator { projectId } and reloads the panel on success; while it runs it reads 'Starting…' and is disabled; a refusal shows 'Not started: <reason>' beside it. This supersedes 0008 row 16's clause that the no-coordinator hint keeps its /sensencajo project coordinator command.
+  paths:
+  - client.js
+- id: 15
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/project/coordinator takes { projectId } (a string), refused otherwise with 'body must be { projectId }'; other keys are ignored; it is an owner-only JSON route like the others. It runs the same createCoordinator as '/sensencajo project coordinator <projectId>' with no options, so the coordinator uses the coordinatorDefaults the Settings modal stored, or the project's defaults, and its reply text is the command's. A coordinator started from the panel has no parentSession: it is a top-level session, as a thread started from the panel is.
+  paths:
+  - index.js
+- id: 16
+  grade: ASSUMED
+  text: |-
+    Adding a project (command or panel) does not start a coordinator, and the Add project dialog has no option to: coordinators stay opt-in (0002 row 6), started with the card's Start coordinator button or '/sensencajo project coordinator'.
+  paths:
+  - index.js
+  - client.js
 declined:
 - from: p1#2
   at: "2026-12-16T13:18:33Z"

@@ -142,6 +142,22 @@ The Settings modal of a project gets a footer row, left of `Cancel`/`Save`:
 `Archive project` (or `Unarchive project`) and a destructive `Delete project`. The card
 header keeps `New thread` and `Settings` only.
 
+### 5.8 Starting a coordinator from the panel
+
+A card whose project has no coordinator shows `No coordinator: thread results are not
+reported.` with a `Start coordinator` button beside it (not on an archived project). The
+button posts `POST /sensencajo/project/coordinator` `{ projectId }`, which runs the same
+`createCoordinator` as `/sensencajo project coordinator <projectId>` with no options: the
+coordinator uses the coordinator model the Settings modal stored, or the project's
+defaults. Started from the panel, it has no `parentSession`, like a thread started there.
+The new Coordinator row then opens it as any row does.
+
+Adding a project does not start a coordinator. Coordinators stay opt-in (0002 row 6): a
+project without one runs threads that report to no one, and a coordinator started for
+every project would be a session in DSH's sidebar the owner did not ask for. Rejected:
+starting one on add, or a `Start a coordinator` checkbox in the Add project dialog; the
+button covers new and existing projects alike.
+
 ## 6. Tests
 
 - Host: `project add` calls `workspaceRegistry.create` for each folder; a refusal is in
@@ -181,3 +197,4 @@ The decision rows are in [decisions.yaml](decisions.yaml).
   start. Rows 1–4. Fixes the detached sessions on its own.
 - **P2 — archive and delete.** §5.4–5.7: the record field, the commands and routes, the
   panel. Rows 5–10.
+- **P3 — Start coordinator.** §5.8: the route and the card's button. Rows 14–16.
