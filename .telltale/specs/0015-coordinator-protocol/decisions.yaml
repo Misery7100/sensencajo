@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Supersedes 0002 row 15's 'beyond that it has its tools' descriptions and the reports'. equip registers on each coordinator, inside the same agent.ctx.effect as its tools, agent.ctx.get('systemPrompt')?.section({ name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) }), so the section is disposed with the tools and a coordinator that already exists receives it as one system update at its next step. The brief (0010 row 18) is unchanged.
+    Supersedes 0002 row 15's 'beyond that it has its tools' descriptions and the reports'. equip registers on each coordinator, inside the same agent.ctx.effect as its tools, agent.ctx.inject(['systemPrompt'], (scope) => scope.systemPrompt.section({ name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })) and disposes that fiber with the tools, so a coordinator that already exists receives the section as one system update at its next step; without the systemPrompt service nothing is registered. The brief (0010 row 18) is unchanged.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      Supersedes 0002 row 15's 'beyond that it has its tools' descriptions and the reports'. equip registers on each coordinator, inside the same agent.ctx.effect as its tools, agent.ctx.get('systemPrompt')?.section({ name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) }), so the section is disposed with the tools and a coordinator that already exists receives it as one system update at its next step. The brief (0010 row 18) is unchanged.
+    why: |-
+      Owner accepted as built: sections register through the agent's own scope, as DSH's plugins do.
+    from: p1#2
 - id: 2
   grade: ASSUMED
   text: |-
@@ -31,15 +39,29 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    Supersedes 0002 row 3's attribute list. store.js::reportStatus(text) returns the lowercased value of the last line of text matching /^Status:\s*(done|blocked|question|working)\b/im, or 'unknown' when none does or text is empty. reportText puts status="<value>" after reason in the <thread-report> element; the summary keeps the report block as the thread wrote it.
+    Supersedes 0002 row 3's attribute list. store.js::reportStatus(text) returns the lowercased value of the last line of text matching /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/im (a Status line, optionally indented, bulleted, quoted or in Markdown emphasis or code), or 'unknown' when none does or text is empty. reportText puts status="<value>" after reason in the <thread-report> element; the summary keeps the report block as the thread wrote it.
   paths:
   - store.js
+  history:
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      Supersedes 0002 row 3's attribute list. store.js::reportStatus(text) returns the lowercased value of the last line of text matching /^Status:\s*(done|blocked|question|working)\b/im, or 'unknown' when none does or text is empty. reportText puts status="<value>" after reason in the <thread-report> element; the summary keeps the report block as the thread wrote it.
+    why: "Owner accepted as built: Markdown-formatted status lines are read."
+    from: p1#3
 - id: 6
   grade: ASSUMED
   text: |-
-    Coordinators, never threads, get the tool sensencajo_message_thread { thread: session id, text }, registered in equip with the other coordinator tools. It refuses, in this order: 'text must be a non-empty string'; '<thread> is not a thread of project <projectId>' for a thread not recorded for the coordinator's project or removed; 'thread <thread> is archived; unarchive it or start a new thread' for one in workspaceRegistry.archivedSessionIds, checked again after resolving. It delivers through sessionController.resolveAgent(thread) and agent.steer(message), message being a user message with text 'Your coordinator sent a message:\n' + text.trim() and source { kind: 'agent-message', form: 'relay', senderSessionId: <coordinator session id> }, and replies 'message sent to thread <thread>'.
+    Coordinators, never threads, get the tool sensencajo_message_thread { thread: session id, text }, registered in equip with the other coordinator tools. It refuses, in this order: 'text must be a non-empty string'; '<thread> is not a thread of project <projectId>' for a thread not recorded for the coordinator's project or removed; 'thread <thread> is archived; unarchive it or start a new thread' for one in workspaceRegistry.archivedSessionIds; 'the sessionController service is unavailable to reach the thread' without that service; then the archive check again after resolving. It delivers through sessionController.resolveAgent(thread) and agent.steer(message), message being a user message with text 'Your coordinator sent a message:\n' + text.trim() and source { kind: 'agent-message', form: 'relay', senderSessionId: the calling coordinator's id, or the project's recorded coordinator when the call names no agent }, and replies 'message sent to thread <thread>'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      Coordinators, never threads, get the tool sensencajo_message_thread { thread: session id, text }, registered in equip with the other coordinator tools. It refuses, in this order: 'text must be a non-empty string'; '<thread> is not a thread of project <projectId>' for a thread not recorded for the coordinator's project or removed; 'thread <thread> is archived; unarchive it or start a new thread' for one in workspaceRegistry.archivedSessionIds, checked again after resolving. It delivers through sessionController.resolveAgent(thread) and agent.steer(message), message being a user message with text 'Your coordinator sent a message:\n' + text.trim() and source { kind: 'agent-message', form: 'relay', senderSessionId: <coordinator session id> }, and replies 'message sent to thread <thread>'.
+    why: "Owner accepted as built: refuse rather than drop a message silently."
+    from: p1#5
 - id: 7
   grade: ASSUMED
   text: |-
@@ -49,22 +71,46 @@ decisions:
 - id: 8
   grade: ASSUMED
   text: |-
-    Config gains maxOpenThreads, default 5, clamped to 1-8. An open thread is a recorded thread of the project that is not removed, not resolved and not in DSH's archive set. spawnThread refuses, before compose and before any session exists, on every path (coordinator tool, command, panel route), with 'project <id> has <n> open threads, its cap of <N>; resolve or archive one first'. Threads the owner starts count, since they report to the same coordinator.
+    Config gains maxOpenThreads, default 5, clamped to 1-8. An open thread is a recorded thread of the project that is not removed, not resolved and not in DSH's archive set. spawnThread refuses, before compose and before any session exists, on every path (coordinator tool, command, panel route), with 'project <id> has <n> open threads, its cap of <N>; resolve or archive one first', and checks again immediately before storing the new thread's record, with no await between, so concurrent spawns cannot exceed the cap. Threads the owner starts count, since they report to the same coordinator.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      Config gains maxOpenThreads, default 5, clamped to 1-8. An open thread is a recorded thread of the project that is not removed, not resolved and not in DSH's archive set. spawnThread refuses, before compose and before any session exists, on every path (coordinator tool, command, panel route), with 'project <id> has <n> open threads, its cap of <N>; resolve or archive one first'. Threads the owner starts count, since they report to the same coordinator.
+    why: |-
+      Owner accepted as built: a second check at reservation stops concurrent spawns overshooting the cap.
+    from: p2#2
 - id: 9
   grade: ASSUMED
   text: |-
-    GET /sensencajo/state carries maxOpenThreads; a project card's caption shows 'open <n>/<N>'; coordinatorProtocol's sizing clause reads 'never more than <maxOpenThreads> open at once'.
+    GET /sensencajo/state carries maxOpenThreads on each project, the same global value, since a card reads only its own project; a project card's caption reads 'open <n>/<N> · <w> working · <i> idle', replacing the former '<n> threads' count, which was the same number; coordinatorProtocol's sizing clause reads 'never more than <maxOpenThreads> open at once'.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      GET /sensencajo/state carries maxOpenThreads; a project card's caption shows 'open <n>/<N>'; coordinatorProtocol's sizing clause reads 'never more than <maxOpenThreads> open at once'.
+    why: |-
+      Owner accepted as built: the cap travels per project and the caption shows open n/N once.
+    from: p2#3
 - id: 10
   grade: ASSUMED
   text: |-
-    At a thread's turn/end, sensencajo sends no report for that turn and leaves lastReportedTurn unchanged when reportStatus(summary) is working, or when it is unknown and ctx.get('subagents')?.capacityOf(ctx.agents.get(sessionId)).running > 0. The turn DSH starts when the children settle reports as usual.
+    At a thread's turn/end, sensencajo sends no report for that turn and leaves lastReportedTurn unchanged when reportStatus(summary) is working, or when it is unknown and the thread's running subagents, ctx.get('subagents')?.capacityOf(ctx.agents.get(sessionId)).running, are more than 0. A thread not loaded, a host without the subagents service, or a capacityOf that throws counts as 0 running, so the report is sent. The turn DSH starts when the children settle reports as usual.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      At a thread's turn/end, sensencajo sends no report for that turn and leaves lastReportedTurn unchanged when reportStatus(summary) is working, or when it is unknown and ctx.get('subagents')?.capacityOf(ctx.agents.get(sessionId)).running > 0. The turn DSH starts when the children settle reports as usual.
+    why: |-
+      Owner accepted as built: an unloaded thread counts as no running subagents, so its report is sent.
+    from: p3#3
 - id: 11
   grade: ASSUMED
   text: |-
@@ -74,7 +120,7 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    A report lost to a host crash is re-sent once. wake stores thread.pendingReport = { turn, id: 'sensencajo-report-<sessionId>-<turn>', text } in the same save that records lastReportedTurn, sends the report as a user message with that id, then deletes pendingReport and saves. At plugin start, for each thread with a pendingReport, sensencajo pages the coordinator's stored events through sessionController and sends the report once when no user message with that id is there; either way it deletes pendingReport. 0002 row 2 (LOCKED) holds: lastReportedTurn is still recorded before the wake, and a report already in the coordinator's log is never sent again.
+    A report lost to a host crash is re-sent once. wake stores thread.pendingReport = { turn, id: 'sensencajo-report-<sessionId>-<turn>', text, at: epoch ms } in the same save that records lastReportedTurn, sends the report as a user message with that id, then deletes pendingReport and saves; a send that fails leaves it for the next start. Once DSH's sessionController and workspaceRegistry are mounted, sensencajo reads each pending report's coordinator log backward through sessionController.events, 50 messages a page, each record's event.data checked for the id as an exact JSON string, stopping at the first page whose oldest event is older than at. With no match it sends the report once. It sends nothing when the thread is removed, its project has no coordinator, or the coordinator is in DSH's archive set. Sent, found, skipped or failed (a warning is logged), it then deletes pendingReport, unless a newer one replaced it meanwhile, and flushes the store. 0002 row 2 (LOCKED) holds: lastReportedTurn is still recorded before the wake, and a report already in the coordinator's log is never sent again.
   paths:
   - index.js
   history:
@@ -102,3 +148,20 @@ decisions:
     field: lean
     was: log check
     why: "Owner chose: resend if missing."
+  - at: "2026-12-16T21:12:20Z"
+    field: text
+    was: |-
+      A report lost to a host crash is re-sent once. wake stores thread.pendingReport = { turn, id: 'sensencajo-report-<sessionId>-<turn>', text } in the same save that records lastReportedTurn, sends the report as a user message with that id, then deletes pendingReport and saves. At plugin start, for each thread with a pendingReport, sensencajo pages the coordinator's stored events through sessionController and sends the report once when no user message with that id is there; either way it deletes pendingReport. 0002 row 2 (LOCKED) holds: lastReportedTurn is still recorded before the wake, and a report already in the coordinator's log is never sent again.
+    why: |-
+      Owner accepted p3#4: resend once, exact id match, dropped after a failed resend.
+    from: p3#4
+- id: 13
+  grade: ASSUMED
+  text: |-
+    When the turn's last assistant text holds a Status line and is longer than wakeSummaryChars, the report keeps the text from that last Status line to the end whole, and cuts the prose before it to the remaining characters with the usual '[summary cut at N characters]' marker; with no Status line, 0002 row 11's cut applies unchanged.
+  from: p1#4
+declined:
+- from: p3#2
+  at: "2026-12-16T21:12:20Z"
+  why: |-
+    Superseded by p3#4: keeping a failed report retried forever on a deleted coordinator.

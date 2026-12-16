@@ -1,6 +1,6 @@
 # Spec 0015 — Coordinator protocol
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phases 1–3 built 2026-12-16 and checked live by the owner: coordinators and threads carry written protocols as system prompt sections; every thread turn ends with a report block whose status reaches the coordinator; coordinators message their threads with sensencajo_message_thread; a project refuses a thread past maxOpenThreads (default 5); mid-task turns no longer wake the coordinator, and a report lost to a crash is re-sent once.
 - **Scope:** How a project's coordinator and its threads work together, as standing
   instructions and a few host mechanisms. Per-agent system prompt sections tell the
   coordinator its protocol (spec first, read/write split, task shape, review and
