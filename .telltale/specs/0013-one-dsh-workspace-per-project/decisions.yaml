@@ -45,21 +45,45 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    Supersedes 0010 row 2. addProject creates or reuses DSH's workspace at the project's home folder only, through ensureWorkspaces([home]), with 0010 row 2's warning 'DSH workspace for <home> not created: <reason>' and the same dialog behaviour; neither project add nor project edit creates a workspace at the project's folders any more. Workspaces 0010 made at those folders are kept (0010 row 1).
+    Supersedes 0010 row 2. addProject creates or reuses DSH's workspace at the project's home folder only, through ensureWorkspaces([home]), with 0010 row 2's warning 'DSH workspace for <home> not created: <reason>' and the same dialog behaviour; neither project add nor project edit creates a workspace at the project's folders any more. Workspaces 0010 made at those folders are kept (0010 row 1). A project added before this spec gets its home folder and the workspace there at its next coordinator or thread spawn (ensureHome, then joinWorkspace's create-or-reuse); nothing is made for it at plugin start, so no empty sidebar group appears for a project that starts nothing. Until then the Settings modal's Project folder names a path that does not exist yet.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T17:25:39Z"
+    field: text
+    was: |-
+      Supersedes 0010 row 2. addProject creates or reuses DSH's workspace at the project's home folder only, through ensureWorkspaces([home]), with 0010 row 2's warning 'DSH workspace for <home> not created: <reason>' and the same dialog behaviour; neither project add nor project edit creates a workspace at the project's folders any more. Workspaces 0010 made at those folders are kept (0010 row 1).
+    why: |-
+      Owner: accept as built; older projects get their home and workspace at the next spawn, so idle projects add no empty sidebar group.
+    from: p1#4
 - id: 4
   grade: ASSUMED
   text: |-
-    Supersedes the coordinator half of 0010 row 4 and 0002 row 15's 'runs in the project's first dir'. createCoordinator creates the coordinator with meta.cwd set to the project's home folder, leaves its working directory there, and attaches it to the home folder's workspace right after agents.create returns, as 0010 row 4 does today. Its brief (0010 row 18) is unchanged.
+    Supersedes the coordinator half of 0010 row 4 and 0002 row 15's 'runs in the project's first dir'. createCoordinator creates the coordinator with meta.cwd set to the project's home folder, leaves its working directory there, and attaches it to the home folder's workspace right after agents.create returns, as 0010 row 4 does today; its reply reads 'coordinator <sessionId> created for project <id> in <home>; its threads now report to it'. Its brief (0010 row 18) is unchanged.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T17:25:39Z"
+    field: text
+    was: |-
+      Supersedes the coordinator half of 0010 row 4 and 0002 row 15's 'runs in the project's first dir'. createCoordinator creates the coordinator with meta.cwd set to the project's home folder, leaves its working directory there, and attaches it to the home folder's workspace right after agents.create returns, as 0010 row 4 does today. Its brief (0010 row 18) is unchanged.
+    why: |-
+      Owner: amend as built; the reply names the home, where the coordinator runs.
+    from: p1#3
 - id: 5
   grade: ASSUMED
   text: |-
-    Supersedes the thread half of 0010 row 4. spawnThread creates the thread with meta.cwd set to the project's home folder, then calls ctx.get('workingDirectory').set(agent, source) with the thread's source folder before worktrees.create, which finds the repository from that working directory. A failure of set fails the spawn as a failed worktrees.create does: the record is dropped and the session disposed. Once the worktree exists and the record is stored, the thread joins the home folder's workspace, before its task is sent. The thread record is unchanged; its dir stays the source folder.
+    Supersedes the thread half of 0010 row 4. spawnThread creates the thread with meta.cwd set to the project's home folder, then calls ctx.get('workingDirectory').set(agent, source) with the thread's source folder before worktrees.create, which finds the repository from that working directory; without the working-directory service the move is skipped, as DSH's worktree runtime cannot run without it. A failure of set fails the spawn as a failed worktrees.create does: the record is dropped and the session disposed. Once the worktree exists and the record is stored, the thread joins the home folder's workspace, before its task is sent. The thread record is unchanged; its dir stays the source folder.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T17:25:38Z"
+    field: text
+    was: |-
+      Supersedes the thread half of 0010 row 4. spawnThread creates the thread with meta.cwd set to the project's home folder, then calls ctx.get('workingDirectory').set(agent, source) with the thread's source folder before worktrees.create, which finds the repository from that working directory. A failure of set fails the spawn as a failed worktrees.create does: the record is dropped and the session disposed. Once the worktree exists and the record is stored, the thread joins the home folder's workspace, before its task is sent. The thread record is unchanged; its dir stays the source folder.
+    why: |-
+      Owner: amend as built; without the working-directory service the move is skipped, which real DSH never reaches.
+    from: p1#2
 - id: 6
   grade: ASSUMED
   text: |-
@@ -82,18 +106,40 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    createCoordinator pins the coordinator with ctx.get('workspaceRegistry').pinSession(sessionId) right after it joins the project home's workspace and before its brief is sent, so it leads the project's group in DSH's sidebar. A refused pin is logged as 'sensencajo: coordinator <sessionId> not pinned: <reason>' and the coordinator still starts; with no workspaceRegistry nothing is pinned.
+    createCoordinator pins the coordinator with ctx.get('workspaceRegistry').pinSession(sessionId) right after joinWorkspace, whether or not the join succeeded, and before its brief is sent, so it leads the project's group in DSH's sidebar; a failed join only warns, and the pin set is registry-wide, so it leads whichever group DSH shows it in. A refused pin is logged as 'sensencajo: coordinator <sessionId> not pinned: <reason>' and the coordinator still starts; with no workspaceRegistry nothing is pinned.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T17:25:39Z"
+    field: text
+    was: |-
+      createCoordinator pins the coordinator with ctx.get('workspaceRegistry').pinSession(sessionId) right after it joins the project home's workspace and before its brief is sent, so it leads the project's group in DSH's sidebar. A refused pin is logged as 'sensencajo: coordinator <sessionId> not pinned: <reason>' and the coordinator still starts; with no workspaceRegistry nothing is pinned.
+    why: "Owner: amend as built; pin even after a failed join."
+    from: p2#4
 - id: 10
   grade: ASSUMED
   text: |-
-    Project unarchive pins the coordinator it unarchives (0010 row 5), with the same warning on refusal, because DSH's archive dropped its pin; the reply stays 'project <id> unarchived, and its coordinator with it'.
+    Project archive records on the project whether its coordinator was pinned just before archiving it (coordinatorPinned: true, read from workspaceRegistry.pinnedSessionIds); project unarchive pins the coordinator it unarchives only when that record says so, with the warning of row 9 on refusal, and then deletes the record. The reply stays 'project <id> unarchived, and its coordinator with it'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-16T17:25:39Z"
+    field: text
+    was: |-
+      Project unarchive pins the coordinator it unarchives (0010 row 5), with the same warning on refusal, because DSH's archive dropped its pin; the reply stays 'project <id> unarchived, and its coordinator with it'.
+    why: |-
+      Owner: amend as built; unarchive restores only the pin the coordinator had, so the owner's unpin stands.
+    from: p2#3
 - id: 11
   grade: ASSUMED
   text: |-
     sensencajo pins a coordinator only when it creates or unarchives one: never at plugin start, never a coordinator created before 0013 P2, and never again one the owner unpinned, so the owner's unpin stands.
   paths:
   - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    project add and edit refuse a folder that is sensencajo's projects folder (<root>/projects) or inside it, with 'not a project folder: <dir> is inside sensencajo's data folder <root>/projects'.
+  paths:
+  - index.js
+  from: p1#5

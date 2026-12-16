@@ -1,6 +1,6 @@
 # Spec 0013 — One DSH workspace per project
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phases 1–2 built 2026-12-16 and checked live by the owner: each project's coordinator and new threads sit in one DSH workspace at the project's home folder, ~/.dsh/sensencajo/projects/<id>/; threads still work in their own worktrees and get the project memory; a new coordinator is pinned at the top of its group.
 - **Scope:** Every session sensencajo creates for a project from now on, the
   coordinator and every thread, is born in one project home folder and joins the
   DSH workspace there, so DSH's sidebar shows each project as one group, apart from
