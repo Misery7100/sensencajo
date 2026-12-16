@@ -317,7 +317,8 @@ test('client module: one lazy factory registering the sidebar entry and the main
     { sessionId: 's1', branch: 'sensencajo/dot-1', task: 'fix it', state: 'working', live: true, model: 'p/m1', tokens: { used: 1234, window: 128000 } },
   ] }] } }
   const text = render(Page({ t }))
-  for (const expected of ['Dot', 'fix it', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1', 'noCoordinator']) assert.ok(text.includes(expected), expected)
+  for (const expected of ['Dot', 'threadSummary', 'noCoordinator']) assert.ok(text.includes(expected), expected)
+  assert.ok(!text.includes('fix it'), 'threads start collapsed')
   panelState.data.projects[0].coordinator = { sessionId: 'c1', state: 'idle', live: false }
   const withHub = render(Page({ t }))
   assert.ok(withHub.includes('coordinator') && withHub.includes('c1') && !withHub.includes('noCoordinator'))
@@ -548,42 +549,68 @@ test('project edit changes only named fields and refuses an unknown model; memor
   assert.equal(statSync(target).mode & 0o777, 0o640)
 })
 
-/** React hooks by call order, enough to click through the settings modal; effects run once, cleanups on unmount. */
+/** React hooks per component position, enough to click through the modals; effects run once, cleanups on unmount. */
 function hookRuntime() {
-  const slots = []
-  const cleanups = []
-  let i = 0
+  const states = new Map()
+  const cleanups = new Map()
+  let current
+  let visited
+  const slot = (init) => {
+    const k = current.i++
+    if (!(k in current.slots)) current.slots[k] = init()
+    return k
+  }
   const React = {
     // As React does, a component receives its children as props.children.
     createElement: (type, props, ...children) => ({ type, props: { ...props, children }, children: children.flat() }),
     useState: (initial) => {
-      const k = i++
-      if (!(k in slots)) slots[k] = typeof initial === 'function' ? initial() : initial
+      const { slots } = current
+      const k = slot(() => (typeof initial === 'function' ? initial() : initial))
       return [slots[k], (v) => { slots[k] = typeof v === 'function' ? v(slots[k]) : v }]
     },
     useEffect: (fn) => {
-      const k = i++
-      if (!(k in slots)) { slots[k] = true; cleanups.push(fn()) }
+      const id = current.id
+      const k = slot(() => ({ pending: true }))
+      if (current.slots[k].pending) {
+        current.slots[k].pending = false
+        const cleanup = fn()
+        if (typeof cleanup === 'function') cleanups.set(`${id}#${k}`, cleanup)
+      }
     },
-    useRef: () => {
-      const k = i++
-      if (!(k in slots)) slots[k] = { current: null }
-      return slots[k]
-    },
+    useRef: () => current.slots[slot(() => ({ current: null }))],
   }
-  /** The host tree with every function component expanded. */
-  const expand = (node) => {
+  /** The host tree with every function component expanded, each keeping its hooks under its position. */
+  const expand = (node, path) => {
     if (node === null || node === undefined || node === false || typeof node !== 'object') return node
-    if (Array.isArray(node)) return node.map(expand)
-    if (typeof node.type === 'function') return expand(node.type(node.props))
-    return { ...node, children: node.children.map(expand) }
+    if (Array.isArray(node)) return node.map((child, i) => expand(child, `${path}[${child?.props?.key ?? i}]`))
+    if (typeof node.type === 'function') {
+      const id = `${path}/${node.type.name}`
+      visited.add(id)
+      if (!states.has(id)) states.set(id, [])
+      const outer = current
+      current = { id, slots: states.get(id), i: 0 }
+      const out = node.type(node.props)
+      current = outer
+      return expand(out, id)
+    }
+    return { ...node, children: node.children.map((child, i) => expand(child, `${path}/${node.type}[${child?.props?.key ?? i}]`)) }
+  }
+  const unmount = (keep) => {
+    for (const id of [...states.keys()].filter((id) => !keep.has(id))) {
+      states.delete(id)
+      for (const [key, cleanup] of cleanups) if (key.startsWith(`${id}#`)) { cleanups.delete(key); cleanup() }
+    }
   }
   return {
     React,
-    render: (Page, props) => { i = 0; return expand(h(Page, props)) },
-    unmount: () => cleanups.forEach((c) => typeof c === 'function' && c()),
+    render: (Page, props) => {
+      visited = new Set()
+      const tree = expand(React.createElement(Page, props), '')
+      unmount(visited)
+      return tree
+    },
+    unmount: () => unmount(new Set()),
   }
-  function h(type, props) { return React.createElement(type, props) }
 }
 
 const nodes = (tree) => (tree === null || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes) : [tree, ...tree.children.flatMap(nodes)])
@@ -629,7 +656,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     runtime.render(Page, { t })
     await settle()
     let tree = runtime.render(Page, { t })
-    const gear = nodes(tree).find((n) => n.props['aria-haspopup'] === 'dialog')
+    const gear = nodes(tree).find((n) => n.props['aria-label'] === 'settingsOf')
     assert.ok(gear, 'each project card has a gear')
     gear.props.onClick()
     runtime.render(Page, { t })
@@ -678,7 +705,8 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   const coordinator = { id: 'c1', status: 'idle', model: { select: (s) => selected.push(s), current: () => selected.at(-1) } }
   const now = Date.now()
   const thread = { projectId: 'dot', dir: repo, worktree: join(repo, '.agents/worktrees/sensencajo/dot-1'), branch: 'sensencajo/dot-1', task: 't', createdAt: 1 }
-  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, threads: { s1: thread }, projects: { dot: {
+  const closed = { ...thread, branch: 'sensencajo/dot-2', state: 'archived' }
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, threads: { s1: thread, s2: closed }, projects: { dot: {
     id: 'dot', name: 'Dot', dirs: [repo], repos: [], memory: 'MEMORY.md', preset: '',
     threadDefaults: { provider: 'p', model: 'flash', reasoningEffort: 'high' },
     coordinatorSessionId: 'c1', coordinatorDefaults: { preset: 'plan', provider: '', model: '', reasoningEffort: '' }, createdAt: now, updatedAt: now,
@@ -700,6 +728,7 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.deepEqual(await read('/sensencajo/presets'), [200, [{ id: 'implement', name: 'Implement' }, { id: 'plan', name: 'plan' }]])
   const project = (await read('/sensencajo/state'))[1].projects[0]
   assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }])
+  assert.deepEqual(project.threads.map((x) => x.state), ['idle', 'archived'], 'a stored archived state reaches the panel')
 
   const post = async (body, { method = 'POST', type = 'application/json', owner = true } = {}) => {
     const text = typeof body === 'string' ? body : JSON.stringify(body)
@@ -751,4 +780,135 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.deepEqual([after.projects.dot.dirs, after.projects.dot.preset, after.threads.s1], [[other], 'implement', thread])
   delete services.modelController
   assert.equal((await read('/sensencajo/models'))[0], 503, 'no catalog: the modal falls back to text fields')
+})
+
+test('panel: thread summary per card, collapsed lists, archived threads apart; the defaults modal saves only what changed', async () => {
+  const runtime = hookRuntime()
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const registered = {}
+  mod.factory(() => runtime.React).apply({
+    effect: (fn) => fn(),
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+  })
+  const thread = (sessionId, task, state) => ({ sessionId, task, state, branch: `sensencajo/${sessionId}`, live: true })
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    threads: [
+      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 } },
+      thread('dot-2', 'quiet task', 'idle'), thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
+    ],
+  }
+  const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '' }
+  const posted = []
+  const saved = [globalThis.fetch, globalThis.document]
+  globalThis.document = { activeElement: null }
+  globalThis.fetch = async (url, init) => {
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults, projects: [project] })
+    if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }])
+    if (url === '/sensencajo/presets') return reply(200, [{ id: 'plan', name: 'Plan' }])
+    if (url === '/sensencajo/defaults') { posted.push(JSON.parse(init.body)); return reply(200, { ok: true, text: 'defaults updated' }) }
+    return reply(404, {})
+  }
+  try {
+    const templates = { threadSummary: '{threads} threads, {working} working, {idle} idle', archived: 'archived {count}', summary: '{projects}p {threads}t {working}w' }
+    const t = (key) => templates[key] ?? key
+    const Page = registered.main.component
+    runtime.render(Page, { t })
+    await settle()
+    let tree = runtime.render(Page, { t })
+    const toggles = () => nodes(tree).filter((n) => n.props.className === 'sensencajo-toggle')
+    const head = nodes(tree).find((n) => n.props.className === 'sensencajo-project-head')
+    assert.ok(textOf(head).includes('3 threads, 1 working, 2 idle'), 'the card header counts the threads, resolved ones left out')
+    assert.ok(textOf(tree).includes('1p 3t 1w'), 'the page caption counts the same threads')
+    assert.ok(textOf(head).includes('settings'), 'the card has a labelled Settings button')
+    assert.deepEqual(toggles().map(textOf), ['threadList', 'archived 1'])
+    assert.deepEqual(toggles().map((n) => n.props['aria-expanded']), ['false', 'false'])
+    for (const hidden of ['busy task', 'quiet task', 'old task']) assert.ok(!textOf(tree).includes(hidden), `${hidden} starts hidden`)
+
+    toggles()[0].props.onClick()
+    tree = runtime.render(Page, { t })
+    for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1']) assert.ok(textOf(tree).includes(shown), shown)
+    assert.ok(!textOf(tree).includes('old task'), 'a resolved thread stays under the archived toggle')
+    toggles()[1].props.onClick()
+    tree = runtime.render(Page, { t })
+    assert.ok(textOf(tree).includes('old task'))
+
+    // The defaults gear sits in the page header; only a changed default goes out.
+    nodes(tree).find((n) => n.props.className === 'sensencajo-icon-button' && textOf(n).includes('globalSettings')).props.onClick()
+    runtime.render(Page, { t })
+    await settle()
+    tree = runtime.render(Page, { t })
+    const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
+    assert.ok(textOf(dialog).includes('defaultsHint'))
+    const selects = nodes(dialog).filter((n) => n.type === 'select')
+    assert.deepEqual(selects.map((n) => n.props.value), ['', JSON.stringify(['p', 'm1']), ''])
+    const first = selects[0].children.find((n) => n && n.type === 'option')
+    assert.deepEqual([first.props.value, textOf(first)], ['', 'inheritModel'], 'inherit comes first')
+    selects[0].props.onChange({ target: { value: JSON.stringify(['p', 'flash']) } })
+    tree = runtime.render(Page, { t })
+    await nodes(tree).find((n) => n.props['data-primary'] === '').props.onClick()
+    assert.deepEqual(posted, [{ changes: { defaultThreadModel: { provider: 'p', model: 'flash' } } }])
+    tree = runtime.render(Page, { t })
+    assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined)
+  } finally {
+    runtime.unmount()
+    ;[globalThis.fetch, globalThis.document] = saved
+  }
+})
+
+test('global defaults: checked like a project, copied into new projects only, never into existing ones', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const routes = {}
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: { get: () => undefined },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash' }] }] }) },
+    agentPresets: { list: async () => [], resolve: async (id) => { if (id !== 'plan') throw new Error(`Unknown agent preset: ${id}`); return { id } } },
+  })
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/defaults'].handler(req, res, { principal: { kind: 'owner' } })
+    return [res.status, res.body]
+  }
+  const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal(routes['/sensencajo/defaults'].auth, 'required')
+  assert.deepEqual((await state()).defaults,
+    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '' })
+  await run(`project add Old ${repo}`)
+
+  assert.match((await post({ defaultThreadModel: { provider: 'p', model: 'nope' } }))[1].error, /default thread model model override rejected: unknown model "nope"/)
+  assert.match((await post({ defaultPreset: 'gone' }))[1].error, /Unknown agent preset: gone/)
+  assert.match((await post({ bogus: 1 }))[1].error, /unknown change bogus/)
+  assert.match((await post({ defaultCoordinatorModel: 'p/m1' }))[1].error, /must be \{ provider, model \}/)
+  const [status, body] = await post({ defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: 'plan' })
+  assert.equal(status, 200, body.error)
+  const [one, two] = await Promise.all([post({ defaultThreadModel: { provider: 'p', model: 'm1' } }), post({ defaultThreadModel: { provider: 'p', model: 'flash' } })])
+  assert.equal(one[0], 200)
+  assert.match(two[1].error, /changed while this edit was checked/, 'of two overlapping saves the later is refused')
+  assert.equal((await post({ defaultThreadModel: { provider: 'p', model: 'flash' } }))[0], 200)
+
+  await run(`project add New ${repo}`)
+  await run(`project add Own ${repo} provider=p model=m1 preset=implement`)
+  ctx.dispose()
+  const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  assert.deepEqual(stored.defaults, { defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: 'plan' })
+  const { old, new: fresh, own } = stored.projects
+  assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
+  assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],
+    [{ provider: 'p', model: 'flash', reasoningEffort: '' }, 'plan', { preset: '', provider: 'p', model: 'm1', reasoningEffort: '' }], 'a new project copies them')
+  assert.deepEqual([own.threadDefaults.model, own.preset], ['m1', 'implement'], 'a value the command names wins')
+  // Defaults survive a reload of the store.
+  const again = fakeCtx({ webServer: { register: (r) => { routes[r.path] = r; return () => {} } }, agents: { get: () => undefined } })
+  apply(again, { root })
+  assert.equal((await state()).defaults.defaultPreset, 'plan')
 })

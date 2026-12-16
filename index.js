@@ -81,19 +81,60 @@ export function apply(ctx, config) {
     if (store.data.projects[id] !== undefined) throw new Error(`project ${id} already exists`)
     const canonical = checkedDirs(dirs)
     const now = Date.now()
+    // The global defaults are copied, never followed: changing them later leaves this project as it is.
+    const defaults = globalDefaults()
+    const thread = options.provider === undefined && options.model === undefined ? defaults.defaultThreadModel : options
+    const coordinator = defaults.defaultCoordinatorModel
     store.data.projects[id] = {
       id,
       name,
       dirs: canonical,
       repos: options.repos ? options.repos.split(',').filter(Boolean) : [],
       memory: options.memory ?? 'memory/MEMORY.md',
-      threadDefaults: { provider: options.provider ?? '', model: options.model ?? '', reasoningEffort: options.effort ?? '' },
-      preset: options.preset ?? '',
+      threadDefaults: { provider: thread.provider ?? '', model: thread.model ?? '', reasoningEffort: options.effort ?? '' },
+      preset: options.preset ?? defaults.defaultPreset,
+      ...(coordinator.model === '' ? {} : { coordinatorDefaults: { preset: '', provider: coordinator.provider, model: coordinator.model, reasoningEffort: '' } }),
       createdAt: now,
       updatedAt: now,
     }
     store.save()
     return `project ${id} added; memory: ${memoryPath(cfg.root, store.data.projects[id])}`
+  }
+
+  const NO_MODEL = { provider: '', model: '' }
+
+  /** The values `project add` copies into a new project; empty strings mean inherit. */
+  function globalDefaults() {
+    const stored = store.data.defaults
+    return {
+      defaultThreadModel: stored.defaultThreadModel ?? NO_MODEL,
+      defaultCoordinatorModel: stored.defaultCoordinatorModel ?? NO_MODEL,
+      defaultPreset: stored.defaultPreset ?? '',
+    }
+  }
+
+  /** Change the named global defaults, each checked as a project's would be; no project changes. */
+  async function setDefaults(changes) {
+    if (typeof changes !== 'object' || changes === null) throw new Error('body must be { changes }')
+    const before = store.data.defaults
+    const next = globalDefaults()
+    for (const [key, value] of Object.entries(changes)) {
+      if (key === 'defaultPreset') {
+        if (typeof value !== 'string') throw new Error('defaultPreset must be a string')
+        if (value !== '') await ctx.get('agentPresets')?.resolve(value)
+        next.defaultPreset = value
+        continue
+      }
+      if (key !== 'defaultThreadModel' && key !== 'defaultCoordinatorModel') throw new Error(`unknown change ${key}`)
+      if (typeof value?.provider !== 'string' || typeof value.model !== 'string') throw new Error(`${key} must be { provider, model }`)
+      const pair = value.model === '' ? NO_MODEL : { provider: value.provider, model: value.model }
+      if (pair.model !== '') await modelOptions(undefined, { ...pair, reasoningEffort: '' }, `the default ${key === 'defaultThreadModel' ? 'thread' : 'coordinator'} model`)
+      next[key] = pair
+    }
+    if (store.data.defaults !== before) throw new Error('the defaults changed while this edit was checked; save again')
+    store.data.defaults = next
+    store.save()
+    return `defaults updated: ${Object.keys(changes).join(', ') || 'nothing'}; existing projects keep their values`
   }
 
   function listProjects() {
@@ -233,7 +274,7 @@ export function apply(ctx, config) {
    * @param {{ id: string }} project @param {{ provider: string, model: string, reasoningEffort: string }} wanted
    * @returns {Promise<object | undefined>}
    */
-  async function modelOptions(project, wanted) {
+  async function modelOptions(project, wanted, who = `project ${project.id}`) {
     if (wanted.model === '') {
       const defaults = ctx.get('agentDefaultModel')
       if (defaults === undefined) return undefined
@@ -244,12 +285,12 @@ export function apply(ctx, config) {
         get reasoningEffort() { return defaults.currentSelection().reasoningEffort },
       }
     }
-    if (wanted.provider === '') throw new Error(`project ${project.id} sets model "${wanted.model}" without a provider`)
+    if (wanted.provider === '') throw new Error(`${who} sets model "${wanted.model}" without a provider`)
     const controller = ctx.get('modelController')
-    if (controller === undefined) throw new Error(`project ${project.id} overrides the model, but no model catalog is available to validate it`)
+    if (controller === undefined) throw new Error(`${who} overrides the model, but no model catalog is available to validate it`)
     const selection = { provider: wanted.provider, model: wanted.model, reasoningEffort: wanted.reasoningEffort || undefined }
     const reason = catalogRejects(await controller.catalog(), selection)
-    if (reason !== undefined) throw new Error(`project ${project.id} model override rejected: ${reason}`)
+    if (reason !== undefined) throw new Error(`${who} model override rejected: ${reason}`)
     return selection
   }
 
@@ -508,6 +549,8 @@ export function apply(ctx, config) {
       task: thread.task,
       createdAt: thread.createdAt,
       ...liveFields(sessionId),
+      // A closed thread keeps the state stored for it; spec 0004 sets these.
+      ...(thread.state === 'resolved' || thread.state === 'archived' ? { state: thread.state } : {}),
     }))
     const projects = Object.values(store.data.projects).map((p) => ({
       id: p.id,
@@ -521,7 +564,7 @@ export function apply(ctx, config) {
       coordinator: p.coordinatorSessionId === undefined ? undefined : { sessionId: p.coordinatorSessionId, ...liveFields(p.coordinatorSessionId) },
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
     }))
-    return { refreshMs: cfg.refreshMs, projects }
+    return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), projects }
   }
 
   const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
@@ -565,8 +608,11 @@ export function apply(ctx, config) {
 
   const BODY_LIMIT = 64 * 1024
 
-  /** POST /sensencajo/project: owner only, JSON only; the Connection already refused cross-site requests. */
-  async function projectRoute(req, res, peer) {
+  /**
+   * An owner-only JSON POST route around `act(body)`, which answers { text, warning? } or throws a 400.
+   * The Connection has already refused cross-site requests.
+   */
+  const jsonPost = (act) => async (req, res, peer) => {
     const send = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       res.end(JSON.stringify(body))
@@ -587,7 +633,7 @@ export function apply(ctx, config) {
       chunks.push(chunk)
     }
     try {
-      const { text, warning } = await editProject(editRequest(JSON.parse(Buffer.concat(chunks).toString('utf8'))))
+      const { text, warning } = await act(JSON.parse(Buffer.concat(chunks).toString('utf8')))
       send(200, { ok: true, text, ...(warning === undefined ? {} : { warning }) })
     } catch (error) {
       send(400, { error: error?.message ?? String(error) })
@@ -602,7 +648,12 @@ export function apply(ctx, config) {
     }), 'sensencajo: state route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/models', resource: modelsRoute }), 'sensencajo: models route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/presets', resource: presetsRoute }), 'sensencajo: presets route')
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/project', auth: 'required', handler: projectRoute }), 'sensencajo: project route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/project', auth: 'required', handler: jsonPost((body) => editProject(editRequest(body))),
+    }), 'sensencajo: project route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/defaults', auth: 'required', handler: jsonPost(async (body) => ({ text: await setDefaults(body?.changes) })),
+    }), 'sensencajo: defaults route')
   })
 
   ctx.inject(['commands'], (ctx) => {

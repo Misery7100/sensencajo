@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
       preset: 'preset {value}',
       presetDefault: 'default preset',
       modelInherit: 'default model',
-      settings: 'Project settings',
+      settings: 'Settings',
       settingsOf: 'Settings for {name}',
       threadModel: 'Thread model',
       coordinatorModel: 'Coordinator model',
@@ -41,6 +41,12 @@ window.__ModuleLoader__.load({
       cancel: 'Cancel',
       saveFailed: 'Not saved: {reason}',
       savedWithWarning: 'Saved, but {warning}.',
+      globalSettings: 'Global settings',
+      defaults: 'Defaults for new projects',
+      defaultsHint: 'New projects copy these values; existing projects keep their own.',
+      threadSummary: '{threads} threads · {working} working · {idle} idle',
+      threadList: 'Threads',
+      archived: 'Archived ({count})',
     }
 
     const CSS = `
@@ -62,7 +68,7 @@ window.__ModuleLoader__.load({
 .sensencajo-meta { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 .sensencajo-state { font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
-.sensencajo-icon-button { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.sensencajo-icon-button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .sensencajo-icon-button:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .sensencajo-icon-button:focus-visible, .sensencajo-button:focus-visible, .sensencajo-field input:focus-visible, .sensencajo-field select:focus-visible { outline: 2px solid var(--dsw-alias-border-selected); outline-offset: 1px; }
 .sensencajo-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--dsw-alias-bg-mask-1); }
@@ -81,6 +87,13 @@ window.__ModuleLoader__.load({
 .sensencajo-button[data-primary] { box-shadow: none; background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
 .sensencajo-button[data-primary]:hover { background: var(--dsw-alias-button-primary-hover); }
 .sensencajo-button:disabled { opacity: 0.5; cursor: default; }
+.sensencajo-header { display: flex; align-items: center; gap: 8px; }
+.sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.sensencajo-toggle:focus-visible { outline: 2px solid var(--dsw-alias-border-selected); outline-offset: -2px; }
+.sensencajo-toggle::before { content: '▸'; display: inline-block; transition: transform var(--ds-transition-duration, 0.15s); }
+.sensencajo-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .sensencajo-toggle::before { transition: none; } }
 `
 
     const fill = (template, vars) => String(template).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
@@ -93,10 +106,14 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M5 6v4.5M5 8c0-1.5 1.5-2 3-2h3M5 8c2 0 4 0 6 2.5' }))
     }
 
+    /** The host's settings-outline artwork (dsh-client-ui-primitives icons/artwork.ts). */
     function GearIcon() {
-      return h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 },
-        h('circle', { cx: 8, cy: 8, r: 2.2 }),
-        h('path', { d: 'M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4', strokeLinecap: 'round' }))
+      return h('svg', { viewBox: '.5 .5 15 15', width: 16, height: 16, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 },
+        h('path', { vectorEffect: 'non-scaling-stroke', d: 'M8 9.75C8.97 9.75 9.75 8.97 9.75 8C9.75 7.03 8.97 6.25 8 6.25C7.03 6.25 6.25 7.03 6.25 8C6.25 8.97 7.03 9.75 8 9.75Z' }),
+        h('path', {
+          vectorEffect: 'non-scaling-stroke', strokeMiterlimit: 10,
+          d: 'M13.01 7.79C12.95 7.89 12.92 7.94 12.92 8C12.92 8.05 12.95 8.1 13.01 8.21L13.98 9.83C14.05 9.93 14.08 9.98 14.08 10.04C14.08 10.09 14.05 10.14 13.98 10.24L13 11.88C12.95 11.97 12.92 12.02 12.87 12.05C12.83 12.07 12.77 12.07 12.66 12.07H10.67C10.56 12.07 10.5 12.07 10.46 12.1C10.41 12.12 10.38 12.17 10.33 12.27L9.34 13.91C9.28 14.01 9.25 14.06 9.21 14.08C9.16 14.11 9.11 14.11 9 14.11H7C6.89 14.11 6.84 14.11 6.79 14.08C6.75 14.06 6.72 14.01 6.66 13.91L5.67 12.27C5.62 12.17 5.59 12.12 5.54 12.1C5.5 12.07 5.44 12.07 5.33 12.07H3.34C3.23 12.07 3.17 12.07 3.13 12.05C3.08 12.02 3.05 11.97 3 11.88L2.02 10.24C1.96 10.14 1.93 10.09 1.93 10.04C1.93 9.98 1.96 9.93 2.02 9.83L2.99 8.21C3.05 8.1 3.08 8.05 3.08 8C3.08 7.94 3.05 7.89 2.99 7.79L2.02 6.17C1.96 6.07 1.93 6.02 1.93 5.96C1.93 5.91 1.96 5.86 2.02 5.76L3 4.12C3.05 4.03 3.08 3.98 3.13 3.95C3.17 3.93 3.23 3.93 3.34 3.93H5.33C5.44 3.93 5.5 3.93 5.54 3.9C5.59 3.88 5.62 3.83 5.67 3.73L6.66 2.09C6.72 1.99 6.75 1.94 6.79 1.92C6.84 1.89 6.89 1.89 7 1.89H9C9.11 1.89 9.16 1.89 9.21 1.92C9.25 1.94 9.28 1.99 9.34 2.09L10.33 3.73C10.38 3.83 10.41 3.88 10.46 3.9C10.5 3.93 10.56 3.93 10.67 3.93H12.66C12.77 3.93 12.83 3.93 12.87 3.95C12.92 3.98 12.95 4.03 13 4.12L13.98 5.76C14.05 5.86 14.08 5.91 14.08 5.96C14.08 6.02 14.05 6.07 13.98 6.17L13.01 7.79Z',
+        }))
     }
 
     /** Fetch the host's panel state now and every refreshMs while mounted; reload() fetches again now. */
@@ -225,40 +242,34 @@ window.__ModuleLoader__.load({
       return changes
     }
 
-    function SettingsModal({ project: polled, onClose, onSaved, t }) {
-      // The project as the modal opened: a later poll must not turn an edit made elsewhere into a change of ours.
-      const [project] = React.useState(polled)
+    /** The model catalog and preset list for the dropdowns; each is { error } when its route fails. */
+    function useChoices() {
       const [models, setModels] = React.useState(undefined)
       const [presets, setPresets] = React.useState(undefined)
-      const [form, setForm] = React.useState(() => ({
-        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, memory: project.memory, dirs: project.dirs, newDir: '',
-      }))
-      const [saving, setSaving] = React.useState(false)
-      const [error, setError] = React.useState(undefined)
       React.useEffect(() => {
         getJson('/sensencajo/models').then(setModels, (e) => setModels({ error: String(e?.message ?? e) }))
         getJson('/sensencajo/presets').then(setPresets, (e) => setPresets({ error: String(e?.message ?? e) }))
       }, [])
-      const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
-      const addDir = () => {
-        const dir = form.newDir.trim()
-        if (dir !== '' && !form.dirs.includes(dir)) set({ dirs: [...form.dirs, dir], newDir: '' })
-      }
-      const save = async () => {
-        const changes = changesOf(project, form)
+      return { models, presets }
+    }
+
+    /** POST `body(changes)` to `url`: closes on success, stays open on a failure or a warning so the reason is seen. */
+    function useSave(url, onSaved, onClose) {
+      const [saving, setSaving] = React.useState(false)
+      const [error, setError] = React.useState(undefined)
+      const save = async (changes, body) => {
         if (Object.keys(changes).length === 0) return onClose()
         setSaving(true)
         setError(undefined)
         try {
-          const response = await fetch('/sensencajo/project', {
-            method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: project.id, changes }),
+          const response = await fetch(url, {
+            method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
           })
-          const body = await response.json().catch(() => ({}))
-          if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`)
+          const reply = await response.json().catch(() => ({}))
+          if (!response.ok) throw new Error(reply.error ?? `HTTP ${response.status}`)
           onSaved()
-          // Saved, but the running coordinator kept its model: stay open so the reason is seen.
-          if (body.warning !== undefined) {
-            setError({ warning: body.warning })
+          if (reply.warning !== undefined) {
+            setError({ warning: reply.warning })
             setSaving(false)
             return
           }
@@ -267,6 +278,36 @@ window.__ModuleLoader__.load({
           setError(String(e?.message ?? e))
           setSaving(false)
         }
+      }
+      return { saving, error, save }
+    }
+
+    function Footer({ saving, error, onClose, onSave, t }) {
+      return [
+        error && h('div', { key: 'error', className: 'sensencajo-error', role: 'alert' },
+          error.warning === undefined ? fill(t('saveFailed'), { reason: error }) : fill(t('savedWithWarning'), { warning: error.warning })),
+        h('div', { key: 'actions', className: 'sensencajo-actions' },
+          h('button', { type: 'button', className: 'sensencajo-button', onClick: onClose }, t('cancel')),
+          h('button', { type: 'button', className: 'sensencajo-button', 'data-primary': '', disabled: saving, onClick: onSave }, saving ? t('saving') : t('save'))),
+      ]
+    }
+
+    function SettingsModal({ project: polled, onClose, onSaved, t }) {
+      // The project as the modal opened: a later poll must not turn an edit made elsewhere into a change of ours.
+      const [project] = React.useState(polled)
+      const { models, presets } = useChoices()
+      const [form, setForm] = React.useState(() => ({
+        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, memory: project.memory, dirs: project.dirs, newDir: '',
+      }))
+      const { saving, error, save } = useSave('/sensencajo/project', onSaved, onClose)
+      const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
+      const addDir = () => {
+        const dir = form.newDir.trim()
+        if (dir !== '' && !form.dirs.includes(dir)) set({ dirs: [...form.dirs, dir], newDir: '' })
+      }
+      const onSave = () => {
+        const changes = changesOf(project, form)
+        return save(changes, { id: project.id, changes })
       }
       return h(Modal, { titleId: `sensencajo-settings-${project.id}`, title: fill(t('settingsOf'), { name: project.name }), onClose },
         h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
@@ -289,11 +330,27 @@ window.__ModuleLoader__.load({
               onKeyDown: (event) => { if (event.key === 'Enter') { event.preventDefault(); addDir() } },
             }),
             h('button', { type: 'button', className: 'sensencajo-button', onClick: addDir }, t('addDir')))),
-        error && h('div', { className: 'sensencajo-error', role: 'alert' },
-          error.warning === undefined ? fill(t('saveFailed'), { reason: error }) : fill(t('savedWithWarning'), { warning: error.warning })),
-        h('div', { className: 'sensencajo-actions' },
-          h('button', { type: 'button', className: 'sensencajo-button', onClick: onClose }, t('cancel')),
-          h('button', { type: 'button', className: 'sensencajo-button', 'data-primary': '', disabled: saving, onClick: save }, saving ? t('saving') : t('save'))))
+        h(Footer, { saving, error, onClose, onSave, t }))
+    }
+
+    /** The values new projects copy; existing projects keep theirs. */
+    function DefaultsModal({ defaults: polled, onClose, onSaved, t }) {
+      const [defaults] = React.useState(polled)
+      const { models, presets } = useChoices()
+      const [form, setForm] = React.useState(() => ({ ...defaults }))
+      const { saving, error, save } = useSave('/sensencajo/defaults', onSaved, onClose)
+      const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
+      const onSave = () => {
+        const changes = Object.fromEntries(Object.entries(form).filter(([key, value]) =>
+          (key === 'defaultPreset' ? value !== defaults[key] : !sameModel(value, defaults[key]))))
+        return save(changes, { changes })
+      }
+      return h(Modal, { titleId: 'sensencajo-defaults', title: t('defaults'), onClose },
+        h('span', { className: 'sensencajo-hint' }, t('defaultsHint')),
+        h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
+        h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
+        h(PresetField, { value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t }),
+        h(Footer, { saving, error, onClose, onSave, t }))
     }
 
     function Thread({ thread, t }) {
@@ -307,34 +364,59 @@ window.__ModuleLoader__.load({
         h('div', { className: 'sensencajo-meta' }, meta.filter(Boolean).map((m) => h('span', { key: m }, m))))
     }
 
+    const ARCHIVED = new Set(['resolved', 'archived'])
+
+    /** A button that shows or hides the list after it; collapsed until clicked. */
+    function Collapsible({ label, children }) {
+      const [open, setOpen] = React.useState(false)
+      return [
+        h('button', { key: 'toggle', type: 'button', className: 'sensencajo-toggle', 'aria-expanded': String(open), onClick: () => setOpen(!open) }, label),
+        open && h('div', { key: 'list' }, children),
+      ]
+    }
+
     function Project({ project, reload, t }) {
       const [editing, setEditing] = React.useState(false)
+      // Resolved and archived threads (spec 0004 sets these states) stay out of the counts and the main list.
+      const archived = project.threads.filter((thread) => ARCHIVED.has(thread.state))
+      const threads = project.threads.filter((thread) => !ARCHIVED.has(thread.state))
+      const working = threads.filter((thread) => thread.state === 'working').length
       return h('section', { className: 'sensencajo-project' },
         h('div', { className: 'sensencajo-project-head' },
           h('span', { className: 'sensencajo-project-name' }, project.name),
           h('span', { className: 'sensencajo-caption' }, project.dirs.join(', ')),
           h('span', { className: 'sensencajo-chip' }, project.preset ? fill(t('preset'), { value: project.preset }) : t('presetDefault')),
           h('span', { className: 'sensencajo-chip' }, project.model ?? t('modelInherit')),
+          h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { threads: threads.length, working, idle: threads.length - working })),
           h('button', {
-            type: 'button', className: 'sensencajo-icon-button', title: t('settings'), 'aria-label': fill(t('settingsOf'), { name: project.name }),
+            type: 'button', className: 'sensencajo-icon-button', 'aria-label': fill(t('settingsOf'), { name: project.name }),
             'aria-haspopup': 'dialog', onClick: () => setEditing(true),
-          }, h(GearIcon))),
+          }, h(GearIcon), t('settings'))),
         editing && h(SettingsModal, { project, onClose: () => setEditing(false), onSaved: reload, t }),
         project.coordinator
           ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, t })
           : h('div', { className: 'sensencajo-empty-threads' }, fill(t('noCoordinator'), { id: project.id })),
-        project.threads.length === 0
+        threads.length === 0
           ? h('div', { className: 'sensencajo-empty-threads' }, fill(t('noThreads'), { id: project.id }))
-          : project.threads.map((thread) => h(Thread, { key: thread.sessionId, thread, t })))
+          : h(Collapsible, { label: t('threadList') },
+            threads.map((thread) => h(Thread, { key: thread.sessionId, thread, t }))),
+        archived.length > 0 && h(Collapsible, { label: fill(t('archived'), { count: archived.length }) },
+          archived.map((thread) => h(Thread, { key: thread.sessionId, thread, t }))))
     }
 
     function Page({ t }) {
       const { data, error, loading, reload } = usePanelState()
+      const [editingDefaults, setEditingDefaults] = React.useState(false)
       const projects = data?.projects ?? []
-      const threads = projects.flatMap((p) => p.threads)
+      const threads = projects.flatMap((p) => p.threads).filter((thread) => !ARCHIVED.has(thread.state))
       return h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
-        h('h1', null, t('title')),
+        h('div', { className: 'sensencajo-header' },
+          h('h1', null, t('title')),
+          data && h('button', {
+            type: 'button', className: 'sensencajo-icon-button', 'aria-haspopup': 'dialog', onClick: () => setEditingDefaults(true),
+          }, h(GearIcon), t('globalSettings'))),
+        editingDefaults && h(DefaultsModal, { defaults: data.defaults, onClose: () => setEditingDefaults(false), onSaved: reload, t }),
         data && h('div', { className: 'sensencajo-caption' }, fill(t('summary'), {
           projects: projects.length, threads: threads.length, working: threads.filter((x) => x.state === 'working').length,
         })),

@@ -31,11 +31,11 @@ export function writeAtomic(file, text) {
  */
 export function openStore(root) {
   const file = join(root, 'store.json')
-  let data = { format: FORMAT, projects: {}, threads: {} }
+  let data = { format: FORMAT, projects: {}, threads: {}, defaults: {} }
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
     if (parsed?.format !== FORMAT) throw new Error(`sensencajo: ${file} has format ${parsed?.format}, expected ${FORMAT}`)
-    data = { format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {} }
+    data = { format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {} }
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
   }
