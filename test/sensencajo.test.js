@@ -996,7 +996,7 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   const created = []
   const followups = []
   writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, projects: {}, threads: {}, defaults: {
-    defaultThreadModel: { provider: 'p', model: 'm1' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan',
+    defaultThreadModel: { provider: 'p', model: 'm1' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: 'plan',
   } }))
   const services = {
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
@@ -1037,11 +1037,34 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.deepEqual(await post('/sensencajo/thread', { projectId: 'dot', task: '  \n ' }), [400, { error: 'task must not be empty' }])
   assert.match((await post('/sensencajo/thread', { projectId: 'dot', dir: root, task: 'x' }))[1].error, /is not a dir of project dot/)
   assert.equal(created.length, 0)
+  assert.equal(state.projects[0].coordinator, undefined, 'adding a project starts no coordinator')
   const started = await post('/sensencajo/thread', { projectId: 'dot', dir: other, task: ' fix it \n' })
   assert.equal(started[0], 200, started[1].error)
   assert.deepEqual(created[0].meta, { cwd: other, agentPreset: 'plan' }, 'a thread started from the panel has no parent session')
   assert.equal(followups.length, 1)
   assert.match(JSON.stringify(followups[0]), /fix it/)
+
+  // Start coordinator: an owner-only route that runs the command's createCoordinator with no options.
+  const coordinator = '/sensencajo/project/coordinator'
+  assert.equal(routes[coordinator].auth, 'required')
+  assert.equal((await post(coordinator, { projectId: 'dot' }, false))[0], 403)
+  assert.deepEqual(await post(coordinator, { projectId: 7 }), [400, { error: 'body must be { projectId }' }])
+  assert.deepEqual(await post(coordinator, { projectId: 'nope' }), [400, { error: 'unknown project nope' }])
+  const [ok, made] = await post(coordinator, { projectId: 'dot', extra: true })
+  assert.equal(ok, 200, made.error)
+  assert.match(made.text, /^coordinator session-\S+ created for project dot in /)
+  assert.equal(created.length, 2)
+  assert.equal(created[1].meta.cwd, repo, 'in the project\'s first folder')
+  assert.equal('parentSession' in created[1].meta, false, 'a coordinator started from the panel is a top-level session')
+  assert.deepEqual([created[1].agentOptions.provider, created[1].agentOptions.model], ['p', 'm1'], 'on the coordinator model the project stored')
+  const after = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal(after.projects[0].coordinator?.sessionId, made.text.split(' ')[1])
+  assert.match((await post(coordinator, { projectId: 'dot' }))[1].text, /already has coordinator/, 'a second click creates nothing')
+  assert.equal(created.length, 2)
+  assert.equal((await post('/sensencajo/projects', { name: 'Arc', dirs: [other] }))[0], 200)
+  assert.equal((await post('/sensencajo/project/archive', { projectId: 'arc', archived: true }))[0], 200)
+  assert.deepEqual(await post(coordinator, { projectId: 'arc' }), [400, { error: 'project arc is archived; unarchive it first' }])
+  assert.equal(created.length, 2)
 })
 
 test('panel: two-line card, rows that open their session and copy its id, New thread and Add project dialogs', async () => {
@@ -1766,6 +1789,7 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
   ]
   const posted = []
   let refuse = false
+  let gate
   const saved = [globalThis.fetch, globalThis.document]
   globalThis.document = { activeElement: null }
   globalThis.fetch = async (url, init) => {
@@ -1773,6 +1797,7 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, projects })
     if (url === '/sensencajo/models' || url === '/sensencajo/presets') return reply(200, [])
     posted.push([url, JSON.parse(init.body)])
+    await gate
     if (refuse) return reply(400, { error: refuse })
     return reply(200, { text: 'ok' })
   }
@@ -1782,6 +1807,7 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
       archiveProjectConfirm: 'Archive {name}? {sessions}', deleteProjectConfirm: 'Delete {name}? all kept', threads: '{n} threads', threadsOne: '{n} thread',
       sessions: '{n} sessions', sessionsOne: '{n} session',
       summary: '{projects} {threads} {working}', projects: '{n} projects', projectsOne: '{n} project', saveFailed: 'Not saved: {reason}',
+      startCoordinatorOf: 'Start a coordinator for {name}', startFailed: 'Not started: {reason}',
     }
     const t = (key) => texts[key] ?? key
     const props = { ...registered.main.options.inject(), t }
@@ -1797,8 +1823,8 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     await click('Archived projects (1)')
     const cardOf = (name) => nodes(tree).find((n) => n.props.className === 'sensencajo-project' && nodes(n).some((m) => textOf(m) === name && m.props.className === 'sensencajo-project-name'))
     const cardButtons = (name) => nodes(cardOf(name)).filter((n) => n.type === 'button' && n.props.className === 'sensencajo-button').map((n) => textOf(n).trim())
-    assert.deepEqual(cardButtons('Old'), ['unarchive', 'settings'], 'an archived card offers only Unarchive and Settings')
-    assert.deepEqual(cardButtons('Dot'), ['newThread', 'settings'])
+    assert.deepEqual(cardButtons('Old'), ['unarchive', 'settings'], 'an archived card offers only Unarchive and Settings, not Start coordinator')
+    assert.deepEqual(cardButtons('Dot'), ['newThread', 'settings', 'startCoordinator'])
 
     // Unarchive on the card posts at once.
     await click('Unarchive Old')
@@ -1839,6 +1865,29 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     await click('delete')
     assert.deepEqual(posted.at(-1), ['/sensencajo/project/delete', { projectId: 'dot' }])
     assert.equal(dialog(), undefined)
+
+    // Start coordinator posts the project id; a refusal shows beside it; once there is a coordinator the button is gone.
+    // While the post runs the button reads Starting… and is disabled.
+    let open
+    gate = new Promise((resolve) => { open = resolve })
+    refuse = 'no model'
+    const pending = button('Start a coordinator for Dot').props.onClick()
+    await settle()
+    tree = runtime.render(Page, props)
+    assert.deepEqual([textOf(button('Start a coordinator for Dot')), button('Start a coordinator for Dot').props.disabled], ['starting', true])
+    open()
+    gate = undefined
+    await pending
+    await settle()
+    tree = runtime.render(Page, props)
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/coordinator', { projectId: 'dot' }])
+    assert.equal(textOf(find((n) => n.props.role === 'alert')), 'Not started: no model')
+    refuse = false
+    projects[0].coordinator = { sessionId: 'c1', state: 'idle', live: true }
+    await click('Start a coordinator for Dot')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/coordinator', { projectId: 'dot' }])
+    assert.equal(button('Start a coordinator for Dot'), undefined, 'the reloaded card has a Coordinator row instead')
+    assert.ok(find((n) => n.type === 'button' && n.props['aria-label'] === 'coordinator'), 'the Coordinator row opens the new session')
   } finally {
     [globalThis.fetch, globalThis.document] = saved
     runtime.unmount()

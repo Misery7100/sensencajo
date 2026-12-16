@@ -1,0 +1,49 @@
+# telltale: the log of phase 3 of spec 0010: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 10
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-16T14:28:22Z"
+  plan: |-
+    Files: index.js: createCoordinator sets parentSession only when a caller is given (row 15); the delete route's body check, 'body must be { projectId }', is shared by a new POST /sensencajo/project/coordinator route that calls createCoordinator(undefined, { id, options: {} }) and replies its text (row 15). client.js: the noCoordinator hint loses its command (row 14); a StartCoordinator component beside it, like UnarchiveButton (useSave, reload on success, 'Not started: <reason>' on refusal, 'Starting…' while it runs), left out on an archived card (rows 5, 14). Add project unchanged (row 16). test/sensencajo.test.js: route test (auth required, bad body refused, top-level coordinator with stored coordinatorDefaults, already-has reply) and a client test (button on a card without coordinator, posts and reloads, refusal shown, absent on an archived card and once a coordinator exists). Unsettled: none load-bearing; the hint and button share one line, the button after the text.
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T14:29:36Z"
+  attempt: 1
+  claim: |-
+    The Start coordinator route reaches workspaces only through createCoordinator's existing joinWorkspace (workspaceRegistry.create, then attachSession of the session it created); nothing deletes, retitles or reorders a workspace or calls archiveAllSessions.
+  evidence: |-
+    `timeout 100 node --test --test-timeout=8000 test/` ℹ tests 25 ℹ pass 25 ℹ fail 0
+  action: decided
+- n: 3
+  at: "2026-12-16T14:29:36Z"
+  note: |-
+    0008 row 16's clause that the no-coordinator hint keeps its /sensencajo project coordinator command, 'since the panel has no button for it', is superseded by 0010 row 14, as row 14 says; the hint now reads 'No coordinator: thread results are not reported.' beside the Start coordinator button. 0007 row 2's coordinator model in the Settings modal is what a panel-started coordinator uses, through coordinatorDefaults (row 15). The delete route's body check was renamed projectIdRequest and is shared by both routes, same message.
+- n: 4
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T14:33:00Z"
+  attempt: 1
+  claim: |-
+    Review: row 15's 'or the project's defaults' is ambiguous. createCoordinator overlays the stored coordinatorDefaults, which project add copies from Settings › Sensencajo's coordinator default and the Settings modal edits; with none stored, an empty model and preset inherit DSH's default model and configured default preset, as the command always has (0002), never the project's thread model or preset.
+  evidence: index.js:491
+  action: departed
+  proposal: |-
+    ASSUMED: POST /sensencajo/project/coordinator takes { projectId } (a string), refused otherwise with 'body must be { projectId }'; other keys are ignored; it is an owner-only JSON route like the others. It runs the same createCoordinator as '/sensencajo project coordinator <projectId>' with no options: the coordinator runs on the project's stored coordinatorDefaults (copied at project add from the Settings › Sensencajo coordinator default, edited in the Settings modal), and an empty model or preset there inherits DSH's default model and configured default preset, never the project's thread model or preset. Its reply text is the command's. A coordinator started from the panel has no parentSession: it is a top-level session, as a thread started from the panel is.
+  options:
+  - |-
+    fall back to the project's thread model and preset: the panel and the command would start different coordinators for the same project
+  lean: "the command's defaults, unchanged"
+- n: 5
+  at: "2026-12-16T14:33:00Z"
+  note: |-
+    Correction to p3#3: the Settings modal's coordinator model is 0007 row 8, not row 2. Review findings: (1) p3#4. (2) the route test now stores a coordinator default (project add copies it, index.js:132) and checks the new coordinator runs on it. (3) the client test now holds the post open and checks 'Starting…' and disabled. (4) the route test archives a project and checks the route's 'project arc is archived; unarchive it first'. (5) createCoordinator leaves out parentSession only when no caller is given, which only the panel route does: the command handler always passes the session that ran it (index.js, run). (6) 0008 row 16's clause stays as written, superseded by 0010 row 14 (p3#3): rows are never edited to match.
+- n: 6
+  at: "2026-12-16T14:33:00Z"
+  review: |-
+    6 findings: 3 fixed (2 stored coordinator model tested, 3 Starting… tested, 4 archived refusal through the route tested), 1 logged (1: p3#4), 2 already logged or settled in notes (5, 6: p3#3, p3#5)

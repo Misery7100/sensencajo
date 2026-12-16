@@ -14,7 +14,11 @@ window.__ModuleLoader__.load({
       empty: 'No projects yet. Add one with Add project.',
       noThreads: 'No threads yet. Start one with New thread.',
       coordinator: 'Coordinator',
-      noCoordinator: 'No coordinator: thread results are not reported. Start one with /sensencajo project coordinator {id}.',
+      noCoordinator: 'No coordinator: thread results are not reported.',
+      startCoordinator: 'Start coordinator',
+      startCoordinatorOf: 'Start a coordinator for {name}',
+      starting: 'Starting…',
+      startFailed: 'Not started: {reason}',
       loadFailed: 'Could not load projects: {reason}',
       loading: 'Loading…',
       working: 'working',
@@ -139,6 +143,7 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion: reduce) { .sensencajo-dot[data-state="working"] { animation: none; } }
 .sensencajo-thread > .sensencajo-failed { margin: 0 8px; font-size: 12px; }
 .sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
+.sensencajo-no-coordinator { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .sensencajo-toggle::before { content: '▸'; display: inline-block; transition: transform 0.15s; }
@@ -738,6 +743,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
     }
 
+    /** Start coordinator on a card without one (0010 row 14); a refusal shows beside it. */
+    function StartCoordinator({ project, reload, t }) {
+      const [state, save] = useSave('/sensencajo/project/coordinator')
+      const onStart = async () => { if (await save({ projectId: project.id }) !== undefined) reload() }
+      return [
+        h(Button, { key: 'start', size: 'sm', 'aria-label': fill(t('startCoordinatorOf'), { name: project.name }), disabled: state.saving, onClick: onStart },
+          state.saving ? t('starting') : t('startCoordinator')),
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('startFailed'), { reason: state.error })),
+      ]
+    }
+
     /** Resolve and Archive for a thread that is not archived; Resolve only while it is open and not working. */
     function CloseActions({ thread, reload, onArchive, t }) {
       const [state, save] = useSave('/sensencajo/thread/resolve')
@@ -824,7 +840,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t }),
         project.coordinator
           ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, openSession, t })
-          : h('div', { className: 'sensencajo-empty-threads' }, fill(t('noCoordinator'), { id: project.id })),
+          : h('div', { className: 'sensencajo-empty-threads sensencajo-no-coordinator' }, t('noCoordinator'),
+            project.archivedAt === undefined && h(StartCoordinator, { project, reload, t })),
         threads.length === 0
           ? h('div', { className: 'sensencajo-empty-threads' }, t('noThreads'))
           : h(Collapsible, { label: t('threadList') }, threads.map(row)),

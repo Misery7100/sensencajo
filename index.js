@@ -478,6 +478,7 @@ export function apply(ctx, config) {
   /** Projects whose skipped wake was already logged this host run. */
   const skipLogged = new Set()
 
+  /** `caller` is the session that ran the command; one started from the panel has none and is a top-level session (0010 row 15). */
   async function createCoordinator(caller, { id, options }) {
     const project = store.data.projects[id]
     if (project === undefined) throw new Error(`unknown project ${id}`)
@@ -503,7 +504,7 @@ export function apply(ctx, config) {
       const { preset, ...composed } = await compose(project, defaults, defaults.preset)
       await ctx.agents.create({
         sessionId,
-        meta: { cwd: project.dirs[0], parentSession: caller.id, ...(preset === undefined ? {} : { agentPreset: preset }) },
+        meta: { cwd: project.dirs[0], ...(caller === undefined ? {} : { parentSession: caller.id }), ...(preset === undefined ? {} : { agentPreset: preset }) },
         ...composed,
       })
     } catch (error) {
@@ -902,7 +903,7 @@ export function apply(ctx, config) {
     return body
   }
 
-  function projectDeleteRequest(body) {
+  function projectIdRequest(body) {
     if (typeof body?.projectId !== 'string') throw new Error('body must be { projectId }')
     return body.projectId
   }
@@ -970,8 +971,12 @@ export function apply(ctx, config) {
     }), 'sensencajo: project archive route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project/delete', auth: 'required',
-      handler: jsonPost(async (body) => ({ text: removeProject(projectDeleteRequest(body)) })),
+      handler: jsonPost(async (body) => ({ text: removeProject(projectIdRequest(body)) })),
     }), 'sensencajo: project delete route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/project/coordinator', auth: 'required',
+      handler: jsonPost(async (body) => ({ text: await createCoordinator(undefined, { id: projectIdRequest(body), options: {} }) })),
+    }), 'sensencajo: project coordinator route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/thread/archive', auth: 'required',
       handler: jsonPost(async (body) => { const { sessionId, stop } = archiveRequest(body); return { text: await archiveThread(sessionId, stop === true) } }),
