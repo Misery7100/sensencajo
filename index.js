@@ -42,6 +42,7 @@ const MEMORY_SOURCES = new Set(['startup', 'clear', 'compact'])
 const SPAWN_TOOL = 'sensencajo_spawn_thread'
 const MEMORY_TOOL = 'sensencajo_memory_append'
 const MESSAGE_TOOL = 'sensencajo_message_thread'
+const CLOSE_TOOL = 'sensencajo_close_thread'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -61,7 +62,7 @@ function coordinatorProtocol(project, cfg) {
 Who does what
 - Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
 - Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself.
-- Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once.
+- Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
 Before writers start
 - For anything bigger than a one-thread fix, write a short spec in specs/<slug>.md in your working folder: the goal, acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN, and what is out of scope. Show it to the owner and wait until they settle it.
@@ -73,6 +74,7 @@ Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
 - done: check the change against the spec with a fresh read-only reviewer subagent told to skip style. Send rework to the same thread with ${MESSAGE_TOOL}, at most two rounds, then ask the owner.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
+- Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
 - A task that failed twice goes to the owner, not to a new thread.
 - A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.
 
@@ -769,6 +771,32 @@ export function apply(ctx, config) {
     }
   }
 
+  /** The coordinator's way to resolve or archive its own threads, through the owner's paths (0017 rows 1-6, 10). */
+  function closeTool(project) {
+    return {
+      name: CLOSE_TOOL,
+      description: `Close one of project ${project.name}'s threads. resolve: mark it done; this frees its slot under the open-thread cap and keeps its session and worktree, and it reopens if it starts a new turn (for example when you message it). archive: archive its session in DSH, which removes its worktree if it has no uncommitted changes and always keeps its branch; it takes no step until the owner unarchives it. Only this project's threads can be closed.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          thread: { type: 'string', description: 'The thread\'s session id, as its <thread-report session="…"> gives it.' },
+          action: { type: 'string', enum: ['resolve', 'archive'], description: 'resolve or archive.' },
+        },
+        required: ['thread', 'action'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        if (args?.action !== 'resolve' && args?.action !== 'archive') throw new Error('action must be resolve or archive')
+        const id = args.thread
+        const thread = typeof id === 'string' ? store.data.threads[id] : undefined
+        if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
+        // The coordinator never stops a thread's activity (0017 row 5).
+        return args.action === 'resolve' ? resolveThread(id) : archiveThread(id, false, 'wait for its report, or ask the owner to stop it')
+      },
+    }
+  }
+
   /** The coordinator's way back to its own threads, for answers and rework (0015 rows 6-7); hub to spoke only. */
   function messageTool(project) {
     return {
@@ -825,6 +853,7 @@ export function apply(ctx, config) {
         let spawn = agent.ctx.tools.register(spawnTool(project, roster))
         const memory = agent.ctx.tools.register(memoryTool(project))
         const message = agent.ctx.tools.register(messageTool(project))
+        const close = agent.ctx.tools.register(closeTool(project))
         const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })
         let live = true
         loadRoster().then((fresh) => {
@@ -837,6 +866,7 @@ export function apply(ctx, config) {
           spawn()
           memory()
           message()
+          close()
           prompt()
         }
       }, 'sensencajo: coordinator tools'))
@@ -1076,7 +1106,7 @@ export function apply(ctx, config) {
   }
 
   /** Archive through DSH, which also reclaims a clean worktree; sensencajo itself deletes nothing (0004 row 1). */
-  async function archiveThread(sessionId, stop) {
+  async function archiveThread(sessionId, stop, busyHint = 'add stop to stop it and archive') {
     const thread = threadOf(sessionId)
     const registry = ctx.get('workspaceRegistry')
     if (registry === undefined) throw new Error('archiving a thread needs the workspaceRegistry service')
@@ -1085,7 +1115,7 @@ export function apply(ctx, config) {
       await registry.archiveSession(sessionId, stop ? { stopActivity: true } : {})
     } catch (error) {
       if (!Array.isArray(error?.activity)) throw error
-      throw new Error(`thread ${sessionId} is still working (${[...new Set(error.activity.map((a) => a.kind))].join(', ')}); add stop to stop it and archive`)
+      throw new Error(`thread ${sessionId} is still working (${[...new Set(error.activity.map((a) => a.kind))].join(', ')}); ${busyHint}`)
     }
     return `thread ${sessionId} archived; ${await cleanupReport(sessionId, thread)}`
   }

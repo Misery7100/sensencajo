@@ -1,0 +1,49 @@
+# telltale: the log of phase 1 of spec 0017: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 17
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T21:18:52Z"
+  plan: |-
+    index.js only. CLOSE_TOOL constant and closeTool(project) beside messageTool, registered in equip for coordinators and disposed with the other tools (rows 1, 2); its description is row 10's text; it checks the action, then that the thread is this project's and not removed, with the message tool's wording (row 3); resolve returns resolveThread's reply (row 4); archive calls archiveThread(thread, false, hint) where archiveThread gains an optional busy hint, so the tool's busy refusal reads 'wait for its report, or ask the owner to stop it' while the command keeps 'add stop to stop it and archive' (rows 5, 6). coordinatorProtocol gains row 8's rule after the rework rule and its sizing clause ends 'resolved and archived threads do not count' (row 8). No command, route, panel or cap message change (rows 7, 9). Tests: tool registered for coordinators only and disposed; resolve and archive replies; busy refusal; refusals for bad action, other project, removed thread, coordinator id; cap admits a spawn after a resolve; protocol text. Unsettled: none load-bearing; the busy hint as a parameter rather than rewording the thrown text.
+- n: 2
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T21:20:04Z"
+  attempt: 1
+  claim: |-
+    Row 6 rewords only DSH's busy refusal for the tool, but archiveThread builds that text itself, so the tool needs a way to change it without altering the owner's command.
+  evidence: index.js:1109-1120
+  action: departed
+  proposal: |-
+    ASSUMED: archiveThread takes an optional busy hint, default 'add stop to stop it and archive' (the command, route and panel keep it); the close tool passes 'wait for its report, or ask the owner to stop it'. Its refusal reads 'thread <id> is still working (<activity kinds, comma-separated>); <hint>'.
+  options:
+  - |-
+    catch and rewrite the thrown text in the tool: couples the tool to the command's wording
+  lean: a hint parameter
+- n: 3
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T21:23:51Z"
+  attempt: 1
+  claim: |-
+    Row 8 changes text that 0015 row 2 (the protocol is §5.1's text) and 0015 row 9 (the sizing clause) state, without naming them, as row 1 names 0004 row 7.
+  evidence: index.js:65-78
+  action: departed
+  proposal: |-
+    ASSUMED: Extends 0015 row 2's protocol and supersedes 0015 row 9's sizing clause. coordinatorProtocol's Reports section gains, after the 'question or blocked' rule and before 'A task that failed twice': '- Close what you are done with, using sensencajo_close_thread. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.' Its sizing clause becomes 'never more than <cap> open at once; resolved and archived threads do not count'.
+  options:
+  - "right after the 'done:' rework line: splits the done and question rules"
+  lean: after both reply rules
+- n: 4
+  at: "2026-12-16T21:23:51Z"
+  note: |-
+    Review: 5 findings. Fixed: messageTool's doc comment was left above closeTool; the test now checks the stored resolved state and that a refused call changed nothing. Logged: the busy hint (p1#2); row 8 names the 0015 rows it changes and where the rule sits (p1#3). 0004 row 7 stays as written: 0017 row 1 names it as superseded, and rows are never rewritten. Live check of P1 is the owner's, pending.
+- n: 5
+  at: "2026-12-16T21:23:51Z"
+  review: |-
+    5 findings: 2 fixed (doc comment, stored-state test), 2 logged (p1#2, p1#3), 1 noted (0004 row 7 superseded by 0017 row 1), live check owed to the owner

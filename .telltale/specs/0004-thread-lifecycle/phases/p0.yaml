@@ -44,3 +44,13 @@ entries:
   at: "2026-12-16T21:13:47Z"
   audit: |-
     row 1 holds: the only Git command is a read-only status of a kept worktree; archive goes through workspaceRegistry.archiveSession and only reads cleanupOf; project archive and remove delete nothing; the check command runs through DSH's sandboxed shell
+- n: 9
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T21:20:04Z"
+  attempt: 1
+  claim: |-
+    0017's close tool archives only through archiveThread, which calls workspaceRegistry.archiveSession without stopActivity; sensencajo still removes no worktree or branch itself.
+  evidence: "`node --test --test-name-pattern=\"close tool\" test/` pass 1, fail 0"
+  action: decided

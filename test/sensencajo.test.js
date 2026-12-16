@@ -480,13 +480,14 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_message_thread']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread']], 'only the coordinator gets the tools')
   // Each agent gets its protocol as a section on its own scope: the lone thread first, then the coordinator.
   assert.deepEqual(sections.map(([id, x]) => [id, x.name, x.order]), [[lone, 'sensencajo-thread', 9500], [coordinator.sessionId, 'sensencajo-coordinator', 9500]])
   assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
   assert.match(sections[0][1].text(), /\nStatus: done \| blocked \| question \| working\nChanged: [^\n]*\nDeviations: [^\n]*\nQuestions: [^\n]*\nVerified: /)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
-  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once/]) {
+  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
+    /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/]) {
     assert.match(sections[1][1].text(), rule)
   }
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
@@ -514,7 +515,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 3)
+  assert.equal(registered.length, 4)
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
   assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
   assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
@@ -2656,4 +2657,94 @@ test('a re-send at start leaves alone a report a live wake is still sending', as
   await wait(0)
   assert.equal(hub.followups.length, 1, 'the report arrives once (0002 row 2)')
   ctx.dispose()
+})
+
+test('close tool: the coordinator resolves and archives its own threads as the owner would, never stopping one', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const registered = []
+  const archived = []
+  const archiveCalls = []
+  let busy = false
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followup: () => {},
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([sessionId, tool]); return () => { tool.gone = true } }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    workspaceRegistry: {
+      archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {},
+      archiveSession: async (id, options) => {
+        archiveCalls.push([id, options])
+        if (busy) throw Object.assign(new Error('busy'), { activity: [{ kind: 'turn' }, { kind: 'subagent' }] })
+        archived.push(id)
+      },
+    },
+    worktrees: {
+      create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }),
+      cleanupOf: async () => ({ status: 'removed' }),
+    },
+  })
+  apply(ctx, { root, maxOpenThreads: 2 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run(`project add Two ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = registered[0][0]
+  const close = registered.find(([, t]) => t.name === 'sensencajo_close_thread')[1]
+  assert.deepEqual(registered.filter(([, t]) => t.name === 'sensencajo_close_thread').map(([id]) => id), [hub], 'coordinators only')
+  assert.match(close.description, /^Close one of project Dot's threads\. resolve: mark it done; this frees its slot/)
+  assert.match(close.description, /always keeps its branch; it takes no step until the owner unarchives it\. Only this project's threads can be closed\.$/)
+  assert.deepEqual(close.parameters.properties.action.enum, ['resolve', 'archive'])
+
+  const a = (await run('thread dot one')).text.split(' ')[1]
+  const b = (await run('thread dot two')).text.split(' ')[1]
+  const foreign = (await run('thread two other')).text.split(' ')[1]
+  assert.equal((await run('thread dot three')).kind, 'error', 'the cap is full')
+
+  // Refused before anything changes (row 3).
+  await assert.rejects(close.execute({ thread: a, action: 'stop' }), /^Error: action must be resolve or archive$/)
+  await assert.rejects(close.execute({ thread: foreign, action: 'resolve' }), new RegExp(`^Error: ${foreign} is not a thread of project dot$`))
+  await assert.rejects(close.execute({ thread: hub, action: 'archive' }), new RegExp(`^Error: ${hub} is not a thread of project dot$`))
+  assert.equal(archiveCalls.length, 0)
+
+  // resolve: the command's reply; a running thread is refused; a resolved one frees its slot (row 4).
+  live.get(a).status = 'running'
+  await assert.rejects(close.execute({ thread: a, action: 'resolve' }), new RegExp(`^Error: thread ${a} is working; resolve it once its turn ends$`))
+  live.get(a).status = 'idle'
+  assert.equal(await close.execute({ thread: a, action: 'resolve' }), `thread ${a} resolved; it reopens when it starts a new turn`)
+  assert.equal((await run('thread dot three')).kind, 'success', 'a resolved thread frees its slot')
+
+  // archive: never stops the thread; DSH's busy refusal tells the coordinator to wait (rows 5, 6).
+  busy = true
+  await assert.rejects(close.execute({ thread: b, action: 'archive' }),
+    new RegExp(`^Error: thread ${b} is still working \\(turn, subagent\\); wait for its report, or ask the owner to stop it$`))
+  assert.match((await run(`thread archive ${b}`)).text, /add stop to stop it and archive$/, 'the owner\'s command keeps its hint')
+  busy = false
+  assert.equal(await close.execute({ thread: b, action: 'archive' }), `thread ${b} archived; worktree removed`)
+  assert.ok(archiveCalls.every(([, options]) => options.stopActivity === undefined), 'no stopActivity from the tool or a plain archive')
+  assert.equal(await close.execute({ thread: b, action: 'archive' }), `thread ${b} was already archived; worktree removed`)
+
+  // A removed thread is no longer the coordinator's.
+  assert.equal((await run('project rm dot')).kind, 'success')
+  await assert.rejects(close.execute({ thread: a, action: 'resolve' }), new RegExp(`^Error: ${a} is not a thread of project dot$`))
+  ctx.dispose()
+  assert.equal(close.gone, true, 'unloading disposes the tool with the others')
+  const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads
+  assert.deepEqual([stored[a].state, stored[foreign].state], ['resolved', undefined], 'resolve stores resolved; a refused call changed nothing')
 })

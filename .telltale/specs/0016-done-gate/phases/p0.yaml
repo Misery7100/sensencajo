@@ -30,3 +30,14 @@ entries:
     The re-send fix in ee97a61 touched only the report path; check commands still come only from project.checks, and every shell run in the gate test receives the stored command.
   evidence: "`node --test --test-name-pattern=\"done gate\" test/` pass 1, fail 0"
   action: decided
+- n: 4
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T21:20:04Z"
+  attempt: 1
+  claim: |-
+    0017's close tool takes no command and runs nothing in a shell; check commands still come only from project.checks.
+  evidence: |-
+    `node --test --test-name-pattern="done gate|close tool" test/` pass 2, fail 0
+  action: decided
