@@ -22,6 +22,8 @@ loop that 0001 only reads.
 
 ## 3. Constraints
 
+The decision rows are in [decisions.yaml](decisions.yaml).
+
 1. `project edit` reuses the 0001 model validation (`catalogRejects(await modelController.catalog(), selection)`);
    unknown model ids are rejected with a clear error.
 2. `project edit` writes `store.json` atomically and preserves unmentioned fields.

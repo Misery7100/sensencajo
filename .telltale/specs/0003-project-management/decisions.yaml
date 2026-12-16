@@ -1,0 +1,70 @@
+# telltale: the graded decision rows of spec 0003. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 3
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    project edit validates a model override with catalogRejects(await modelController.catalog(), selection), the check thread spawn uses; an unknown provider, model or reasoning effort is refused with the catalog's message and nothing is written.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    project edit writes store.json atomically (temporary file, then rename) and keeps every field it does not name.
+  paths:
+  - index.js
+  - store.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    memory set replaces the project's memory file with the given text, cut at memoryMaxChars with '[memory cut at N characters]' appended, the marker injection uses.
+  paths:
+  - index.js
+  - store.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    memory append adds one dated line to the end of the project's memory file and never replaces what is there.
+  paths:
+  - index.js
+  - store.js
+- id: 5
+  grade: OPEN
+  text: |-
+    How an agent writes project memory: the spec's summary has a thread persist its outcome, but slash commands are user-only.
+  paths:
+  - index.js
+  options:
+  - |-
+    an append-only tool sensencajo_memory_append {text} on coordinator sessions only: the hub curates memory from thread reports, and spec 0002 row 1 (LOCKED, no thread-to-thread path) holds
+  - |-
+    the same tool on every session inside a project dir, threads included: matches the summary's wording, but memory becomes a channel from one thread to the next, against 0002 row 1
+  - "commands only: no agent writes memory"
+  lean: an append-only tool on coordinator sessions only
+- id: 6
+  grade: OPEN
+  text: |-
+    The option syntax of project edit: M5a writes --model <id>, project add takes key=value (0001 row 11).
+  paths:
+  - store.js
+  options:
+  - "key=value, as project add: one grammar"
+  - "--key value, as M5a shows: a second grammar beside project add's"
+  - "both: two spellings to parse and document"
+  lean: "key=value, as project add"
+- id: 7
+  grade: OPEN
+  text: |-
+    What memory append does once the file is longer than memoryMaxChars: injection keeps the first memoryMaxChars, so the newest appended lines are the ones cut.
+  paths:
+  - index.js
+  options:
+  - |-
+    append anyway, and the reply says the injected memory is cut and the newest lines are not injected until memory set condenses it
+  - |-
+    refuse the append past the limit: nothing is lost, but an agent cannot record more until a user condenses
+  - "inject the tail instead of the head: changes 0001 row 20"
+  lean: append anyway and say so in the reply
