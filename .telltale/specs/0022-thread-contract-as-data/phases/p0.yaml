@@ -13,3 +13,7 @@ entries:
   at: "2026-12-17T19:16:27Z"
   note: |-
     Owner's live check of P2, 2026-12-17, project test-3: thread test-3-26 reported status="done" check="passed" criteria="2/2" under a check that needs SENSENCAJO_BASE_COMMIT set and present in the repository; sensencajo_close_thread resolve was refused verbatim with 'owes a review of its done report (turn 1): …'; the brief went to a fresh read-only subagent on the coordinator's model, and sensencajo_review_record replied 'review of sensencajo/test-3-26 recorded: 2 held'; archive replied 'archived; worktree removed'. The panel chip was not reported.
+- n: 3
+  at: "2026-12-17T19:35:16Z"
+  note: |-
+    Owner's live check of P3, 2026-12-17, project test-3: sensencajo_memory_append with source owner wrote '- 2026-12-17: scratch keep line (source: owner)'; a rewrite dropping one line without retired was refused verbatim with 'memory rewrite refused: 1 lines of the current file are neither kept nor retired:', the line, and 'Keep each one as it is, or list it under retired with why.'; the same rewrite with that line retired replied 'memory rewritten: 155 → 107 characters; the previous version is at …/archive/MEMORY-20261217T193432Z.md; 1 lines retired, logged in …/archive/retired.md', and the other lines stayed byte-identical. A first try could not reach the guard: memory held one line, and a rewrite to empty text is refused first ('text must be non-empty', 0011 row 14).
