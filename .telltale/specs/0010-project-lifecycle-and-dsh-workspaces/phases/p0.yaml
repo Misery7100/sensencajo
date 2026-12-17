@@ -54,3 +54,7 @@ entries:
     0019 P1 makes no workspace call: no delete, reorder, rename or bulk archive.
   evidence: "`node --test --test-name-pattern=\"workspaces:\" test/` ℹ pass 1 ℹ fail 0"
   action: decided
+- n: 10
+  at: "2026-12-17T01:45:52Z"
+  audit: |-
+    row 1 holds: workspaces are only created or reused (registry.create in ensureWorkspaces and joinWorkspace) and only sensencajo's own sessions attached; nothing deletes, retitles or reorders a workspace; archiveProject archives its own sessions one at a time

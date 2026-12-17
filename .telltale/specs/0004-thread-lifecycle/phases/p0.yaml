@@ -69,3 +69,7 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="thread lifecycle" test/` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 12
+  at: "2026-12-17T01:45:55Z"
+  audit: |-
+    row 1 holds: no code removes a worktree or branch; the only git command is a read-only status --porcelain in cleanupReport; every archive goes through DSH's archiveSession and the code only reads cleanupOf afterwards

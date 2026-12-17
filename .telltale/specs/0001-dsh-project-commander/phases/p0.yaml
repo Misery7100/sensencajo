@@ -279,3 +279,7 @@ entries:
     0019 P1 prices spend with the owner-stored price list only (storedPrices); no model or provider id is written in code.
   evidence: index.js:1253
   action: decided
+- n: 34
+  at: "2026-12-17T01:47:14Z"
+  audit: |-
+    rows 2, 5, 7 hold; row 9 holds, its coordinator part built under 0002 and its budget part under 0006 and 0019: no new event types or projections (0019's spend and alerts live in store.json, alerts are user messages); client is one ModuleLoader factory with no build step; no model ids in code, overrides checked against the live catalog; no PR polling, routines, shadowed lists or own fan-out engine

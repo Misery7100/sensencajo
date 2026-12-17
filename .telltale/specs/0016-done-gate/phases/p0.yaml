@@ -55,3 +55,7 @@ entries:
     0019 P1 adds a budget field to the owner-only project route beside checks; the check command still comes only from the owner's stored project.checks.
   evidence: "`node --test --test-name-pattern=\"done gate\" test/` ℹ pass 1 ℹ fail 0"
   action: decided
+- n: 7
+  at: "2026-12-17T01:46:00Z"
+  audit: |-
+    row 1 holds: the only command reaching the shell is the owner's stored project.checks entry, written only by editProject from the authenticated /sensencajo/project route; no slash command, coordinator tool or thread tool can set it
