@@ -1,6 +1,6 @@
 # Spec 0019 — Budgets
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-17 and checked live by the owner: spend counted per local day; daily and weekly USD budgets per project in its Settings; the card shows spend against them; at a reached budget the coordinator's spawns are refused and the owner's are warned. Next: alerts to the coordinator, the runaway warning and the protocol rule (P2).
+- **Status:** ✅ Implemented — phases 1–2 built 2026-12-17 and checked live by the owner: spend counted per local day; daily and weekly USD budgets per project; the card shows spend against them; at a reached budget the coordinator's spawns are refused and the owner's are warned; the coordinator is told at 80% and at the cap, and when a thread spends past the runaway amount without reporting.
 - **Scope:** A daily and a weekly spending budget per project, in USD, counted from the
   0006 usage ledger. It covers four things. A per-day ledger, so spend can be counted
   per day and per week. Budget fields in the project Settings dialog. A spend line on

@@ -71,16 +71,32 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    After each fold into one of a project's roots, a budget sends its project's coordinator at most one message per period per level, never to an archived coordinator, as a followup user message of kind sensencajo-budget. At 80%: "Budget: project <name> has spent $<spend> of its $<budget> <daily|weekly> budget (<pct>%). Finish what is running and start nothing new without asking the owner." At the cap: "Budget: project <name> has reached its $<budget> <daily|weekly> budget ($<spend>). New threads are refused until <tomorrow|Monday>; running threads go on. Tell the owner." Sent levels are kept in project.budgetAlerts["daily:YYYY-MM-DD" | "weekly:<Monday YYYY-MM-DD>"] = "soft" | "cap", so a restart or recount sends nothing twice; keys older than 14 days are pruned.
+    After each fold into one of a project's roots, each budget (daily, weekly) is compared with today's and the week's spend. A level (soft from 80%, cap at 100%) not yet recorded in project.budgetAlerts["daily:YYYY-MM-DD" | "weekly:<Monday YYYY-MM-DD>"] is recorded and flushed to disk, then sent to the project's coordinator as a followup user message of kind sensencajo-budget; a budget passed at once sends only its cap, and a budget lowered under the spend sends the cap that follows. At 80%: "Budget: project <name> has spent $<spend> of its $<budget> <daily|weekly> budget (<pct>%). Finish what is running and start nothing new without asking the owner." (pct rounded down). At the cap: "Budget: project <name> has reached its $<budget> <daily|weekly> budget ($<spend>). New threads are refused until <tomorrow|Monday>; running threads go on. Tell the owner." Amounts have two decimals. A project with no coordinator, an archived one, or no workspace registry to tell gets nothing and records nothing, so the first fold after the coordinator is back sends it. A failed send is logged as a warning and not retried. A restart or recount sends nothing twice; keys whose day is before the 13th day before today are pruned at every fold. This replaces p2#2.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T01:41:36Z"
+    field: text
+    was: |-
+      After each fold into one of a project's roots, a budget sends its project's coordinator at most one message per period per level, never to an archived coordinator, as a followup user message of kind sensencajo-budget. At 80%: "Budget: project <name> has spent $<spend> of its $<budget> <daily|weekly> budget (<pct>%). Finish what is running and start nothing new without asking the owner." At the cap: "Budget: project <name> has reached its $<budget> <daily|weekly> budget ($<spend>). New threads are refused until <tomorrow|Monday>; running threads go on. Tell the owner." Sent levels are kept in project.budgetAlerts["daily:YYYY-MM-DD" | "weekly:<Monday YYYY-MM-DD>"] = "soft" | "cap", so a restart or recount sends nothing twice; keys older than 14 days are pruned.
+    why: |-
+      Owner accepted as built: each level is on disk before it is sent and goes only to a live coordinator; a failed send is not retried.
+    from: p2#6
 - id: 8
   grade: ASSUMED
   text: |-
-    A global setting "Runaway alert (USD)" on Settings › Sensencajo, stored as defaults.runawayUsd (default 1, 0 for off, a number >= 0). After each fold into a thread's tree, when the cost of thread.unreported (0006 row 10) passes it, the thread's coordinator (not archived) gets once, as kind sensencajo-budget: "Thread <name> (<session>) has spent $<cost> since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it." thread.runawayAlerted is set then and cleared when the thread's next report is sent. Unpriced models count $0.
+    A global setting "Runaway alert (USD)" in an Alerts group on Settings › Sensencajo, hint "Tell a thread's coordinator once when the thread spends more than this without reporting. 0 turns it off.", stored as defaults.runawayUsd (default 1); the page edits it as text and sends a number, or the text as typed when it is no number; setDefaults refuses anything but a finite number >= 0 with "runawayUsd must be a number >= 0, 0 for off". The priced cost of thread.unreported (unpriced models $0) is checked against it when one of the thread's subagents ends, and when a thread turn ends held (working, or subagents still running), never at the end of a turn that is reported. Past it, and not yet flagged, the thread's coordinator, when it has one that is not archived, gets once, as kind sensencajo-budget: "Thread <branch> (<session>) has spent $<cost> since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it." thread.runawayAlerted is set and flushed to disk before the send, and cleared when the thread's next report is recorded. This replaces p2#3.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-17T01:41:36Z"
+    field: text
+    was: |-
+      A global setting "Runaway alert (USD)" on Settings › Sensencajo, stored as defaults.runawayUsd (default 1, 0 for off, a number >= 0). After each fold into a thread's tree, when the cost of thread.unreported (0006 row 10) passes it, the thread's coordinator (not archived) gets once, as kind sensencajo-budget: "Thread <name> (<session>) has spent $<cost> since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it." thread.runawayAlerted is set then and cleared when the thread's next report is sent. Unpriced models count $0.
+    why: |-
+      Owner accepted as built: runaway is checked only where the thread has not reported, so a costly reported turn never triggers it.
+    from: p2#5
 - id: 9
   grade: ASSUMED
   text: |-
@@ -92,3 +108,10 @@ declined:
   at: "2026-12-17T01:23:00Z"
   why: |-
     Replaced by p1#5, which carries the same refusals plus the text-field fix.
+- from: p2#2
+  at: "2026-12-17T01:41:36Z"
+  why: |-
+    Replaced by p2#6, which adds the flush before sending and the workspace-registry guard.
+- from: p2#3
+  at: "2026-12-17T01:41:36Z"
+  why: Replaced by p2#5, which checks only where the thread has not reported.
