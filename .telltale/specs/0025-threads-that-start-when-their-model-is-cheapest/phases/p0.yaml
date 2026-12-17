@@ -9,3 +9,7 @@ entries:
   at: "2026-12-17T22:02:27Z"
   note: |-
     Owner's live check of P1, 2026-12-17, project test-3: at 21:51 UTC a cheap spawn replied 'queued queued-d6abfbe5: starts at 2026-12-17 22:00 UTC, when qwen-token-plan-individual/deepseek-v4.1-flash-1214 costs 0.5× (22:00-08:00); now 1×'; a second was cancelled with 'queued queued-45578a08 cancelled; it never started'. The first started on its own at 22:00:22 UTC (thread record createdAt), reported status="done" criteria="1/1" on branch sensencajo/test-3-30, and its 3 model calls landed in the price's 0.5× period (store.json spend, 2026-12-18 local day, peak bucket); store.json queued was empty afterwards.
+- n: 2
+  at: "2026-12-17T22:18:55Z"
+  note: |-
+    Owner's live check of P2, 2026-12-17, project test-3: with the thread model's peak factor set to 2 for the check, a coordinator's cheap spawn showed on the card as a Queued line with its start, model and factor and a Cancel button; Cancel removed it and the coordinator was told. The owner reported 'live ok'; the price was restored to 0.5 and store.json queued is empty.

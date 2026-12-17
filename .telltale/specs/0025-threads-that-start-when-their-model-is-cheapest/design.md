@@ -1,6 +1,6 @@
 # Spec 0025 — Threads that start when their model is cheapest
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-17 and checked live by the owner: a spawn with start: 'cheap' waits until the owner's price list says the thread's model is at its lowest factor (outside its hours when peakFactor is above 1, inside when below 1), is kept in store.json across restarts, started by a minute check once DSH's services are up, can be cancelled with the close tool, and reports a failed start to the coordinator. Next: the queued list and Cancel button on the project card (P2).
+- **Status:** ✅ Implemented — phases 1–2 built 2026-12-17 and checked live by the owner: a spawn with start: 'cheap' waits until the owner's price list says the thread's model is at its lowest factor (outside its hours when peakFactor is above 1, inside when below 1), is kept in store.json across restarts, started by a minute check once DSH's services are up, can be cancelled with the close tool, and reports a failed start to the coordinator; each project card lists its queued starts with when they start, on which model and at what factor, and a Cancel button that tells the coordinator when it queued the start.
 - **Scope:** Lets a thread wait to start until its model's configured price is at its
   lowest. The cheap window is read from the owner's price list in Settings › Sensencajo
   (spec 0006): each model's `hours` and `peakFactor`. A factor above 1 makes the

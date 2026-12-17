@@ -25,7 +25,7 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    store.data.queued maps 'queued-' plus the first 8 hex digits of a random UUID to { projectId, args, queuedAt, by }, by 'tool' or 'command'; args are the spawn's arguments after the tool's or command's own checks: projectId, the trimmed task, the non-empty routing fields, the checked contract, and via ('sensencajo_spawn_thread' for the tool, absent for the command); an absent queued reads as {}, and openStore keeps queued across restarts.
+    store.data.queued maps 'queued-' plus the first 8 hex digits of a random UUID to { projectId, args, queuedAt, by }, by 'tool' or 'command'; args are the spawn's arguments after the tool's or command's own checks: projectId, the trimmed task, the non-empty routing fields, the checked contract, and via ('sensencajo_spawn_thread' for the tool, absent for the command); an absent queued reads as {}, and openStore keeps queued across restarts Each entry also holds startsAt (ISO), model ('provider/model') and factor, written when it is queued and rewritten by each queue pass that resolves its model; GET /sensencajo/state reads them as they are, so the card lags a price or default-model change by up to a minute.
   paths:
   - index.js
   - store.js
@@ -36,6 +36,12 @@ decisions:
       store.data.queued maps 'queued-<n>' to { projectId, args, queuedAt, by }, args the spawn's arguments as given and by 'tool' or 'command'; an absent queued reads as {}.
     why: "The owner kept random ids: a cancelled id is never reused."
     from: p1#2
+  - at: "2026-12-17T22:19:48Z"
+    field: text
+    was: |-
+      store.data.queued maps 'queued-' plus the first 8 hex digits of a random UUID to { projectId, args, queuedAt, by }, by 'tool' or 'command'; args are the spawn's arguments after the tool's or command's own checks: projectId, the trimmed task, the non-empty routing fields, the checked contract, and via ('sensencajo_spawn_thread' for the tool, absent for the command); an absent queued reads as {}, and openStore keeps queued across restarts.
+    why: "The owner kept the stored start: the panel's poll runs no spawn check."
+    from: p2#2
 - id: 5
   grade: ASSUMED
   text: |-
@@ -69,10 +75,18 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    GET /sensencajo/state carries each project's queued entries as { id, task, startsAt, model, factor }; the project card lists each under its threads as 'Queued: <task, one line> — starts <HH:MM> UTC, <provider>/<model> at <factor>×' with a Cancel button (text label) that posts to the owner-only route POST /sensencajo/queued/cancel { id }.
+    GET /sensencajo/state carries each project's queued entries as { id, task, startsAt, model, factor }; the project card lists each under its threads as 'Queued: <task, one line> — starts <HH:MM> UTC, <provider>/<model> at <factor>×' with a Cancel button (text label) that posts to the owner-only route POST /sensencajo/queued/cancel { id } An entry not yet given a start (queued before P2, or whose model cannot be resolved yet) shows as 'Queued: <task> — start not checked yet', with its Cancel button, and sorts after those with a start.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-17T22:19:48Z"
+    field: text
+    was: |-
+      GET /sensencajo/state carries each project's queued entries as { id, task, startsAt, model, factor }; the project card lists each under its threads as 'Queued: <task, one line> — starts <HH:MM> UTC, <provider>/<model> at <factor>×' with a Cancel button (text label) that posts to the owner-only route POST /sensencajo/queued/cancel { id }.
+    why: |-
+      The owner kept it shown with Cancel, so a start not checked yet can still be cancelled.
+    from: p2#5
 - id: 10
   grade: ASSUMED
   text: |-
@@ -80,6 +94,13 @@ decisions:
   paths:
   - index.js
   from: p1#4
+- id: 11
+  grade: ASSUMED
+  text: |-
+    cancelling from the card a start the coordinator queued (by 'tool') sends it tellCoordinator(project, 'the owner cancelled queued <id>; it will not start. Its task: <first 200 characters of the task>', 'queued'); a start the owner queued tells no one.
+  paths:
+  - index.js
+  from: p2#4
 declined:
 - from: p1#8
   at: "2026-12-17T22:06:58Z"
@@ -92,3 +113,6 @@ declined:
   at: "2026-12-17T22:06:59Z"
   why: |-
     Folded into row 5's amendment from p1#6, which states that a re-check that throws counts as due.
+- from: p2#6
+  at: "2026-12-17T22:19:48Z"
+  why: "Duplicate of p2#4, logged twice by mistake; p2#4 is now a row."
