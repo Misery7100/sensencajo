@@ -40,3 +40,7 @@ entries:
   at: "2026-12-16T21:31:28Z"
   audit: |-
     row 1 holds after 0017: the close tool archives one session at a time through archiveThread; workspaces are only created and attached to; no title, delete, reorder or archiveAllSessions
+- n: 8
+  at: "2026-12-17T00:46:05Z"
+  audit: |-
+    Row 1 holds: no workspace delete, reorder, rename or bulk archive is called; workspaces come only from create(dir), only sensencajo's own sessions are attached, and project archive goes one session at a time. pinSession (0013 rows 9-11) pins a session, not a workspace order.

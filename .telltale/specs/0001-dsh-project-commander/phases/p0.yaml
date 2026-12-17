@@ -244,3 +244,7 @@ entries:
   at: "2026-12-16T22:02:22Z"
   audit: |-
     rows 2, 5, 7 and 9 hold after 0018: client.js is still one module loader factory with React from require('react'), no imports, JSX or build; no session event types; no hardcoded model ids; nothing out of scope built
+- n: 30
+  at: "2026-12-17T00:47:08Z"
+  audit: |-
+    Rows 2, 5, 7, 9 hold after 0006: the ledger reads DSH's existing assistant/message events and keeps its state in store.json (no new event types or projections); the Prices dialog stays inside the one module-loader factory; prices are keyed by owner-stored provider/model pairs, no model ids in code; nothing out of scope built.

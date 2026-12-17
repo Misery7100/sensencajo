@@ -41,3 +41,7 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="done gate|close tool" test/` pass 2, fail 0
   action: decided
+- n: 5
+  at: "2026-12-17T00:46:13Z"
+  audit: |-
+    Row 1 holds: the check command is read only from the stored project.checks (index.js:954), set only through the owner-only project route; no model tool, slash command or report text reaches the shell.

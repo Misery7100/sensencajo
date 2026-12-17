@@ -161,3 +161,7 @@ entries:
   at: "2026-12-16T21:32:18Z"
   audit: |-
     rows 1 and 2 hold after 0017: threads keep session_send_message denied from creation; the message and close tools go only from a coordinator to its own project's threads; lastReportedTurn is checked and flushed before any send, and the re-send skips reports in flight
+- n: 20
+  at: "2026-12-17T00:46:26Z"
+  audit: |-
+    Row 1 holds: threads are denied session_send_message (index.js:897), reports go only to the project's coordinator, and sensencajo's tools are registered for coordinators only. Row 2 holds: wake re-checks lastReportedTurn after its last await (the P4 fold wait) and records it before delivering; the start-up re-send sends only a report the coordinator's log lacks.

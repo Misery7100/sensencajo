@@ -54,3 +54,7 @@ entries:
     0017's close tool archives only through archiveThread, which calls workspaceRegistry.archiveSession without stopActivity; sensencajo still removes no worktree or branch itself.
   evidence: "`node --test --test-name-pattern=\"close tool\" test/` pass 1, fail 0"
   action: decided
+- n: 10
+  at: "2026-12-17T00:45:49Z"
+  audit: |-
+    Row 1 holds: sensencajo removes no worktree or branch; its one git call is a read-only status --porcelain on a kept worktree (index.js:1283); archives go through DSH's archiveSession.
