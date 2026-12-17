@@ -1,0 +1,11 @@
+# telltale: the log of spec 0020 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 20
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-17T02:01:00Z"
+  note: |-
+    Owner's live check of P1 (2026-12-17): the test-3 coordinator spawned test-3-18 with effort max and no model; it was accepted, and store.json records its selection as { provider: qwen-token-plan-individual, model: deepseek-v4.1-flash-1214, reasoningEffort: max }, the project's default model fixed at spawn. The thread was archived when it reported, so the owner did not see its row label; the panel state test covers that label. Test-3 had no budget set, so the spawn was rightly not refused. The thread's report came back status=unknown because the smoke prompt told it to reply with only 'ok', overriding the protocol's report lines; that is the prompt's doing, not a defect.
