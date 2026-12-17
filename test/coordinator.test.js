@@ -223,6 +223,13 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     'subagent', 'subagent_fork', 'workflow', 'ralph',
     'plugin_manager', 'plugin_market', 'schedule_create', 'schedule_edit', 'job_kill', 'enter_worktree', 'exit_worktree', 'change_host',
     'rtk_run', 'codegraph_sync',
+    'dsh_daemon_install', 'dsh_daemon_reinstall', 'dsh_daemon_restart', 'dsh_daemon_start', 'dsh_daemon_stop', 'dsh_daemon_uninstall', 'dsh_daemon_update',
+    'summon_expert', 'summon_experts',
+    'mcp__github__actions_run_trigger', 'mcp__github__add_comment_to_pending_review', 'mcp__github__add_issue_comment', 'mcp__github__add_reply_to_pull_request_comment',
+    'mcp__github__create_branch', 'mcp__github__create_or_update_file', 'mcp__github__create_pull_request', 'mcp__github__create_repository', 'mcp__github__delete_file',
+    'mcp__github__fork_repository', 'mcp__github__issue_write', 'mcp__github__merge_pull_request', 'mcp__github__pull_request_review_write', 'mcp__github__push_files',
+    'mcp__github__sub_issue_write', 'mcp__github__update_issue_comment', 'mcp__github__update_issue_status', 'mcp__github__update_pull_request',
+    'mcp__github__update_pull_request_branch',
   ]
   // The fake policy reads a session's override back from its sandbox/mode events, as DSH's does.
   const overrides = new Map([['sub-c2', 'read-only']])

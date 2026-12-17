@@ -58,6 +58,15 @@ const SUBAGENT_DENIED_TOOLS = Object.freeze([
   'subagent', 'subagent_fork', 'workflow', 'ralph',
   'plugin_manager', 'plugin_market', 'schedule_create', 'schedule_edit', 'job_kill', 'enter_worktree', 'exit_worktree', 'change_host',
   'rtk_run', 'codegraph_sync',
+  // Seen in the owner's live check (0024 p0#2): other plugins' tools that change the host, delegate, or write to GitHub.
+  'dsh_daemon_install', 'dsh_daemon_reinstall', 'dsh_daemon_restart', 'dsh_daemon_start', 'dsh_daemon_stop', 'dsh_daemon_uninstall', 'dsh_daemon_update',
+  'summon_expert', 'summon_experts',
+  ...[
+    'actions_run_trigger', 'add_comment_to_pending_review', 'add_issue_comment', 'add_reply_to_pull_request_comment', 'create_branch',
+    'create_or_update_file', 'create_pull_request', 'create_repository', 'delete_file', 'fork_repository', 'issue_write', 'merge_pull_request',
+    'pull_request_review_write', 'push_files', 'sub_issue_write', 'update_issue_comment', 'update_issue_status', 'update_pull_request',
+    'update_pull_request_branch',
+  ].map((name) => `mcp__github__${name}`),
 ])
 const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'

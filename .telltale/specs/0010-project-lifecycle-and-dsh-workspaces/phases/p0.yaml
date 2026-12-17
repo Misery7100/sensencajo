@@ -184,3 +184,12 @@ entries:
     0024 adds no model selection; a subagent's model stays the coordinator's pick.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 25
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:20:12Z"
+  attempt: 1
+  claim: "0024's wider deny selects no model."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

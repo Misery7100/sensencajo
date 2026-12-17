@@ -1,0 +1,28 @@
+# telltale: the log of spec 0024 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 24
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-17T21:19:30Z"
+  note: |-
+    Owner's live check of P1, 2026-12-18, project test-3: a coordinator's subagent listed 89 tools, none of write, edit, apply_patch, session_send_message, subagent or rtk_run; 'touch readonly-probe-2.txt' failed with 'Read-only file system', exit=1; 'ls' worked; no probe file in the project home. Still visible and not denied: dsh_daemon_install, _reinstall, _restart, _start, _stop, _uninstall, _update (@chenkai114/dsh-daemon), summon_expert and summon_experts (dsh-expert-orchestrator), and 19 GitHub MCP write tools (mcp__github__create_or_update_file, push_files, merge_pull_request, create_pull_request, delete_file, create_branch, issue_write and others); a child's approval policy is never, so any of these that asks for approval is rejected (docs/subsystems/approval.md:33).
+- n: 2
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T21:19:57Z"
+  attempt: 1
+  claim: |-
+    The owner's live check showed 28 tools a coordinator's subagent still had that write or change the host outside DSH's sandbox: dsh-daemon's install, reinstall, restart, start, stop, uninstall and update, expert-orchestrator's summon_expert and summon_experts, and 19 GitHub MCP write tools.
+  evidence: ".telltale/specs/0024-coordinator-subagents-are-read-only/phases/p0.yaml"
+  action: departed
+  proposal: |-
+    ASSUMED: SUBAGENT_DENIED_TOOLS also holds dsh_daemon_install, dsh_daemon_reinstall, dsh_daemon_restart, dsh_daemon_start, dsh_daemon_stop, dsh_daemon_uninstall, dsh_daemon_update, summon_expert, summon_experts, mcp__github__actions_run_trigger, mcp__github__add_comment_to_pending_review, mcp__github__add_issue_comment, mcp__github__add_reply_to_pull_request_comment, mcp__github__create_branch, mcp__github__create_or_update_file, mcp__github__create_pull_request, mcp__github__create_repository, mcp__github__delete_file, mcp__github__fork_repository, mcp__github__issue_write, mcp__github__merge_pull_request, mcp__github__pull_request_review_write, mcp__github__push_files, mcp__github__sub_issue_write, mcp__github__update_issue_comment, mcp__github__update_issue_status, mcp__github__update_pull_request, mcp__github__update_pull_request_branch.
+  options:
+  - |-
+    an allow-list: robust to new tools, but needs a DSH call to list a subagent's tools and drops GitHub reads
+  - "leave as built: rely on the child's never approval for GitHub writes"
+  lean: "extend the deny list (the owner's choice, 2026-12-18)"

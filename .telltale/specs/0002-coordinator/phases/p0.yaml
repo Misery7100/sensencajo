@@ -514,3 +514,22 @@ entries:
   claim: "0024 adds no wake and no route."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 57
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:20:12Z"
+  attempt: 1
+  claim: |-
+    0024's wider deny keeps the hub: a coordinator's subagent also loses summon_expert and summon_experts, so it delegates to no one (test asserts the exact list).
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 58
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:20:12Z"
+  attempt: 1
+  claim: "0024's wider deny adds no wake and no route."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

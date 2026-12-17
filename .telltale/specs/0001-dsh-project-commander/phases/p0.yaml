@@ -603,3 +603,21 @@ entries:
     0024's review fixes add no event type: the startup sweep equips every listed agent, and a failed sandbox only warns.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 68
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:20:11Z"
+  attempt: 1
+  claim: "0024's wider deny adds tool names only; no event type, no process."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 69
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:20:11Z"
+  attempt: 1
+  claim: "0024's wider deny stores nothing."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
