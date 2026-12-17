@@ -99,6 +99,21 @@ window.__ModuleLoader__.load({
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
       alertsTitle: 'Alerts',
+      ladderTitle: 'Escalation ladder',
+      ladderHint: 'When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.',
+      noRungs: 'No rungs',
+      rungDefault: 'default',
+      rungUp: 'Up',
+      rungDown: 'Down',
+      rungRemove: 'Remove',
+      rungUpOf: 'Move {name} up',
+      rungDownOf: 'Move {name} down',
+      rungRemoveOf: 'Remove {name}',
+      addRung: 'Add rung',
+      rungDialog: 'Add a rung',
+      rungModel: 'Model',
+      rungEffort: 'Effort',
+      effortDefault: 'Default',
       runawayLabel: 'Runaway alert (USD)',
       runawayHint: 'Tell a thread\'s coordinator once when the thread spends more than this without reporting. 0 turns it off.',
       budgetLabel: 'Budget',
@@ -613,6 +628,64 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         editing !== undefined && h(PriceDialog, { prices, index: editing.index, models, onClose: () => setEditing(undefined), onSaved: setPrices, t }))
     }
 
+    const rungName = (rung, t) => `${rung.provider}/${rung.model} · ${rung.effort || t('rungDefault')}`
+
+    /** One new rung: a model from the catalog and one of its efforts, or its default; Save posts the whole ladder (0020 row 5). */
+    function RungDialog({ ladder, models, onClose, onSaved, t }) {
+      const [rung, setRung] = React.useState({ provider: '', model: '', effort: '' })
+      const [state, save] = useSave('/sensencajo/defaults')
+      const onSave = async () => {
+        const next = [...ladder, rung]
+        if (await save({ changes: { ladder: next } }) === undefined) return
+        onSaved(next)
+        onClose()
+      }
+      const listed = Array.isArray(models) ? models : []
+      const chosen = listed.find((m) => modelKey(m) === modelKey(rung))
+      const footer = footerOf({ state, onClose, onSubmit: onSave, idle: t('save'), busy: t('saving'), disabled: rung.model === '', t })
+      return h(Modal, { title: t('rungDialog'), onClose, footer, t },
+        h(Group, { hint: t('ladderHint') },
+          h(Row, { title: t('rungModel') }, models?.error !== undefined
+            ? h('input', {
+              className: 'sensencajo-input', 'aria-label': t('rungModel'), value: rung.model ? `${rung.provider}/${rung.model}` : '', placeholder: t('modelText'),
+              onChange: (event) => setRung({ ...parseModelText(event.target.value), effort: '' }),
+            })
+            : h(Dropdown, {
+              label: t('rungModel'), value: modelKey(rung),
+              options: [{ id: '', label: t('priceChoose') }, ...listed.map((m) => ({ id: modelKey(m), label: `${m.provider} / ${m.model}` }))],
+              onChange: (key) => setRung({ ...parseModelKey(key), effort: '' }),
+            })),
+          h(Row, { title: t('rungEffort') }, h(Dropdown, {
+            label: t('rungEffort'), value: rung.effort,
+            options: [{ id: '', label: t('effortDefault') }, ...(chosen?.efforts ?? []).map((id) => ({ id, label: id }))],
+            onChange: (effort) => setRung((previous) => ({ ...previous, effort })),
+          }))))
+    }
+
+    /** The escalation ladder: one line per rung with Up, Down and Remove, then Add rung; each change posts the list (0020 row 5). */
+    function LadderGroup({ initial, models, t }) {
+      const [ladder, setLadder] = React.useState(initial)
+      const [adding, setAdding] = React.useState(false)
+      const [state, save] = useSave('/sensencajo/defaults')
+      const post = async (next) => {
+        if (await save({ changes: { ladder: next } }) !== undefined) setLadder(next)
+      }
+      const swap = (i, j) => post(ladder.map((r, k) => (k === i ? ladder[j] : k === j ? ladder[i] : r)))
+      return h(Group, { title: t('ladderTitle'), hint: t('ladderHint') },
+        ladder.length === 0 && h(Row, { title: t('noRungs') }),
+        ...ladder.map((rung, i) => {
+          const name = rungName(rung, t)
+          return h(Row, { key: name, title: `${i + 1}. ${name}` },
+            h(Button, { size: 'sm', 'aria-label': fill(t('rungUpOf'), { name }), disabled: i === 0 || state.saving, onClick: () => swap(i, i - 1) }, t('rungUp')),
+            h(Button, { size: 'sm', 'aria-label': fill(t('rungDownOf'), { name }), disabled: i === ladder.length - 1 || state.saving, onClick: () => swap(i, i + 1) }, t('rungDown')),
+            h(Button, { size: 'sm', 'aria-label': fill(t('rungRemoveOf'), { name }), disabled: state.saving, onClick: () => post(ladder.filter((_, k) => k !== i)) }, t('rungRemove')))
+        }),
+        h('div', { className: 'sensencajo-price-add' },
+          h(Button, { size: 'sm', 'aria-haspopup': 'dialog', disabled: ladder.length >= 6, onClick: () => setAdding(true) }, t('addRung')),
+          state.error !== undefined && h('p', { className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error }))),
+        adding && h(RungDialog, { ladder, models, onClose: () => setAdding(false), onSaved: setLadder, t }))
+    }
+
     /** The model catalog and preset list for the dropdowns; each is { error } when its route fails. */
     function useChoices() {
       const [models, setModels] = React.useState(undefined)
@@ -844,9 +917,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           (data) => {
             // The Prices group saves on its own (0006 row 7): the page's form leaves the list out. The runaway amount
             // edits as text (0019 row 8).
-            const { prices, runawayUsd, ...rest } = data.defaults
+            const { prices, ladder, runawayUsd, ...rest } = data.defaults
             const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1) }
-            setLoaded({ defaults, prices: prices ?? [] })
+            setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [] })
             setForm(defaults)
           },
           (e) => setLoaded({ error: String(e?.message ?? e) }))
@@ -877,6 +950,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         form !== undefined && h(Group, { title: t('alertsTitle') },
           h(Row, { title: t('runawayLabel'), hint: t('runawayHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('runawayLabel'), inputMode: 'decimal', value: form.runawayUsd, onChange: (event) => set({ runawayUsd: event.target.value }) }))),
+        form !== undefined && h(LadderGroup, { initial: loaded.ladder, models, t }),
         form !== undefined && h(PricesGroup, { initial: loaded.prices, models, t }),
         form !== undefined && h('div', { className: 'sensencajo-footer' },
           h(Button, { variant: 'primary', disabled: !dirty || state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),

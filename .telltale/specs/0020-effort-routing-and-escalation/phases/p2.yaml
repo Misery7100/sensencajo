@@ -1,0 +1,54 @@
+# telltale: the log of phase 2 of spec 0020: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 20
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T02:03:04Z"
+  plan: |-
+    P2 of 0020, rows 4-5.
+    Files:
+    - index.js: globalDefaults adds ladder (stored or []); setDefaults takes ladder through a new checkLadder: shape, at most 6, catalog check per rung with catalogRejects, repeats (row 4); modelsRoute adds efforts per model from model.reasoning.efforts (row 5).
+    - client.js: strings; DefaultsSection keeps ladder out of the page form, as it does prices, and passes it to a new LadderGroup after Alerts: one line per rung with Up, Down, Remove, then Add rung opening RungDialog (model Dropdown as the price dialog, Effort Dropdown of Default plus that model's efforts); each change posts the whole list (row 5).
+    - test: setDefaults refusals and storage, models route efforts, the Settings group (add, move, remove, posts).
+    Unsettled, decided in the build: (a) with no model catalog the ladder cannot be checked, so a non-empty ladder is refused 'no model catalog is available to check the ladder'; an empty one is stored; (b) a rung with effort '' reads '<n>. provider/model · default'; (c) rungs are stored as { provider, model, effort } only, other keys dropped.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:05:02Z"
+  attempt: 1
+  claim: |-
+    Row 4 does not say what happens to a ladder saved while no model catalog is available, or to keys a rung carries beyond provider, model and effort.
+  evidence: index.js:268
+  action: departed
+  proposal: |-
+    ASSUMED: store.data.defaults.ladder is an ordered list of at most 6 rungs { provider, model, effort }, effort "" meaning the model's default, set as a whole through setDefaults({ ladder }) and stored with only those three keys. setDefaults refuses: anything but a list of objects with a non-empty provider and model and a string effort, "ladder must be a list of { provider, model, effort }"; more than 6, "ladder has at most 6 rungs"; a repeated rung, "ladder rung <n> repeats rung <m>"; a rung the catalog refuses, "ladder rung <n>: <catalog reason>" (rungs counted from 1, each rung checked for repeats before the catalog). A non-empty ladder with no model catalog to check it is refused, "no model catalog is available to check the ladder"; an empty one is stored.
+  options:
+  - |-
+    store unchecked rungs when the catalog is missing: an escalation would later fail on them
+  lean: refuse, but let the ladder be cleared
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:05:02Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say how a rung with the model's default effort reads, and leaves Add rung enabled past the 6 rungs the host refuses.
+  evidence: client.js:666
+  action: departed
+  proposal: |-
+    ASSUMED: Settings › Sensencajo shows an "Escalation ladder" group after Alerts and before Prices, hint "When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.", "No rungs" when empty, else one line per rung "<n>. provider/model · effort", the effort reading "default" when empty, with Up, Down and Remove buttons (Up disabled on the first, Down on the last). "Add rung", disabled at 6 rungs, opens the "Add a rung" dialog: a Model select of the catalog (a provider/model text field when the catalog fails) and an Effort select of "Default" then that model's catalog efforts, reset to Default when the model changes; Save is disabled until a model is chosen. Every change posts the whole list; a refusal shows under the group or in the dialog, which stays open. /sensencajo/models returns [{ provider, model, efforts: [<id>...] }], efforts [] for a model without reasoning.
+  options:
+  - "show an empty effort as nothing after the dot: reads as a missing value"
+  lean: name it default
+- n: 4
+  at: "2026-12-17T02:07:30Z"
+  note: |-
+    Review: 15 findings, none contradicting a row. Fixed: the Down button now has a test of its own. In p2#2 and p2#3 already: repeat before catalog, the no-catalog refusal, empty provider or model as a bad shape, extra keys dropped, '· default', Add rung disabled at 6, end buttons disabled, 'No rungs', Default first and reset on model change, the text-field fallback, efforts [] without reasoning. Kept as built, not in those proposals: every save re-checks every rung, so a rung on a retired model blocks reordering until it is removed, and the refusal names it ('ladder rung <n>: unknown model ...'); Up, Down and Remove are all disabled while a save runs and their refusals show under Add rung; the dialog is titled 'Add a rung' and repeats the group hint; /sensencajo/state's defaults now carry ladder, which the Settings page reads.
+- n: 5
+  at: "2026-12-17T02:07:30Z"
+  review: |-
+    15 findings: 1 test gap fixed (Down), 11 already in p2#2-3, 4 kept as built and noted (p2#4)

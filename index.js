@@ -259,7 +259,29 @@ export function apply(ctx, config) {
       prices: storedPrices(),
       // Tell a thread's coordinator once past this much spend without a report; 0 is off (0019 row 8).
       runawayUsd: stored.runawayUsd ?? 1,
+      // The rungs an escalation climbs, in order (0020 row 4).
+      ladder: stored.ladder ?? [],
     }
+  }
+
+  /** The ladder as stored, each rung checked against the catalog; refusals name the rung from 1 (0020 row 4). */
+  async function checkLadder(value) {
+    const isRung = (r) => typeof r === 'object' && r !== null && typeof r.provider === 'string' && r.provider !== ''
+      && typeof r.model === 'string' && r.model !== '' && typeof r.effort === 'string'
+    if (!Array.isArray(value) || !value.every(isRung)) throw new Error('ladder must be a list of { provider, model, effort }')
+    if (value.length > 6) throw new Error('ladder has at most 6 rungs')
+    const rungs = value.map(({ provider, model, effort }) => ({ provider, model, effort }))
+    if (rungs.length === 0) return rungs
+    const controller = ctx.get('modelController')
+    if (controller === undefined) throw new Error('no model catalog is available to check the ladder')
+    const catalog = await controller.catalog()
+    for (const [i, rung] of rungs.entries()) {
+      const first = rungs.findIndex((r) => r.provider === rung.provider && r.model === rung.model && r.effort === rung.effort)
+      if (first < i) throw new Error(`ladder rung ${i + 1} repeats rung ${first + 1}`)
+      const reason = catalogRejects(catalog, { provider: rung.provider, model: rung.model, reasoningEffort: rung.effort })
+      if (reason !== undefined) throw new Error(`ladder rung ${i + 1}: ${reason}`)
+    }
+    return rungs
   }
 
   /** The stored prices, a line saved before per-line hours taking the old global window (0006 row 5). */
@@ -282,6 +304,10 @@ export function apply(ctx, config) {
     for (const [key, value] of Object.entries(changes)) {
       if (key === 'prices') {
         next.prices = checkPrices(value, legacyHours())
+        continue
+      }
+      if (key === 'ladder') {
+        next.ladder = await checkLadder(value)
         continue
       }
       if (key === 'runawayUsd') {
@@ -1539,7 +1565,8 @@ export function apply(ctx, config) {
     if (controller === undefined) return json({ error: 'no model catalog is available' }, 503)
     try {
       const catalog = await controller.catalog()
-      return json(catalog.groups.flatMap((g) => g.models.map((m) => ({ provider: g.id, model: m.id }))))
+      // Each model's efforts, for the ladder's Effort select (0020 row 5).
+      return json(catalog.groups.flatMap((g) => g.models.map((m) => ({ provider: g.id, model: m.id, efforts: m.reasoning?.efforts?.map((e) => e.id) ?? [] }))))
     } catch (error) {
       return json({ error: `the model catalog failed: ${error?.message ?? error}` }, 503)
     }

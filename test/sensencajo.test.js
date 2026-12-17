@@ -923,7 +923,7 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   const ctx = fakeCtx(services)
   apply(ctx, { root })
   const read = async (path) => { const r = await routes[path].resource(new Request(`http://x${path}`)); return [r.status, await r.json()] }
-  assert.deepEqual(await read('/sensencajo/models'), [200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }]])
+  assert.deepEqual(await read('/sensencajo/models'), [200, [{ provider: 'p', model: 'm1', efforts: [] }, { provider: 'p', model: 'flash', efforts: ['high'] }]], 'each model with its efforts (0020 row 5)')
   assert.deepEqual(await read('/sensencajo/presets'), [200, [{ id: 'implement', name: 'Implement' }, { id: 'plan', name: 'plan' }]])
   const project = (await read('/sensencajo/state'))[1].projects[0]
   assert.deepEqual([project.memory, project.threadModel, project.coordinatorModel, project.coordinatorPreset], ['MEMORY.md', { provider: 'p', model: 'flash' }, { provider: '', model: '' }, 'plan'])
@@ -1016,7 +1016,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   globalThis.fetch = async (url, init) => {
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults, projects: [project] })
-    if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash' }])
+    if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1', efforts: [] }, { provider: 'p', model: 'flash', efforts: ['high', 'max'] }])
     if (url === '/sensencajo/presets') return reply(200, [{ id: 'plan', name: 'Plan' }])
     if (url === '/sensencajo/defaults') {
       const body = JSON.parse(init.body)
@@ -1130,6 +1130,43 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     tree = runtime.render(Section, { t })
     assert.deepEqual(posted, [{ changes: { prices: [] } }], 'Remove posts the list without the line')
     assert.ok(textOf(tree).includes('noPrices'))
+
+    // Escalation ladder (0020 row 5): Add rung picks a model and one of its efforts; Up, Down and Remove post the list.
+    assert.ok(textOf(tree).includes('noRungs'))
+    const addRung = async (model, effort) => {
+      click('addRung')
+      pills(tree).at(-2).props.onClick(pillClick)
+      tree = runtime.render(Section, { t })
+      menuItems(tree).find((n) => textOf(n).includes(model)).props.onClick()
+      tree = runtime.render(Section, { t })
+      if (effort !== undefined) {
+        pills(tree).at(-1).props.onClick(pillClick)
+        tree = runtime.render(Section, { t })
+        assert.deepEqual(menuItems(tree).map((n) => textOf(n).trim()), model === 'p / flash' ? ['effortDefault', 'high', 'max'] : ['effortDefault'], 'Default, then the model\'s efforts')
+        menuItems(tree).find((n) => textOf(n).trim() === effort).props.onClick()
+        tree = runtime.render(Section, { t })
+      }
+      await nodes(tree).find((n) => n.props['data-variant'] === 'primary' && !n.props.disabled).props.onClick()
+      tree = runtime.render(Section, { t })
+    }
+    posted.length = 0
+    await addRung('p / flash', 'high')
+    await addRung('p / m1')
+    const one = { provider: 'p', model: 'flash', effort: 'high' }
+    const two = { provider: 'p', model: 'm1', effort: '' }
+    assert.deepEqual(posted, [{ changes: { ladder: [one] } }, { changes: { ladder: [one, two] } }])
+    assert.ok(textOf(tree).includes('1. p/flash · high') && textOf(tree).includes('2. p/m1 · rungDefault'), 'numbered lines, default effort named')
+    const buttons = (label) => nodes(tree).filter((n) => n.props['aria-label'] === label)
+    assert.deepEqual([buttons('rungUpOf').map((n) => n.props.disabled), buttons('rungDownOf').map((n) => n.props.disabled)], [[true, false], [false, true]], 'the ends cannot move out')
+    posted.length = 0
+    await buttons('rungUpOf')[1].props.onClick()
+    tree = runtime.render(Section, { t })
+    await buttons('rungDownOf')[0].props.onClick()
+    tree = runtime.render(Section, { t })
+    await buttons('rungRemoveOf')[0].props.onClick()
+    tree = runtime.render(Section, { t })
+    assert.deepEqual(posted, [{ changes: { ladder: [two, one] } }, { changes: { ladder: [one, two] } }, { changes: { ladder: [two] } }])
+    assert.ok(textOf(tree).includes('1. p/m1 · rungDefault') && !textOf(tree).includes('p/flash · high'))
   } finally {
     runtime.unmount()
     ;[globalThis.fetch, globalThis.document] = saved
@@ -1146,7 +1183,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
     agents: { get: () => undefined },
     agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
-    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash' }] }] }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'flash', reasoning: { efforts: [{ id: 'high' }, { id: 'max' }] } }] }] }) },
     agentPresets: { list: async () => [], resolve: async (id) => { if (id !== 'plan') throw new Error(`Unknown agent preset: ${id}`); return { id } } },
   })
   // A key the Settings page does not edit survives its saves (0006 row 5).
@@ -1162,7 +1199,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
   assert.deepEqual((await state()).defaults,
-    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1 })
+    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1, ladder: [] })
   // Prices and peak hours (0006 row 7): each refusal names what is wrong, and leaves the store alone.
   const price = { provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6 }
   for (const [changes, message] of [
@@ -1178,6 +1215,26 @@ test('global defaults: checked like a project, copied into new projects only, ne
     [{ runawayUsd: '2' }, /^runawayUsd must be a number >= 0, 0 for off$/],
   ]) assert.match((await post(changes))[1].error, message, JSON.stringify(changes))
   assert.equal((await post({ runawayUsd: 0.5 }))[0], 200, 'the runaway alert amount (0019 row 8)')
+  // The escalation ladder (0020 row 4): a whole list, each rung checked against the catalog.
+  const rung = (model, effort = '') => ({ provider: 'p', model, effort })
+  for (const [ladder, message] of [
+    ['flash', /^ladder must be a list of \{ provider, model, effort \}$/],
+    [[{ provider: 'p', model: 'flash' }], /^ladder must be a list of \{ provider, model, effort \}$/],
+    [[rung('')], /^ladder must be a list of \{ provider, model, effort \}$/],
+    [Array.from({ length: 7 }, () => rung('flash')), /^ladder has at most 6 rungs$/],
+    [[rung('flash', 'high'), rung('m1'), rung('flash', 'high')], /^ladder rung 3 repeats rung 1$/],
+    [[rung('flash', 'high'), rung('huge')], /^ladder rung 2: unknown model "huge" for provider "p"; available: m1, flash$/],
+    [[rung('flash', 'low')], /^ladder rung 1: unknown reasoning effort "low" for p\/flash; available: high, max$/],
+  ]) assert.match((await post({ ladder }))[1].error, message, JSON.stringify(ladder))
+  assert.equal((await post({ ladder: [{ ...rung('flash', 'high'), note: 'x' }, rung('flash', 'max'), rung('m1')] }))[0], 200)
+  assert.deepEqual((await state()).defaults.ladder, [rung('flash', 'high'), rung('flash', 'max'), rung('m1')], 'stored in order, other keys dropped')
+  // Without a catalog no rung can be checked, but the ladder can still be cleared.
+  const get = ctx.get
+  ctx.get = (name) => (name === 'modelController' ? undefined : get(name))
+  assert.match((await post({ ladder: [rung('m1')] }))[1].error, /^no model catalog is available to check the ladder$/)
+  assert.equal((await post({ ladder: [] }))[0], 200)
+  ctx.get = get
+  assert.equal((await post({ ladder: [rung('flash', 'high'), rung('flash', 'max'), rung('m1')] }))[0], 200)
   // A line without hours, as saved before per-line hours, keeps the old global window (0006 row 5).
   assert.equal((await post({ prices: [price] }))[0], 200)
   assert.deepEqual((await state()).defaults.prices, [{ ...price, hours: 'Sat 01:00-02:00', peakFactor: 1 }], 'peakFactor defaults to 1; hours default to the old window')
@@ -1204,7 +1261,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5 })
+  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5, ladder: [{ provider: 'p', model: 'flash', effort: 'high' }, { provider: 'p', model: 'flash', effort: 'max' }, { provider: 'p', model: 'm1', effort: '' }] })
   const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],
