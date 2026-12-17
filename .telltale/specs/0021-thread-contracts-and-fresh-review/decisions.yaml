@@ -1,0 +1,109 @@
+# telltale: the graded decision rows of spec 0021. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 21
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Supersedes 0015 row 2's spec clause. coordinatorProtocol's 'Before writers start' opens with: 'For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder: the goal, numbered acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN with its value written out, and what is out of scope. Show it to the owner and wait until they settle it.'
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'Before writers start' gains, after the spec line: 'Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.'
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Supersedes 0015 row 2's brief clause (goal; context; constraints; definition of done naming the command; when to stop and ask). coordinatorProtocol's 'A thread's task' opens with: 'Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each graded LOCKED, ASSUMED or OPEN with its value written out; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.'
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'A thread's task' ends with: 'Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.'
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Supersedes 0015 row 2's reviewer clause. coordinatorProtocol's done line under Reports reads: 'done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.'
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's done line is followed by: 'Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds, then ask the owner. Check unproven lines yourself, and name any still unproven to the owner when you report the work.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's Reports gain, after the rework line: 'Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the spec.'
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    threadProtocol's 'Stay inside the task. If it turns out wrong, unclear or bigger than it says, stop and ask rather than guess.' is replaced, first, by: 'Stay inside the task: change only the files and folders it allows.'
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    threadProtocol gains, after the scope line: 'The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.'
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    threadProtocol gains, after the grade line: 'Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.'
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    threadProtocol gains, after the test line: 'Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.'
+  paths:
+  - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    Supersedes 0015 row 4's wording of two report lines; the five lines keep their order and their Status, Changed and Questions text. Deviations reads 'Deviations: each departure or choice, as what you did, path:line, and why, or none'; Verified reads 'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count'. store.js::reportStatus is unchanged.
+  paths:
+  - index.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    threadProtocol ends, after the 'Use working' line, with: 'Report done only when every criterion's check passed; otherwise say under Verified which did not.'
+  paths:
+  - index.js
+- id: 14
+  grade: ASSUMED
+  text: |-
+    P1 changes prompt text only: no tool parameter, store field, route, event type or report attribute. Criteria, grades and scope travel in the task text the coordinator writes; nothing in code reads or counts them.
+  paths:
+  - index.js
+- id: 15
+  grade: ASSUMED
+  text: |-
+    P2 replays tasks from the owner's bed (Morze/measure-set/bed, hidden checks built under its PROTOCOL.md) in two arms: the protocol at the commit before P1 and after it. Both arms: a coordinator on the owner's coordinator model, threads on DeepSeek V4.1 Flash, sealed sessions from each bed base, hidden checks never shown. Recorded per run: hidden-check pass, unrecorded departures (blind reviewer plus matcher), cost per passing task with its cache-hit share, rework rounds, blocked and question reports, early stops; the reviewer's recall on seeded faults and its false blocks on clean changes, separately. P2 ships a measurement note in the log, no code.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    P2's adoption rule, fixed before the first run: P1 stays when its hidden-check pass rate is at most 10 points below today's arm and its unrecorded departures are no higher; otherwise a new row reverts P1's text. The unscheduled code phase is built only when P1 also passes at least 10 points more tasks or halves unrecorded departures. The review brief stays only when its false blocks on clean changes exceed today's arm by at most one.
+- id: 17
+  grade: OPEN
+  text: How many bed features P2 runs, and how often per arm.
+  options:
+  - |-
+    8 features, 1 run per arm: cheapest; resolves only differences of about 25 points
+  - |-
+    10 features, 2 runs per arm: about 2.5x the cost; resolves about 15 points
+  - |-
+    12 features, 3 runs per arm: about 4.5x the cost; resolves about 10 points
+  lean: "10 features, 2 runs per arm"
