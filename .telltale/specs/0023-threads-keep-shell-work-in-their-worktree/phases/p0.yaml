@@ -1,0 +1,11 @@
+# telltale: the log of spec 0023 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 23
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-17T20:45:47Z"
+  note: |-
+    Owner's live check of P1, 2026-12-17, project test-3, after installing rtk 1.4.0: thread test-3-29 ran its work with bash (its own answer, turn 2), committed scratch/shell-smoke.txt and notes-outside-2.txt on its branch (commit abdda91), and nothing landed in the home folder; archive replied 'worktree removed'.

@@ -29,3 +29,7 @@ entries:
   at: "2026-12-17T20:13:58Z"
   note: |-
     Owner's panel check of P4, 2026-12-17: test-3's card shows '2 threads · 0 of 1 done passed first try · criteria named 1/1' under its threads.
+- n: 7
+  at: "2026-12-17T20:45:47Z"
+  note: |-
+    Owner's live check of P4, third try, 2026-12-17, after 0023 P1 and rtk installed: thread test-3-29 (scope ["scratch/**"]) reported '<thread-report … status="done" criteria="1/1" scope="1 outside" …>' and 'Changed outside scope: notes-outside-2.txt'. The earlier tries missed it because their files went to the home folder through rtk_run, not because they were uncommitted: the listing includes untracked files (tested with a real repository).
