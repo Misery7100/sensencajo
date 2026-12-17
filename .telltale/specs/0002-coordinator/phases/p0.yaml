@@ -229,3 +229,11 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="report discipline|escalation:" test/` ℹ pass 2 ℹ fail 0
   action: decided
+- n: 27
+  at: "2026-12-17T02:55:07Z"
+  audit: |-
+    rows 1, 2 hold: reports go only to the project's coordinator, threads are denied session_send_message, one wake per turn recorded and flushed before the send
+- n: 28
+  at: "2026-12-17T02:55:07Z"
+  note: |-
+    Audit 2026-12-17, latent gap under row 1: the session_send_message deny covers only recorded thread sessions; a thread's subagents, created from DSH's subagent service context, would keep that tool if dsh-tool-session-control were enabled. Today it is disabled in DSH's web bundle (dsh-web-app cordis.patch.yml) and not enabled in the owner's profile, so no path exists.

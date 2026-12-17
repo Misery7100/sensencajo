@@ -304,3 +304,7 @@ entries:
     0020 adds no session event type: escalation state (selection, rung, lastReport, escalatedFrom/To) lives in store.json, and the handoff is an ordinary user message.
   evidence: "`node --test --test-name-pattern=\"escalation:\" test/` ℹ pass 1 ℹ fail 0"
   action: decided
+- n: 37
+  at: "2026-12-17T02:53:39Z"
+  audit: |-
+    rows 2, 5, 7, 9 hold: no new session events, one loader factory with no build, no model ids in code, nothing out of scope built under 0001 (the coordinator and budgets came under 0002, 0006, 0019)

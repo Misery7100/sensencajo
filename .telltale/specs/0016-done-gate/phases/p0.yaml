@@ -59,3 +59,7 @@ entries:
   at: "2026-12-17T01:46:00Z"
   audit: |-
     row 1 holds: the only command reaching the shell is the owner's stored project.checks entry, written only by editProject from the authenticated /sensencajo/project route; no slash command, coordinator tool or thread tool can set it
+- n: 8
+  at: "2026-12-17T02:52:35Z"
+  audit: |-
+    row 1 holds: the check command is read only from store.data.projects[..].checks, written only through the owner-only POST /sensencajo/project route

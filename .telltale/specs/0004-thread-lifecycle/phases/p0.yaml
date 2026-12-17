@@ -83,3 +83,7 @@ entries:
     0020's escalation creates a new worktree from the failed branch (worktrees.create with from) and leaves the failed thread's branch and worktree as they are; nothing is removed.
   evidence: "`node --test --test-name-pattern=\"escalation:\" test/` ℹ pass 1 ℹ fail 0"
   action: decided
+- n: 14
+  at: "2026-12-17T02:53:07Z"
+  audit: |-
+    row 1 holds: sensencajo runs only git status --porcelain, deletes no file, and archives through DSH's archiveSession
