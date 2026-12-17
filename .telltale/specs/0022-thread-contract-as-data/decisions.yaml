@@ -112,19 +112,39 @@ decisions:
   - client.js
   - index.js
 - id: 18
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    How the scope check lists the files a thread changed since its baseCommit, given 0016 row 1 (LOCKED: sensencajo runs a check command only from project.checks, and no model text reaches the shell).
+    The scope check lists the files a thread changed with 'git -C <worktree> diff --name-only <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard', through execFile with fixed arguments and no shell, as index.js:1777 already runs 'git status --porcelain' when a thread is closed. 0016 row 1 (LOCKED) governs check commands from project.checks, not sensencajo's own git calls whose arguments carry no model text.
   paths:
   - index.js
-  options:
-  - |-
-    git through execFile: 'git -C <worktree> diff --name-only <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard', fixed arguments and no shell, as index.js:1777 already runs 'git status --porcelain' on close; reads 0016 row 1 as governing check commands, not sensencajo's own fixed git calls
-  - |-
-    the owner's check command does it: sensencajo writes the scope to a file in the worktree for the owner's script to read; no git call of sensencajo's own, but every project's check must learn to read it
-  - |-
-    no scope check: the reviewer gets the scope in its brief and judges it; zero code, and out-of-scope edits are seen only when the reviewer reads the whole diff
-  lean: git through execFile
+  history:
+  - at: "2026-12-17T18:16:22Z"
+    field: text
+    was: |-
+      How the scope check lists the files a thread changed since its baseCommit, given 0016 row 1 (LOCKED: sensencajo runs a check command only from project.checks, and no model text reaches the shell).
+    why: |-
+      The owner agreed: the git calls take fixed arguments with no model text, and sensencajo already runs git status this way when a thread is closed (index.js:1777).
+  - at: "2026-12-17T18:16:22Z"
+    field: grade
+    was: OPEN
+    why: |-
+      The owner agreed: the git calls take fixed arguments with no model text, and sensencajo already runs git status this way when a thread is closed (index.js:1777).
+  - at: "2026-12-17T18:16:22Z"
+    field: options
+    was:
+    - |-
+      git through execFile: 'git -C <worktree> diff --name-only <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard', fixed arguments and no shell, as index.js:1777 already runs 'git status --porcelain' on close; reads 0016 row 1 as governing check commands, not sensencajo's own fixed git calls
+    - |-
+      the owner's check command does it: sensencajo writes the scope to a file in the worktree for the owner's script to read; no git call of sensencajo's own, but every project's check must learn to read it
+    - |-
+      no scope check: the reviewer gets the scope in its brief and judges it; zero code, and out-of-scope edits are seen only when the reviewer reads the whole diff
+    why: |-
+      The owner agreed: the git calls take fixed arguments with no model text, and sensencajo already runs git status this way when a thread is closed (index.js:1777).
+  - at: "2026-12-17T18:16:22Z"
+    field: lean
+    was: git through execFile
+    why: |-
+      The owner agreed: the git calls take fixed arguments with no model text, and sensencajo already runs git status this way when a thread is closed (index.js:1777).
 - id: 19
   grade: ASSUMED
   text: |-

@@ -131,3 +131,7 @@ entries:
   claim: "0021 P3 (3e0a7c3): sensencajo runs no new command; protocol text only."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 16
+  at: "2026-12-17T18:16:22Z"
+  note: |-
+    Owner ruling 2026-12-17 (0022 row 18): row 1 governs check commands from project.checks; sensencajo's own git calls with fixed arguments and no model text, such as the scope check's diff and ls-files, are outside it.
