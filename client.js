@@ -116,6 +116,8 @@ window.__ModuleLoader__.load({
       rungModel: 'Model',
       rungEffort: 'Effort',
       effortDefault: 'Default',
+      effortOf: '{label} effort',
+      effortInherited: "Follows DSH's default model and its effort",
       runawayLabel: 'Runaway alert (USD)',
       runawayHint: 'Tell a thread\'s coordinator once when the thread spends more than this without reporting. 0 turns it off.',
       budgetLabel: 'Budget',
@@ -429,7 +431,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     }
 
     /** Menu.tsx behind the host's pill selector: arrows, Home and End move, Enter or Tab picks, Escape or Shift+Tab closes back to the pill. */
-    function Dropdown({ label, value, options, onChange }) {
+    function Dropdown({ label, value, options, onChange, disabled = false }) {
       const [place, setPlace] = React.useState(null)
       const trigger = React.useRef(null)
       const list = React.useRef(null)
@@ -476,7 +478,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const current = options.find((option) => option.id === value)
       return [
         h('button', {
-          key: 'pill', type: 'button', className: 'sensencajo-selector', ref: trigger,
+          key: 'pill', type: 'button', className: 'sensencajo-selector', ref: trigger, disabled,
           'aria-haspopup': 'menu', 'aria-expanded': String(isOpen), 'aria-label': `${label}: ${current?.label ?? ''}`, title: current?.title,
           onClick: (event) => (isOpen ? close(false) : open(event)),
         }, h('span', null, current?.label ?? ''), h(ChevronIcon)),
@@ -502,12 +504,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     }
 
     /** A model row: a dropdown over the live catalog with an inherit option, or a text field when the catalog is unavailable. */
-    function ModelField({ label, value, models, onChange, t }) {
+    /** With `effort`, an Effort select follows the model: Default, then that model's efforts (0020 rows 14, 15). */
+    function ModelField({ label, value, models, onChange, effort = false, t }) {
       if (models?.error !== undefined) {
         return h(Row, { title: label, hint: fill(t('catalogUnavailable'), { reason: models.error }) },
           h('input', {
             className: 'sensencajo-input', 'aria-label': label, value: value.model ? `${value.provider}/${value.model}` : '', placeholder: t('modelText'),
-            onChange: (event) => onChange(parseModelText(event.target.value)),
+            // No Effort select here: the stored effort goes along unchanged (0020 row 15).
+            onChange: (event) => onChange({ ...parseModelText(event.target.value), effort: value.effort }),
           }))
       }
       const listed = Array.isArray(models) ? models : []
@@ -515,7 +519,16 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const options = [{ id: '', label: t('inheritModel') }]
       if (current !== '' && !listed.some((m) => modelKey(m) === current)) options.push({ id: current, label: fill(t('notInList'), { value: `${value.provider} / ${value.model}` }) })
       for (const m of listed) options.push({ id: modelKey(m), label: `${m.provider} / ${m.model}` })
-      return h(Row, { title: label }, h(Dropdown, { label, value: current, options, onChange: (key) => onChange(parseModelKey(key)) }))
+      // A new model starts on its default effort.
+      const model = h(Row, { key: 'model', title: label }, h(Dropdown, { label, value: current, options, onChange: (key) => onChange({ ...parseModelKey(key), effort: '' }) }))
+      if (!effort) return model
+      const efforts = listed.find((m) => modelKey(m) === current)?.efforts ?? []
+      const chosen = value.effort ?? ''
+      const effortOptions = [{ id: '', label: t('effortDefault') }, ...efforts.map((id) => ({ id, label: id }))]
+      if (chosen !== '' && !efforts.includes(chosen)) effortOptions.push({ id: chosen, label: fill(t('notInList'), { value: chosen }) })
+      const effortLabel = fill(t('effortOf'), { label })
+      return [model, h(Row, { key: 'effort', title: effortLabel, hint: current === '' ? t('effortInherited') : undefined },
+        h(Dropdown, { label: effortLabel, value: chosen, options: effortOptions, disabled: current === '', onChange: (id) => onChange({ ...value, effort: id }) }))]
     }
 
     /** A preset dropdown, 'Default preset' first; `locked` (a hint) shows the value as text instead (0012 row 4). */
@@ -534,14 +547,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return h(Row, { title: label }, h(Dropdown, { label, value, options, onChange }))
     }
 
-    const sameModel = (a, b) => (a?.provider ?? '') === (b?.provider ?? '') && (a?.model ?? '') === (b?.model ?? '')
+    const sameModel = (a, b) => (a?.provider ?? '') === (b?.provider ?? '') && (a?.model ?? '') === (b?.model ?? '') && (a?.effort ?? '') === (b?.effort ?? '')
 
-    /** Only what the form changed; a changed model clears its reasoning effort, which the modal does not show. */
+    /** Only what the form changed; a model goes with its effort (0020 row 15). */
     function changesOf(project, form) {
       const changes = {}
-      if (!sameModel(form.threadModel, project.threadModel)) Object.assign(changes, { provider: form.threadModel.provider, model: form.threadModel.model, effort: '' })
+      if (!sameModel(form.threadModel, project.threadModel)) Object.assign(changes, { provider: form.threadModel.provider, model: form.threadModel.model, effort: form.threadModel.effort ?? '' })
       if (!sameModel(form.coordinatorModel, project.coordinatorModel)) {
-        Object.assign(changes, { coordinatorProvider: form.coordinatorModel.provider, coordinatorModel: form.coordinatorModel.model, coordinatorEffort: '' })
+        Object.assign(changes, { coordinatorProvider: form.coordinatorModel.provider, coordinatorModel: form.coordinatorModel.model, coordinatorEffort: form.coordinatorModel.effort ?? '' })
       }
       if (form.preset !== project.preset) changes.preset = form.preset
       if (form.coordinatorPreset !== (project.coordinatorPreset ?? '')) changes.coordinatorPreset = form.coordinatorPreset
@@ -819,8 +832,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
       return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, t },
         h(Group, { title: t('models') },
-          h(ModelField, { label: t('threadModel'), value: form.threadModel, models, onChange: (threadModel) => set({ threadModel }), t }),
-          h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, onChange: (coordinatorModel) => set({ coordinatorModel }), t })),
+          h(ModelField, { label: t('threadModel'), value: form.threadModel, models, effort: true, onChange: (threadModel) => set({ threadModel }), t }),
+          h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, effort: true, onChange: (coordinatorModel) => set({ coordinatorModel }), t })),
         h(Group, { title: t('projectGroup') },
           h(PresetField, { label: t('presetLabel'), value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
           h(PresetField, {
@@ -942,8 +955,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         loaded.error !== undefined && h('p', { className: 'sensencajo-failed', role: 'alert' }, fill(t('loadFailed'), { reason: loaded.error })),
         loaded.error === undefined && form === undefined && h('p', { className: 'sensencajo-hint' }, t('loading')),
         form !== undefined && h(Group, { title: t('defaults'), hint: t('defaultsHint') },
-          h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
-          h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
+          h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, effort: true, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
+          h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, effort: true, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
           h(PresetField, { label: t('presetLabel'), value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t }),
           h(PresetField, {
             label: t('coordinatorPresetLabel'), value: form.defaultCoordinatorPreset ?? '', presets,

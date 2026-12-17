@@ -228,11 +228,11 @@ export function apply(ctx, config) {
       dirs: canonical,
       repos: options.repos ? options.repos.split(',').filter(Boolean) : [],
       memory: options.memory ?? 'memory/MEMORY.md',
-      threadDefaults: { provider: thread.provider ?? '', model: thread.model ?? '', reasoningEffort: options.effort ?? '' },
+      threadDefaults: { provider: thread.provider ?? '', model: thread.model ?? '', reasoningEffort: options.effort ?? (thread === options ? '' : thread.effort ?? '') },
       preset: options.preset ?? defaults.defaultPreset,
       ...(coordinator.model === '' && defaults.defaultCoordinatorPreset === ''
         ? {}
-        : { coordinatorDefaults: { preset: defaults.defaultCoordinatorPreset, provider: coordinator.provider, model: coordinator.model, reasoningEffort: '' } }),
+        : { coordinatorDefaults: { preset: defaults.defaultCoordinatorPreset, provider: coordinator.provider, model: coordinator.model, reasoningEffort: coordinator.effort ?? '' } }),
       createdAt: now,
       updatedAt: now,
     }
@@ -245,7 +245,7 @@ export function apply(ctx, config) {
     }
   }
 
-  const NO_MODEL = { provider: '', model: '' }
+  const NO_MODEL = { provider: '', model: '', effort: '' }
 
   /** The values `project add` copies into a new project; empty strings mean inherit. */
   function globalDefaults() {
@@ -276,7 +276,8 @@ export function apply(ctx, config) {
     if (controller === undefined) throw new Error('no model catalog is available to check the ladder')
     const catalog = await controller.catalog()
     for (const [i, rung] of rungs.entries()) {
-      const first = rungs.findIndex((r) => r.provider === rung.provider && r.model === rung.model && r.effort === rung.effort)
+      // An empty effort is the model's declared default, so flash·'' repeats flash·high when high is that default (0020 row 13).
+      const first = rungs.findIndex((r) => onRung(catalog, r, { provider: rung.provider, model: rung.model, reasoningEffort: rung.effort }))
       if (first < i) throw new Error(`ladder rung ${i + 1} repeats rung ${first + 1}`)
       const reason = catalogRejects(catalog, { provider: rung.provider, model: rung.model, reasoningEffort: rung.effort })
       if (reason !== undefined) throw new Error(`ladder rung ${i + 1}: ${reason}`)
@@ -322,9 +323,13 @@ export function apply(ctx, config) {
         continue
       }
       if (key !== 'defaultThreadModel' && key !== 'defaultCoordinatorModel') throw new Error(`unknown change ${key}`)
-      if (typeof value?.provider !== 'string' || typeof value.model !== 'string') throw new Error(`${key} must be { provider, model }`)
-      const pair = value.model === '' ? NO_MODEL : { provider: value.provider, model: value.model }
-      if (pair.model !== '') await modelOptions(undefined, { ...pair, reasoningEffort: '' }, `the default ${key === 'defaultThreadModel' ? 'thread' : 'coordinator'} model`)
+      if (typeof value?.provider !== 'string' || typeof value.model !== 'string' || (value.effort !== undefined && typeof value.effort !== 'string')) {
+        throw new Error(`${key} must be { provider, model, effort? }`)
+      }
+      // DSH's default model carries its own effort (0020 row 14).
+      if (value.model === '' && value.effort) throw new Error(`${key}: an effort needs a model`)
+      const pair = value.model === '' ? NO_MODEL : { provider: value.provider, model: value.model, effort: value.effort ?? '' }
+      if (pair.model !== '') await modelOptions(undefined, { ...pair, reasoningEffort: pair.effort }, `the default ${key === 'defaultThreadModel' ? 'thread' : 'coordinator'} model`)
       next[key] = pair
     }
     if (store.data.defaults !== before) throw new Error('the defaults changed while this edit was checked; save again')
@@ -651,15 +656,19 @@ export function apply(ctx, config) {
     return found
   }
 
-  const onRung = (rung, selection) => rung.provider === selection.provider && rung.model === selection.model && rung.effort === (selection.reasoningEffort ?? '')
+  /** An effort, an empty one standing for the model's declared default when the catalog names one (0020 row 13). */
+  const effortOf = (catalog, provider, model, effort) => effort
+    || catalog?.groups.find((g) => g.id === provider)?.models.find((m) => m.id === model)?.reasoning?.defaultEffort || ''
+  const onRung = (catalog, rung, selection) => rung.provider === selection.provider && rung.model === selection.model
+    && effortOf(catalog, rung.provider, rung.model, rung.effort) === effortOf(catalog, selection.provider, selection.model, selection.reasoningEffort)
   const ranOn = (thread) => (thread.selection === undefined ? 'its model'
     : `${thread.selection.provider}/${thread.selection.model} · ${thread.selection.reasoningEffort || 'default'}`)
 
   /** The rung after the failed thread's, or the first that differs from what it ran on (0020 row 7). */
-  function nextRung(ladder, failed) {
+  function nextRung(catalog, ladder, failed) {
     if (ladder.length === 0) throw new Error('the escalation ladder is empty; name provider and model, or ask the owner to set it in Settings › Sensencajo')
     const at = failed.rung !== undefined ? failed.rung + 1
-      : ladder.findIndex((r) => failed.selection === undefined || !onRung(r, failed.selection))
+      : ladder.findIndex((r) => failed.selection === undefined || !onRung(catalog, r, failed.selection))
     const rung = ladder[at]
     if (at < 0 || rung === undefined) throw new Error(`no escalation rung after ${ranOn(failed)}; ask the owner`)
     return { provider: rung.provider, model: rung.model, reasoningEffort: rung.effort }
@@ -693,20 +702,24 @@ export function apply(ctx, config) {
     const source = failed?.dir ?? (dir === undefined ? project.dirs[0] : realpathSync(dir))
     if (!project.dirs.includes(source)) throw new Error(`${dir ?? source} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
     const ladder = store.data.defaults.ladder ?? []
+    // Read once, to name a default effort; without a catalog an empty effort stays empty.
+    const catalog = await ctx.get('modelController')?.catalog().catch(() => undefined)
     const wanted = provider ? { provider, model, reasoningEffort: effort ?? '' }
       : effort !== undefined ? { ...fixedModel(project.threadDefaults), reasoningEffort: effort }
-      : failed !== undefined ? nextRung(ladder, failed)
+      : failed !== undefined ? nextRung(catalog, ladder, failed)
       : project.threadDefaults
     // compose runs before the thread is reserved, so a refused routing leaves nothing behind (0009 row 7).
     // Only a routed value is refused under the router's name; the project's own values keep their wording.
     const { preset, ...composed } = await compose(project, wanted, routedPreset || project.preset, {
       ...(provider || effort || failed ? { modelBy: via } : {}), ...(routedPreset ? { presetBy: via } : {}),
     })
-    // What the thread starts on, kept for the panel and for escalation (0020 row 3).
+    // What the thread starts on, kept for the panel and for escalation (0020 row 3); its model's declared default for
+    // an empty effort (0020 row 13).
     const start = wanted.model === '' ? ctx.get('agentDefaultModel')?.currentSelection() : wanted
-    const selection = start === undefined ? undefined : { provider: start.provider, model: start.model, reasoningEffort: start.reasoningEffort ?? '' }
+    const selection = start === undefined ? undefined
+      : { provider: start.provider, model: start.model, reasoningEffort: effortOf(catalog, start.provider, start.model, start.reasoningEffort) }
     // The rung it starts on, wherever its model came from, so its own escalation climbs from there (0020 row 7).
-    const rung = selection === undefined ? -1 : ladder.findIndex((r) => onRung(r, selection))
+    const rung = selection === undefined ? -1 : ladder.findIndex((r) => onRung(catalog, r, selection))
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
@@ -763,7 +776,8 @@ export function apply(ctx, config) {
     await joinWorkspace(sessionId, home)
     handle.agent.followup(userMessage(failed === undefined ? task : `${task}\n\n${handoff(failed)}`, 'user'))
     const t = store.data.threads[sessionId]
-    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})`
+    // The model it got, so a coordinator that named none still knows (0020 row 12).
+    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}`
   }
 
   /** Projects whose skipped wake was already logged this host run. */
@@ -1556,13 +1570,16 @@ export function apply(ctx, config) {
   function panelState() {
     const label = (s) => (s?.model ? `${s.provider}/${s.model}${s.reasoningEffort ? ` · ${s.reasoningEffort}` : ''}` : undefined)
     /** What the registry and token meter say about one session right now; `stored` is its model while it is not loaded. */
+    // A live model on its default effort shows the stored selection, which names that default (0020 row 13).
+    const shownModel = (live, stored) => live !== undefined && !live.reasoningEffort && stored?.provider === live.provider && stored?.model === live.model
+      ? stored : live ?? stored
     const liveFields = (sessionId, stored) => {
       const agent = ctx.agents.get(sessionId)
       const pressure = agent === undefined ? undefined : ctx.get('tokenMeter')?.contextPressure(agent.session)
       return {
         state: agent?.status === 'running' ? 'working' : 'idle',
         live: agent !== undefined,
-        model: label(agent?.model.current() ?? stored),
+        model: label(shownModel(agent?.model.current(), stored)),
         // Before a session's first turn the meter has no counts yet.
         tokens: Number.isFinite(pressure?.pressureTokens) && Number.isFinite(pressure?.contextWindow)
           ? { used: pressure.pressureTokens, window: pressure.contextWindow } : undefined,
@@ -1601,8 +1618,8 @@ export function apply(ctx, config) {
       memory: p.memory,
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
-      threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model },
-      coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '' },
+      threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model, effort: p.threadDefaults.reasoningEffort ?? '' },
+      coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '', effort: p.coordinatorDefaults?.reasoningEffort ?? '' },
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
       coordinator: p.coordinatorSessionId === undefined ? undefined
         : { sessionId: p.coordinatorSessionId, usage: usageOf(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) },

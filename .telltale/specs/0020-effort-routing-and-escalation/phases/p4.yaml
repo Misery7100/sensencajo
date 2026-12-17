@@ -1,0 +1,124 @@
+# telltale: the log of phase 4 of spec 0020: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 20
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-17T02:32:08Z"
+  plan: |-
+    P4 of 0020, rows 12-15.
+    Files:
+    - index.js:
+      - spawnThread's reply appends ' on p/m · effort' from selection (row 12).
+      - spawnThread reads the catalog once. It resolves an empty starting effort to reasoning.defaultEffort, and compares rungs through that same resolution in nextRung and in the rung it records (row 13).
+      - setDefaults takes defaultThreadModel and defaultCoordinatorModel as { provider, model, effort? } and checks the triple. An effort with an inherited model is refused (row 14).
+      - addProject copies each default effort with its model (row 14).
+      - panelState's threadModel and coordinatorModel carry effort (row 15).
+    - client.js:
+      - ModelField gains an optional Effort select: Default plus the chosen model's efforts. It resets when the model changes and is disabled while inherited (Dropdown gains disabled).
+      - sameModel compares effort.
+      - The Settings defaults and the project modal use it, and changesOf posts effort and coordinatorEffort with their models (rows 14, 15).
+    - test: spawn reply, defaultEffort resolution and rung match, setDefaults and project add copying effort, both forms' Effort selects and posts.
+    Unsettled, decided in the build: (a) with no catalog the spawn stores '' and compares '' as is; (b) the Effort select's aria-label is '<model label> effort'; (c) a catalog-text fallback field (no catalog) shows no Effort select, and the stored effort is kept.
+- n: 2
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:35:40Z"
+  attempt: 1
+  claim: |-
+    Row 13 does not say what an empty effort becomes when the catalog cannot be read at spawn.
+  evidence: index.js:704
+  action: departed
+  proposal: |-
+    ASSUMED: A spawn reads the model catalog once; a thread whose starting effort is empty stores in selection.reasoningEffort the catalog's reasoning.defaultEffort for its provider and model when the catalog declares one, otherwise "" (also when the catalog is missing or fails, which does not refuse the spawn). When a selection is compared with a ladder rung, an empty effort on either side stands for that model's declared defaultEffort. This refines rows 3 and 7.
+  options:
+  - |-
+    refuse the spawn when the catalog fails: a thread on the default model needs no catalog today
+  lean: "store '' and go on"
+- n: 3
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:35:40Z"
+  attempt: 1
+  claim: |-
+    Rows 14 and 15 do not say how the Effort select is labelled, what it shows for a stored effort the catalog no longer lists, or what happens without a catalog.
+  evidence: client.js:508
+  action: departed
+  proposal: |-
+    ASSUMED: The project Settings modal and Settings › Sensencajo show, after each thread and coordinator model, an Effort select labelled "<model label> effort": "Default", then that model's catalog efforts, and a stored effort the catalog does not list as "<effort> (not in the list)". It is disabled, with the hint "Follows DSH's default model and its effort", while the model is the default; changing a model resets its effort to Default. Without a catalog the model is a text field and no Effort select shows, and the stored effort is kept. The modal posts effort and coordinatorEffort when model or effort changes, each with its model. Supersedes 0007 row 10.
+  options:
+  - |-
+    show the Effort select as a text field without a catalog: an effort typed blind is refused anyway
+  lean: no select without a catalog
+- n: 4
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:43:41Z"
+  attempt: 1
+  claim: |-
+    Row 4 checks rungs for repeats by their raw effort strings, so flash·'' and flash·high both save when high is flash's declared default, and an escalation from one lands on the same effort.
+  evidence: index.js:279
+  action: departed
+  proposal: |-
+    ASSUMED: setDefaults refuses a ladder rung that repeats an earlier one as "ladder rung <n> repeats rung <m>", comparing efforts as row 13 does: an empty effort stands for that model's declared reasoning.defaultEffort, so with high as flash's default, flash·'' and flash·high repeat.
+  options:
+  - "compare raw strings as before: two rungs can run the same effort"
+  lean: compare through the declared default
+- n: 5
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:43:41Z"
+  attempt: 1
+  claim: |-
+    Row 14 names no refusal for a badly shaped default model and does not say how an inherited default is stored.
+  evidence: index.js:327
+  action: departed
+  proposal: |-
+    ASSUMED: setDefaults refuses a default thread or coordinator model that is not { provider, model, effort? } with string values as "<key> must be { provider, model, effort? }"; an inherited default (empty model) is stored as { provider: "", model: "", effort: "" }.
+  options:
+  - "refuse a missing effort key: every client would have to send it"
+  lean: "effort optional, stored as \"\""
+- n: 6
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:43:41Z"
+  attempt: 1
+  claim: |-
+    The modal and Settings need each model's stored effort, which /sensencajo/state did not carry; the spec's contract list names no change to the panel state.
+  evidence: index.js:1621
+  action: departed
+  proposal: |-
+    ASSUMED: In /sensencajo/state each project's threadModel and coordinatorModel are { provider, model, effort }, effort "" for the model's default.
+  options:
+  - "a separate route for efforts: one more request per modal"
+  lean: carry effort in the state
+- n: 7
+  decision: 13
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:43:41Z"
+  attempt: 1
+  claim: |-
+    A loaded thread on its model's default effort reports an empty effort from DSH's live model, so its row would read p/m while loaded and p/m · <default> once unloaded.
+  evidence: index.js:1573
+  action: departed
+  proposal: |-
+    ASSUMED: A thread row's model label comes from the live agent's model, except that when the live model has the stored selection's provider and model and an empty effort, the label shows the stored selection, whose effort names the declared default.
+  options:
+  - |-
+    send the resolved default effort to DSH at spawn: pins the thread if the adapter's default later changes
+  lean: show the stored selection
+- n: 8
+  at: "2026-12-17T02:43:42Z"
+  note: |-
+    Review finding 9 held: 'project add effort=<e>' without a model pairs the effort with the copied default model, unchecked until the next spawn, as 0007 row 28 says. Not changed.
+- n: 9
+  at: "2026-12-17T02:43:42Z"
+  review: |-
+    11 findings: 5 fixed (fallback field keeps the stored effort, live label, ladder repeats through the default, inherited default shape, missing tests), 4 logged (p4#4-7), 3 already logged (p4#2, p4#3), 1 holds per 0007 row 28 (note)
