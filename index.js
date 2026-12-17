@@ -1015,10 +1015,23 @@ export function apply(ctx, config) {
     // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
     const status = reportStatus(summary)
     if (status === 'working' || (status === 'unknown' && runningChildren(sessionId) > 0)) return
-    const text = reportText({ sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check }, summary, cfg.wakeSummaryChars)
+    // The usage read is whole: the thread's and its subagents' folds, and any recount, even one begun meanwhile, are done (0006 row 10).
+    for (let seen = -1; seen !== generation;) {
+      seen = generation
+      const subagents = Object.entries(store.data.usageCursors).filter(([id, cursor]) => cursor.root === sessionId && id !== sessionId)
+      await Promise.all([catchUp(sessionId), recounting, ...subagents.map(([id]) => catching.get(id))])
+    }
+    if (turn <= (thread.lastReportedTurn ?? 0)) return
+    const text = reportText({
+      sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check,
+      usage: thread.unreported, prices: storedPrices(),
+    }, summary, cfg.wakeSummaryChars)
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
+    // What this report counted is spent: the next counts from where each of the thread's logs stands now.
+    delete thread.unreported
+    for (const cursor of Object.values(store.data.usageCursors)) if (cursor.root === sessionId) cursor.reported = cursor.seq
     thread.pendingReport = pending
     store.save()
     store.flush()
@@ -1147,12 +1160,16 @@ export function apply(ctx, config) {
     if (generation !== started) return
     const windows = windowsOf(storedPrices())
     const ledger = (owner[0][owner[1]] ??= {})
+    // A thread also keeps what its next report has yet to count: calls past where its last report left each log (0006 row 10).
+    const unreported = owner[1] === 'usage' ? (owner[0].unreported ??= {}) : undefined
     for (const event of fresh.sort((a, b) => a.seq - b.seq)) {
       if (event.type !== 'assistant/message' || event.data?.usage === undefined) continue
       const source = event.data.message?.source ?? {}
       const model = `${source.provider}/${source.model}`
       const hours = windows.get(model)
-      foldUsage(ledger, model, hours !== undefined && isPeak(event.time, hours) ? 'peak' : 'offPeak', event.data.usage)
+      const period = hours !== undefined && isPeak(event.time, hours) ? 'peak' : 'offPeak'
+      foldUsage(ledger, model, period, event.data.usage)
+      if (unreported !== undefined && event.seq > (cursor.reported ?? -1)) foldUsage(unreported, model, period, event.data.usage)
     }
     cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
     store.save()
@@ -1163,13 +1180,19 @@ export function apply(ctx, config) {
    * the generation move and drops what it read.
    */
   let generation = 0
+  /** The recount running now, or the last one done: a report waits for it (0006 row 10). */
+  let recounting = Promise.resolve()
   function recountUsage() {
     generation += 1
-    for (const thread of Object.values(store.data.threads)) delete thread.usage
+    for (const thread of Object.values(store.data.threads)) {
+      delete thread.usage
+      delete thread.unreported
+    }
     for (const project of Object.values(store.data.projects)) delete project.coordinatorUsage
     for (const cursor of Object.values(store.data.usageCursors)) cursor.seq = -1
     store.save()
-    return Object.keys(store.data.usageCursors).reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
+    recounting = Object.keys(store.data.usageCursors).reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
+    return recounting
   }
 
   ctx.on('session/event', (session, event) => {

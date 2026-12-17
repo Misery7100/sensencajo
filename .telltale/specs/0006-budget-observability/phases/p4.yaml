@@ -1,0 +1,53 @@
+# telltale: the log of phase 4 of spec 0006: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 6
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-17T00:35:01Z"
+  plan: |-
+    store.js: usageDelta(now, before) gives the per model and period differences, models with any change only; reportText appends, after the check verdict, 'Usage since the last report: <miss+write> uncached, <hit> cached, <out> out' plus ', $<cost to 4 decimals>' when report.usage carries a cost (row 10). index.js: wake first waits for the thread's own fold, any pending fold of its subagents, and a running recount; then the delta is the thread's ledger minus thread.reportedUsage (the ledger as of its last report), priced by usageCost; reportedUsage is stored with lastReportedTurn and flushed with it. recountUsage keeps its chain as 'recounting'. Tests: reportText with and without cost and no line when nothing was counted; a wake whose report carries the delta, the next report only what came after, a held turn's usage in the next report. Unsettled, deciding with log: the window is since the last report, not this turn, since 0015 row 10 holds working turns and their usage would reach no report (row 10 departs); uncached counts cache writes; cost to 4 decimals, since a turn often costs under a cent; no line when the delta is empty.
+- n: 2
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T00:35:01Z"
+  attempt: 1
+  claim: |-
+    0015 row 10 holds a turn that ends working, so a 'this turn' delta would leave the usage of every held turn out of every report.
+  evidence: index.js:1017
+  action: departed
+  proposal: |-
+    ASSUMED: Each report gains, after its check lines, 'Usage since the last report: <uncached> uncached, <hit> cached, <out> out' plus ', $<cost>' (four decimals) when every model in the delta is priced. The figures are the thread's ledger (its subagents' included) minus thread.reportedUsage, the ledger as of its previous report, stored and flushed with lastReportedTurn; uncached is miss plus cache write. Before reading, the report waits for the thread's own fold, any pending fold of its subagents, and a running recount (row 11). A report with nothing counted carries no usage line.
+  options:
+  - |-
+    this turn only (turn/start to turn/end): held turns' usage reaches no report
+  - "two decimals with <$0.01, as the panel: most reports would read <$0.01"
+  lean: since the last report, four decimals
+- n: 3
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T00:42:50Z"
+  attempt: 1
+  claim: |-
+    A snapshot of the ledger subtracted at the next report (p4#2) goes wrong after a recount: the snapshot keeps the old period split, so the cost counts every moved past call again.
+  evidence: index.js:1164
+  action: departed
+  proposal: |-
+    ASSUMED: Each report gains, after its check lines, "Usage since the last report: <uncached> uncached, <hit> cached, <out> out" plus ", $<cost>" to four decimals when every model counted is priced (row 8's formula); uncached is miss plus cache write. The figures are thread.unreported: every fold into a thread's ledger also folds into it each call whose seq is past its cursor's reported mark, so a held turn's usage, or one reported to no coordinator, reaches the next report sent. Sending a report deletes thread.unreported and sets each of the thread's cursors' reported to its seq, flushed with lastReportedTurn. Before reading, the report waits for the thread's own fold, any pending fold of its subagents, and any recount, one begun meanwhile included. A recount clears unreported with the ledgers and keeps the reported marks, so it refolds only what no report has counted. A report with nothing counted carries no usage line. A thread reported before this row counts only calls folded after it. This replaces p4#2.
+  options:
+  - |-
+    snapshot the ledger at each report and subtract (p4#2): a recount skews the cost
+  - |-
+    drop the snapshot at each recount: the next report counts the whole history
+  lean: unreported ledger with reported marks
+- n: 4
+  at: "2026-12-17T00:42:50Z"
+  note: |-
+    Review: 11 findings. Fixed: a recount skewed the next report (snapshot subtraction), now a separate unreported ledger with per-cursor reported marks (p4#3, replaces p4#2), tested by a call folded before a recount that moves a past call's bucket; a subagent's calls reaching a report is tested now. Mutation checks: dropping the reported marks, keeping unreported through a recount, or skipping the fold wait each fail a test. In the proposal: the window since the last report, uncached = miss + cache write, four decimals, no line when nothing counted, threads reported before P4 count from P4 on. Kept as built: a report waits for a running recount (about a minute at most); a reported turn's log is read twice at turn/end (the report's catch-up and the ledger's), one extra page read; store.json gains thread.unreported and cursor.reported. Spec prose: §8's risk 'Peak hours changed later do not reprice history' and §5.3's global field predate rows 5 and 11.
+- n: 5
+  at: "2026-12-17T00:42:50Z"
+  review: |-
+    11 findings: 2 fixed with tests (recount skew via an unreported ledger; subagent usage in a report), 1 logged (p4#3 replacing p4#2), 6 in that proposal or noted as kept (p4#4), 2 spec prose items for the author

@@ -382,7 +382,22 @@ export function reportText(report, summary, max) {
   // The done gate's verdict follows the summary (0016 row 6).
   const verdict = check?.status === 'failed' ? `\n\nCheck failed: ${check.command}\n${check.exit}\n${check.output}`
     : check?.status === 'not-run' ? `\n\nCheck not run: ${check.reason}` : ''
-  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${verdict}\n</thread-report>`
+  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
+}
+
+/** The report's usage line for a ledger delta, or '' when it counts nothing (0006 row 10). */
+function usageLine(delta, prices) {
+  let uncached = 0, hit = 0, out = 0
+  for (const periods of Object.values(delta ?? {})) {
+    for (const b of Object.values(periods)) {
+      uncached += b.miss + b.write
+      hit += b.hit
+      out += b.out
+    }
+  }
+  if (uncached + hit + out === 0) return ''
+  const { cost } = usageCost(prices, delta)
+  return `\nUsage since the last report: ${uncached} uncached, ${hit} cached, ${out} out${cost === undefined ? '' : `, $${cost.toFixed(4)}`}`
 }
 
 /** A summary cut to `max`, keeping its report block whole: the prose before the last Status line is what gives way. */

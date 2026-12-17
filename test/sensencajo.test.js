@@ -81,6 +81,12 @@ test('reportText: structured attributes, task, and a summary cut at the bound', 
   assert.match(long, /\n\[summary cut at \d+ characters\]\n\*\*Status/)
   // A block that alone fills the bound is cut like any summary.
   assert.match(reportText(report, `Status: done\n${'z'.repeat(300)}`, 50), /status="done"[^]*\nStatus: done\nz{37}\n\[summary cut at 50 characters\]\n<\/thread-report>$/)
+  // 0006 row 10: the usage line closes the report, cache writes count as uncached, a cost only when every model is priced.
+  const usage = { 'ds/pro': { offPeak: { miss: 90, hit: 900, write: 10, out: 10, calls: 1 } } }
+  const price = { provider: 'ds', model: 'pro', hit: 0, miss: 10, output: 50, hours: '', peakFactor: 1 }
+  assert.ok(reportText({ ...report, usage, prices: [price] }, 'ok', 10).endsWith('\nok\nUsage since the last report: 100 uncached, 900 cached, 10 out, $0.0015\n</thread-report>'))
+  assert.ok(reportText({ ...report, usage, prices: [] }, 'ok', 10).endsWith('\nok\nUsage since the last report: 100 uncached, 900 cached, 10 out\n</thread-report>'))
+  assert.ok(!reportText({ ...report, usage: {} }, 'ok', 10).includes('Usage'), 'nothing counted, no line')
 })
 
 test('reportStatus reads the last Status line, tolerating Markdown, else unknown', () => {
@@ -2408,17 +2414,27 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
   // What is on disk now; the store writes lazily, and flushes when it records a reported turn.
   const stored = () => { try { return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[thread] } catch { return {} } }
 
+  // The thread's model calls, as its log holds them (0006 row 10).
+  const spend = (seq, usage) => (log.get(thread) ?? log.set(thread, []).get(thread))
+    .push({ type: 'event', event: { type: 'assistant/message', seq, time: Date.UTC(2026, 11, 19), data: { message: { source: { provider: 'ds', model: 'pro' } }, usage } } })
+  const usageOf = (message) => /\nUsage since the last report: .*/.exec(message.content[0].text)?.[0].trim()
+
   // Held: the thread says it is working, or says nothing while its subagents run (0015 row 10).
+  spend(1, { inputTokens: 100, cacheReadTokens: 900, outputTokens: 10 })
   await turn(1, 'Delegated the search.\nStatus: working')
   running = 2
   await turn(2, 'Waiting on two subagents.')
   assert.equal(hub.followups.length, 0)
   assert.equal(stored().lastReportedTurn, undefined, 'a held turn is not marked reported')
   // Sent: a plain turn with no children, and a done turn even while children run.
+  spend(2, { inputTokens: 5, cacheWriteTokens: 5, outputTokens: 1 })
   await turn(3, 'Found it.\nStatus: done')
   running = 0
+  spend(3, { inputTokens: 1, outputTokens: 2 })
   await turn(4, 'Nothing else.')
   assert.deepEqual(hub.followups.map((m) => [m.id, /status="(\w+)"/.exec(m.content[0].text)[1]]), [[`sensencajo-report-${thread}-3`, 'done'], [`sensencajo-report-${thread}-4`, 'unknown']])
+  // The held turns' calls reach the next report; each report counts only what came after the one before.
+  assert.deepEqual(hub.followups.map(usageOf), ['Usage since the last report: 110 uncached, 900 cached, 11 out', 'Usage since the last report: 1 uncached, 0 cached, 2 out'])
   assert.equal(stored().lastReportedTurn, 4)
   ctx.dispose()
   assert.equal(stored().pendingReport, undefined, 'a delivered report is not left pending')
@@ -2867,6 +2883,7 @@ test('usage ledger: each call counted once per model and period, subagents into 
   const addresses = []
   let route
   const routes = {}
+  const reports = []
   // Only qw/max has a price line with hours: its calls split by them, every other model's are off-peak (0006 row 5).
   const qwen = { provider: 'qw', model: 'max', hit: 0, miss: 1, output: 1, hours: 'Mon-Fri 01:00-04:00', peakFactor: 2 }
   writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { prices: [qwen] },
@@ -2880,6 +2897,7 @@ test('usage ledger: each call counted once per model and period, subagents into 
     webServer: { register: (r) => { routes[r.path] = r; if (r.path === '/sensencajo/state') route = r; return () => {} } },
     agents: { get: () => undefined },
     sessionController: {
+      resolveAgent: async () => ({ agent: { followup: (m) => reports.push(/^Usage since the last report: .*$/m.exec(m.content[0].text)?.[0]) } }),
       // Two records a page, read backward from the end, so paging and the stop at the cursor are exercised.
       events: async ({ address, beforeSeq }) => {
         addresses.push(address)
@@ -2907,7 +2925,7 @@ test('usage ledger: each call counted once per model and period, subagents into 
   await ctx.listeners['subagent/end']({ id: 'kid' })
   await ctx.listeners['session/event']({ id: 'th' }, { type: 'turn/end', data: { turn: 1 } })
   await wait(20)
-  assert.deepEqual(addresses.at(-2), { kind: 'subagent', parentSessionId: 'th', childSessionId: 'kid', mode: 'unknown' })
+  assert.deepEqual(addresses.find((a) => a.kind === 'subagent'), { kind: 'subagent', parentSessionId: 'th', childSessionId: 'kid', mode: 'unknown' })
   const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
   const [project] = body.projects
   // th: 100 + 900 + 10 + 50 + 5 + kid 20 + 180 + 2 = 1267 tokens, 1080 of 1250 input cached.
@@ -2929,6 +2947,18 @@ test('usage ledger: each call counted once per model and period, subagents into 
   assert.equal(await post({ prices: [qwen, { ...pro, miss: 2 }] }), 200)
   await wait(50)
   assert.equal(addresses.length, readsBefore, 'a price change alone recounts nothing')
+
+  // Reports count what the thread's tree used since the one before (0006 row 10): the first carries the subagent's calls;
+  // after a recount moves a past call to another bucket, the next carries only the new call, priced.
+  assert.deepEqual(reports, ['Usage since the last report: 170 uncached, 1080 cached, 17 out'])
+  // The new call is folded before the recount, so the recount must not count it twice.
+  logs.th.push(call(4, sat, 'qw', 'max', { inputTokens: 7000, outputTokens: 3000 }))
+  await ctx.listeners['subagent/end']({ id: 'th' })
+  await wait(20)
+  assert.equal(await post({ prices: [{ ...qwen, hours: '' }, { ...pro, miss: 2 }] }), 200)
+  await ctx.listeners['session/event']({ id: 'th' }, { type: 'turn/end', data: { turn: 2 } })
+  await wait(50)
+  assert.equal(reports[1], 'Usage since the last report: 7000 uncached, 0 cached, 3000 out, $0.0100')
   assert.equal(project.threads.find((t) => t.sessionId === 'gone'), undefined)
   ctx.dispose()
   await wait(300)
@@ -2936,7 +2966,8 @@ test('usage ledger: each call counted once per model and period, subagents into 
   assert.equal(data.threads.th.usage['ds/flash'].offPeak.calls, 1, 'the subagent call is counted once, read again through its parent')
   assert.deepEqual(data.threads.th.usage['ds/pro'], { offPeak: { miss: 100, hit: 900, write: 0, out: 10, calls: 1 } }, 'the Saturday call stays off-peak')
   assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { peak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } } }, 'the Monday call is peak now')
-  assert.equal(data.threads.th.usage['qw/max'].peak.calls, 1)
+  assert.deepEqual(data.threads.th.usage['qw/max'], { offPeak: { miss: 7050, hit: 0, write: 0, out: 3005, calls: 2 } }, 'no hours now: both calls off-peak')
+  assert.equal(data.threads.th.unreported, undefined, 'a report spends what it counted')
 })
 
 test('peak hours parse the default grammar and refuse junk (0006 row 5)', () => {
