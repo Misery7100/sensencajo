@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
@@ -124,6 +124,20 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(await memoryTool.execute({ text: 'API and web\ndeploy together' }), /appended to the memory of shop/)
   assert.match(readFileSync(join(root, 'projects', 'shop', 'memory', 'MEMORY.md'), 'utf8'), /^- \d{4}-\d{2}-\d{2}: API and web deploy together\n$/)
   await assert.rejects(memoryTool.execute({ text: ' ' }), /non-empty/)
+  // With a topic: the first line also names the topic in MEMORY.md; the second touches only the topic file.
+  const memoryDir = join(root, 'projects', 'shop', 'memory')
+  assert.equal(await memoryTool.execute({ text: 'checkout uses Stripe', topic: 'payments' }),
+    `appended to memory topic payments of shop at ${join(memoryDir, 'payments.md')}; topic payments is new, so ${join(memoryDir, 'MEMORY.md')} now names it`)
+  assert.equal(await memoryTool.execute({ text: 'refunds go through support', topic: 'payments' }), `appended to memory topic payments of shop at ${join(memoryDir, 'payments.md')}`)
+  assert.match(readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8'), /^- \S+: API and web deploy together\n- \S+: topic payments: checkout uses Stripe\n$/)
+  assert.match(readFileSync(join(memoryDir, 'payments.md'), 'utf8'), /^- \S+: checkout uses Stripe\n- \S+: refunds go through support\n$/)
+  const indexBefore = readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8')
+  await assert.rejects(memoryTool.execute({ text: 'x', topic: 'rules' }), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/)
+  await assert.rejects(memoryTool.execute({ text: 'x', topic: '../MEMORY' }), /^Error: topic must be/)
+  await assert.rejects(memoryTool.execute({ text: 'x', topic: 'memory' }), /^Error: topic memory is the memory file itself; choose another name$/)
+  assert.equal(existsSync(join(memoryDir, 'rules.md')), false, 'a refused topic writes nothing')
+  assert.equal(readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8'), indexBefore, 'nor touches the index')
+  assert.match(await memoryTool.execute({ text: 'one more fact', topic: '' }), /^appended to the memory of shop at /, 'an empty topic is no topic')
 
   // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
   const tool = registered[0][1]

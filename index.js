@@ -500,20 +500,34 @@ export function apply(ctx, config) {
     return `memory of ${project.id} replaced at ${file}${cut}`
   }
 
-  /** Read and write in one synchronous step, so appends in this process never interleave. */
-  function appendMemory(project, text) {
-    const file = memoryPath(cfg.root, project)
-    let current = ''
+  /**
+   * Read and write in one synchronous step, so appends in this process never interleave. With topic, the line goes to
+   * <topic>.md beside MEMORY.md, and a new topic is first named in MEMORY.md (0011 row 6): index first, so a crash
+   * between the two leaves at worst a repeated index line, never a topic the index does not name.
+   */
+  function appendMemory(project, text, topic) {
+    const index = memoryPath(cfg.root, project)
+    const file = topic === undefined ? undefined : topicPath(index, topic)
+    const addLine = (file, line) => {
+      const current = readMemory(file)
+      const next = `${current ?? ''}${!current || current.endsWith('\n') ? '' : '\n'}${line}\n`
+      writeAtomic(file, next)
+      return next.trim().length
+    }
+    const over = (length) => length <= cfg.memoryMaxChars ? '' : `; the file is ${length} characters, past memoryMaxChars (${cfg.memoryMaxChars}): sessions receive its newest lines up to that length, and read the older ones with ${MEMORY_READ_TOOL}`
+    if (file === undefined) return `appended to the memory of ${project.id} at ${index}${over(addLine(index, datedLine(text)))}`
+    const named = readMemory(file)?.trim() ? '' : `; topic ${topic} is new, so ${index} now names it${over(addLine(index, datedLine(`topic ${topic}: ${text}`)))}`
+    addLine(file, datedLine(text))
+    return `appended to memory topic ${topic} of ${project.id} at ${file}${named}`
+  }
+
+  /** A memory file's text, or undefined when it does not exist. */
+  function readMemory(file) {
     try {
-      current = readFileSync(file, 'utf8')
+      return readFileSync(file, 'utf8')
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error
     }
-    const next = `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}${datedLine(text)}\n`
-    writeAtomic(file, next)
-    const length = next.trim().length
-    const over = length <= cfg.memoryMaxChars ? '' : `; the file is ${length} characters, past memoryMaxChars (${cfg.memoryMaxChars}): sessions receive its newest lines up to that length, and read the older ones with ${MEMORY_READ_TOOL}`
-    return `appended to the memory of ${project.id} at ${file}${over}`
   }
 
   /**
@@ -915,17 +929,20 @@ export function apply(ctx, config) {
   function memoryTool(project) {
     return {
       name: MEMORY_TOOL,
-      description: `Append one dated line to the memory of project ${project.name}, which every new session in the project receives. Record durable facts later threads need, such as decisions and conventions, not progress.`,
+      description: `Append one dated line to the memory of project ${project.name}. MEMORY.md, which every new session in the project receives, keeps one short line per durable fact later threads need, such as decisions and conventions, not progress. Put detail under a topic: the line goes to that topic's file, which sessions read on demand with ${MEMORY_READ_TOOL}, and the first line under a new topic also adds one line naming it to MEMORY.md.`,
       parameters: {
         type: 'object',
-        properties: { text: { type: 'string', description: 'The fact to record, as one line; line breaks become spaces.' } },
+        properties: {
+          text: { type: 'string', description: 'The fact to record, as one line; line breaks become spaces.' },
+          topic: { type: 'string', description: 'A topic name (1-40 lowercase letters, digits or hyphens, not rules); leave it out for MEMORY.md.' },
+        },
         required: ['text'],
         additionalProperties: false,
       },
       output: STRING_OUTPUT,
       async execute(args) {
         if (typeof args?.text !== 'string' || args.text.trim() === '') throw new Error('text must be a non-empty string')
-        return appendMemory(projectOf(project.id), args.text)
+        return appendMemory(projectOf(project.id), args.text, args.topic || undefined)
       },
     }
   }
@@ -943,9 +960,9 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args) {
         const current = projectOf(project.id)
-        const topic = args?.topic === undefined ? undefined : checkTopic(args.topic)
+        const topic = args?.topic || undefined
         const index = memoryPath(cfg.root, current)
-        const file = topic === undefined ? index : join(dirname(index), `${topic}.md`)
+        const file = topic === undefined ? index : topicPath(index, topic)
         let text
         try {
           text = await readFile(file, 'utf8')
@@ -959,10 +976,15 @@ export function apply(ctx, config) {
       },
     }
   }
+  /** A topic's file, <topic>.md beside MEMORY.md; checked before any file is touched, and never the index itself (0011 row 4). */
+  const topicPath = (index, topic) => {
+    if (`${checkTopic(topic)}.md` === basename(index).toLowerCase()) throw new Error(`topic ${topic} is the memory file itself; choose another name`)
+    return join(dirname(index), `${topic}.md`)
+  }
   /** The topic files beside MEMORY.md: the folder's other .md files whose names are topics. */
   const memoryTopics = (index) => {
     try {
-      return readdirSync(dirname(index)).filter((name) => name.endsWith('.md') && name !== basename(index)).map((name) => name.slice(0, -3))
+      return readdirSync(dirname(index)).filter((name) => name.endsWith('.md') && name.toLowerCase() !== basename(index).toLowerCase()).map((name) => name.slice(0, -3))
         .filter((name) => { try { return checkTopic(name) } catch { return false } }).sort()
     } catch (error) {
       if (error?.code === 'ENOENT') return []
@@ -1633,7 +1655,7 @@ export function apply(ctx, config) {
       case 'project-coordinator': return createCoordinator(agent, command)
       case 'project-edit': return (await editProject(command)).text
       case 'memory-set': return setMemory(projectOf(command.projectId), command.text)
-      case 'memory-append': return appendMemory(projectOf(command.projectId), command.text)
+      case 'memory-append': return appendMemory(projectOf(command.projectId), command.text, command.topic)
       case 'project-add': return (await addProject(command)).text
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)

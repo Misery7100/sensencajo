@@ -45,6 +45,8 @@ test('a session created inside a project dir receives its memory once', async ()
   assert.equal(await read.execute({ topic: 'api' }), '- the API is REST\n')
   assert.equal(await read.execute({ topic: 'db' }), 'no memory topic db; topics: api')
   await assert.rejects(read.execute({ topic: 'rules' }), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/)
+  await assert.rejects(read.execute({ topic: 'memory' }), /^Error: topic memory is the memory file itself; choose another name$/)
+  assert.match(await read.execute({ topic: '' }), /^- old one\n/, 'an empty topic is no topic')
   writeFileSync(join(memoryDir, 'db.md'), '\n')
   assert.equal(await read.execute({ topic: 'db' }), 'memory topic db is empty')
   // Sessions already running when sensencajo loads get the tool too (once the first instance's save is on disk).
@@ -276,6 +278,20 @@ test('project edit changes only named fields and refuses an unknown model; memor
   const [, message] = injected.findLast(([id]) => id === next)
   assert.match(message.content[0].text, /<project-memory project="DotPrime">\nUse tabs, not spaces\.\n<\/project-memory>/, 'the next thread receives the new memory')
   assert.equal((await run('memory set nope text')).kind, 'error')
+  // Topics through the slash command; the index's over-limit note follows the new index line.
+  const api = join(root, 'projects', 'dot', 'api.md')
+  assert.match((await run('memory append dot topic=api use v2')).text, /^appended to memory topic api of dot at .*api\.md; topic api is new, so .*notes\.md now names it$/)
+  assert.match((await run('memory append dot topic=api auth is bearer')).text, /api\.md$/)
+  assert.match(readFileSync(api, 'utf8'), /^- \S+: use v2\n- \S+: auth is bearer\n$/)
+  assert.match(readFileSync(file, 'utf8'), /^Use tabs, not spaces\.\n- \S+: topic api: use v2\n$/)
+  assert.match((await run('memory append dot topic=db the schema lives in db/schema.sql')).text,
+    /^appended to memory topic db of dot at .*db\.md; topic db is new, so .*notes\.md now names it; the file is \d+ characters, past memoryMaxChars \(60\)/)
+  const indexBefore = readFileSync(file, 'utf8')
+  assert.match((await run('memory append dot topic=notes x')).text, /topic notes is the memory file itself; choose another name$/, 'the index here is notes.md')
+  const badTopic = await run('memory append dot topic=Rules x')
+  assert.equal(badTopic.kind, 'error')
+  assert.match(badTopic.text, /topic must be 1-40 lowercase letters, digits or hyphens, and not rules/)
+  assert.equal(readFileSync(file, 'utf8'), indexBefore, 'a refused topic writes nothing')
 
   // A memory file that is a link stays a link; its target gets the text and keeps its mode.
   const target = join(tmp(), 'MEMORY.md')

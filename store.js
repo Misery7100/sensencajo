@@ -270,7 +270,8 @@ const USAGE = [
   '  /sensencajo project unarchive <projectId>',
   '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]',
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
-  '  /sensencajo memory set|append <projectId> <text>',
+  '  /sensencajo memory set <projectId> <text>',
+  '  /sensencajo memory append <projectId> [topic=<topic>] <text>',
   '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] <task>',
   '  /sensencajo thread resolve <sessionId>',
   '  /sensencajo thread archive <sessionId> [stop]',
@@ -286,9 +287,12 @@ export function parseCommand(rawInput) {
   // Memory text is taken from the raw input as written, so its line breaks survive.
   const memory = /^\s*memory\s+(set|append)(?:\s+(\S+))?(?:\s+([^]*))?$/.exec(String(rawInput))
   if (memory !== null) {
-    const [, verb, projectId, text = ''] = memory
+    const [, verb, projectId, rest = ''] = memory
+    // Only append files under a topic, named right after the project id (0011 row 6).
+    const filed = verb === 'append' ? /^topic=(\S*)(?:\s+([^]*))?$/.exec(rest) : null
+    const [topic, text] = filed === null ? [undefined, rest] : [filed[1], filed[2] ?? '']
     if (projectId === undefined || text.trim() === '') return { action: 'usage', error: `memory ${verb} needs a project id and text`, usage: USAGE }
-    return { action: `memory-${verb}`, projectId, text: text.trim() }
+    return { action: `memory-${verb}`, projectId, text: text.trim(), ...(topic === undefined ? {} : { topic }) }
   }
   const tokens = String(rawInput).trim().split(/\s+/).filter(Boolean)
   const usage = (error) => ({ action: 'usage', error, usage: USAGE })

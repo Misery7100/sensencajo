@@ -1,0 +1,66 @@
+# telltale: the log of phase 2 of spec 0011: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 11
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T13:01:17Z"
+  plan: |-
+    P2 of 0011, rows 1, 4, 6.
+    - store.js: parseCommand takes 'memory append <projectId> topic=<topic> <text>': topic= only as the word right after the project id, only for append; the topic itself is checked where it is written (row 4).
+    - index.js:
+      - appendMemory(project, text, topic) checks the topic with checkTopic before any file is touched, appends the dated line to <topic>.md beside MEMORY.md, and for a new topic first appends '- YYYY-MM-DD: topic <topic>: <text>' to MEMORY.md (row 6), all in one synchronous step as today.
+      - The append tool gains an optional topic; its description says detail goes under a topic and MEMORY.md keeps one line per fact (row 1).
+      - USAGE line shows [topic=<topic>].
+    - test: parser cases; first append to a topic adds one index line, the second does not; a bad or rules topic is refused before writing; the tool and the slash command both.
+    Unsettled, decided in the build:
+      (a) a topic is new when its file is missing or blank;
+      (b) MEMORY.md is written before the topic file, so a crash between leaves a duplicate index line at worst, never an unnamed topic;
+      (c) the reply for a topic append, and the index's over-limit note when the new index line passes memoryMaxChars;
+      (d) 'memory append p topic=x' with no text is the existing usage error;
+      (e) the coordinator protocol (0015 row 2) stays as written; the tool description carries the topic guidance.
+- n: 2
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:02:48Z"
+  attempt: 1
+  claim: |-
+    Row 6 does not say when a topic counts as new, which of the two files is written first, what the reply says, or where topic= goes in the slash command.
+  evidence: index.js:504-523
+  action: departed
+  proposal: |-
+    ASSUMED: With topic, sensencajo_memory_append and '/sensencajo memory append <projectId> topic=<topic> <text>' (topic= only as the word right after the project id; memory set takes none) append the dated line to <topic>.md next to MEMORY.md. A topic whose file is missing or blank is new: its first line also appends '- YYYY-MM-DD: topic <topic>: <text>' to MEMORY.md, written before the topic file, so a crash between them repeats an index line rather than leaving a topic unnamed; later lines touch only the topic file. The reply reads 'appended to memory topic <topic> of <id> at <file>', followed for a new topic by '; topic <topic> is new, so <MEMORY.md path> now names it' and, when that line takes MEMORY.md past memoryMaxChars, the over-limit note of 0003 row 7. Existing MEMORY.md files are the index as they stand; nothing is moved or rewritten.
+  options:
+  - |-
+    new only when the file is missing: a blank topic file would never be named in the index
+  - |-
+    topic file first: a crash between the writes leaves a topic the index never names
+  lean: "missing or blank counts as new; MEMORY.md written first"
+- n: 3
+  at: "2026-12-17T13:02:48Z"
+  note: |-
+    Deliberately not changed: the coordinator protocol's last line (0015 row 2), 'Record lasting decisions and conventions with sensencajo_memory_append, not progress.' The tool's own description now says MEMORY.md keeps one short line per fact and detail goes under a topic; the protocol stays as 0015 row 2 words it.
+- n: 4
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:06:27Z"
+  attempt: 1
+  claim: |-
+    Review: a topic named like the index file (topic memory beside MEMORY.md on a case-insensitive filesystem, or notes beside notes.md) resolved to the index itself, so an append wrote into the index as a topic; and an empty topic from a model was refused rather than read as none.
+  evidence: index.js:968-972
+  action: departed
+  proposal: |-
+    ASSUMED: A memory topic name matches [a-z0-9-]{1,40} and is not 'rules'; any other name is refused with 'topic must be 1-40 lowercase letters, digits or hyphens, and not rules', and a name whose <topic>.md is the memory file's own name, compared without case, with 'topic <topic> is the memory file itself; choose another name', both before any file is read or written. The tools read an empty or null topic as none; the slash command's bare 'topic=' is refused. The topic list leaves out the memory file, compared without case.
+  options:
+  - |-
+    refuse only an exact-case match: on macOS or Windows topic memory still writes into MEMORY.md
+  - |-
+    refuse an empty topic in the tools: a model filling every optional field gets an error for a plain append
+  lean: "case-insensitive refusal; empty topic is none"
+- n: 5
+  at: "2026-12-17T13:06:27Z"
+  review: |-
+    11 findings: 2 fixed (a topic naming the index file is refused, an empty topic from a tool is none; logged as p2#4), 1 fixed in tests (refusals leave MEMORY.md unchanged), 5 already logged (p2#2: new topic, write order, reply, slash grammar, set takes no topic), 3 hold as written (an existing-topic append carries no index note because the index is untouched; topics sit in the folder of the memory file, as rows 1 and 6 say; project edit memory= moves no file, topics included)

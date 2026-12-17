@@ -346,3 +346,23 @@ entries:
   claim: "0011 P1 names no model or provider id."
   evidence: "`node --test test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 42
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:06:32Z"
+  attempt: 1
+  claim: |-
+    0011 P2 (memory topics) touched index.js; it adds no session event type: topic lines go to files under the project's memory folder.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided
+- n: 43
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:06:32Z"
+  attempt: 1
+  claim: |-
+    0011 P2 touched index.js; no model or provider string was added: memory topics touch no model selection.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided

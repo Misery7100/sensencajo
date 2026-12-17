@@ -106,3 +106,13 @@ entries:
   claim: "0011 P1 deletes no worktree, branch or file; it reads memory files only."
   evidence: "`node --test test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 17
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:06:32Z"
+  attempt: 1
+  claim: |-
+    0011 P2 touched index.js; it removes no worktree or branch and runs no Git command.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided

@@ -281,3 +281,23 @@ entries:
   claim: "0011 P1 does not touch wake or the report path."
   evidence: "`node --test test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 34
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:06:32Z"
+  attempt: 1
+  claim: |-
+    0011 P2 touched index.js; no thread-to-thread path was added: topics are files only the append tool, on the coordinator, and the owner's command write.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided
+- n: 35
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:06:32Z"
+  attempt: 1
+  claim: |-
+    0011 P2 touched index.js; the wake path and lastReportedTurn are unchanged.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided
