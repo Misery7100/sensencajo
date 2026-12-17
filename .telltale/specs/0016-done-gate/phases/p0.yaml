@@ -92,3 +92,13 @@ entries:
     0011 P2 touched index.js; no tool sets or supplies a check command: the append tool's new topic argument names a memory file only.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 12
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:17:55Z"
+  attempt: 1
+  claim: |-
+    0011 P3 touched index.js; the edit route's new rules key writes rules.md only and sets no check command.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided

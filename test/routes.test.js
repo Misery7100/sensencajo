@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
@@ -114,6 +114,24 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.match((await post({ id: 'dot', changes: { dirs: [join(other, 'nope')] } }))[1].error, /not a directory/)
   assert.match((await post({ id: 'dot', changes: { dirs: [] } }))[1].error, /at least one dir/)
   assert.match((await post({ id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'nope', coordinatorEffort: '' } }))[1].error, /unknown model "nope"/)
+  // Standing rules (0011 row 5): a string, written only once every other check passed; empty removes them.
+  const rulesFile = join(root, 'projects', 'dot', 'rules.md')
+  assert.match((await post({ id: 'dot', changes: { rules: 7 } }))[1].error, /rules must be a string/)
+  assert.match((await post({ id: 'dot', changes: { rules: 'Never push.', preset: 'gone' } }))[1].error, /Unknown agent preset: gone/)
+  assert.equal(existsSync(rulesFile), false, 'a refused edit writes no rules')
+  const [ruleStatus, ruleBody] = await post({ id: 'dot', changes: { rules: 'Never push.' } })
+  assert.equal(ruleStatus, 200, ruleBody.error)
+  assert.match(ruleBody.text, /^project dot updated: rules; rules of dot saved at .*rules\.md$/)
+  assert.equal((await read('/sensencajo/state'))[1].projects[0].rules, 'Never push.', 'the modal reads them from the state')
+  assert.equal((await post({ id: 'dot', changes: { rules: '' } }))[0], 200)
+  assert.equal(existsSync(rulesFile), false)
+  // A rules write that fails leaves the rest of the edit unapplied.
+  const presetBefore = (await read('/sensencajo/state'))[1].projects[0].preset
+  mkdirSync(rulesFile)
+  assert.equal((await post({ id: 'dot', changes: { rules: 'x', preset: presetBefore === 'plan' ? 'implement' : 'plan' } }))[0], 400)
+  assert.equal((await read('/sensencajo/state'))[1].projects[0].preset, presetBefore)
+  rmSync(rulesFile, { recursive: true })
+  assert.equal((await read('/sensencajo/state'))[1].projects[0].rules, '')
   assert.deepEqual(selected, [], 'a refused model selects nothing')
   // A coordinator preset is set before the coordinator starts: DSH cannot change a running session's preset.
   assert.deepEqual(await post({ id: 'dot', changes: { coordinatorPreset: 'implement' } }), [400, { error: 'project dot already has a coordinator; its preset is set when it starts' }])

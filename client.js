@@ -94,6 +94,8 @@ window.__ModuleLoader__.load({
       coordinatorPresetLocked: 'The running coordinator keeps the preset it started with.',
       inheritPreset: 'Default preset',
       memoryPath: 'Memory file',
+      rulesLabel: 'Standing rules',
+      rulesHint: 'Every new session in this project receives these before its memory. Only you write them; leave empty for none.',
       projectFolder: 'Project folder',
       projectFolderHint: 'Its DSH workspace holds the project\'s coordinator and threads.',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
@@ -559,6 +561,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       if (form.preset !== project.preset) changes.preset = form.preset
       if (form.coordinatorPreset !== (project.coordinatorPreset ?? '')) changes.coordinatorPreset = form.coordinatorPreset
       if (form.memory.trim() !== project.memory) changes.memory = form.memory.trim()
+      if (form.rules.trim() !== (project.rules ?? '')) changes.rules = form.rules.trim()
       if (form.dirs.join('\n') !== project.dirs.join('\n')) changes.dirs = form.dirs
       // Only the checks that changed, of folders the save keeps (0016 row 7).
       const checks = Object.fromEntries(Object.entries(form.checks ?? {}).map(([dir, command]) => [dir, command.trim()])
@@ -801,7 +804,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const { models, presets } = useChoices()
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
-        memory: project.memory, dirs: project.dirs, checks: project.checks ?? {},
+        memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
       }))
       const [state, save] = useSave('/sensencajo/project')
@@ -844,6 +847,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', null, project.home)),
           h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
+        h(Group, { title: t('rulesLabel'), hint: t('rulesHint') },
+          h('textarea', { className: 'sensencajo-input', rows: 6, 'aria-label': t('rulesLabel'), value: form.rules, onChange: (event) => set({ rules: event.target.value }) })),
         h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }),
         h(Group, { title: t('budgetLabel'), hint: t('budgetHint') },
           [['daily', 'budgetDaily'], ['weekly', 'budgetWeekly']].map(([period, label]) => h(Row, { key: period, title: t(label) },

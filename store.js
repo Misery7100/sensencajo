@@ -272,6 +272,7 @@ const USAGE = [
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo memory set <projectId> <text>',
   '  /sensencajo memory append <projectId> [topic=<topic>] <text>',
+  '  /sensencajo rules set <projectId> [<text>]',
   '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] <task>',
   '  /sensencajo thread resolve <sessionId>',
   '  /sensencajo thread archive <sessionId> [stop]',
@@ -293,6 +294,13 @@ export function parseCommand(rawInput) {
     const [topic, text] = filed === null ? [undefined, rest] : [filed[1], filed[2] ?? '']
     if (projectId === undefined || text.trim() === '') return { action: 'usage', error: `memory ${verb} needs a project id and text`, usage: USAGE }
     return { action: `memory-${verb}`, projectId, text: text.trim(), ...(topic === undefined ? {} : { topic }) }
+  }
+  // Rules text likewise; no text removes the rules (0011 row 7).
+  const rules = /^\s*rules\s+set(?:\s+(\S+))?(?:\s+([^]*))?$/.exec(String(rawInput))
+  if (rules !== null) {
+    const [, projectId, text = ''] = rules
+    if (projectId === undefined) return { action: 'usage', error: 'rules set needs a project id', usage: USAGE }
+    return { action: 'rules-set', projectId, text: text.trim() }
   }
   const tokens = String(rawInput).trim().split(/\s+/).filter(Boolean)
   const usage = (error) => ({ action: 'usage', error, usage: USAGE })
@@ -382,9 +390,9 @@ function cut(text, max, what) {
   return text.length > max ? `${text.slice(0, max)}\n[${what} cut at ${max} characters]` : text
 }
 
-/** Memory text cut at `max` characters with the marker injection and memory set share. */
-export function cutMemory(text, max) {
-  return text.length > max ? `${text.slice(0, max)}\n\n[memory cut at ${max} characters]` : text
+/** Memory or rules text cut at `max` characters with the marker injection and memory set share. */
+export function cutMemory(text, max, what = 'memory') {
+  return text.length > max ? `${text.slice(0, max)}\n\n[${what} cut at ${max} characters]` : text
 }
 
 /**

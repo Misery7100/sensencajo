@@ -80,6 +80,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [], checks: { '/r': 'npm test', '/s': 'make' },
     budget: { daily: 5, weekly: 3 }, spend: { today: { cost: 4.5, unpriced: ['q/x'] }, week: { cost: 4.5, unpriced: ['q/x'] } },
+    rules: 'Never push.',
   }
   const posted = []
   let warning = 'the running coordinator keeps its model: gone'
@@ -192,6 +193,11 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     budgetInput('budgetWeekly').props.onChange({ target: { value: '' } })
     tree = runtime.render(Page, { t })
     assert.equal(budgetInput('budgetDaily').props.type, undefined, 'a text field: the browser never blanks a typo')
+    // Standing rules (0011 row 5): a prefilled multi-line field, sent trimmed when changed.
+    const rulesField = () => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === 'rulesLabel')
+    assert.equal(rulesField().props.value, 'Never push.')
+    rulesField().props.onChange({ target: { value: 'Never push.\nRun tests first.\n' } })
+    tree = runtime.render(Page, { t })
     // Checks: one prefilled input per folder; an edit to /r is dropped with the folder, a padded edit to /s is trimmed.
     const checkInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `checksLabel: ${dir}`)
     assert.deepEqual([checkInput('/r').props.value, checkInput('/s').props.value], ['npm test', 'make'])
@@ -203,7 +209,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null } } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, rules: 'Never push.\nRun tests first.' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')

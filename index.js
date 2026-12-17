@@ -1,10 +1,10 @@
 /** Host half of sensencajo: project registry, memory injection and write-back, worktree threads, and per-project coordinators. */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
@@ -19,11 +19,12 @@ try {
   ({ installModelSelection } = await import('@deepseek-ai/dsh-agent'))
 } catch {}
 
-const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000, maxOpenThreads: 5, checkTimeoutMs: 600000, checkRetries: 2 }
+const DEFAULTS = { root: join(homedir(), '.dsh', 'sensencajo'), memoryMaxChars: 8000, rulesMaxChars: 8000, refreshMs: 5000, wakeSummaryChars: 2000, maxOpenThreads: 5, checkTimeoutMs: 600000, checkRetries: 2 }
 
 export const Config = z?.object({
   root: z.string().default(DEFAULTS.root).description('Directory holding store.json and per-project memory files.'),
   memoryMaxChars: z.natural().default(DEFAULTS.memoryMaxChars).description('Longest project memory injected into a session, in characters; longer files are cut.'),
+  rulesMaxChars: z.natural().default(DEFAULTS.rulesMaxChars).description('Longest project standing rules injected into a session, in characters; longer files are cut.'),
   refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, in milliseconds.'),
   wakeSummaryChars: z.natural().default(DEFAULTS.wakeSummaryChars).description('Longest thread result, and longest task, a coordinator receives in one report, in characters; longer text is cut.'),
   maxOpenThreads: z.natural().default(DEFAULTS.maxOpenThreads).description('Most open threads one project may have; a spawn past it is refused. 1 to 8.'),
@@ -152,17 +153,36 @@ export function apply(ctx, config) {
     return `<project-memory project="${project.name}">\n${text}\n</project-memory>`
   }
 
-  // Memory goes in once per fresh context; a resumed session already holds it in its log.
+  /** A project's standing rules file, which only the owner writes (0011 row 5). */
+  const rulesPath = (project) => join(projectHome(cfg.root, project), 'rules.md')
+  /** The memory tools append to the memory file, so it is never the rules file. */
+  const checkMemoryPath = (project, memory) => {
+    if (resolve(memoryPath(cfg.root, { ...project, memory })) === resolve(rulesPath(project))) throw new Error('memory path cannot be the standing rules file')
+  }
+  /** The rules as written, trimmed; '' when there are none. */
+  const readRules = (project) => readMemory(rulesPath(project))?.trim() ?? ''
+
+  // Rules, then memory, once per fresh context, in one message so their order holds (0011 row 7); a resumed session
+  // already holds them in its log.
   ctx.on('agent/created', async ({ agent, source }) => {
     if (!MEMORY_SOURCES.has(source)) return
     const project = projectForCwd(store.data.projects, cwdOf(agent.session), homeOf)
     if (project === undefined) return
+    // Each read fails alone: unreadable rules still let the memory in, and the other way round.
+    const blocks = []
     try {
-      const text = await memoryText(project)
-      if (text !== undefined) agent.inject(userMessage(text, 'sensencajo-memory'))
+      const rules = readRules(project)
+      if (rules) blocks.push(`<project-rules project="${project.name}">\n${cutMemory(rules, cfg.rulesMaxChars, 'rules')}\n</project-rules>`)
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: rules of ${project.id} not injected into ${agent.id}: ${error?.message ?? error}`)
+    }
+    try {
+      const memory = await memoryText(project)
+      if (memory !== undefined) blocks.push(memory)
     } catch (error) {
       ctx.logger?.warn?.(`sensencajo: memory of ${project.id} not injected into ${agent.id}: ${error?.message ?? error}`)
     }
+    if (blocks.length > 0) agent.inject(userMessage(blocks.join('\n\n'), 'sensencajo-memory'))
   })
 
   /**
@@ -214,6 +234,7 @@ export function apply(ctx, config) {
     if (id === '') throw new Error(`project name "${name}" has no letters or digits`)
     if (store.data.projects[id] !== undefined) throw new Error(`project ${id} already exists`)
     const canonical = checkedDirs(dirs)
+    if (options.memory !== undefined) checkMemoryPath({ id }, options.memory)
     // Made before the project is stored: a home that cannot exist fails the add and leaves nothing behind.
     const home = await ensureHome({ id })
     // Checked again after the await: a concurrent add of the same name may have stored it meanwhile.
@@ -394,6 +415,7 @@ export function apply(ctx, config) {
     if (project === undefined) throw new Error(`unknown project ${id}`)
     if (options.name === '') throw new Error('name cannot be empty')
     if (options.memory === '') throw new Error('memory path cannot be empty')
+    if (options.memory !== undefined) checkMemoryPath(project, options.memory)
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
     const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
     const budget = options.budget === undefined ? undefined : nextBudget(project, options.budget)
@@ -413,6 +435,8 @@ export function apply(ctx, config) {
     if (options.coordinatorPreset !== undefined && project.coordinatorSessionId !== undefined) {
       throw new Error(`project ${id} already has a coordinator; its preset is set when it starts`)
     }
+    // Last of the checks and first of the writes: a refused edit writes no rules.
+    const rulesNote = options.rules === undefined ? undefined : setRules(project, options.rules)
     if (thread !== undefined) project.threadDefaults = thread
     if (coordinator !== undefined) project.coordinatorDefaults = { preset: coordinatorBefore?.preset ?? '', ...coordinator }
     if (options.coordinatorPreset !== undefined) {
@@ -434,6 +458,7 @@ export function apply(ctx, config) {
     store.save()
     const notes = [`project ${id} updated: ${Object.keys(options).join(', ')}`]
     if (options.memory !== undefined) notes.push(`memory is now read from ${memoryPath(cfg.root, project)}, and no file was moved`)
+    if (rulesNote !== undefined) notes.push(rulesNote)
     let warning
     if (coordinator !== undefined && project.coordinatorSessionId !== undefined) {
       const selected = await selectCoordinatorModel(project, coordinator)
@@ -519,6 +544,19 @@ export function apply(ctx, config) {
     const named = readMemory(file)?.trim() ? '' : `; topic ${topic} is new, so ${index} now names it${over(addLine(index, datedLine(`topic ${topic}: ${text}`)))}`
     addLine(file, datedLine(text))
     return `appended to memory topic ${topic} of ${project.id} at ${file}${named}`
+  }
+
+  /** Write the owner's standing rules, or remove them with an empty text (0011 rows 5, 7). */
+  function setRules(project, text) {
+    const file = rulesPath(project)
+    if (text.trim() === '') {
+      rmSync(file, { force: true })
+      return `rules of ${project.id} removed`
+    }
+    writeAtomic(file, `${text.trim()}\n`)
+    const length = text.trim().length
+    const over = length <= cfg.rulesMaxChars ? '' : `; the file is ${length} characters, past rulesMaxChars (${cfg.rulesMaxChars}): sessions receive its first ${cfg.rulesMaxChars}`
+    return `rules of ${project.id} saved at ${file}${over}`
   }
 
   /** A memory file's text, or undefined when it does not exist. */
@@ -1656,6 +1694,7 @@ export function apply(ctx, config) {
       case 'project-edit': return (await editProject(command)).text
       case 'memory-set': return setMemory(projectOf(command.projectId), command.text)
       case 'memory-append': return appendMemory(projectOf(command.projectId), command.text, command.topic)
+      case 'rules-set': return setRules(projectOf(command.projectId), command.text)
       case 'project-add': return (await addProject(command)).text
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)
@@ -1716,6 +1755,8 @@ export function apply(ctx, config) {
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
+      // ponytail: read on every poll, a few KB per project; a per-project route if that ever shows.
+      rules: (() => { try { return readRules(p) } catch { return '' } })(),
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model, effort: p.threadDefaults.reasoningEffort ?? '' },
@@ -1762,7 +1803,7 @@ export function apply(ctx, config) {
     memory: 'string', preset: 'string', dirs: 'array',
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
-    checks: 'object', budget: 'budget',
+    checks: 'object', budget: 'budget', rules: 'string',
   }
 
   /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
@@ -1905,7 +1946,7 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
       description: 'Manage sensencajo projects, coordinators and project memory, and spawn, resolve and archive worktree threads',
-      input: { hint: 'project add|list|edit|rm|archive|unarchive|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>' },
+      input: { hint: 'project add|list|edit|rm|archive|unarchive|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>, rules set <projectId> <text>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }

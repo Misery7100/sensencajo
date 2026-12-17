@@ -1,0 +1,98 @@
+# telltale: the log of phase 3 of spec 0011: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 11
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-17T13:10:00Z"
+  plan: |-
+    P3 of 0011, rows 5 and 7.
+    - store.js: cutMemory takes the noun for its marker ('[rules cut at <max> characters]'); parseCommand takes 'rules set <projectId> [<text>]' (no text deletes); USAGE line.
+    - index.js:
+      - rulesMaxChars config, default 8000.
+      - rulesText(project) reads <root>/projects/<id>/rules.md and cuts it.
+      - The agent/created memory injection puts <project-rules> before <project-memory> (row 7).
+      - setRules(project, text) writes or deletes the file, for the slash command and the edit route ('rules', a string).
+      - GET /sensencajo/state carries each project's rules text for the modal.
+    - client.js: a 'Standing rules' textarea in the project Settings modal; changesOf sends rules when changed (row 5).
+    - test: parser; injection order and cut; rules set and delete; the edit route; the modal field.
+    Unsettled, decided in the build:
+      (a) rules and memory go in one injected message, rules first, so the order cannot split;
+      (b) rules set writes the text whole and warns past rulesMaxChars, rather than cutting the file as memory set does;
+      (c) the modal reads rules from the state route, read from disk on each poll;
+      (d) the edit route writes rules after every check passes and before the store changes, so a refused edit writes no rules;
+      (e) replies 'rules of <id> saved at <file>' and 'rules of <id> removed'.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:12:27Z"
+  attempt: 1
+  claim: |-
+    Row 7 does not say whether rules and memory go in one message or two, whether rules set cuts the file as memory set does, or what its replies read.
+  evidence: index.js:156-171
+  action: departed
+  proposal: |-
+    ASSUMED: rules.md is injected at the same moments as memory (startup, clear, compact), before it and in the same injected message, as <project-rules project="<name>">…</project-rules>, then a blank line, then <project-memory>; the rules are trimmed and cut at rulesMaxChars (config, default 8000) with '[rules cut at <max> characters]'. '/sensencajo rules set <projectId> [<text>]' writes the trimmed text whole and replies 'rules of <id> saved at <file>', adding '; the file is <n> characters, past rulesMaxChars (<max>): sessions receive its first <max>' when longer; no text removes the file, replying 'rules of <id> removed' whether or not it existed. No agent tool writes it.
+  options:
+  - "two injected messages: their order rests on DSH keeping inject order"
+  - |-
+    cut the file at rulesMaxChars on write, as memory set does: rules the owner wrote are lost past the limit
+  lean: "one message, rules first; write whole and warn"
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:12:27Z"
+  attempt: 1
+  claim: |-
+    Row 5 names the Settings modal but not how it reads the rules or where the edit route writes them among its other changes.
+  evidence: index.js:1749
+  action: departed
+  proposal: |-
+    ASSUMED: A project's standing rules live in <root>/projects/<id>/rules.md. GET /sensencajo/state gives each project's rules text, trimmed, '' when there is none or it cannot be read, and the Settings modal shows it in a multi-line 'Standing rules' field, sending 'rules' (the trimmed text) only when it changed. POST /sensencajo/project takes rules as a string and writes it after every other check of the edit has passed and before any stored change, so a refused edit writes no rules and a failed rules write applies nothing; its reply adds the rules reply. No agent tool writes rules.md.
+  options:
+  - |-
+    a separate route the modal calls on open: one more request and a loading state, no file read per poll
+  lean: rules in the state route
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:17:50Z"
+  attempt: 1
+  claim: |-
+    Review: a memory path set to rules.md let sensencajo_memory_append write the owner's rules and injected the file twice; and one failed read of rules or memory dropped both from injection.
+  evidence: index.js:158-161
+  action: departed
+  proposal: |-
+    ASSUMED: project add and project edit refuse a memory path that resolves to the project's rules.md with 'memory path cannot be the standing rules file', so no memory tool writes rules.md. At injection rules and memory are read apart: a failed read of one is logged ('rules of <id> not injected into <session>' or 'memory of <id> …') and the other is injected alone.
+  options:
+  - |-
+    leave the memory path unchecked: the append tool can then write the rules
+  lean: "refuse the path; read apart"
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T13:17:50Z"
+  attempt: 1
+  claim: |-
+    Review: rules.md sits in the project's home folder, the coordinator's working folder, so the coordinator's own DSH file tools can write it; row 5's 'no agent tool writes it' holds only for sensencajo's tools, as append-only memory already does for MEMORY.md.
+  evidence: index.js:157
+  action: departed
+  proposal: |-
+    ASSUMED: 'No agent tool writes rules.md' means no sensencajo tool; DSH's own file tools on the coordinator can reach it, as they can reach MEMORY.md, and sensencajo does not guard either file.
+  options:
+  - |-
+    a protocol line telling the coordinator never to edit rules.md or the memory files by hand: guidance only, no guard
+  - |-
+    move rules.md out of the home folder: the coordinator's file tools reach absolute paths anyway
+  - |-
+    deny writes to those paths through a DSH tool hook: needs a hook DSH may not offer; a spike first
+  lean: "keep as is; a protocol line if the owner wants guidance"
+- n: 6
+  at: "2026-12-17T13:17:50Z"
+  review: |-
+    13 findings: 2 fixed (memory path refused when it is rules.md; rules and memory read apart; logged as p3#4), 1 fixed in tests (rules alone, unreadable rules, the path refusal on add and edit), 1 logged for the owner (p3#5: the coordinator's DSH file tools can reach rules.md), 6 already logged (p3#2, p3#3), 3 hold as written (an unreadable rules.md shows empty, as p3#3 says; project rm keeps rules.md as it keeps every file, 0010 row 7; removing a linked rules.md removes the link and keeps its target)

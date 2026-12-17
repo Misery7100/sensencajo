@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
 import { apply } from '../index.js'
@@ -215,13 +215,14 @@ test('project edit changes only named fields and refuses an unknown model; memor
         await ctx.listeners['agent/created']({ agent, source: 'startup' })
         return { agent, dispose: async () => {} }
       },
+      get: () => undefined,
     },
     worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
     agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm1' }) },
     modelController: { catalog: async () => catalog },
     agentPresets: { resolve: async (id) => ({ id: id ?? 'default' }), mount: async () => {} },
   })
-  apply(ctx, { root, memoryMaxChars: 60 })
+  apply(ctx, { root, memoryMaxChars: 60, rulesMaxChars: 30, maxOpenThreads: 8 })
   const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
   assert.equal((await run(`project add Dot ${repo} preset=implement repos=o/r`)).kind, 'success')
   const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
@@ -292,6 +293,39 @@ test('project edit changes only named fields and refuses an unknown model; memor
   assert.equal(badTopic.kind, 'error')
   assert.match(badTopic.text, /topic must be 1-40 lowercase letters, digits or hyphens, and not rules/)
   assert.equal(readFileSync(file, 'utf8'), indexBefore, 'a refused topic writes nothing')
+
+  // Standing rules (0011 rows 5, 7): only the owner's command writes them; a fresh session gets them first, cut at rulesMaxChars.
+  const rules = join(root, 'projects', 'dot', 'rules.md')
+  assert.equal((await run('rules set dot  Never push.\nRun tests first. ')).text, `rules of dot saved at ${rules}`)
+  assert.equal(readFileSync(rules, 'utf8'), 'Never push.\nRun tests first.\n')
+  const ruled = (await run('thread dot obey the rules')).text.split(' ')[1]
+  const [, ruledMessage] = injected.findLast(([id]) => id === ruled)
+  assert.match(ruledMessage.content[0].text, /^<project-rules project="DotPrime">\nNever push\.\nRun tests first\.\n<\/project-rules>\n\n<project-memory project="DotPrime">\n/)
+  assert.match((await run(`rules set dot ${'r'.repeat(40)}`)).text, /past rulesMaxChars \(30\): sessions receive its first 30$/)
+  const long = (await run('thread dot long rules')).text.split(' ')[1]
+  assert.match(injected.findLast(([id]) => id === long)[1].content[0].text, new RegExp(`\\n${'r'.repeat(30)}\\n\\n\\[rules cut at 30 characters\\]\\n</project-rules>`))
+  assert.equal((await run('rules set dot')).text, 'rules of dot removed')
+  assert.equal(existsSync(rules), false)
+  assert.equal((await run('rules set dot')).text, 'rules of dot removed', 'removing nothing is fine')
+  const plain = (await run('thread dot no rules')).text.split(' ')[1]
+  assert.match(injected.findLast(([id]) => id === plain)[1].content[0].text, /^<project-memory /)
+  assert.match((await run('rules set nope x')).text, /unknown project nope/)
+  assert.match((await run('memory append dot topic=rules x')).text, /not rules/, 'no memory topic reaches rules.md')
+  // Rules alone, with no memory; unreadable rules still let the memory in; the memory path is never the rules file.
+  await run('rules set dot Never push.')
+  await run('project edit dot memory=none.md')
+  const alone = (await run('thread dot rules alone')).text.split(' ')[1]
+  assert.match(injected.findLast(([id]) => id === alone)[1].content[0].text, /^<project-rules project="DotPrime">\nNever push\.\n<\/project-rules>$/)
+  await run('rules set dot')
+  await run('project edit dot memory=notes.md')
+  mkdirSync(rules)
+  for (const id of [ruled, long, plain]) assert.equal((await run(`thread resolve ${id}`)).kind, 'success', 'frees slots under the cap')
+  const unreadable = (await run('thread dot unreadable rules')).text.split(' ')[1]
+  assert.match(injected.findLast(([id]) => id === unreadable)[1].content[0].text, /^<project-memory /)
+  rmSync(rules, { recursive: true })
+  assert.match((await run('project edit dot memory=rules.md')).text, /memory path cannot be the standing rules file$/)
+  assert.match((await run(`project edit dot memory=${rules}`)).text, /memory path cannot be the standing rules file$/)
+  assert.match((await run(`project add Dot2 ${repo} memory=rules.md`)).text, /memory path cannot be the standing rules file$/)
 
   // A memory file that is a link stays a link; its target gets the text and keeps its mode.
   const target = join(tmp(), 'MEMORY.md')

@@ -366,3 +366,32 @@ entries:
     0011 P2 touched index.js; no model or provider string was added: memory topics touch no model selection.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 44
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:12:42Z"
+  attempt: 1
+  claim: |-
+    0011 P3 added the Standing rules textarea to the Settings modal in client.js: plain h('textarea') through the injected React, no import, JSX, bundler or Harness Client package; the client test loads client.js as one lazy factory.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided
+- n: 45
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:17:55Z"
+  attempt: 1
+  claim: |-
+    0011 P3 (standing rules) touched index.js; it adds no session event type: rules live in rules.md in the project folder.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided
+- n: 46
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:17:55Z"
+  attempt: 1
+  claim: "0011 P3 touched index.js; no model or provider string was added."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
+  action: decided
