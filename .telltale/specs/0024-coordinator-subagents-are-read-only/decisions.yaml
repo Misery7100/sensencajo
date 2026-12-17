@@ -7,21 +7,45 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    threadRootOf becomes subagentRootOf(agent): the same walk over session.header.parentSession while origin is 'subagent', returning { kind: 'thread', id } at the first recorded thread or { kind: 'coordinator', id } at the first project's coordinatorSessionId, whichever it meets first, otherwise undefined. equip's third case uses it; a thread's subagent keeps THREAD_DENIED_TOOLS.
+    threadRootOf becomes subagentRootOf(agent): the same walk over session.header.parentSession while origin is 'subagent', returning { kind: 'thread', id } at the first recorded thread or { kind: 'coordinator', id } at the first project's coordinatorSessionId, whichever it meets first, otherwise undefined. equip's third case uses it; a thread's subagent keeps THREAD_DENIED_TOOLS. At start, sensencajo equips every live agent DSH lists (ctx.agents.list), so subagents of coordinators and threads that outlive a reload are restricted again; the sweep over stored coordinator and thread ids stays for a host without agents.list.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T21:24:22Z"
+    field: text
+    was: |-
+      threadRootOf becomes subagentRootOf(agent): the same walk over session.header.parentSession while origin is 'subagent', returning { kind: 'thread', id } at the first recorded thread or { kind: 'coordinator', id } at the first project's coordinatorSessionId, whichever it meets first, otherwise undefined. equip's third case uses it; a thread's subagent keeps THREAD_DENIED_TOOLS.
+    why: |-
+      The owner kept the built sweep: subagents that outlive a reload are restricted again.
+    from: p1#4
 - id: 2
   grade: ASSUMED
   text: |-
-    A coordinator's subagent is restricted with tools.restrict({ deny: SUBAGENT_DENIED_TOOLS }), one frozen constant in index.js: write, edit, apply_patch, str_replace_editor, session_send_message, send_message, interrupt_agent, project_thread_start, project_thread_message, project_memory_write, im_send, im_reply, im_send_file, subagent, subagent_fork, workflow, ralph, plugin_manager, plugin_market, schedule_create, schedule_edit, job_kill, enter_worktree, exit_worktree, change_host, rtk_run, codegraph_sync.
+    A coordinator's subagent is restricted with tools.restrict({ deny: SUBAGENT_DENIED_TOOLS }), one frozen constant in index.js: write, edit, apply_patch, str_replace_editor, session_send_message, send_message, interrupt_agent, project_thread_start, project_thread_message, project_memory_write, im_send, im_reply, im_send_file, subagent, subagent_fork, workflow, ralph, plugin_manager, plugin_market, schedule_create, schedule_edit, job_kill, enter_worktree, exit_worktree, change_host, rtk_run, codegraph_sync, dsh_daemon_install, dsh_daemon_reinstall, dsh_daemon_restart, dsh_daemon_start, dsh_daemon_stop, dsh_daemon_uninstall, dsh_daemon_update, summon_expert, summon_experts, mcp__github__actions_run_trigger, mcp__github__add_comment_to_pending_review, mcp__github__add_issue_comment, mcp__github__add_reply_to_pull_request_comment, mcp__github__create_branch, mcp__github__create_or_update_file, mcp__github__create_pull_request, mcp__github__create_repository, mcp__github__delete_file, mcp__github__fork_repository, mcp__github__issue_write, mcp__github__merge_pull_request, mcp__github__pull_request_review_write, mcp__github__push_files, mcp__github__sub_issue_write, mcp__github__update_issue_comment, mcp__github__update_issue_status, mcp__github__update_pull_request, mcp__github__update_pull_request_branch.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T21:24:22Z"
+    field: text
+    was: |-
+      A coordinator's subagent is restricted with tools.restrict({ deny: SUBAGENT_DENIED_TOOLS }), one frozen constant in index.js: write, edit, apply_patch, str_replace_editor, session_send_message, send_message, interrupt_agent, project_thread_start, project_thread_message, project_memory_write, im_send, im_reply, im_send_file, subagent, subagent_fork, workflow, ralph, plugin_manager, plugin_market, schedule_create, schedule_edit, job_kill, enter_worktree, exit_worktree, change_host, rtk_run, codegraph_sync.
+    why: |-
+      The owner's live check found 28 more tools that change the host, delegate or write to GitHub; the owner chose to deny them by name.
+    from: p0#2
 - id: 3
   grade: ASSUMED
   text: |-
-    When it equips a coordinator's subagent, sensencajo appends agent.session.append('sandbox/mode', { mode: 'read-only' }) unless ctx.get('sandboxPolicy').overrideOf(agent.session) is already 'read-only'. With no sandboxPolicy service nothing is appended and it warns 'sensencajo: subagent <id> of a coordinator has no read-only sandbox: DSH has no sandbox policy'; the deny still applies.
+    When it equips a coordinator's subagent, sensencajo first restricts it with SUBAGENT_DENIED_TOOLS, then appends agent.session.append('sandbox/mode', { mode: 'read-only' }) unless ctx.get('sandboxPolicy').overrideOf(agent.session) is already 'read-only'. A sandbox that cannot be set only warns 'sensencajo: subagent <id> of a coordinator has no read-only sandbox: <reason>', the reason 'DSH has no sandbox policy' with no sandboxPolicy service, 'its session takes no events' for a session without append, or the error's message; the deny still applies.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T21:24:22Z"
+    field: text
+    was: |-
+      When it equips a coordinator's subagent, sensencajo appends agent.session.append('sandbox/mode', { mode: 'read-only' }) unless ctx.get('sandboxPolicy').overrideOf(agent.session) is already 'read-only'. With no sandboxPolicy service nothing is appended and it warns 'sensencajo: subagent <id> of a coordinator has no read-only sandbox: DSH has no sandbox policy'; the deny still applies.
+    why: |-
+      The owner kept the built order: the deny first, and a sandbox that cannot be set only warns with its reason.
+    from: p1#3
 - id: 4
   grade: ASSUMED
   text: |-
@@ -32,3 +56,8 @@ decisions:
   grade: ASSUMED
   text: |-
     sensencajo ships no presets, pins no subagent model, and limits no network for a coordinator's subagents; the coordinator itself and threads' subagents are restricted as before.
+declined:
+- from: p1#2
+  at: "2026-12-17T21:24:22Z"
+  why: |-
+    Replaced by p1#3, which row 3 now states: a distinct reason per case instead of the same warning.

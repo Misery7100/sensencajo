@@ -1,6 +1,6 @@
 # Spec 0024 — Coordinator subagents are read-only
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-18 and checked live by the owner: a coordinator's subagents are denied 55 tools that write files, reach other sessions, delegate, change the host or write to GitHub, and run in DSH's read-only sandbox, so their bash cannot write; subagents that outlive a reload are restricted again.
 - **Scope:** Makes the subagents a coordinator spawns (scouts, reviewers) read-only
   when DSH creates them. sensencajo hides the tools that write files, reach other
   sessions, delegate, schedule or change the host, and puts the subagent's session in
