@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import { apply } from '../index.js'
 import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
 
@@ -127,7 +127,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
   assert.doesNotMatch(sections[0][1].text(), /stop and ask rather than guess/)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
-  for (const rule of [/spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
+  for (const rule of [/\n- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts\.\n/, /spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
     // 0019 row 9: right after the close rule.
     /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
@@ -1231,4 +1231,150 @@ test('scope: a done report names the files a thread changed outside its scope, t
   assert.match(failed, /^<thread-report [^>]*status="done" criteria="1\/1" dir=/)
   assert.match(warned.at(-1), /^sensencajo: scope of session-\S+ not checked: /)
   ctx.dispose()
+})
+
+test('queued starts: a cheap spawn waits for its model\'s lowest price, starts on its own, survives a restart, and can be cancelled (0025 P1)', async () => {
+  const at = (text) => Date.parse(`${text}Z`)
+  mock.timers.enable({ apis: ['Date', 'setInterval'], now: at('2026-12-21T03:00') })
+  try {
+    const root = tmp()
+    const repo = realpathSync(tmp())
+    let command
+    const routes = {}
+    const live = new Map()
+    const tools = []
+    let failCreate
+    const newAgent = (sessionId) => {
+      const agent = {
+        id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined, select: () => {} },
+        followup(m) { this.followups.push(m) },
+        ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+      }
+      live.set(sessionId, agent)
+      return agent
+    }
+    const services = {
+      commands: { register: (def) => { command = def; return () => {} } },
+      webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+      agents: {
+        create: async (options) => {
+          const agent = newAgent(options.sessionId)
+          await options.setup?.({}, agent)
+          await ctx.listeners['agent/created']({ agent, source: 'startup' })
+          return { agent, dispose: async () => {} }
+        },
+        get: (id) => live.get(id),
+      },
+      sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+      tools: {},
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm', reasoningEffort: '' }) },
+      worktrees: {
+        create: async (_a, { name }) => {
+          if (failCreate) throw new Error(failCreate)
+          return { path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repo }
+        },
+      },
+    }
+    let ctx = fakeCtx(services)
+    apply(ctx, { root })
+    const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+    const post = async (path, body) => {
+      const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+      const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+      await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+      return res.body
+    }
+    assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+    assert.equal((await run('project coordinator dot')).kind, 'success')
+    const hubId = [...live.keys()][0]
+    const price = { hit: 0.003, miss: 0.15, output: 0.6 }
+    assert.equal((await post('/sensencajo/defaults', { changes: { prices: [{ provider: 'p', model: 'm', ...price, hours: 'Mon-Fri 01:00-04:00, 06:00-10:00', peakFactor: 2 }] } })).ok, true)
+    const spawn = tools.find(([id, t]) => id === hubId && t.name === 'sensencajo_spawn_thread')[1]
+    const queued = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).queued ?? {}
+    const give = (fields) => spawn.execute({ dir: repo, task: 'sweep deps', criteria: CRITERIA, ...fields }, { agent: live.get(hubId) })
+
+    // Row 2: start is now or cheap; an escalation starts now. Row 3: what does not depend on time is checked at once.
+    await assert.rejects(give({ start: 'later' }), /^Error: start must be now or cheap$/)
+    await assert.rejects(give({ start: 'cheap', escalates: 'sensencajo/dot-9' }), /^Error: an escalation starts now$/)
+    const other = realpathSync(tmp())
+    await assert.rejects(give({ start: 'cheap', dir: other }), new RegExp(`^Error: ${other} is not a dir of project dot`))
+
+    // Monday 03:00 is inside the ×2 hours: the spawn waits for 04:00, and no session exists yet.
+    const sessions = live.size
+    const reply = await give({ start: 'cheap' })
+    assert.match(reply, /^queued queued-[0-9a-f]{8}: starts at 2026-12-21 04:00 UTC, when p\/m costs 1× \(Mon-Fri 01:00-04:00, 06:00-10:00\); now 2×$/)
+    const first = reply.split(' ')[1].slice(0, -1)
+    assert.equal(live.size, sessions)
+    await wait(300)
+    assert.deepEqual(Object.keys(queued()), [first])
+    assert.equal(queued()[first].by, 'tool')
+
+    // The close tool cancels a queued start (row 6).
+    const second = (await give({ start: 'cheap', task: 'second' })).split(' ')[1].slice(0, -1)
+    const close = tools.find(([id, t]) => id === hubId && t.name === 'sensencajo_close_thread')[1]
+    assert.equal(await close.execute({ thread: second, action: 'archive' }), `queued ${second} cancelled; it never started`)
+
+    // Row 5: the minute check starts it at 04:00, as the coordinator's child.
+    mock.timers.tick(59 * 60000)
+    for (let i = 0; i < 5; i++) await wait(0)
+    assert.equal(live.size, sessions, 'not before its time')
+    mock.timers.tick(60000)
+    for (let i = 0; i < 20; i++) await wait(0)
+    assert.equal(live.size, sessions + 1)
+    await wait(300)
+    const record = Object.values(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads).find((t) => t.task === 'sweep deps')
+    assert.equal(record.branch, 'sensencajo/dot-1')
+    assert.deepEqual(queued(), {})
+
+    // Inside the cheap period a cheap spawn starts at once; so does the owner's command.
+    assert.match(await give({ start: 'cheap', task: 'at once' }), /started on sensencajo\/dot-2/)
+    assert.match((await run('thread dot start=cheap by hand')).text, /started on sensencajo\/dot-3/)
+
+    // A contract error is refused at queue time, as at once.
+    await assert.rejects(spawn.execute({ dir: repo, task: 'no criteria', start: 'cheap' }, { agent: live.get(hubId) }), /^Error: criteria must list 1 to 30 items$/)
+
+    // Queued at 06:30 and kept across a restart. DSH is down when it falls due at 10:00; a boot whose services are not
+    // mounted yet keeps it (0025 p1#6); the first check of a full boot starts it. A start that fails is dropped and the
+    // coordinator told.
+    mock.timers.tick(at('2026-12-21T06:30') - Date.now())
+    const third = (await run('thread dot start=cheap third task')).text.split(' ')[1].slice(0, -1)
+    await wait(300)
+    assert.equal(queued()[third].by, 'command')
+    ctx.dispose()
+    ctx = fakeCtx(services)
+    apply(ctx, { root })
+    for (let i = 0; i < 5; i++) await wait(0)
+    assert.deepEqual(Object.keys(queued()), [third])
+    ctx.dispose()
+    mock.timers.tick(at('2026-12-21T10:30') - Date.now())
+    for (const missing of ['worktrees', 'sessionController', 'agentDefaultModel']) {
+      ctx = fakeCtx({ ...services, [missing]: undefined })
+      apply(ctx, { root })
+      for (let i = 0; i < 20; i++) await wait(0)
+      await wait(300)
+      assert.deepEqual(Object.keys(queued()), [third], `kept while ${missing} is not mounted`)
+      ctx.dispose()
+    }
+    failCreate = 'disk full'
+    ctx = fakeCtx(services)
+    apply(ctx, { root })
+    for (let i = 0; i < 20; i++) await wait(0)
+    await wait(300)
+    assert.deepEqual(queued(), {})
+    const told = live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-queued')
+    assert.deepEqual(told.map((m) => m.content[0].text), [`queued ${third} did not start: disk full. Its task: third task`])
+    failCreate = undefined
+
+    // Removing the project drops what it queued (row 6).
+    mock.timers.tick(at('2026-12-22T03:00') - Date.now())
+    await run('thread dot start=cheap never runs')
+    await wait(300)
+    assert.equal(Object.keys(queued()).length, 1)
+    await run('project rm dot')
+    await wait(300)
+    assert.deepEqual(queued(), {})
+    ctx.dispose()
+  } finally {
+    mock.timers.reset()
+  }
 })

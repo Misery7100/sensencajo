@@ -39,6 +39,8 @@ export function openStore(root) {
       format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {}, usageCursors: parsed.usageCursors ?? {},
       // The one-time spend recount is done (0019 row 1).
       ...(parsed.spendCounted === true ? { spendCounted: true } : {}),
+      // Starts waiting for their model's cheapest period, kept across restarts (0025 row 4).
+      ...(parsed.queued && typeof parsed.queued === 'object' ? { queued: parsed.queued } : {}),
     }
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
@@ -99,6 +101,29 @@ export function isPeak(time, peak) {
   const date = new Date(time)
   const minute = date.getUTCHours() * 60 + date.getUTCMinutes()
   return peak.days.has(date.getUTCDay()) && peak.ranges.some(([start, end]) => (start < end ? minute >= start && minute < end : minute >= start || minute < end))
+}
+
+/** The factor a price pays at `time`: its peakFactor inside its hours, 1 outside them or without hours. */
+export function priceFactor(price, time) {
+  const hours = price?.hours ? parsePeakHours(price.hours) : undefined
+  return hours !== undefined && isPeak(time, hours) ? price.peakFactor : 1
+}
+
+/**
+ * The first minute from `now` on at which `price` pays its lowest factor (0025 row 1): `now` when every minute costs
+ * the same (no price, no hours, peakFactor 1) or when `now` is already in the cheapest period; otherwise the start of
+ * the next such minute, walking at most 8 days, and `now` when none comes within them.
+ */
+export function cheapestStart(price, now) {
+  const hours = price?.hours ? parsePeakHours(price.hours) : undefined
+  if (hours === undefined || price.peakFactor === 1) return now
+  const cheap = (time) => isPeak(time, hours) === price.peakFactor < 1
+  if (cheap(now)) return now
+  // ponytail: a minute-by-minute walk, 11,520 steps at most; fine for a check run once a minute per queued entry.
+  for (let time = Math.floor(now / 60000) * 60000 + 60000; time <= now + 8 * 86400000; time += 60000) {
+    if (cheap(time)) return time
+  }
+  return now
 }
 
 const tokenCount = (n) => (Number.isFinite(n) && n > 0 ? n : 0)
@@ -273,7 +298,7 @@ const USAGE = [
   '  /sensencajo memory set <projectId> <text>',
   '  /sensencajo memory append <projectId> [topic=<topic>] <text>',
   '  /sensencajo rules set <projectId> [<text>]',
-  '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] <task>',
+  '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] [start=cheap] <task>',
   '  /sensencajo thread resolve <sessionId>',
   '  /sensencajo thread archive <sessionId> [stop]',
 ].join('\n')
@@ -351,10 +376,10 @@ export function parseCommand(rawInput) {
     return { action: 'thread-archive', sessionId, stop: flag === 'stop' }
   }
   if (group === 'thread' && verb !== undefined) {
-    // Leading dir=, preset=, provider=, model=, effort= and escalates= tokens, in any order; the rest is the task.
+    // Leading dir=, preset=, provider=, model=, effort=, escalates= and start= tokens, in any order; the rest is the task.
     const routing = {}
     let args = rest
-    while (/^(dir|preset|provider|model|effort|escalates)=/.test(args[0] ?? '')) {
+    while (/^(dir|preset|provider|model|effort|escalates|start)=/.test(args[0] ?? '')) {
       const at = args[0].indexOf('=')
       routing[args[0].slice(0, at)] = args[0].slice(at + 1)
       args = args.slice(1)
@@ -363,7 +388,7 @@ export function parseCommand(rawInput) {
     const task = args.join(' ')
     if (task === '') return usage('thread needs a task')
     // An empty value is unset, dir= included: an empty dir would resolve to the host's working directory.
-    return { action: 'thread', projectId: verb, dir: routing.dir || undefined, task, preset: routing.preset || undefined, provider: routing.provider || undefined, model: routing.model || undefined, effort: routing.effort || undefined, escalates: routing.escalates || undefined }
+    return { action: 'thread', projectId: verb, dir: routing.dir || undefined, task, preset: routing.preset || undefined, provider: routing.provider || undefined, model: routing.model || undefined, effort: routing.effort || undefined, escalates: routing.escalates || undefined, start: routing.start || undefined }
   }
   return usage(tokens.length === 0 ? undefined : `unknown command: ${tokens.slice(0, 2).join(' ')}`)
 }

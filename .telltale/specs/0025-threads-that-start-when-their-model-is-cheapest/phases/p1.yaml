@@ -1,0 +1,120 @@
+# telltale: the log of phase 1 of spec 0025: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 25
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T21:36:23Z"
+  plan: |-
+    Files:
+    - store.js: cheapestStart(price, now) (row 1); the slash parser takes start= with the other leading tokens, and the usage line names it (row 2).
+    - index.js: spawnThread gains dryRun, which runs every check except the cap and budget and returns the selection before anything is reserved (row 3); startThread(caller, args, start, by) decides now or queue and writes store.data.queued (rows 2-4); the spawn tool's start parameter and the slash command go through it; a minute timer and a first pass at start run the queue (row 5); the close tool takes a queued id, and removing or archiving a project drops its entries (row 6); the protocol line (row 7).
+    - test/store.test.js, test/coordinator.test.js.
+    LOCKED rows touched: 0001 row 2 (no event type: the queue lives in store.json), 0001 row 7 (no model strings: prices are the owner's), 0002 rows 1-2 (no thread wake: a failed start uses tellCoordinator), 0016 row 1 (no shell). Close-outs owed.
+    Unsettled, decided when built: the queued id's form; the caller a command-queued spawn starts with; the owner's HTTP spawn route keeps starting now.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T21:36:31Z"
+  attempt: 1
+  claim: |-
+    A counter 'queued-<n>' needs another store key or reuses numbers after a cancel, so an old 'did not start' message could name a new entry.
+  evidence: store.js:66
+  action: departed
+  proposal: |-
+    ASSUMED: a queued id is 'queued-' followed by the first 8 hex digits of a random UUID; store.data.queued holds nothing else.
+  options:
+  - "queued-<n> with a counter kept in store.json: one more key"
+  - "queued-<n> as 1 + the highest live n: numbers reused after a cancel"
+  lean: random 8 hex digits
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T21:36:31Z"
+  attempt: 1
+  claim: |-
+    Row 5 starts every queued entry with the live coordinator as caller, but an entry the owner queued with the slash command was not the coordinator's spawn, and the spawn tool itself uses { id: coordinatorSessionId } rather than a live agent.
+  evidence: index.js:1159
+  action: departed
+  proposal: |-
+    ASSUMED: a queued entry starts with caller { id: <the project's coordinatorSessionId> } when by is 'tool', and with no caller (no parentSession) when by is 'command'.
+  options:
+  - |-
+    the live coordinator for both: an owner's command would become the coordinator's child
+  lean: by decides the caller
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T21:36:31Z"
+  attempt: 1
+  claim: |-
+    The owner's HTTP spawn route (POST from the panel, index.js:2317) also spawns threads, and the spec names only the tool and the slash command.
+  evidence: index.js:2317
+  action: decided
+  proposal: |-
+    ASSUMED: the panel's HTTP spawn route takes no start and always starts at once; queueing is the tool's and the slash command's.
+  options:
+  - "accept start on the route too: a field the panel does not send yet"
+  lean: route starts now
+- n: 5
+  at: "2026-12-17T21:41:51Z"
+  note: |-
+    openStore copied only the keys it knew, so a restart dropped store.data.queued; it now keeps queued (store.js), found by the restart test. Archiving a project drops its queued entries as removing does, but only removal is under test.
+- n: 6
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T21:47:13Z"
+  attempt: 1
+  claim: |-
+    At DSH boot the first queue check runs before the worktree, session-controller and default-model services are mounted, so the re-check threw or found no model, and every queued start was dropped or started outside its window.
+  evidence: index.js:1604-1614
+  action: departed
+  proposal: |-
+    ASSUMED: a queue pass does nothing until ctx.worktrees and ctx.sessionController exist, and skips an entry whose model cannot be resolved yet (no agentDefaultModel for a project that follows DSH's default); such entries wait for a later minute.
+  options:
+  - "run the first check only after a fixed delay: still races a slow boot"
+  lean: wait for the services
+- n: 7
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T21:47:13Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say what happens when re-checking an entry throws (a dir dropped from the project, a model the catalog now refuses).
+  evidence: index.js:952-957
+  action: departed
+  proposal: |-
+    ASSUMED: a queued entry whose re-check throws, once the services exist, is treated as due: it is removed and spawned at once, so the spawn's own error reaches the coordinator now rather than at its window.
+  options:
+  - "keep it until its window and fail then: the owner learns hours later"
+  lean: fail now and tell the coordinator
+- n: 8
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T21:47:13Z"
+  attempt: 1
+  claim: |-
+    Row 4 keeps args 'as given', but the queue needs them as the spawn uses them: the task trimmed, empty fields dropped, the checked contract, and which route spawned (via), which decides the budget check at start.
+  evidence: index.js:1218-1222
+  action: departed
+  proposal: |-
+    ASSUMED: store.data.queued[id].args holds the spawn's arguments after the tool's or command's own checks: projectId, the trimmed task, the non-empty routing fields, the checked contract, and via ('sensencajo_spawn_thread' for the tool, absent for the command).
+  options:
+  - |-
+    the raw tool arguments: every check would run again at start, and a contract error would surface at night
+  lean: checked arguments
+- n: 9
+  at: "2026-12-17T21:47:41Z"
+  note: |-
+    Review findings kept as built: an empty start is unset and means now, like every other empty spawn field (0009 row 9); the tool schema lists start as an enum, as the close tool does for action; one queue pass runs at a time and spawns due entries one after another; a cheap spawn runs a dry spawn first, so for it dir, preset and model errors come before a cap error; a queued command start that later runs over a budget gets no budget warning, since 0019 checks budgets only for the spawn tool; archiving drops queued entries after its DSH calls, so a start due in that window can still begin; a failed start's message is lost, as a budget alert is, when the coordinator cannot be resolved. The archive drop is still only covered by removal's test.
+- n: 10
+  at: "2026-12-17T21:47:41Z"
+  review: |-
+    16 findings: 2 fixed (boot: a pass waits for its services and for a model, p1#6; a bad contract is now tested at queue time), 3 logged (p1#7 a failing re-check starts now, p1#8 args kept as checked, plus the boot tests), 3 already logged (p1#2-4), 8 kept as built and noted (p1#9)

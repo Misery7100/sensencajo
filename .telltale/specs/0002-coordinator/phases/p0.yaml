@@ -533,3 +533,23 @@ entries:
   claim: "0024's wider deny adds no wake and no route."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 59
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:41:51Z"
+  attempt: 1
+  claim: |-
+    0025 adds no message path between threads; a failed queued start goes to the coordinator through tellCoordinator.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided
+- n: 60
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:41:51Z"
+  attempt: 1
+  claim: |-
+    0025 adds no thread wake: the 'did not start' message is a coordinator follow-up of kind queued, like the budget alerts; a queued thread reports by turn as any thread.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided

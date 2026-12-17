@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { cheapestStart, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
 
 test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
@@ -18,8 +18,10 @@ test('parseCommand covers every action and rejects junk', () => {
     { action: 'project-add', name: 'Dot', dirs: ['Dash', '/a', '/b'], options: { model: 'm', provider: 'p' } })
   assert.deepEqual(parseCommand('project list'), { action: 'project-list' })
   assert.deepEqual(parseCommand('project rm dot'), { action: 'project-rm', id: 'dot' })
-  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, effort: undefined, escalates: undefined, ...fields })
+  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, effort: undefined, escalates: undefined, start: undefined, ...fields })
   assert.deepEqual(parseCommand('thread dot dir=/a fix the bug'), thread({ dir: '/a', task: 'fix the bug' }))
+  // 0025 row 2: start= is one more leading token; its value is checked where the spawn is.
+  assert.deepEqual(parseCommand('thread dot start=cheap dir=/a sweep deps'), thread({ dir: '/a', start: 'cheap', task: 'sweep deps' }))
   assert.deepEqual(parseCommand('thread dot model=strong preset=review-loop provider=p dir=/a review x=1'),
     thread({ dir: '/a', preset: 'review-loop', provider: 'p', model: 'strong', task: 'review x=1' }), 'leading options in any order; the rest is the task')
   assert.deepEqual(parseCommand('thread dot effort=max fix'), thread({ effort: 'max', task: 'fix' }), 'effort alone (0020 row 2)')
@@ -277,4 +279,30 @@ test('failure packet: failing lines with their context, then the last lines, in 
   const long = failurePacket(Array.from({ length: 20 }, (_, i) => `not ok ${i} ${'x'.repeat(300)}`).join('\n'), '')
   assert.ok(long.startsWith('Last lines:\n') && long.length <= 2000, 'last lines too long for the bound leave no room for failing lines')
   assert.equal(failurePacket('x'.repeat(2500), 'all good'), `${'x'.repeat(2500)}\n[stderr]\nall good`.slice(-2000), 'no failing line: the last 2000 characters')
+})
+
+test('cheapestStart: the first minute a model pays its lowest factor, from the owner\'s price (0025 row 1)', () => {
+  const at = (text) => Date.parse(`${text}Z`)
+  const peak = { hours: 'Mon-Fri 01:00-04:00, 06:00-10:00', peakFactor: 2 }
+  const night = { hours: '22:00-08:00', peakFactor: 0.5 }
+  // A factor above 1: the hours are the expensive time. Friday evening is already cheap; Monday 03:00 waits for 04:00.
+  assert.equal(cheapestStart(peak, at('2026-12-18T20:00')), at('2026-12-18T20:00'))
+  assert.equal(cheapestStart(peak, at('2026-12-21T03:00:30')), at('2026-12-21T04:00'))
+  assert.equal(cheapestStart(peak, at('2026-12-21T05:59')), at('2026-12-21T05:59'), 'between the two ranges is cheap')
+  assert.equal(cheapestStart(peak, at('2026-12-21T09:15')), at('2026-12-21T10:00'))
+  // A factor below 1: the hours are the cheap time, across midnight.
+  assert.equal(cheapestStart(night, at('2026-12-21T12:00')), at('2026-12-21T22:00'))
+  assert.equal(cheapestStart(night, at('2026-12-21T23:30')), at('2026-12-21T23:30'))
+  assert.equal(cheapestStart(night, at('2026-12-22T07:59')), at('2026-12-22T07:59'))
+  assert.equal(cheapestStart(night, at('2026-12-22T08:00')), at('2026-12-22T22:00'))
+  // Every minute the same: no price, no hours, a factor of 1, or hours that cover every minute.
+  const noon = at('2026-12-21T12:00')
+  for (const price of [undefined, { hours: '', peakFactor: 2 }, { hours: '22:00-08:00', peakFactor: 1 }, { hours: '00:00-00:00', peakFactor: 2 }]) {
+    assert.equal(cheapestStart(price, noon), noon, JSON.stringify(price))
+  }
+  // The factor in effect at a time.
+  assert.equal(priceFactor(peak, at('2026-12-21T03:00')), 2)
+  assert.equal(priceFactor(peak, at('2026-12-21T04:00')), 1)
+  assert.equal(priceFactor(night, at('2026-12-21T23:00')), 0.5)
+  assert.equal(priceFactor(undefined, noon), 1)
 })

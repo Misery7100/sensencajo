@@ -203,3 +203,13 @@ entries:
   claim: "0024's wider deny runs no command."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 24
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:41:51Z"
+  attempt: 1
+  claim: |-
+    0025 runs no command; start is one of two fixed words and is never passed to a shell.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided

@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -89,6 +89,7 @@ function coordinatorProtocol(project, cfg) {
 Who does what
 - Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
 - Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate.
+- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts.
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
 Before writers start
@@ -752,6 +753,7 @@ export function apply(ctx, config) {
   function removeProject(id) {
     if (store.data.projects[id] === undefined) throw new Error(`unknown project ${id}`)
     delete store.data.projects[id]
+    dropQueued(id)
     const removedAt = new Date().toISOString()
     for (const thread of Object.values(store.data.threads)) {
       if (thread.projectId === id && thread.removedAt === undefined) thread.removedAt = removedAt
@@ -806,6 +808,7 @@ export function apply(ctx, config) {
       }
     }
     project.archivedAt = new Date().toISOString()
+    dropQueued(id)
     if (hubPinned) project.coordinatorPinned = true
     project.updatedAt = Date.now()
     store.save()
@@ -919,7 +922,64 @@ export function apply(ctx, config) {
    * `caller` is the session that asked; a thread started from the panel has none and is a top-level session.
    * `preset`, `provider` and `model` route this one thread (0009); unset, the project's values apply.
    */
-  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, escalates, contract: given, via = 'thread' }) {
+  /** A thread started now, or kept in store.json until its model is at its lowest price (0025 rows 2-4). */
+  async function startThread(caller, args, start, by) {
+    if (start === undefined || start === 'now') return spawnThread(caller, args)
+    if (start !== 'cheap') throw new Error('start must be now or cheap')
+    if (args.escalates !== undefined) throw new Error('an escalation starts now')
+    const now = Date.now()
+    const { at, price, selection } = await queuedStart(args, now)
+    if (at <= now) return spawnThread(caller, args)
+    // A random suffix, so a cancelled id is never reused (0025 p1#2).
+    const id = `queued-${randomUUID().slice(0, 8)}`
+    ;(store.data.queued ??= {})[id] = { projectId: args.projectId, args, queuedAt: new Date(now).toISOString(), by }
+    store.save()
+    const when = new Date(at).toISOString().slice(0, 16).replace('T', ' ')
+    return `queued ${id}: starts at ${when} UTC, when ${selection.provider}/${selection.model} costs ${priceFactor(price, at)}× (${price.hours}); now ${priceFactor(price, now)}×`
+  }
+
+  /** When a spawn would start at its model's lowest price, after every check a spawn makes but the cap and budget. */
+  async function queuedStart(args, now = Date.now()) {
+    const { selection } = await spawnThread(undefined, { ...args, dryRun: true })
+    const price = selection === undefined ? undefined : storedPrices().find((p) => p.provider === selection.provider && p.model === selection.model)
+    return { at: cheapestStart(price, now), price, selection }
+  }
+
+  /** Each queued entry whose time has come is spawned; one that fails is dropped and its coordinator told (0025 row 5). */
+  async function runQueue() {
+    // At boot DSH mounts its services after this plugin: a pass waits until a spawn and its report can work (0025 p1#6).
+    if (ctx.get('worktrees') === undefined || ctx.get('sessionController') === undefined) return
+    for (const [id, entry] of Object.entries(store.data.queued ?? {})) {
+      let at
+      try {
+        const next = await queuedStart(entry.args)
+        // No model yet (DSH's default model not mounted): the entry waits for a later minute.
+        if (next.selection === undefined) continue
+        at = next.at
+      } catch {
+        // A check that fails now fails the spawn below, which tells the coordinator at once (0025 p1#7).
+        at = Date.now()
+      }
+      if (at > Date.now() || store.data.queued?.[id] === undefined) continue
+      delete store.data.queued[id]
+      store.save()
+      const project = store.data.projects[entry.projectId]
+      // The coordinator's own spawn starts as its child; the owner's command as no one's (0025 p1#3).
+      const caller = entry.by === 'tool' && project?.coordinatorSessionId !== undefined ? { id: project.coordinatorSessionId } : undefined
+      try {
+        await spawnThread(caller, entry.args)
+      } catch (error) {
+        if (project !== undefined) tellCoordinator(project, `queued ${id} did not start: ${error?.message ?? error}. Its task: ${entry.args.task.slice(0, 200)}`, 'queued')
+      }
+    }
+  }
+
+  /** A project removed or archived takes its queued starts with it (0025 row 6). */
+  function dropQueued(projectId) {
+    for (const [id, entry] of Object.entries(store.data.queued ?? {})) if (entry.projectId === projectId) delete store.data.queued[id]
+  }
+
+  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, escalates, contract: given, via = 'thread', dryRun = false }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
@@ -929,8 +989,9 @@ export function apply(ctx, config) {
     if (merged !== undefined && merged.criteria === undefined) throw new Error('criteria must list 1 to 30 items')
     const contract = merged === undefined ? undefined
       : { ...(merged.spec === undefined ? {} : { spec: merged.spec }), decisions: merged.decisions ?? [], scope: merged.scope ?? [], criteria: merged.criteria }
-    checkOpenThreads(project, failedId)
-    if (via === SPAWN_TOOL) checkBudgets(project)
+    // A dry run checks what does not depend on when the thread starts: the cap and budget wait for its start (0025 row 3).
+    if (!dryRun) checkOpenThreads(project, failedId)
+    if (via === SPAWN_TOOL && !dryRun) checkBudgets(project)
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = failed?.dir ?? (dir === undefined ? project.dirs[0] : realpathSync(dir))
@@ -954,6 +1015,7 @@ export function apply(ctx, config) {
       : { provider: start.provider, model: start.model, reasoningEffort: effortOf(catalog, start.provider, start.model, start.reasoningEffort) }
     // The rung it starts on, wherever its model came from, so its own escalation climbs from there (0020 row 7).
     const rung = selection === undefined ? -1 : ladder.findIndex((r) => onRung(catalog, r, selection))
+    if (dryRun) return { selection }
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
@@ -1139,6 +1201,7 @@ export function apply(ctx, config) {
           provider: { type: 'string', description: "Model provider for this thread, given together with model. Omit both for the project's model." },
           model: { type: 'string', description: 'Model id under provider, given together with provider.' },
           effort: { type: 'string', description: "Reasoning effort for this thread, as the model's catalog names it. Alone, it applies to the project's thread model; with provider and model, to that model. Omit it for the model's default." },
+          start: { type: 'string', enum: ['now', 'cheap'], description: "now, the default, or cheap: wait until the thread's model is at its lowest price in the owner's price list; the reply says when it starts." },
           escalates: { type: 'string', description: "Branch of a thread of this project that failed: the new thread restarts its task on the next rung of the owner's ladder, from that branch's last commit. dir may then be omitted." },
         },
         required: ['task'],
@@ -1156,10 +1219,10 @@ export function apply(ctx, config) {
         }
         // Checked before any session exists (0009 row 1); an empty string is unset.
         if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
-        return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, {
+        return startThread(exec.agent ?? { id: project.coordinatorSessionId }, {
           projectId: project.id, dir: args.dir, task: args.task.trim(),
           preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, escalates: args.escalates || undefined, contract, via: SPAWN_TOOL,
-        })
+        }, args.start || undefined, 'tool')
       },
     }
   }
@@ -1350,7 +1413,7 @@ export function apply(ctx, config) {
       parameters: {
         type: 'object',
         properties: {
-          thread: { type: 'string', description: 'The thread\'s session id, as its <thread-report session="…"> gives it.' },
+          thread: { type: 'string', description: 'The thread\'s session id, as its <thread-report session="…"> gives it, or a queued start\'s id (queued-…), which either action cancels.' },
           action: { type: 'string', enum: ['resolve', 'archive'], description: 'resolve or archive.' },
         },
         required: ['thread', 'action'],
@@ -1360,6 +1423,11 @@ export function apply(ctx, config) {
       async execute(args) {
         if (args?.action !== 'resolve' && args?.action !== 'archive') throw new Error('action must be resolve or archive')
         const id = args.thread
+        if (typeof id === 'string' && store.data.queued?.[id]?.projectId === project.id) {
+          delete store.data.queued[id]
+          store.save()
+          return `queued ${id} cancelled; it never started`
+        }
         const thread = typeof id === 'string' ? store.data.threads[id] : undefined
         if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
         // Accepting work waits for its review; discarding it does not, nor do the owner's own close actions (0022 row 8).
@@ -1536,6 +1604,20 @@ export function apply(ctx, config) {
     equip(agent)
     equipRead(agent)
   }
+
+  // Queued starts: checked once now, then once a minute, one pass at a time (0025 row 5).
+  let queuePass
+  const checkQueue = () => {
+    queuePass ??= runQueue()
+      .catch((error) => ctx.logger?.warn?.(`sensencajo: queued starts not checked: ${error?.message ?? error}`))
+      .finally(() => { queuePass = undefined })
+  }
+  ctx.effect(() => {
+    const timer = setInterval(checkQueue, 60000)
+    timer.unref?.()
+    checkQueue()
+    return () => clearInterval(timer)
+  }, 'sensencajo: queued starts')
 
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()
@@ -2079,7 +2161,8 @@ export function apply(ctx, config) {
   async function run(agent, command) {
     switch (command.action) {
       case 'thread': {
-        const text = await spawnThread(agent, command)
+        const { action, start, ...args } = command
+        const text = await startThread(agent, args, start, 'command')
         const warning = budgetWarning(command.projectId)
         return warning === undefined ? text : `${text}; ${warning}`
       }
