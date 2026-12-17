@@ -1,0 +1,743 @@
+import assert from 'node:assert/strict'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { apply } from '../index.js'
+import { tmp, wait, fakeCtx } from './helpers.js'
+
+test('coordinator: created per project, spawns threads by tool, woken once per thread turn', async () => {
+  const root = tmp()
+  const api = tmp()
+  const web = tmp()
+  let command
+  let route
+  const created = []
+  const live = new Map()
+  const resolved = []
+  const infos = []
+  const registered = []
+  const denied = []
+  // Prompt sections registered through each agent's own scope (0015 rows 1, 3).
+  const sections = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId,
+      status: 'idle',
+      session: { id: sessionId },
+      model: { current: () => undefined, select: (selection) => { agent.recorded = selection } },
+      followups: [],
+      storedAtWake: [],
+      followup(m) {
+        this.followups.push(m)
+        try { this.storedAtWake.push(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads) } catch {}
+      },
+      ctx: {
+        effect: (fn) => fn(),
+        inject: (names, fn) => {
+          assert.deepEqual(names, ['systemPrompt'])
+          fn({ systemPrompt: { section: (section) => sections.push([sessionId, section]) } })
+          return { dispose: () => {} }
+        },
+        tools: {
+          register: (tool) => { registered.push([sessionId, tool]); return () => {} },
+          restrict: (filter) => { denied.push([sessionId, filter.deny]); return () => {} },
+        },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = newAgent(options.sessionId)
+        await options.setup?.({}, agent)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => { resolved.push(id); return { agent: live.get(id) ?? newAgent(id) } } },
+    agentPresets: { resolve: async (id) => ({ id: id ?? 'default' }), mount: async () => {} },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: api }) },
+  })
+  ctx.logger.info = (line) => infos.push(line)
+  apply(ctx, { root, wakeSummaryChars: 50 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Shop ${api} ${web} preset=implement`)).kind, 'success')
+
+  // No coordinator: a thread's turn ends without any wake, and the skip is logged once.
+  const lone = (await run('thread shop scaffold')).text.split(' ')[1]
+  const end = (sessionId, turn) => ctx.listeners['session/event']({ id: sessionId }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+  await end(lone, 1)
+  await end(lone, 2)
+  await wait(0)
+  assert.deepEqual(resolved, [])
+  assert.equal(infos.length, 1)
+  assert.match(infos[0], /shop has no coordinator/)
+
+  // Create: in the project home (0013 row 4), on its own preset, not the project's thread preset; a concurrent or later call creates nothing.
+  const [made, raced] = await Promise.all([run('project coordinator shop preset=plan'), run('project coordinator shop')])
+  assert.equal(made.kind, 'success', made.text)
+  assert.match(raced.text, /already has coordinator/)
+  const coordinator = created.at(-1)
+  const shopHome = realpathSync(join(root, 'projects', 'shop'))
+  assert.equal(created.filter((o) => o.meta.parentSession === 'user' && o.meta.cwd === shopHome && o.meta.agentPreset === 'plan').length, 1)
+  assert.deepEqual(coordinator.meta, { cwd: shopHome, parentSession: 'user', agentPreset: 'plan' })
+  assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
+  assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
+  assert.equal(created.at(-1), coordinator)
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread']], 'only the coordinator gets the tools')
+  // Each agent gets its protocol as a section on its own scope: the lone thread first, then the coordinator.
+  assert.deepEqual(sections.map(([id, x]) => [id, x.name, x.order]), [[lone, 'sensencajo-thread', 9500], [coordinator.sessionId, 'sensencajo-coordinator', 9500]])
+  assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
+  assert.match(sections[0][1].text(), /\nStatus: done \| blocked \| question \| working\nChanged: [^\n]*\nDeviations: [^\n]*\nQuestions: [^\n]*\nVerified: /)
+  assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
+  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
+    /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
+    // 0019 row 9: right after the close rule.
+    /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
+    // 0020 row 11: in place of the failed-twice rule.
+    /ask the owner to stop it\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
+    assert.match(sections[1][1].text(), rule)
+  }
+  assert.doesNotMatch(sections[1][1].text(), /failed twice/)
+  // Its first message is the brief, as a user prompt; on the default model it records no selection.
+  const briefed = live.get(coordinator.sessionId)
+  assert.equal(briefed.followups.length, 1)
+  assert.equal(briefed.followups[0].source.kind, 'user')
+  assert.equal(briefed.followups[0].content[0].text, `You are the coordinator of the sensencajo project Shop (id shop), in ${api}, ${web}. `
+    + "Threads do the project's work: each is its own session in a git worktree. Start one with the sensencajo_spawn_thread tool. "
+    + 'When a thread ends a turn, its report arrives here; decide what comes next: a follow-up thread, a note to the owner, or nothing. '
+    + 'Save lasting facts about the project with sensencajo_memory_append. Now reply in one line that you are ready, and wait for the owner or a report.')
+  assert.equal(briefed.recorded, undefined)
+  briefed.followups.length = 0
+  briefed.storedAtWake.length = 0
+
+  // The memory tool appends one dated line to the project's memory.
+  const memoryTool = registered[1][1]
+  assert.match(await memoryTool.execute({ text: 'API and web\ndeploy together' }), /appended to the memory of shop/)
+  assert.match(readFileSync(join(root, 'projects', 'shop', 'memory', 'MEMORY.md'), 'utf8'), /^- \d{4}-\d{2}-\d{2}: API and web deploy together\n$/)
+  await assert.rejects(memoryTool.execute({ text: ' ' }), /non-empty/)
+
+  // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
+  const tool = registered[0][1]
+  assert.deepEqual(tool.parameters.properties.dir.enum, [api, web])
+  const spawned = await tool.execute({ dir: web, task: 'wire the UI' }, { agent: live.get(coordinator.sessionId) })
+  assert.match(spawned, /started on sensencajo\/shop-2/)
+  const follow = created.at(-1)
+  assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
+  assert.equal(registered.length, 4)
+  assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
+  assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
+  assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
+
+  // Wake: the turn's last assistant text, once per turn, through the session controller.
+  const event = (type, data) => ctx.listeners['session/event']({ id: follow.sessionId }, { type, data })
+  await event('turn/start', { turn: 1 })
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'working on it' }] } })
+  await event('assistant/message', { message: { content: [{ type: 'thinking', text: 'hmm' }, { type: 'text', text: 'UI wired; tests pass.' }] } })
+  await event('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await event('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await wait(0)
+  const hub = live.get(coordinator.sessionId)
+  assert.equal(hub.followups.length, 1, 'one wake per turn')
+  assert.deepEqual(resolved, [coordinator.sessionId])
+  const report = hub.followups[0]
+  assert.equal(report.source.kind, 'sensencajo-report')
+  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" status="unknown" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n</thread-report>$`))
+  await event('turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'X' } } })
+  await wait(0)
+  assert.equal(hub.followups.length, 2)
+  assert.match(hub.followups[1].content[0].text, /reason="error"[^]*no assistant text/)
+
+  // A coordinator that is not loaded is resumed through the session controller and woken there.
+  live.delete(coordinator.sessionId)
+  await event('turn/end', { turn: 3, reason: { kind: 'completed' } })
+  await wait(0)
+  assert.deepEqual(resolved, [coordinator.sessionId, coordinator.sessionId, coordinator.sessionId])
+  assert.equal(live.get(coordinator.sessionId).followups.length, 1, 'the resumed coordinator gets the report')
+  assert.equal(live.get(coordinator.sessionId).storedAtWake[0][follow.sessionId].lastReportedTurn, 3, 'store.json holds the turn before the wake is sent')
+
+  // The panel shows the coordinator; the store keeps its id, defaults, and each thread's last reported turn.
+  const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal(body.projects[0].coordinator.sessionId, coordinator.sessionId)
+  ctx.dispose()
+  const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  assert.deepEqual(saved.projects.shop.coordinatorDefaults, { preset: 'plan', provider: '', model: '', reasoningEffort: '' })
+  assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 3)
+  assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
+})
+
+test('message tool: the coordinator steers its own threads; others, removed and archived ones are refused', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const registered = []
+  const sections = []
+  const denied = []
+  const archived = []
+  const retired = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, steers: [],
+      followup: () => {}, steer(m) { this.steers.push(m) },
+      ctx: {
+        effect: (fn) => fn(),
+        inject: (_names, fn) => { fn({ systemPrompt: { section: (x) => sections.push([sessionId, x.name]) } }); return { dispose: () => retired.push(sessionId) } },
+        tools: { register: (tool) => { registered.push([sessionId, tool]); return () => {} }, restrict: (f) => { denied.push([sessionId, f.deny]); return () => {} } },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  let onResolve = () => {}
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => { onResolve(id); return { agent: live.get(id) ?? newAgent(id) } } },
+    workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
+  })
+  apply(ctx, { root })
+  const run = async (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run(`project add Two ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = registered[0][0]
+  const tool = registered.find(([, t]) => t.name === 'sensencajo_message_thread')[1]
+  assert.deepEqual(tool.parameters.required, ['thread', 'text'])
+  const mine = (await run('thread dot first task')).text.split(' ')[1]
+  const theirs = (await run('thread two other task')).text.split(' ')[1]
+  assert.equal(registered.filter(([id]) => id !== hub).length, 0, 'threads get no tools')
+
+  // Delivered into the thread with steer, from the coordinator, as DSH's own relay messages are.
+  assert.equal(await tool.execute({ thread: mine, text: '  rename the flag  ' }, { agent: live.get(hub) }), `message sent to thread ${mine}`)
+  const [message] = live.get(mine).steers
+  assert.equal(message.role, 'user')
+  assert.equal(message.content[0].text, 'Your coordinator sent a message:\nrename the flag')
+  assert.deepEqual(message.source, { kind: 'agent-message', form: 'relay', senderSessionId: hub })
+
+  // Refused, in order: empty text, another project's or an unknown thread, an archived one (also once resumed).
+  await assert.rejects(tool.execute({ thread: mine, text: ' ' }), /^Error: text must be a non-empty string$/)
+  await assert.rejects(tool.execute({ thread: theirs, text: 'x' }), new RegExp(`^Error: ${theirs} is not a thread of project dot$`))
+  await assert.rejects(tool.execute({ thread: 'session-nope', text: 'x' }), /^Error: session-nope is not a thread of project dot$/)
+  archived.push(mine)
+  await assert.rejects(tool.execute({ thread: mine, text: 'x' }), new RegExp(`^Error: thread ${mine} is archived; unarchive it or start a new thread$`))
+  archived.length = 0
+  onResolve = (id) => archived.push(id)
+  await assert.rejects(tool.execute({ thread: mine, text: 'x' }), /is archived; unarchive it/)
+  assert.equal(live.get(mine).steers.length, 1, 'nothing was sent after a refusal')
+  archived.length = 0
+  onResolve = () => {}
+
+  // A resumed thread gets its section again; a removed one keeps its isolation but gets no section.
+  const before = sections.length
+  for (const id of [mine, theirs]) await ctx.listeners['agent/disposed']({ agent: { id } })
+  assert.equal((await run('project rm two')).kind, 'success')
+  for (const id of [mine, theirs]) await ctx.listeners['agent/created']({ agent: live.get(id), source: 'resume' })
+  assert.deepEqual(sections.slice(before), [[mine, 'sensencajo-thread']])
+  assert.deepEqual(denied.slice(-2), [[mine, ['session_send_message']], [theirs, ['session_send_message']]])
+
+  // A thread whose project the owner deleted is removed, and no longer the coordinator's to message.
+  assert.equal((await run('project rm dot')).kind, 'success')
+  await assert.rejects(tool.execute({ thread: mine, text: 'x' }), new RegExp(`^Error: ${mine} is not a thread of project dot$`))
+
+  // Unloading the plugin retires the sections with the tools.
+  retired.length = 0
+  ctx.dispose()
+  assert.deepEqual(retired.sort(), [hub, mine].sort())
+})
+
+test('report discipline: mid-task turns are held; a report a crash left pending is sent at start only when the coordinator never got it', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  let running = 0
+  const log = new Map()
+  const reads = []
+  const hubArchive = []
+  let resolveError
+  // A page record as DSH's sessionController.events returns it.
+  const record = (seq, time, data) => ({ type: 'event', event: { type: 'user/message', seq, time, data } })
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [],
+      followup(m) { this.followups.push(m); (log.get(sessionId) ?? log.set(sessionId, []).get(sessionId)).push(record(0, Date.now(), m)) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const services = () => ({
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    subagents: { capacityOf: () => ({ running, limit: 8 }) },
+    workspaceRegistry: { archivedSessionIds: hubArchive, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    sessionController: {
+      resolveAgent: async (id) => resolveError !== undefined ? { error: resolveError } : ({ agent: live.get(id) ?? newAgent(id) }),
+      // One record per page, read backward from the end, so paging and its stop are exercised.
+      events: async ({ address, beforeSeq, maxMessages }) => {
+        // The re-send reads 50 a page; the usage ledger's reads (200 a page) are not what this test counts.
+        if (maxMessages === 50) reads.push([address.sessionId, beforeSeq])
+        const all = log.get(address.sessionId) ?? []
+        const end = beforeSeq === undefined ? all.length : all.findIndex((r) => r.event.seq >= beforeSeq)
+        return { records: all.slice(Math.max(0, end - 1), end), hasMore: end > 1, cursor: 0 }
+      },
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'f'.repeat(40), repositoryRoot: repo }) },
+  })
+  let ctx = fakeCtx(services())
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hubId = [...live.keys()][0]
+  const hub = live.get(hubId)
+  hub.followups.length = 0
+  const thread = (await run('thread dot build it')).text.split(' ')[1]
+  const turn = async (n, text) => {
+    const event = (type, data) => ctx.listeners['session/event']({ id: thread }, { type, data })
+    await event('turn/start', { turn: n })
+    await event('assistant/message', { message: { content: [{ type: 'text', text }] } })
+    await event('turn/end', { turn: n, reason: { kind: 'completed' } })
+    await wait(0)
+  }
+  // What is on disk now; the store writes lazily, and flushes when it records a reported turn.
+  const stored = () => { try { return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[thread] ?? {} } catch { return {} } }
+
+  // The thread's model calls, as its log holds them (0006 row 10).
+  const spend = (seq, usage) => (log.get(thread) ?? log.set(thread, []).get(thread))
+    .push({ type: 'event', event: { type: 'assistant/message', seq, time: Date.UTC(2026, 11, 19), data: { message: { source: { provider: 'ds', model: 'pro' } }, usage } } })
+  const usageOf = (message) => /\nUsage since the last report: .*/.exec(message.content[0].text)?.[0].trim()
+
+  // Held: the thread says it is working, or says nothing while its subagents run (0015 row 10).
+  spend(1, { inputTokens: 100, cacheReadTokens: 900, outputTokens: 10 })
+  await turn(1, 'Delegated the search.\nStatus: working')
+  running = 2
+  await turn(2, 'Waiting on two subagents.')
+  assert.equal(hub.followups.length, 0)
+  assert.equal(stored().lastReportedTurn, undefined, 'a held turn is not marked reported')
+  // Sent: a plain turn with no children, and a done turn even while children run.
+  spend(2, { inputTokens: 5, cacheWriteTokens: 5, outputTokens: 1 })
+  await turn(3, 'Found it.\nStatus: done')
+  running = 0
+  spend(3, { inputTokens: 1, outputTokens: 2 })
+  await turn(4, 'Nothing else.')
+  assert.deepEqual(hub.followups.map((m) => [m.id, /status="(\w+)"/.exec(m.content[0].text)[1]]), [[`sensencajo-report-${thread}-3`, 'done'], [`sensencajo-report-${thread}-4`, 'unknown']])
+  // The held turns' calls reach the next report; each report counts only what came after the one before.
+  assert.deepEqual(hub.followups.map(usageOf), ['Usage since the last report: 110 uncached, 900 cached, 11 out', 'Usage since the last report: 1 uncached, 0 cached, 2 out'])
+  assert.equal(stored().lastReportedTurn, 4)
+  ctx.dispose()
+  assert.equal(stored().pendingReport, undefined, 'a delivered report is not left pending')
+
+  // A crash between recording the turn and waking the coordinator leaves the report pending (0015 row 12).
+  const file = join(root, 'store.json')
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  const lost = { turn: 5, id: `sensencajo-report-${thread}-5`, text: '<thread-report turn="5">lost</thread-report>', at: Date.now() - 1000 }
+  const got = { turn: 6, id: `sensencajo-report-${thread}-6`, text: '<thread-report turn="6">got</thread-report>', at: Date.now() - 1000 }
+  data.threads[thread].pendingReport = lost
+  writeFileSync(file, JSON.stringify(data))
+  hub.followups.length = 0
+  live.delete(hubId)
+  // Its log ends with records older than the report: reading stops at the first of them.
+  // A newer report's id that lost's id is a prefix of does not count as lost's.
+  log.set(hubId, [record(1, lost.at - 9000, {}), record(2, lost.at - 5000, { id: `${lost.id}0` })])
+  reads.length = 0
+  ctx = fakeCtx(services())
+  apply(ctx, { root })
+  await wait(0)
+  await wait(0)
+  assert.deepEqual(live.get(hubId)?.followups.map((m) => [m.id, m.content[0].text, m.source.kind]), [[lost.id, lost.text, 'sensencajo-report']], 'sent once, with its own id')
+  assert.deepEqual(reads, [[hubId, undefined]], 'one page: its records predate the report')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
+
+  // One the coordinator's log already holds is not sent again, and is cleared.
+  ctx.dispose()
+  const again = JSON.parse(readFileSync(file, 'utf8'))
+  again.threads[thread].pendingReport = got
+  writeFileSync(file, JSON.stringify(again))
+  // The report sits one page back, behind a newer record.
+  log.set(hubId, [record(8, Date.now(), { id: got.id, role: 'user' }), record(9, Date.now(), {})])
+  live.get(hubId).followups.length = 0
+  reads.length = 0
+  ctx = fakeCtx(services())
+  apply(ctx, { root })
+  await wait(0)
+  await wait(0)
+  assert.equal(live.get(hubId).followups.length, 0, 'never twice (0002 row 2)')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
+  assert.deepEqual(reads, [[hubId, undefined], [hubId, 9]], 'paged back to the report')
+
+  // A failed resend, and one whose coordinator is archived, are tried once and dropped.
+  const restart = (pending) => {
+    ctx.dispose()
+    const d = JSON.parse(readFileSync(file, 'utf8'))
+    d.threads[thread].pendingReport = pending
+    writeFileSync(file, JSON.stringify(d))
+    live.get(hubId).followups.length = 0
+    log.set(hubId, [])
+    ctx = fakeCtx(services())
+    apply(ctx, { root })
+  }
+  resolveError = new Error('gone')
+  restart({ ...lost, id: `${lost.id}-a` })
+  await wait(0)
+  await wait(0)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined, 'a failed resend is not retried')
+  resolveError = undefined
+  hubArchive.push(hubId)
+  restart({ ...lost, id: `${lost.id}-b` })
+  await wait(0)
+  await wait(0)
+  assert.equal(live.get(hubId).followups.length, 0, 'an archived coordinator gets nothing')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
+  hubArchive.length = 0
+
+  // A thread DSH has unloaded counts as having no running subagents: its silent turn reports.
+  running = 3
+  live.delete(thread)
+  await turn(7, 'Back after a restart.')
+  assert.deepEqual(live.get(hubId).followups.map((m) => m.id), [`sensencajo-report-${thread}-7`])
+  ctx.dispose()
+})
+
+test('done gate: the owner\'s check runs in the worktree when a thread reports done, a failure goes back into the same turn, and the report carries the verdict', async () => {
+  const root = tmp()
+  const repoA = realpathSync(tmp())
+  const repoB = realpathSync(tmp())
+  let command
+  const routes = {}
+  const live = new Map()
+  const runs = []
+  const results = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) },
+      steer(m) { this.steers.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    sandboxPolicy: { resolve: ({ session }) => `policy of ${session.id}` },
+    shell: {
+      resolve: (request) => ({ ...request, resolved: true }),
+      execute: async (spec) => { runs.push(spec); const next = results.shift(); return { result: async () => next } },
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repoA }) },
+  }
+  const ctx = fakeCtx(services)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const edit = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  assert.equal((await run(`project add Dot ${repoA} ${repoB}`)).kind, 'success')
+
+  // Editing checks (row 2): objects of strings only, the project's folders only, trimmed, blank deletes.
+  for (const bad of [['npm test'], 'npm test', { [repoA]: 1 }]) assert.equal((await edit({ checks: bad })).error, 'checks must be an object of commands')
+  assert.equal((await edit({ checks: { '/elsewhere': 'x' } })).error, '/elsewhere is not a dir of project dot')
+  assert.equal((await edit({ checks: { [repoA]: ' npm test ', [repoB]: 'make' } })).ok, true)
+  assert.deepEqual((await state()).checks, { [repoA]: 'npm test', [repoB]: 'make' })
+  assert.equal((await edit({ checks: { [repoB]: 'make check' } })).ok, true)
+  assert.deepEqual((await state()).checks, { [repoA]: 'npm test', [repoB]: 'make check' }, 'a command changes')
+  await edit({ checks: { [repoB]: '  ' } })
+  assert.deepEqual((await state()).checks, { [repoA]: 'npm test' })
+
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const thread = (await run('thread dot build it')).text.split(' ')[1]
+  const agent = live.get(thread)
+  const worktree = `/w/sensencajo/dot-1`
+  const say = (text) => ctx.listeners['session/event']({ id: thread }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+  const stopping = (turn, signal = new AbortController().signal) => ctx.listeners['agent/turn-stopping']({ agent, turn, signal })
+  const end = async (turn) => { await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } }); await wait(0) }
+  const out = (exitCode, extra = {}) => ({ exitCode, signal: null, timedOut: false, aborted: false, timeoutMs: 600000, stdout: { text: 'ok 1\nnot ok 2' }, stderr: { text: '' }, ...extra })
+
+  // Turn 1: three failures. Two go back into the turn; the third is reported; a fourth stop runs nothing (rows 3, 5).
+  await ctx.listeners['session/event']({ id: thread }, { type: 'turn/start', data: { turn: 1 } })
+  results.push(out(1), out(1, { stderr: { text: 'boom' } }), out(2))
+  await say('Built it.\nStatus: done')
+  await stopping(1)
+  await stopping(1)
+  assert.equal(runs.length, 1, 'after a failure is sent back, the old done does not count: the thread must say it again')
+  for (let i = 0; i < 3; i++) {
+    await say('Built it.\nStatus: done')
+    await stopping(1)
+  }
+  assert.equal(runs.length, 3, 'checkRetries + 1 runs a turn')
+  assert.deepEqual(Object.entries(runs[0]).filter(([k]) => k !== 'signal'), [['command', 'npm test'], ['workdir', worktree], ['timeoutMs', 600000], ['sandboxPolicy', `policy of ${thread}`], ['resolved', true]])
+  assert.ok(runs[0].signal instanceof AbortSignal, 'the turn\'s signal stops the check')
+  assert.equal(agent.steers.length, 2)
+  assert.deepEqual([agent.steers[0].role, agent.steers[0].source], ['user', { kind: 'sensencajo-check' }])
+  assert.equal(agent.steers[1].content[0].text, [
+    "sensencajo ran this project's check, and it failed, so the task is not done yet.",
+    'Command: npm test', `In: ${worktree}`, '[exit code: 1]', 'ok 1\nnot ok 2\n[stderr]\nboom',
+    'Fix the cause, then end your turn with Status: done again.',
+  ].join('\n'))
+  await end(1)
+  const report1 = hub.followups.at(-1).content[0].text
+  assert.match(report1, /status="done" check="failed" dir=/)
+  assert.match(report1, /\n\nCheck failed: npm test\n\[exit code: 2\]\nok 1\nnot ok 2\n<\/thread-report>$/)
+  assert.deepEqual((await state()).threads[0].check.exitCode, 2)
+
+  // Turn 2: a pass steers nothing and reports passed; other statuses and other agents run nothing.
+  results.push(out(0))
+  await say('Status: question')
+  await stopping(2)
+  await ctx.listeners['agent/turn-stopping']({ agent: hub, turn: 2, signal: new AbortController().signal })
+  assert.equal(runs.length, 3, 'no run for a question, nor for the coordinator')
+  await say('Fixed.\nStatus: done')
+  await stopping(2)
+  await end(2)
+  assert.equal(agent.steers.length, 2)
+  assert.match(hub.followups.at(-1).content[0].text, /check="passed"/)
+  assert.doesNotMatch(hub.followups.at(-1).content[0].text, /Check failed/)
+  assert.deepEqual([(await state()).threads[0].check.passed, (await state()).threads[0].check.exitCode], [true, 0])
+
+  // Turn 3: a timeout reads as one; an aborted run records and sends nothing, and the report has no check.
+  results.push(out(null, { timedOut: true, timeoutMs: 5 }))
+  await say('Status: done')
+  await stopping(3)
+  assert.match(agent.steers.at(-1).content[0].text, /\n\[timed out after 5 ms\]\n/)
+  const aborted = new AbortController()
+  aborted.abort()
+  results.push(out(null, { aborted: true }))
+  await say('Status: done')
+  await stopping(4, aborted.signal)
+  assert.equal(results.length, 0, 'the aborted run was made')
+  await end(4)
+  assert.doesNotMatch(hub.followups.at(-1).content[0].text, / check=/)
+
+  // Turn 5: without DSH's shell, the check is not run, and the record keeps its last result.
+  const shell = services.shell
+  delete services.shell
+  await say('Status: done')
+  await stopping(5)
+  await end(5)
+  assert.match(hub.followups.at(-1).content[0].text, /check="not-run"[^]*\n\nCheck not run: no shell service\n<\/thread-report>$/)
+  assert.equal((await state()).threads[0].check.exitCode, null, 'the timed-out run is still the last result')
+  services.shell = shell
+
+  // A shell that throws is not-run with its reason; a killed run reads as one.
+  services.shell = { resolve: () => { throw new Error('sandbox refused') }, execute: async () => {} }
+  await say('Status: done')
+  await stopping(6)
+  await end(6)
+  assert.match(hub.followups.at(-1).content[0].text, /\n\nCheck not run: sandbox refused\n<\/thread-report>$/)
+  services.shell = shell
+  results.push(out(null, { signal: 'SIGKILL', stdout: { text: 'x'.repeat(2500) }, stderr: { text: 'y'.repeat(2500) } }))
+  await say('Status: done')
+  await stopping(7)
+  const killed = agent.steers.at(-1).content[0].text
+  assert.match(killed, /\n\[killed by SIGKILL\]\nx{2000}\n\[stderr\]\ny{2000}\nFix the cause/, 'each stream keeps its last 2000 characters')
+  await end(7)
+
+  // No run for a removed thread, nor for a folder without a check.
+  const before = runs.length
+  const other = (await run(`thread dot dir=${repoB} other`)).text.split(' ')[1]
+  ctx.listeners['session/event']({ id: other }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done' }] } } })
+  await ctx.listeners['agent/turn-stopping']({ agent: live.get(other), turn: 1, signal: new AbortController().signal })
+  assert.equal(runs.length, before, 'repoB has no check')
+
+  // Row 1 (LOCKED): only the owner's stored command reaches the shell, and no tool takes one.
+  assert.deepEqual([...new Set(runs.map((r) => r.command))], ['npm test'])
+  // A folder dropped from the project drops its check.
+  assert.equal((await edit({ dirs: [repoB] })).ok, true)
+  assert.deepEqual((await state()).checks, {})
+  // A removed thread runs nothing, whatever its project's checks.
+  assert.equal((await edit({ dirs: [repoA, repoB], checks: { [repoA]: 'npm test' } })).ok, true)
+  assert.equal((await run('project rm dot')).kind, 'success')
+  await say('Status: done')
+  await stopping(8)
+  assert.equal(runs.length, before)
+  ctx.dispose()
+})
+
+test('a re-send at start leaves alone a report a live wake is still sending', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  let slow = false
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    sessionController: {
+      resolveAgent: async (id) => { if (slow) await gate; return { agent: live.get(id) } },
+      events: async () => ({ records: [], hasMore: false, cursor: 0 }),
+    },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
+  }
+  const ctx = fakeCtx(services)
+  // Keep the start-up callbacks, to run the re-send again as a service remount would.
+  const injected = []
+  const inject = ctx.inject
+  ctx.inject = (names, fn) => { injected.push([names, fn]); inject(names, fn) }
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  hub.followups.length = 0
+  const thread = (await run('thread dot build')).text.split(' ')[1]
+  slow = true
+  await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await wait(0)
+  const resend = injected.find(([names]) => names.includes('sessionController') && names.includes('workspaceRegistry'))[1]
+  resend(ctx)
+  await wait(0)
+  release()
+  await wait(0)
+  await wait(0)
+  assert.equal(hub.followups.length, 1, 'the report arrives once (0002 row 2)')
+  ctx.dispose()
+})
+
+test('close tool: the coordinator resolves and archives its own threads as the owner would, never stopping one', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const registered = []
+  const archived = []
+  const archiveCalls = []
+  let busy = false
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followup: () => {},
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([sessionId, tool]); return () => { tool.gone = true } }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    workspaceRegistry: {
+      archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {},
+      archiveSession: async (id, options) => {
+        archiveCalls.push([id, options])
+        if (busy) throw Object.assign(new Error('busy'), { activity: [{ kind: 'turn' }, { kind: 'subagent' }] })
+        archived.push(id)
+      },
+    },
+    worktrees: {
+      create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }),
+      cleanupOf: async () => ({ status: 'removed' }),
+    },
+  })
+  apply(ctx, { root, maxOpenThreads: 2 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run(`project add Two ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = registered[0][0]
+  const close = registered.find(([, t]) => t.name === 'sensencajo_close_thread')[1]
+  assert.deepEqual(registered.filter(([, t]) => t.name === 'sensencajo_close_thread').map(([id]) => id), [hub], 'coordinators only')
+  assert.match(close.description, /^Close one of project Dot's threads\. resolve: mark it done; this frees its slot/)
+  assert.match(close.description, /always keeps its branch; it takes no step until the owner unarchives it\. Only this project's threads can be closed\.$/)
+  assert.deepEqual(close.parameters.properties.action.enum, ['resolve', 'archive'])
+
+  const a = (await run('thread dot one')).text.split(' ')[1]
+  const b = (await run('thread dot two')).text.split(' ')[1]
+  const foreign = (await run('thread two other')).text.split(' ')[1]
+  assert.equal((await run('thread dot three')).kind, 'error', 'the cap is full')
+
+  // Refused before anything changes (row 3).
+  await assert.rejects(close.execute({ thread: a, action: 'stop' }), /^Error: action must be resolve or archive$/)
+  await assert.rejects(close.execute({ thread: foreign, action: 'resolve' }), new RegExp(`^Error: ${foreign} is not a thread of project dot$`))
+  await assert.rejects(close.execute({ thread: hub, action: 'archive' }), new RegExp(`^Error: ${hub} is not a thread of project dot$`))
+  assert.equal(archiveCalls.length, 0)
+
+  // resolve: the command's reply; a running thread is refused; a resolved one frees its slot (row 4).
+  live.get(a).status = 'running'
+  await assert.rejects(close.execute({ thread: a, action: 'resolve' }), new RegExp(`^Error: thread ${a} is working; resolve it once its turn ends$`))
+  live.get(a).status = 'idle'
+  assert.equal(await close.execute({ thread: a, action: 'resolve' }), `thread ${a} resolved; it reopens when it starts a new turn`)
+  assert.equal((await run('thread dot three')).kind, 'success', 'a resolved thread frees its slot')
+
+  // archive: never stops the thread; DSH's busy refusal tells the coordinator to wait (rows 5, 6).
+  busy = true
+  await assert.rejects(close.execute({ thread: b, action: 'archive' }),
+    new RegExp(`^Error: thread ${b} is still working \\(turn, subagent\\); wait for its report, or ask the owner to stop it$`))
+  assert.match((await run(`thread archive ${b}`)).text, /add stop to stop it and archive$/, 'the owner\'s command keeps its hint')
+  busy = false
+  assert.equal(await close.execute({ thread: b, action: 'archive' }), `thread ${b} archived; worktree removed`)
+  assert.ok(archiveCalls.every(([, options]) => options.stopActivity === undefined), 'no stopActivity from the tool or a plain archive')
+  assert.equal(await close.execute({ thread: b, action: 'archive' }), `thread ${b} was already archived; worktree removed`)
+
+  // A removed thread is no longer the coordinator's.
+  assert.equal((await run('project rm dot')).kind, 'success')
+  await assert.rejects(close.execute({ thread: a, action: 'resolve' }), new RegExp(`^Error: ${a} is not a thread of project dot$`))
+  ctx.dispose()
+  assert.equal(close.gone, true, 'unloading disposes the tool with the others')
+  const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads
+  assert.deepEqual([stored[a].state, stored[foreign].state], ['resolved', undefined], 'resolve stores resolved; a refused call changed nothing')
+})
