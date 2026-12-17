@@ -1,0 +1,76 @@
+# telltale: the graded decision rows of spec 0020. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 20
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    sensencajo_spawn_thread accepts an optional effort string beside dir, task, preset, provider and model; an empty string is unset and a non-string is refused with "effort must be a string". With provider and model it routes the thread to { provider, model, reasoningEffort: effort }. Alone it applies to the project's threadDefaults model; when threadDefaults.model is empty it reads agentDefaultModel.currentSelection() once at spawn and fixes that provider and model with the given effort. Every named selection is checked by compose against the catalog before any session exists, so an unknown effort is refused as "sensencajo_spawn_thread model override rejected: unknown reasoning effort \"<e>\" for <p>/<m>; available: <list>".
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The slash thread command takes effort=<id>, alone or with provider=<id> model=<id>, resolved as the spawn tool resolves effort. Its usage line reads "/sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] <task>".
+  paths:
+  - store.js
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Each new thread record stores selection: { provider, model, reasoningEffort }, what it starts on: the named or fixed selection, or agentDefaultModel.currentSelection() read at spawn when it follows the default. The panel thread row's model label reads "provider/model · effort" when an effort is set, else "provider/model", from the live agent or else from selection.
+  paths:
+  - index.js
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    store.data.defaults.ladder is an ordered list of at most 6 rungs { provider, model, effort }, effort "" meaning the model's default, set as a whole through setDefaults({ ladder }). setDefaults refuses: anything but a list of such objects, "ladder must be a list of { provider, model, effort }"; more than 6, "ladder has at most 6 rungs"; a rung the catalog refuses, "ladder rung <n>: <catalog reason>"; a repeated rung, "ladder rung <n> repeats rung <m>" (rungs counted from 1).
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Settings › Sensencajo shows an "Escalation ladder" group after Alerts, hint "When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.", one line per rung "<n>. provider/model · effort" with Up, Down and Remove buttons, and an "Add rung" button opening a dialog with the price dialog's model picker and an Effort select of that model's catalog efforts plus Default. Every change posts the whole list. /sensencajo/models returns [{ provider, model, efforts: [<id>...] }].
+  paths:
+  - client.js
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    sensencajo_spawn_thread accepts an optional escalates string, the branch or session id of a thread of the same project; with it dir may be omitted and defaults to that thread's dir. Checked before any session exists, in this order: unknown or removed, "no thread <value> in project <id>"; archived, "thread <branch> is archived; only the owner can unarchive it"; running, "thread <branch> is working; escalate it once its turn ends"; another dir, "an escalation works in <dir> of thread <branch>". The slash thread command takes escalates=<branch> with the same checks.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    An escalation that names provider and model, or effort, uses them as any spawn does. Otherwise it takes the rung after the failed thread's rung; a failed thread without a rung takes the first rung whose { provider, model, effort } differs from its selection. Refusals: empty ladder, "the escalation ladder is empty; name provider and model, or ask the owner to set it in Settings › Sensencajo"; no rung left, "no escalation rung after <p/m · e>; ask the owner". A thread started on a rung, by escalation or by a spawn naming exactly that rung, records rung: <index from 0>.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    An escalated thread's worktree is created with worktrees.create(agent, { name, from: <failed thread's branch> }), so its new branch starts at the failed branch's last commit; the failed thread's branch and worktree are left as they are.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    Each report wake sends is kept on the thread as lastReport, its full text. An escalated thread's first message is the coordinator's task, a blank line, then "Escalated from thread <branch>, which ran on <p/m · e> and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:" and, on the next line, its lastReport or "It sent no report.".
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    During an escalation spawn the failed thread does not count under the open-thread cap. Once the new thread has started, the failed thread is resolved and records escalatedTo: <new session id>, and the new thread records escalatedFrom: <failed session id>; a spawn that fails leaves the failed thread unchanged. The panel row shows "escalated to <branch>" or "escalated from <branch>" after its model. The budget cap (0019 row 5) applies as to any coordinator spawn.
+  paths:
+  - index.js
+  - client.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    In coordinatorProtocol the line "- A task that failed twice goes to the owner, not to a new thread." is replaced, in the same place, by "- A thread still failing after two rework rounds is escalated: ${SPAWN_TOOL} with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder. When the spawn says no rung is left or the ladder is empty, ask the owner." This amends the 0015 protocol (0015 row 2).
+  paths:
+  - index.js
