@@ -157,16 +157,39 @@ decisions:
 - id: 16
   grade: ASSUMED
   text: |-
-    Each project gains stats, integers that only grow, saved with the event that changes them: threads (a spawn by any route), doneReports (a done report delivered), firstTryPasses (a done report whose check passed on its turn's first run), checkRetries (the gate sends a failed check back), blocked and questions (a report with that status delivered), criteriaNamed and criteriaTotal (a done report of a thread with a contract adds k and n), reviews, broken, unproven and departures (a review recorded adds 1 and its counts), escalations (a spawn with escalates), memoryRewrites and linesRetired (a rewrite that succeeds adds 1 and its retired count).
+    Each project gains stats, integers that only grow, saved with the event that changes them: threads (a spawn by any route), doneReports (a done report delivered), firstTryPasses (a done report whose check passed on its turn's first run), checkRetries (the gate sends a failed check back), blocked and questions (a report with that status delivered), criteriaNamed and criteriaTotal (a done report of a thread with a contract adds k and n), reviews, broken, unproven and departures (a review recorded adds 1 and its counts), escalations (a spawn with escalates), memoryRewrites and linesRetired (a rewrite that succeeds adds 1 and its retired count). The report counters (doneReports, firstTryPasses, blocked, questions, criteriaNamed, criteriaTotal) grow when wake records the report, once per reported turn, so a re-send never counts it again; firstTryPasses counts a done report whose check passed with the gate's run count at 1; a refused spawn or rewrite counts nothing. Counters start at 0 when this version first runs, with no backfill from store.json or session logs; /sensencajo/state carries only the counters that have grown, as absent keys rather than 0.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T20:52:08Z"
+    field: text
+    was: |-
+      Each project gains stats, integers that only grow, saved with the event that changes them: threads (a spawn by any route), doneReports (a done report delivered), firstTryPasses (a done report whose check passed on its turn's first run), checkRetries (the gate sends a failed check back), blocked and questions (a report with that status delivered), criteriaNamed and criteriaTotal (a done report of a thread with a contract adds k and n), reviews, broken, unproven and departures (a review recorded adds 1 and its counts), escalations (a spawn with escalates), memoryRewrites and linesRetired (a rewrite that succeeds adds 1 and its retired count).
+    why: |-
+      The owner kept the built rule: counted when recorded, as a review is owed, so a re-send never counts twice.
+    from: p4#2
+  - at: "2026-12-17T20:52:47Z"
+    field: text
+    was: |-
+      Each project gains stats, integers that only grow, saved with the event that changes them: threads (a spawn by any route), doneReports (a done report delivered), firstTryPasses (a done report whose check passed on its turn's first run), checkRetries (the gate sends a failed check back), blocked and questions (a report with that status delivered), criteriaNamed and criteriaTotal (a done report of a thread with a contract adds k and n), reviews, broken, unproven and departures (a review recorded adds 1 and its counts), escalations (a spawn with escalates), memoryRewrites and linesRetired (a rewrite that succeeds adds 1 and its retired count). The report counters (doneReports, firstTryPasses, blocked, questions, criteriaNamed, criteriaTotal) grow when wake records the report, once per reported turn, so a re-send never counts it again; firstTryPasses counts a done report whose check passed with the gate's run count at 1; a refused spawn or rewrite counts nothing.
+    why: |-
+      The owner kept the built start: no backfill, so the line never mixes two time spans.
+    from: p4#6
 - id: 17
   grade: ASSUMED
   text: |-
-    GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out parts whose counts are 0.
+    GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out a part while its first count (threads, doneReports, criteriaTotal, reviews, escalations) is 0, so '0 of 10 done passed first try' shows; every word stays plural ('1 escalations'); the line uses the card's caption style and shows nothing when every part is left out.
   paths:
   - client.js
   - index.js
+  history:
+  - at: "2026-12-17T20:52:08Z"
+    field: text
+    was: |-
+      GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out parts whose counts are 0.
+    why: |-
+      The owner kept the built line: the first count decides, words always plural.
+    from: p4#3
 - id: 18
   grade: ASSUMED
   text: |-
@@ -204,10 +227,25 @@ decisions:
 - id: 19
   grade: ASSUMED
   text: |-
-    When a done report is delivered for a thread whose contract has scope, each changed file (row 18) is matched with node:path matchesGlob against the globs; files matching none go into the report as scope="<n> outside" after criteria and a line 'Changed outside scope: <paths joined by ", ">' after the not-named line. Nothing is refused, and a listing that fails leaves both out and is logged.
+    When a done report is delivered for a thread whose contract has scope, each changed file (row 18) is matched with node:path matchesGlob against the globs; files matching none go into the report as scope="<n> outside" after criteria and a line 'Changed outside scope: <paths joined by ", ">' after the not-named line. Nothing is refused, and a listing that fails leaves both out and is logged. The scope check runs only for done reports; with no file outside, the report carries neither scope= nor the line; a thread without a base commit is a failed listing; the files are tracked changes since the base commit then untracked files, each once, in git's order, matched as git prints them (relative to the worktree), each git call bounded at 5 seconds. Both git calls run with -z and split on NUL, so paths come as they are; ls-files also gets --directory, so an untracked folder is one entry ending in '/'; a path counts as inside when matchesGlob matches it, or matches it with each segment's leading dot replaced, so '*' and '**' reach dotfiles while '.github/**' still names them; the line names the first 20 outside paths and then '… and <n> more', while scope="<n> outside" keeps the full count.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T20:52:08Z"
+    field: text
+    was: |-
+      When a done report is delivered for a thread whose contract has scope, each changed file (row 18) is matched with node:path matchesGlob against the globs; files matching none go into the report as scope="<n> outside" after criteria and a line 'Changed outside scope: <paths joined by ", ">' after the not-named line. Nothing is refused, and a listing that fails leaves both out and is logged.
+    why: |-
+      The owner kept the built check: done reports only, nothing written when nothing is outside.
+    from: p4#4
+  - at: "2026-12-17T20:52:08Z"
+    field: text
+    was: |-
+      When a done report is delivered for a thread whose contract has scope, each changed file (row 18) is matched with node:path matchesGlob against the globs; files matching none go into the report as scope="<n> outside" after criteria and a line 'Changed outside scope: <paths joined by ", ">' after the not-named line. Nothing is refused, and a listing that fails leaves both out and is logged. The scope check runs only for done reports; with no file outside, the report carries neither scope= nor the line; a thread without a base commit is a failed listing; the files are tracked changes since the base commit then untracked files, each once, in git's order, matched as git prints them (relative to the worktree), each git call bounded at 5 seconds.
+    why: |-
+      The owner kept the review's fixes: unquoted paths, folders as one entry, dotfiles reached, 20 paths at most.
+    from: p4#5
 - id: 20
   grade: ASSUMED
   text: |-
