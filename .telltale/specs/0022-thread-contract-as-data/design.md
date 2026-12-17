@@ -1,6 +1,6 @@
 # Spec 0022 — Thread contract as data
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-17 and checked live by the owner: the coordinator passes decisions, scope, spec and 1 to 30 numbered criteria as spawn fields, which sensencajo checks, writes after the task with the criteria last, keeps and carries through an escalation; each report counts the criteria its Verified line names; the coordinator reads task-type checklists with sensencajo_checklist. Next: review and failure packet (P2), memory guard (P3), counters and scope (P4).
 - **Scope:** Turns 0021's thread contract from prose the coordinator is asked to write
   into fields sensencajo stores, renders and checks, and adds the zero-token boundaries
   the research ranked after the prompt text. P1: the spawn tool takes `criteria`,

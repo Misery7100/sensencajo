@@ -19,9 +19,17 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    The thread record keeps contract: { spec?, decisions, scope, criteria } as given. A spawn with escalates and no criteria takes the failed thread's stored contract whole; any contract field it gives replaces that field. '/sensencajo thread' spawns with no contract, and a thread without one gets none of 0022's contract checks: no criteria count, review brief, review owed or scope check.
+    The thread record keeps contract: { spec?, decisions, scope, criteria } with each text, check, glob and spec trimmed and each id exactly as given. A spawn with escalates and no criteria takes the failed thread's stored contract whole; any contract field it gives replaces that field. '/sensencajo thread' spawns with no contract, and a thread without one gets none of 0022's contract checks: no criteria count, review brief, review owed or scope check.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T18:44:42Z"
+    field: text
+    was: |-
+      The thread record keeps contract: { spec?, decisions, scope, criteria } as given. A spawn with escalates and no criteria takes the failed thread's stored contract whole; any contract field it gives replaces that field. '/sensencajo thread' spawns with no contract, and a thread without one gets none of 0022's contract checks: no criteria count, review brief, review owed or scope check.
+    why: |-
+      The owner kept the build: trimming values keeps a model's stray spaces out of the rendered message and the record, while ids stay exact and are refused if they hold whitespace.
+    from: p1#3
 - id: 4
   grade: ASSUMED
   text: |-
@@ -182,3 +190,18 @@ decisions:
     README.md gains a '## Checks' section for owners, holding: when the gate runs and what it sends back; SENSENCAJO_BASE_COMMIT; that a new worktree has no installed dependencies, so the check installs them first ('npm ci --prefer-offline --no-audit --fund=false && …', 'uv sync --frozen -q && …') or calls tools installed outside it; the protected-files guard 'git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- <test and ratchet files> && …', with import-linter kept in .importlinter rather than pyproject.toml; the fitness commands with their ratchets: 'npx depcruise src --config .dependency-cruiser.cjs --ignore-known' after one '--baseline' run, 'lint-imports', 'diff-cover coverage.xml --compare-branch="$SENSENCAJO_BASE_COMMIT" --fail-under=80', and optionally 'jscpd src --threshold <today's percentage>'; that madge (no baseline mode), pydeps (always exits 0) and ESLint import-x/no-cycle (missed cycles the others found) are not suggested; and that a project gating on telltale names it by absolute path, ~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale, because DSH's PATH has it only while telltale's DSH plugin is loaded.
   paths:
   - README.md
+- id: 25
+  grade: ASSUMED
+  text: |-
+    checkContract also refuses with 'decisions must be a list', 'decision <id> needs its text', '<criteria|decision> id must be non-empty, without spaces', 'decision id <id> is used twice' and 'spec must be a path'; the spawn tool's JSON schema keeps required ['task'] and the tool refuses a spawn without criteria and without escalates with 'criteria must list 1 to 30 items'; the owner's HTTP spawn route, like the slash command, spawns without a contract.
+  paths:
+  - index.js
+  - store.js
+  from: p1#2
+- id: 26
+  grade: ASSUMED
+  text: |-
+    An escalation by any route (the spawn tool, '/sensencajo thread … escalates=', the HTTP route) keeps the failed thread's contract, with each field the spawn tool gives replacing that field. Escalating a thread without a contract gives none unless the spawn names criteria; contract fields without criteria are refused with 'criteria must list 1 to 30 items'. An empty spec is unset, so it cannot clear an inherited one.
+  paths:
+  - index.js
+  from: p1#4
