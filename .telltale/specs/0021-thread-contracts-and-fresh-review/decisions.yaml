@@ -99,22 +99,55 @@ decisions:
 - id: 15
   grade: ASSUMED
   text: |-
-    P2 replays tasks from the owner's bed (Morze/measure-set/bed, hidden checks built under its PROTOCOL.md) in two arms: the protocol at the commit before P1 and after it. Both arms: a coordinator on the owner's coordinator model, threads on DeepSeek V4.1 Flash, sealed sessions from each bed base, hidden checks never shown. Recorded per run: hidden-check pass, unrecorded departures (blind reviewer plus matcher), cost per passing task with its cache-hit share, rework rounds, blocked and question reports, early stops; the reviewer's recall on seeded faults and its false blocks on clean changes, separately. P2 ships a measurement note in the log, no code.
+    P2 is dropped: no replay runs on the owner's bed (Morze/measure-set/bed). Flash already passes 21 of 22 whole-document trials there, torve's prompt already gives both arms graded decisions, scope, acceptance and a rule against gaming the tests, and 20 trials per arm cannot resolve a 10-point difference, so the bed could only show harm. P1 and P3 stand on the owner's live check of 2026-12-17.
+  history:
+  - at: "2026-12-17T17:53:15Z"
+    field: text
+    was: |-
+      P2 replays tasks from the owner's bed (Morze/measure-set/bed, hidden checks built under its PROTOCOL.md) in two arms: the protocol at the commit before P1 and after it. Both arms: a coordinator on the owner's coordinator model, threads on DeepSeek V4.1 Flash, sealed sessions from each bed base, hidden checks never shown. Recorded per run: hidden-check pass, unrecorded departures (blind reviewer plus matcher), cost per passing task with its cache-hit share, rework rounds, blocked and question reports, early stops; the reviewer's recall on seeded faults and its false blocks on clean changes, separately. P2 ships a measurement note in the log, no code.
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
 - id: 16
   grade: ASSUMED
   text: |-
-    P2's adoption rule, fixed before the first run: P1 stays when its hidden-check pass rate is at most 10 points below today's arm and its unrecorded departures are no higher; otherwise a new row reverts P1's text. The unscheduled code phase is built only when P1 also passes at least 10 points more tasks or halves unrecorded departures. The review brief stays only when its false blocks on clean changes exceed today's arm by at most one.
+    The unscheduled code (a criteria count, a review-owed flag, a memory rewrite guard, a scope check) waits on failures seen in real threads, not on a replay: each piece is built when a live thread fails in the way it guards against, and that failure is cited in the spec's log. P1's text, and the review brief, change only by a new row, when real threads show them doing harm: work blocked on a clean change, or a departure no report names.
+  history:
+  - at: "2026-12-17T17:53:15Z"
+    field: text
+    was: |-
+      P2's adoption rule, fixed before the first run: P1 stays when its hidden-check pass rate is at most 10 points below today's arm and its unrecorded departures are no higher; otherwise a new row reverts P1's text. The unscheduled code phase is built only when P1 also passes at least 10 points more tasks or halves unrecorded departures. The review brief stays only when its false blocks on clean changes exceed today's arm by at most one.
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
 - id: 17
-  grade: OPEN
-  text: How many bed features P2 runs, and how often per arm.
-  options:
-  - |-
-    8 features, 1 run per arm: cheapest; resolves only differences of about 25 points
-  - |-
-    10 features, 2 runs per arm: about 2.5x the cost; resolves about 15 points
-  - |-
-    12 features, 3 runs per arm: about 4.5x the cost; resolves about 10 points
-  lean: "10 features, 2 runs per arm"
+  grade: ASSUMED
+  text: "P2 runs no bed features: the replay is dropped (row 15)."
+  history:
+  - at: "2026-12-17T17:53:15Z"
+    field: text
+    was: How many bed features P2 runs, and how often per arm.
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
+  - at: "2026-12-17T17:53:16Z"
+    field: grade
+    was: OPEN
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
+  - at: "2026-12-17T17:53:16Z"
+    field: options
+    was:
+    - |-
+      8 features, 1 run per arm: cheapest; resolves only differences of about 25 points
+    - |-
+      10 features, 2 runs per arm: about 2.5x the cost; resolves about 15 points
+    - |-
+      12 features, 3 runs per arm: about 4.5x the cost; resolves about 10 points
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
+  - at: "2026-12-17T17:53:16Z"
+    field: lean
+    was: "10 features, 2 runs per arm"
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
 - id: 18
   grade: ASSUMED
   text: |-
@@ -221,16 +254,36 @@ decisions:
   from: p1#8
 - id: 31
   grade: ASSUMED
-  text: |-
-    P2 replays the thread side only: per bed feature, one flash session through the bed's whole-document arm, given a frozen brief in the old or the new shape and the old or the new threadProtocol as standing text; the coordinator's spec, readiness gate and review are measured separately or not at all.
+  text: "Void: P2 is dropped (row 15), so no thread-side replay runs on the bed."
   from: p2#2
+  history:
+  - at: "2026-12-17T17:53:16Z"
+    field: text
+    was: |-
+      P2 replays the thread side only: per bed feature, one flash session through the bed's whole-document arm, given a frozen brief in the old or the new shape and the old or the new threadProtocol as standing text; the coordinator's spec, readiness gate and review are measured separately or not at all.
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
 - id: 32
   grade: ASSUMED
   text: |-
-    One pass of the owner's coordinator model per bed feature writes both briefs from the same bed document, the old shape under 0015's protocol text and the new under 0021's, and both are frozen before the first run.
+    Void: P2 is dropped (row 15), so no frozen briefs are written for bed features.
   from: p2#3
+  history:
+  - at: "2026-12-17T17:53:16Z"
+    field: text
+    was: |-
+      One pass of the owner's coordinator model per bed feature writes both briefs from the same bed document, the old shape under 0015's protocol text and the new under 0021's, and both are frozen before the first run.
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
 - id: 33
   grade: ASSUMED
   text: |-
-    The reviewer is measured on each bed feature's gold diff as the clean change and on the same diff with one mutant from measure-set/mutation as the seeded fault, under the old and the new review brief, each read once.
+    Void: P2 is dropped (row 15), so the reviewer is not measured on bed gold diffs and mutants; its broken lines are judged on real work (row 16).
   from: p2#4
+  history:
+  - at: "2026-12-17T17:53:16Z"
+    field: text
+    was: |-
+      The reviewer is measured on each bed feature's gold diff as the clean change and on the same diff with one mutant from measure-set/mutation as the seeded fault, under the old and the new review brief, each read once.
+    why: |-
+      The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.

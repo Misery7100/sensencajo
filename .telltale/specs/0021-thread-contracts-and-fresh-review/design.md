@@ -1,6 +1,6 @@
 # Spec 0021 — Thread contracts and fresh review
 
-- **Status:** 🚧 In progress — phases 1 and 3 built 2026-12-17 and checked live by the owner: threads get graded contracts with numbered, check-backed criteria and decide instead of asking, blocking only on a LOCKED conflict or a contradicting test; a done thread is reviewed per criterion by a fresh subagent that never sees its report; the coordinator writes its own specs in a fixed shape, so none of this needs telltale. Next: the replay on the owner's bed (P2).
+- **Status:** ✅ Implemented — phases 1 and 3 built 2026-12-17 and checked live by the owner: threads get graded contracts with numbered, check-backed criteria and decide instead of asking, blocking only on a LOCKED conflict or a contradicting test; a done thread is reviewed per criterion by a fresh subagent that never sees its report; the coordinator writes its own specs in a fixed shape, so none of this needs telltale. The bed replay (P2) was dropped (row 15); the unscheduled code waits on failures seen in real threads (row 16).
 - **Scope:** What the coordinator hands a thread and how it judges what comes back,
   written for cheap fast workers. P1 rewrites prompt text only: the coordinator's task
   brief gains numbered acceptance criteria that each name their check, graded decisions
