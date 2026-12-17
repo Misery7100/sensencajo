@@ -99,7 +99,7 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    memory append writes the line even when the file is then longer than memoryMaxChars, and its reply says the injected memory is cut there and the newest lines are not injected until memory set condenses the file.
+    memory append writes the line even when the file is then longer than memoryMaxChars, and its reply ends '; the file is <n> characters, past memoryMaxChars (<max>): sessions receive its newest lines up to that length, and read the older ones with sensencajo_memory_read' (0011 row 2).
   paths:
   - index.js
   history:
@@ -126,6 +126,13 @@ decisions:
     field: lean
     was: append anyway and say so in the reply
     why: Owner kept the choice made in phase 1.
+  - at: "2026-12-17T12:59:43Z"
+    field: text
+    was: |-
+      memory append writes the line even when the file is then longer than memoryMaxChars, and its reply says the injected memory is cut there and the newest lines are not injected until memory set condenses the file.
+    why: |-
+      Owner amended the reply to match 0011 row 2: sessions receive the newest lines and read older ones with sensencajo_memory_read.
+    from: p0#2
 - id: 8
   grade: ASSUMED
   text: |-

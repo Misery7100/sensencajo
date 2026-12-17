@@ -37,16 +37,32 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    When MEMORY.md is longer than memoryMaxChars, injection drops whole lines from the start until the rest fits and begins the block with '[<n> older lines omitted; read them with sensencajo_memory_read]'; a single line longer than the budget is cut at its end with '[memory cut at <max> characters]'. memory set keeps its own cut (0003 row 3). The memory append reply (0003 row 7) says the oldest lines are omitted from injection, not the newest.
+    When MEMORY.md is longer than memoryMaxChars, injection drops whole lines from the start until the rest fits, then any blank lines left at its top, and begins the block with '[<n> older lines omitted; read them with sensencajo_memory_read]', n counting the dropped non-blank lines; a single line longer than the budget is cut at its end with '[memory cut at <max> characters]'. memory set keeps its own cut (0003 row 3). The memory append reply past the budget ends '; the file is <n> characters, past memoryMaxChars (<max>): sessions receive its newest lines up to that length, and read the older ones with sensencajo_memory_read'.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T12:59:43Z"
+    field: text
+    was: |-
+      When MEMORY.md is longer than memoryMaxChars, injection drops whole lines from the start until the rest fits and begins the block with '[<n> older lines omitted; read them with sensencajo_memory_read]'; a single line longer than the budget is cut at its end with '[memory cut at <max> characters]'. memory set keeps its own cut (0003 row 3). The memory append reply (0003 row 7) says the oldest lines are omitted from injection, not the newest.
+    why: |-
+      Owner kept the cut as built: blank lines at the top are skipped and the omitted count counts non-blank lines.
+    from: p1#2
 - id: 3
   grade: ASSUMED
   text: |-
-    sensencajo_memory_read is registered on every session that belongs to a project, coordinator and threads. With no argument it returns the whole MEMORY.md, uncapped; with topic it returns <topic>.md in the folder of MEMORY.md. A missing file reads 'no memory topic <topic>; topics: <comma-separated list>' (or 'project <id> has no memory yet' for MEMORY.md).
+    sensencajo_memory_read is registered on a project's coordinator and its live (not removed) threads by their records, and on every other session whose folder belongs to a project (the sessions that receive its memory: thread subagents, the owner's sessions there), at creation and, for sessions already running, when sensencajo loads (ctx.agents.list). With no argument it returns the whole MEMORY.md, uncapped, or 'project <id> has no memory yet' when it is missing or blank; with topic, <topic>.md in the folder of MEMORY.md, 'memory topic <topic> is empty' for a blank file, or 'no memory topic <topic>; topics: <list>' for a missing one, the list being the folder's other .md files whose names are topics (row 4), sorted and comma-separated, or 'none'. On a project removed meanwhile it fails with 'unknown project <id>', as the append tool does.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T12:59:43Z"
+    field: text
+    was: |-
+      sensencajo_memory_read is registered on every session that belongs to a project, coordinator and threads. With no argument it returns the whole MEMORY.md, uncapped; with topic it returns <topic>.md in the folder of MEMORY.md. A missing file reads 'no memory topic <topic>; topics: <comma-separated list>' (or 'project <id> has no memory yet' for MEMORY.md).
+    why: |-
+      Owner kept the read tool as built: coordinator and threads by record, every other session in a project folder, sessions running at load.
+    from: p1#4
 - id: 4
   grade: ASSUMED
   text: |-
@@ -118,3 +134,7 @@ decisions:
     Before sensencajo_memory_rewrite writes, it copies the file it replaces to memory/archive/<MEMORY|topic>-<YYYYMMDDTHHMMSSZ>.md (UTC) beside MEMORY.md, creating the folder; if the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
   paths:
   - index.js
+declined:
+- from: p1#3
+  at: "2026-12-17T12:59:43Z"
+  why: Owner accepted p1#4, which replaces it.
