@@ -1,7 +1,7 @@
 /** Host half of sensencajo: project registry, memory injection and write-back, worktree threads, and per-project coordinators. */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -43,6 +43,7 @@ const MEMORY_SOURCES = new Set(['startup', 'clear', 'compact'])
 const SPAWN_TOOL = 'sensencajo_spawn_thread'
 const MEMORY_TOOL = 'sensencajo_memory_append'
 const MEMORY_READ_TOOL = 'sensencajo_memory_read'
+const MEMORY_REWRITE_TOOL = 'sensencajo_memory_rewrite'
 const MESSAGE_TOOL = 'sensencajo_message_thread'
 const CLOSE_TOOL = 'sensencajo_close_thread'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
@@ -520,7 +521,9 @@ export function apply(ctx, config) {
 
   function setMemory(project, text) {
     const file = memoryPath(cfg.root, project)
-    writeAtomic(file, `${cutMemory(text, cfg.memoryMaxChars)}\n`)
+    const written = cutMemory(text, cfg.memoryMaxChars)
+    writeAtomic(file, `${written}\n`)
+    memoryWritten(project, written.trim().length, false)
     const cut = text.length > cfg.memoryMaxChars ? `, cut at ${cfg.memoryMaxChars} characters` : ''
     return `memory of ${project.id} replaced at ${file}${cut}`
   }
@@ -540,10 +543,70 @@ export function apply(ctx, config) {
       return next.trim().length
     }
     const over = (length) => length <= cfg.memoryMaxChars ? '' : `; the file is ${length} characters, past memoryMaxChars (${cfg.memoryMaxChars}): sessions receive its newest lines up to that length, and read the older ones with ${MEMORY_READ_TOOL}`
-    if (file === undefined) return `appended to the memory of ${project.id} at ${index}${over(addLine(index, datedLine(text)))}`
-    const named = readMemory(file)?.trim() ? '' : `; topic ${topic} is new, so ${index} now names it${over(addLine(index, datedLine(`topic ${topic}: ${text}`)))}`
+    const addIndex = (line) => {
+      const length = addLine(index, line)
+      memoryWritten(project, length, true)
+      return over(length)
+    }
+    if (file === undefined) return `appended to the memory of ${project.id} at ${index}${addIndex(datedLine(text))}`
+    const named = readMemory(file)?.trim() ? '' : `; topic ${topic} is new, so ${index} now names it${addIndex(datedLine(`topic ${topic}: ${text}`))}`
     addLine(file, datedLine(text))
     return `appended to memory topic ${topic} of ${project.id} at ${file}${named}`
+  }
+
+  /**
+   * MEMORY.md was written at `length` characters. Below 75% of memoryMaxChars the consolidation request is cleared, so a
+   * later crossing asks again; at or above it, an append asks the live coordinator once, recorded before it is sent (0011 row 8).
+   */
+  function memoryWritten(project, length, append) {
+    if (length < Math.floor(0.75 * cfg.memoryMaxChars)) {
+      if (project.memoryConsolidation === undefined) return
+      delete project.memoryConsolidation
+      store.save()
+      return
+    }
+    if (!append || project.memoryConsolidation !== undefined || liveCoordinator(project) === undefined || ctx.get('sessionController') === undefined) return
+    project.memoryConsolidation = 'asked'
+    store.save()
+    store.flush()
+    tellCoordinator(project, `Project memory is ${length} of ${cfg.memoryMaxChars} characters. Consolidate it: read it with ${MEMORY_READ_TOOL}, then replace it with ${MEMORY_REWRITE_TOOL}: merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact.`, 'memory')
+  }
+
+  /**
+   * Replace MEMORY.md or one topic whole, after copying the old file into the archive; the archive is never deleted
+   * (0011 rows 9-10). One synchronous step, so no append interleaves.
+   */
+  function rewriteMemory(project, text, topic) {
+    const index = memoryPath(cfg.root, project)
+    const file = topic === undefined ? index : topicPath(index, topic)
+    const next = text.trim()
+    if (next === '') throw new Error('text must be non-empty')
+    const old = readMemory(file)
+    // A blank file is no memory yet, as a blank topic is a new one (0011 row 6).
+    if (!old?.trim()) throw new Error(topic === undefined ? `project ${project.id} has no memory yet; start it with ${MEMORY_TOOL}` : `no memory topic ${topic}; start it with ${MEMORY_TOOL}`)
+    if (topic === undefined && next.length > cfg.memoryMaxChars) throw new Error(`memory rewrite is ${next.length} characters; keep it under ${cfg.memoryMaxChars}`)
+    const archive = archiveMemory(file, join(dirname(index), 'archive'), topic ?? basename(index).replace(/\.md$/, ''))
+    writeAtomic(file, `${next}\n`)
+    if (topic === undefined) memoryWritten(project, next.length, false)
+    // A topic the index stops naming is never named again by an append (0011 row 6): say so, so it can be put back.
+    const unnamed = topic === undefined ? memoryTopics(index).filter((name) => !next.includes(`topic ${name}:`)) : []
+    return `memory rewritten: ${old.trim().length} → ${next.length} characters; the previous version is at ${archive}`
+      + (unnamed.length === 0 ? '' : `; MEMORY.md no longer names topics ${unnamed.join(', ')}: add a line 'topic <name>: …' for each to keep it listed`)
+  }
+
+  /** Copy `file` to <folder>/<name>-<YYYYMMDDTHHMMSSZ>.md, never over an earlier copy: a second in one second gets -2. */
+  function archiveMemory(file, folder, name) {
+    mkdirSync(folder, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+    for (let n = 1; ; n++) {
+      const target = join(folder, `${name}-${stamp}${n > 1 ? `-${n}` : ''}.md`)
+      try {
+        copyFileSync(file, target, constants.COPYFILE_EXCL)
+        return target
+      } catch (error) {
+        if (error?.code !== 'EEXIST') throw error
+      }
+    }
   }
 
   /** Write the owner's standing rules, or remove them with an empty text (0011 rows 5, 7). */
@@ -985,6 +1048,28 @@ export function apply(ctx, config) {
     }
   }
 
+  /** The coordinator's consolidation of project memory (0011 rows 9-10). */
+  function memoryRewriteTool(project) {
+    return {
+      name: MEMORY_REWRITE_TOOL,
+      description: `Replace the memory of project ${project.name}, or one topic's file, with a consolidated text. Read it with ${MEMORY_READ_TOOL} first; merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact in MEMORY.md, which must stay within ${cfg.memoryMaxChars} characters, and one 'topic <name>: …' line naming each topic. The previous version is archived, never lost.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'The whole new file.' },
+          topic: { type: 'string', description: 'An existing topic to rewrite; leave it out for MEMORY.md.' },
+        },
+        required: ['text'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        if (typeof args?.text !== 'string') throw new Error('text must be non-empty')
+        return rewriteMemory(projectOf(project.id), args.text, args.topic || undefined)
+      },
+    }
+  }
+
   /** Every session in a project's folder reads its memory whole, or one topic (0011 rows 3-4). */
   function memoryReadTool(project) {
     return {
@@ -1111,6 +1196,7 @@ export function apply(ctx, config) {
         const built = JSON.stringify(roster)
         let spawn = agent.ctx.tools.register(spawnTool(project, roster))
         const memory = agent.ctx.tools.register(memoryTool(project))
+        const rewrite = agent.ctx.tools.register(memoryRewriteTool(project))
         const message = agent.ctx.tools.register(messageTool(project))
         const close = agent.ctx.tools.register(closeTool(project))
         const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })
@@ -1124,6 +1210,7 @@ export function apply(ctx, config) {
           live = false
           spawn()
           memory()
+          rewrite()
           message()
           close()
           prompt()
@@ -1473,13 +1560,13 @@ export function apply(ctx, config) {
     return hub === undefined || ctx.get('workspaceRegistry') === undefined || archivedIds().has(hub) ? undefined : hub
   }
 
-  /** One budget or runaway message to the project's coordinator; a failed send is logged, not retried. */
-  function tellCoordinator(project, text) {
+  /** One budget, runaway or memory message to the project's coordinator; a failed send is logged, not retried. */
+  function tellCoordinator(project, text, kind = 'budget') {
     const resolver = ctx.get('sessionController')
     Promise.resolve(resolver?.resolveAgent(project.coordinatorSessionId)).then((resolved) => {
       if (resolved?.agent === undefined) throw resolved?.error ?? new Error('the coordinator could not be resolved')
-      resolved.agent.followup(userMessage(text, 'sensencajo-budget'))
-    }).catch((error) => ctx.logger?.warn?.(`sensencajo: budget message to ${project.id} not sent: ${error?.message ?? error}`))
+      resolved.agent.followup(userMessage(text, `sensencajo-${kind}`))
+    }).catch((error) => ctx.logger?.warn?.(`sensencajo: ${kind} message to ${project.id} not sent: ${error?.message ?? error}`))
   }
 
   /**

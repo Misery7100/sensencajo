@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
@@ -92,7 +92,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread']], 'only the coordinator gets the tools')
   // Each agent gets its protocol as a section on its own scope: the lone thread first, then the coordinator.
   assert.deepEqual(sections.map(([id, x]) => [id, x.name, x.order]), [[lone, 'sensencajo-thread', 9500], [coordinator.sessionId, 'sensencajo-coordinator', 9500]])
   assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
@@ -146,7 +146,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 4)
+  assert.equal(registered.length, 5)
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
@@ -763,4 +763,136 @@ test('close tool: the coordinator resolves and archives its own threads as the o
   assert.equal(close.gone, true, 'unloading disposes the tool with the others')
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads
   assert.deepEqual([stored[a].state, stored[foreign].state], ['resolved', undefined], 'resolve stores resolved; a refused call changed nothing')
+})
+
+test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that archives first, and the refusals', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const registered = []
+  const archived = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [],
+      followup(m) { this.followups.push(m) },
+      ctx: {
+        effect: (fn) => fn(),
+        inject: (_names, fn) => { fn({ systemPrompt: { section: () => {} } }); return { dispose: () => {} } },
+        tools: { register: (tool) => { registered.push([sessionId, tool]); return () => {} }, restrict: () => () => {} },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+  })
+  // A 100-character limit asks at 75.
+  apply(ctx, { root, memoryMaxChars: 100 })
+  const run = async (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  const memoryDir = join(root, 'projects', 'dot', 'memory')
+  const index = join(memoryDir, 'MEMORY.md')
+  const stored = () => { ctx.dispose(); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot }
+  // No coordinator yet: nothing is sent and nothing recorded.
+  await run(`memory append dot ${'a'.repeat(70)}`)
+  assert.equal(stored().memoryConsolidation, undefined)
+  assert.equal((await run('memory set dot - one fact')).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = registered[0][0]
+  const tool = (name) => registered.find(([id, t]) => id === hub && t.name === name)[1]
+  const append = tool('sensencajo_memory_append')
+  const rewrite = tool('sensencajo_memory_rewrite')
+  assert.equal(registered.filter(([, t]) => t.name === 'sensencajo_memory_rewrite').length, 1, 'coordinators only')
+  live.get(hub).followups.length = 0
+
+  // Under 75: no request. Crossing it: one request, recorded first. A further append: none.
+  await append.execute({ text: 'short' })
+  await wait(10)
+  assert.equal(live.get(hub).followups.length, 0)
+  await append.execute({ text: 'b'.repeat(50) })
+  await wait(10)
+  const length = readFileSync(index, 'utf8').trim().length
+  assert.equal(stored().memoryConsolidation, 'asked')
+  assert.equal(live.get(hub).followups.length, 1)
+  assert.equal(live.get(hub).followups[0].source.kind, 'sensencajo-memory')
+  assert.equal(live.get(hub).followups[0].content[0].text, `Project memory is ${length} of 100 characters. Consolidate it: read it with sensencajo_memory_read, then replace it with sensencajo_memory_rewrite: merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact.`)
+  await run('memory append dot one more')
+  await wait(10)
+  assert.equal(live.get(hub).followups.length, 1, 'asked once')
+  const asked = readFileSync(index, 'utf8')
+  await run('memory set dot - one fact')
+  assert.equal(stored().memoryConsolidation, undefined, 'memory set below the threshold clears the request')
+  writeFileSync(index, asked)
+  await append.execute({ text: 'again' })
+  await wait(10)
+  assert.equal(live.get(hub).followups.length, 2)
+  live.get(hub).followups.length = 1
+
+  // Refused: blank text, an index past the limit, a missing topic, a bad topic; none of them archives or writes.
+  const before = readFileSync(index, 'utf8')
+  await assert.rejects(rewrite.execute({ text: '  ' }), /^Error: text must be non-empty$/)
+  await assert.rejects(rewrite.execute({ text: 'x'.repeat(101) }), /^Error: memory rewrite is 101 characters; keep it under 100$/)
+  await assert.rejects(rewrite.execute({ text: 'x', topic: 'api' }), /^Error: no memory topic api; start it with sensencajo_memory_append$/)
+  await assert.rejects(rewrite.execute({ text: 'x', topic: 'rules' }), /^Error: topic must be/)
+  assert.equal(readFileSync(index, 'utf8'), before)
+  assert.equal(existsSync(join(memoryDir, 'archive')), false)
+  writeFileSync(join(memoryDir, 'archive'), 'not a folder')
+  await assert.rejects(rewrite.execute({ text: '- 2026-12-17: one fact' }), /EEXIST|ENOTDIR/)
+  assert.equal(readFileSync(index, 'utf8'), before, 'a failed archive copy writes nothing')
+  rmSync(join(memoryDir, 'archive'))
+  writeFileSync(join(memoryDir, 'blank.md'), '\n')
+  await assert.rejects(rewrite.execute({ text: 'x', topic: 'blank' }), /^Error: no memory topic blank; start it with sensencajo_memory_append$/)
+  rmSync(join(memoryDir, 'blank.md'))
+
+  // A rewrite archives the old file, writes the new one and clears the request; a later crossing asks again.
+  const reply = await rewrite.execute({ text: '- 2026-12-17: one fact\n' })
+  const [, archive] = /the previous version is at (.+)$/.exec(reply)
+  assert.match(reply, new RegExp(`^memory rewritten: ${before.trim().length} → 22 characters; `))
+  assert.match(archive, new RegExp(`^${memoryDir}/archive/MEMORY-\\d{8}T\\d{6}Z\\.md$`))
+  assert.equal(readFileSync(archive, 'utf8'), before)
+  assert.equal(readFileSync(index, 'utf8'), '- 2026-12-17: one fact\n')
+  assert.equal(stored().memoryConsolidation, undefined)
+  await run(`memory set dot ${'d'.repeat(80)}`)
+  await wait(10)
+  assert.equal(live.get(hub).followups.length, 1, 'memory set never asks')
+  await run('memory set dot - one fact')
+  await append.execute({ text: 'c'.repeat(60) })
+  await wait(10)
+  assert.equal(live.get(hub).followups.length, 2, 'asked again after the rewrite cleared it')
+
+  // A second rewrite in the same second keeps the first copy; a topic is rewritten with no length cap.
+  const firstText = readFileSync(index, 'utf8')
+  const second = /the previous version is at (.+)$/.exec(await rewrite.execute({ text: '- 2026-12-17: kept' }))[1]
+  const third = /the previous version is at (.+)$/.exec(await rewrite.execute({ text: '- 2026-12-17: kept again' }))[1]
+  assert.notEqual(second, third)
+  assert.deepEqual([readFileSync(second, 'utf8'), readFileSync(third, 'utf8')], [firstText, '- 2026-12-17: kept\n'], 'each copy is the file it replaced')
+  await rewrite.execute({ text: '- 2026-12-17: x' })
+  live.get(hub).followups.length = 0
+  await append.execute({ text: 'e'.repeat(60), topic: 'api' })
+  await wait(10)
+  assert.equal(live.get(hub).followups.length, 1, 'a new topic\'s index line that crosses the threshold asks')
+  assert.match(await rewrite.execute({ text: '- 2026-12-17: x' }), /; MEMORY\.md no longer names topics api: add a line 'topic <name>: …' for each to keep it listed$/)
+  assert.doesNotMatch(await rewrite.execute({ text: '- 2026-12-17: topic api: the API' }), /no longer names/)
+  assert.match(await rewrite.execute({ text: 'y'.repeat(300), topic: 'api' }), /^memory rewritten: \d+ → 300 characters; the previous version is at .*\/archive\/api-\d{8}T\d{6}Z(-\d+)?\.md$/)
+  assert.equal(readFileSync(join(memoryDir, 'api.md'), 'utf8'), `${'y'.repeat(300)}\n`)
+  // An archived coordinator is asked nothing, and nothing is recorded.
+  archived.push(hub)
+  await append.execute({ text: 'f'.repeat(70) })
+  await wait(10)
+  assert.equal(stored().memoryConsolidation, undefined)
+  assert.equal(live.get(hub).followups.length, 1)
+  ctx.dispose()
 })

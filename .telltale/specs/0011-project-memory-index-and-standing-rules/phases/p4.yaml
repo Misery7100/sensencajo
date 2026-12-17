@@ -1,0 +1,94 @@
+# telltale: the log of phase 4 of spec 0011: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 11
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-17T13:52:18Z"
+  plan: |-
+    P4 of 0011, rows 8-10.
+    - index.js:
+      - memoryWritten(project, length, ask): below floor(0.75 x memoryMaxChars) it deletes project.memoryConsolidation; at or above, on an append with no record and a live coordinator and session service, it records 'asked', saves and flushes, then sends row 8's message through tellCoordinator (row 8).
+      - appendMemory calls it whenever it wrote MEMORY.md; setMemory calls it to clear.
+      - tellCoordinator takes the message kind ('budget' as now, 'memory' here).
+      - sensencajo_memory_rewrite on coordinators only (equip), with rewriteMemory(project, text, topic): topic checked, blank text refused, index over memoryMaxChars refused, missing file refused; the old file archived first, then written; the index's write clears the record (rows 9-10).
+    - test: a new coordinator test with a live coordinator: an append crossing the threshold sends one request and a second does not; a rewrite archives, writes, clears; the refusals; another crossing asks again; topic rewrite.
+    Unsettled, decided in the build:
+      (a) only an append that wrote MEMORY.md checks the threshold (an append to an existing topic leaves the index as it was);
+      (b) a rewrite of a missing MEMORY.md is refused like a missing topic: 'project <id> has no memory yet; start it with sensencajo_memory_append';
+      (c) two rewrites of one file in one second: the second archive gets '-2' (then -3, ...) rather than overwriting the first;
+      (d) the archive name for an index not named MEMORY.md is its own name without .md;
+      (e) the coordinator protocol stays as 0015 row 2 words it; the request message and the tool description carry the instructions.
+- n: 2
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:54:12Z"
+  attempt: 1
+  claim: |-
+    Row 8 does not say whether an append that leaves MEMORY.md untouched (a line to an existing topic) checks the threshold, nor whether memory set above it asks.
+  evidence: index.js:540-560
+  action: departed
+  proposal: |-
+    ASSUMED: Only an append that wrote MEMORY.md (a plain append, or the index line of a new topic) checks the threshold; an append to an existing topic and memory set never ask. Every write of MEMORY.md below floor(0.75 × memoryMaxChars) (an append, memory set or a rewrite) deletes the record. The request goes as a followup with source kind 'sensencajo-memory'; a failed send is logged ('memory message to <id> not sent') and not retried, as budget messages are.
+  options:
+  - |-
+    check after every append, reading MEMORY.md for a topic line: one more read for a write that did not grow the index
+  lean: only appends that wrote MEMORY.md
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:54:12Z"
+  attempt: 1
+  claim: |-
+    Row 9 does not say what a rewrite of a missing MEMORY.md does, nor the order of its refusals.
+  evidence: index.js:567-581
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_memory_rewrite checks in this order: the topic name (row 4), a blank text ('text must be non-empty'), a missing file ('no memory topic <topic>; start it with sensencajo_memory_append', or for MEMORY.md 'project <id> has no memory yet; start it with sensencajo_memory_append'), then an index longer than memoryMaxChars. It writes the trimmed text and a final newline; the reply's character counts are of the trimmed old and new text. An empty or null topic is none, as for the other memory tools.
+  options:
+  - |-
+    create a missing MEMORY.md with no archive: a rewrite with nothing to consolidate
+  lean: refuse a missing file, as for a topic
+- n: 4
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:54:12Z"
+  attempt: 1
+  claim: |-
+    Row 10's archive name collides when one file is rewritten twice in one second, and it does not say what an index not named MEMORY.md is archived as.
+  evidence: index.js:584-596
+  action: departed
+  proposal: |-
+    ASSUMED: Before sensencajo_memory_rewrite writes, it copies the file it replaces to <folder of MEMORY.md>/archive/<name>-<YYYYMMDDTHHMMSSZ>.md (UTC), name being the topic or the memory file's name without .md (MEMORY by default), creating the folder; a copy never replaces an earlier one, so a second in the same second is <name>-<stamp>-2.md, then -3. If the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
+  options:
+  - "milliseconds in the stamp: a format longer than the row's"
+  lean: "-2, -3 on a collision"
+- n: 5
+  at: "2026-12-17T13:54:12Z"
+  note: |-
+    Deliberately not changed: the coordinator protocol (0015 row 2). The consolidation request's text and the rewrite tool's description carry the instructions; the protocol names neither.
+- n: 6
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:59:27Z"
+  attempt: 1
+  claim: |-
+    Review: a rewrite of MEMORY.md that drops a topic's 'topic <name>:' line leaves that topic unnamed for good, since later appends see an existing file and add no index line; and a blank existing file was rewritten as if it held memory.
+  evidence: index.js:583-598
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_memory_rewrite treats a blank file as missing ('no memory topic <topic>; …' or 'project <id> has no memory yet; …'), as row 6 treats a blank topic as new. After a rewrite of MEMORY.md, its reply adds '; MEMORY.md no longer names topics <a, b>: add a line 'topic <name>: …' for each to keep it listed' for every topic file whose 'topic <name>:' line the new text lacks; the rewrite is not refused. The tool's description asks for one 'topic <name>: …' line per topic.
+  options:
+  - "refuse a rewrite that drops a topic: a topic could then never be retired"
+  - |-
+    add the missing lines back: the index would differ from what the coordinator wrote
+  lean: warn in the reply
+- n: 7
+  at: "2026-12-17T13:59:27Z"
+  review: |-
+    15 findings: 2 fixed (a rewrite names the topics MEMORY.md stops listing; a blank file is refused as missing; logged as p4#6), 1 fixed in tests (memory set below the threshold clears, a new topic's index line asks, a failed archive copy writes nothing, an archived coordinator is asked nothing), 6 already logged (p4#2-5), 6 hold as written (liveCoordinator also needs the workspace registry, as budget alerts do; a flush failure fails the append, as for budgets; the design's scope line 'no store.json change' predates row 8, which governs; the record survives a memory path change and clears at the next write below the threshold, and a coordinator is never replaced, only unarchived; trimmed lengths throughout, as the append's over-limit note; a memory file linked to rules.md is row 12's unguarded case)

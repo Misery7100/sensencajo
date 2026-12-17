@@ -395,3 +395,22 @@ entries:
   claim: "0011 P3 touched index.js; no model or provider string was added."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 47
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:59:27Z"
+  attempt: 1
+  claim: |-
+    0011 P4 (consolidation) touched index.js; it adds no session event type: the request is a followup message, the record a store field.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided
+- n: 48
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:59:27Z"
+  attempt: 1
+  claim: "0011 P4 touched index.js; no model or provider string was added."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided

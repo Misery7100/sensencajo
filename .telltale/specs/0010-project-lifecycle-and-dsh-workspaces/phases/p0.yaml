@@ -98,3 +98,13 @@ entries:
   claim: "0011 P3 touched index.js; it calls no workspaceRegistry method."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 16
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:59:27Z"
+  attempt: 1
+  claim: |-
+    0011 P4 touched index.js; it calls no workspaceRegistry method beyond the archived-session read liveCoordinator already made.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided

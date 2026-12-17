@@ -126,3 +126,13 @@ entries:
     0011 P3 touched index.js; it removes no worktree or branch and runs no Git command; rules set with no text removes only rules.md.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 42 ℹ fail 0"
   action: decided
+- n: 19
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T13:59:27Z"
+  attempt: 1
+  claim: |-
+    0011 P4 touched index.js; it removes no worktree or branch and runs no Git command; the memory archive is never deleted.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided
