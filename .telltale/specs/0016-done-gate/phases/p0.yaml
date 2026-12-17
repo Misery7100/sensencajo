@@ -135,3 +135,13 @@ entries:
   at: "2026-12-17T18:16:22Z"
   note: |-
     Owner ruling 2026-12-17 (0022 row 18): row 1 governs check commands from project.checks; sensencajo's own git calls with fixed arguments and no model text, such as the scope check's diff and ls-files, are outside it.
+- n: 17
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:35:15Z"
+  attempt: 1
+  claim: |-
+    0022 P1 passes no contract field to any shell: criteria checks are text for the thread and the reviewer, and only project.checks runs.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
+  action: decided

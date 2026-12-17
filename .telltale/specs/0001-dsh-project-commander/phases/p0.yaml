@@ -454,3 +454,23 @@ entries:
     0021 P3 (3e0a7c3): No model id added to code; only protocol text changed.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 53
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:35:15Z"
+  attempt: 1
+  claim: |-
+    0022 P1 adds no session event type: the contract is a field of the thread record in store.json, and its count is text in the existing report.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
+  action: decided
+- n: 54
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:35:15Z"
+  attempt: 1
+  claim: |-
+    0022 P1 names no model or provider: spawn routing, inheritance and catalog checks are unchanged.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
+  action: decided

@@ -380,3 +380,23 @@ entries:
   claim: "0021 P3 (3e0a7c3): No new wake: protocol text only."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 44
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:35:15Z"
+  attempt: 1
+  claim: |-
+    0022 P1 keeps hub and spoke: the checklist tool is registered on the coordinator only, and no thread gains a path to another session.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
+  action: decided
+- n: 45
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:35:15Z"
+  attempt: 1
+  claim: |-
+    0022 P1 changes only the report's text (criteria count and not-named line); wake still reports a turn once, guarded by lastReportedTurn.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
+  action: decided

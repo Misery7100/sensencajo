@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
 import { localDay, openStore } from '../store.js'
-import { tmp, wait, fakeCtx } from './helpers.js'
+import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
 
 test('budgets: spend per local day, the coordinator refused at a budget, the owner warned past it (0019 P1)', async () => {
   const root = tmp()
@@ -74,11 +74,11 @@ test('budgets: spend per local day, the coordinator refused at a budget, the own
   // The coordinator's spawn is refused at a reached budget, before any session (row 5).
   const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
   const before = created.length
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one' }, {}),
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one', criteria: CRITERIA }, {}),
     /^Error: project dot has spent \$3\.00 of its \$3\.00 weekly budget; new threads wait until Monday or until the owner raises it$/)
   assert.equal((await budget({ daily: 2, weekly: null }))[0], 200)
   assert.deepEqual((await state()).budget, { daily: 2 }, 'null removes a budget')
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one' }, {}),
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one', criteria: CRITERIA }, {}),
     /^Error: project dot has spent \$3\.00 of its \$2\.00 daily budget; new threads wait until tomorrow or until the owner raises it$/)
   assert.equal(created.length, before)
 
@@ -96,7 +96,7 @@ test('budgets: spend per local day, the coordinator refused at a budget, the own
   assert.equal((await post('/sensencajo/defaults', { changes: { prices: [] } }))[0], 200)
   await wait(20)
   assert.deepEqual((await state()).spend.today, { cost: 0, unpriced: ['ds/pro'] })
-  await spawn.execute({ dir: realpathSync(repo), task: 'four' }, {})
+  await spawn.execute({ dir: realpathSync(repo), task: 'four', criteria: CRITERIA }, {})
   assert.equal(created.length, before + 3, 'nothing priced, nothing reached')
   ctx.dispose()
   await wait(50)

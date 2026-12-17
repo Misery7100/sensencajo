@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'sensencajo-')))
+/** One criterion, as every spawn by the tool must carry (0022 row 1). */
+export const CRITERIA = Object.freeze([{ id: 'A1', text: 'it works', check: 'npm test' }])
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** A minimal stand-in for the Cordis context apply() receives. */

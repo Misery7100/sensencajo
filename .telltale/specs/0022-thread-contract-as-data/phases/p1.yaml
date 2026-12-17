@@ -1,0 +1,74 @@
+# telltale: the log of phase 1 of spec 0022: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 22
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T18:25:05Z"
+  plan: |-
+    Files: store.js gains pure helpers checkContract(args) (row 1 validation, returns { spec?, decisions, scope, criteria } or undefined), contractText(contract) (row 2 rendering) and the criteria count in reportText (row 4: criteria="k/n" after status/check, the not-named line after the summary, Verified section from the last Verified: line as STATUS_LINE tolerates). index.js: spawnTool gains spec/decisions/scope/criteria parameters and validates them before anything else, criteria required unless escalates (rows 1, 5); spawnThread takes contract, inherits the failed thread's on escalation with given fields replacing (row 3), stores thread.contract, sends task + contractText as the first message after any handoff (row 2); wake passes thread.contract to reportText (row 4); coordinatorProtocol's 'A thread's task' lines per rows 5, 21, 22; CHECKLISTS constant and sensencajo_checklist tool registered with the coordinator's tools (row 20). Tests: store.test.js (validation, rendering, count, A1 vs A10, no Verified line), threads.test.js (tool refusals, first message, stored contract, escalation inheritance, slash command has none; existing tool spawns gain criteria), coordinator.test.js (protocol passages, checklist tool coordinator-only, verbatim section, bad type). Unsettled, small: refusal texts row 1 does not give (empty or spaced id, duplicate decision id, empty spec); JSON schema keeps required ['task'] since criteria depend on escalates; the checklists live in index.js beside the protocols so package.json files need no change. None load-bearing.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T18:29:19Z"
+  attempt: 1
+  claim: |-
+    Row 1 lists five refusal texts but the checks need five more: a decisions value that is not a list, a decision without text, an empty or spaced id, a duplicate decision id, and a spec that is not a string; and criteria cannot be required in the JSON schema, since they depend on escalates.
+  evidence: store.js:476-515
+  action: decided
+  proposal: |-
+    ASSUMED: checkContract also refuses with 'decisions must be a list', 'decision <id> needs its text', '<criteria|decision> id must be non-empty, without spaces', 'decision id <id> is used twice' and 'spec must be a path'; the spawn tool's JSON schema keeps required ['task'] and the tool refuses a spawn without criteria and without escalates with 'criteria must list 1 to 30 items'; the owner's HTTP spawn route, like the slash command, spawns without a contract.
+  options:
+  - |-
+    one generic 'contract is invalid: <field>' message: shorter code, a model learns less from it
+  - |-
+    criteria in the schema's required list: the model sees it, but an escalation, which may omit criteria, would be refused by the host's schema check
+  lean: the five specific messages and the code-level requirement
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T18:35:04Z"
+  attempt: 1
+  claim: |-
+    Row 3 keeps the contract 'as given', but the build stores text, check, scope globs and spec trimmed; ids are kept exactly and refused when they hold whitespace, as row 1 says.
+  evidence: store.js:478-515
+  action: departed
+  proposal: |-
+    ASSUMED: The thread record keeps contract: { spec?, decisions, scope, criteria } with each text, check, glob and spec trimmed and each id exactly as given.
+  options:
+  - |-
+    store every string untrimmed: a model's stray spaces reach the rendered message and the stored record
+  lean: trim the values, never the ids
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T18:35:04Z"
+  attempt: 1
+  claim: |-
+    Row 3 says only the spawn tool's escalation inherits, but the owner's routes escalate too, and it is silent on escalating a thread that has no contract or on clearing an inherited spec.
+  evidence: index.js:873-878
+  action: decided
+  proposal: |-
+    ASSUMED: An escalation by any route (the spawn tool, '/sensencajo thread … escalates=', the HTTP route) keeps the failed thread's contract, with each field the spawn tool gives replacing that field. Escalating a thread without a contract gives none unless the spawn names criteria; contract fields without criteria are refused with 'criteria must list 1 to 30 items'. An empty spec is unset, so it cannot clear an inherited one.
+  options:
+  - |-
+    the owner's escalation drops the contract: the escalated thread loses its criteria and the coordinator's checks
+  - |-
+    an empty spec clears the inherited one: a third meaning for an empty string beside unset and refused
+  lean: "keep the contract on every route; an empty spec is unset"
+- n: 5
+  at: "2026-12-17T18:35:04Z"
+  note: |-
+    Review finding 1, fixed: DSH's tool schemas accept only type, oneOf, properties, required, additionalProperties, items, enum and const plus annotations (dsh-tools lib/index.js CONSTRAINT_KEYWORDS); minItems and maxItems on criteria would have made Code Mode type the spawn tool's arguments as unknown. Row 1's bound of 1 to 30 is checked in code and stated in the description; a test keeps those keywords out.
+- n: 6
+  at: "2026-12-17T18:35:04Z"
+  note: |-
+    Review finding 10, left for P2: the done line under Reports still asks the reviewer for 'the task's criteria and decisions', which now come as spawn fields; row 10 replaces that line with the brief sensencajo prints. Finding 11, kept: the checklist test reads design §5.5 so the tool's text stays verbatim to the spec; the prose is never edited after the fact.
+- n: 7
+  at: "2026-12-17T18:35:20Z"
+  review: |-
+    12 findings: 2 fixed (schema keywords DSH rejects, ids trimmed), 2 logged (p1#3, p1#4), 3 already logged (p1#2), 1 holds as row 3 reads (an escalation's given field replaces only that field), 2 noted (p1#5 for the fix, p1#6: the done line waits for P2 row 10; the checklist test reads design §5.5 on purpose), 1 is the live check given in the report, 1 is the scope of the diff (reports/ and research_notes/ predate the phase)

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { mock, test } from 'node:test'
 import { apply } from '../index.js'
 import { parseCommand } from '../store.js'
-import { tmp, wait, fakeCtx } from './helpers.js'
+import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
 
 test('a session created inside a project dir receives its memory once', async () => {
   const root = tmp()
@@ -535,9 +535,9 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread' && !t.gone).at(-1)[1]
   assert.deepEqual(tool().parameters.properties.preset.enum, ['implement', 'review-loop'], 'the enum is the roster, broken presets left out')
   assert.deepEqual(tool().parameters.required, ['task'])
-  await assert.rejects(tool().execute({ task: 'x' }, { agent: { id: hub } }), /^Error: dir must be one of: /, 'dir is needed unless escalating')
+  await assert.rejects(tool().execute({ task: 'x', criteria: CRITERIA }, { agent: { id: hub } }), /^Error: dir must be one of: /, 'dir is needed unless escalating')
   assert.match(tool().description, /\nPresets a thread can run on:\n- implement — implement work\n- review-loop — review-loop work$/, 'one line per preset, from the registry')
-  const spawn = (args) => tool().execute({ dir: repo, task: 'x', ...args }, { agent: { id: hub } })
+  const spawn = (args) => tool().execute({ dir: repo, task: 'x', criteria: CRITERIA, ...args }, { agent: { id: hub } })
 
   // No routing argument: the project's preset and the default model, as before.
   await spawn({})
@@ -970,7 +970,7 @@ test('open-thread cap: a spawn past it is refused on every path before any sessi
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
   const afterHub = created.length
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'six' }, {}), new RegExp(`^Error: ${full}$`))
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'six', criteria: CRITERIA }, {}), new RegExp(`^Error: ${full}$`))
   assert.equal(created.length, afterHub)
   assert.equal((await run('thread two other')).kind, 'success', 'the cap is per project')
 
@@ -1055,10 +1055,10 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread').at(-1)[1]
   assert.deepEqual(tool().parameters.required, ['task'], 'dir may be left out when escalating')
   assert.equal(tool().parameters.properties.escalates.type, 'string')
-  const spawn = (args) => tool().execute({ task: 'fix it', ...args }, { agent: { id: hub } })
+  const spawn = (args) => tool().execute({ task: 'fix it', ...(args.escalates ? {} : { criteria: CRITERIA }), ...args }, { agent: { id: hub } })
   const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
-  // 0021 p1#4: the handoff first, so the task's criteria stay last.
-  const handoff = (branch, ran, report) => `Escalated from thread ${branch}, which ran on ${ran} and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${report}\n\nfix it`
+  // 0021 p1#4: the handoff first, so the task's criteria stay last; the escalation keeps the failed thread's contract (0022 row 3).
+  const handoff = (branch, ran, report) => `Escalated from thread ${branch}, which ran on ${ran} and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${report}\n\nfix it\n\nAcceptance criteria (name each under Verified):\nA1: it works; check: npm test`
 
   // A thread on the project's default model, on no rung; its report is kept for the handoff (row 9).
   await spawn({ dir: repo })
@@ -1129,4 +1129,90 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   const byBranch = Object.fromEntries(state.projects[0].threads.map((t) => [t.branch, t]))
   assert.deepEqual([byBranch['sensencajo/dot-1'].escalatedTo, byBranch['sensencajo/dot-2'].escalatedFrom, byBranch['sensencajo/dot-2'].escalatedTo], ['sensencajo/dot-2', 'sensencajo/dot-1', 'sensencajo/dot-3'])
   ctx.dispose()
+})
+
+test('contract: the spawn tool takes it as fields, refuses a bad one before any session, sends it criteria last and keeps it (0022 rows 1-3)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const created = []
+  const registered = []
+  const firsts = {}
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { ladder: [{ provider: 'p', model: 'cheap', effort: 'high' }, { provider: 'p', model: 'cheap', effort: 'max' }] } }))
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = {
+          id: options.sessionId, followup: (m) => { firsts[options.sessionId] ??= m.content[0].text }, session: { id: options.sessionId, header: {} }, model: { select: () => {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([options.sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+        }
+        await options.setup?.({}, agent)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'cheap' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap', reasoning: { efforts: [{ id: 'high' }, { id: 'max' }] } }] }] }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  })
+  apply(ctx, { root, maxOpenThreads: 8 })
+  await wait(0)
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = created.at(-1).sessionId
+  const tool = registered.find(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread')[1]
+  assert.deepEqual(Object.keys(tool.parameters.properties).filter((k) => ['spec', 'decisions', 'scope', 'criteria'].includes(k)), ['spec', 'decisions', 'scope', 'criteria'])
+  // DSH's tool-schema subset has no minItems or maxItems: the bound lives in code and in the description.
+  const keywords = (node) => Object.entries(node).flatMap(([k, v]) => [k, ...(v && typeof v === 'object' ? keywords(v) : [])])
+  assert.ok(!keywords(tool.parameters).some((k) => ['minItems', 'maxItems', 'minLength', 'pattern'].includes(k)))
+  assert.match(tool.parameters.properties.criteria.description, /1 to 30 of them/)
+  const spawn = (args) => tool.execute({ dir: repo, task: 'Add the parser. Context: src/parse.js', ...args }, { agent: { id: hub } })
+  const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
+
+  // Refused before any session exists.
+  const before = created.length
+  await assert.rejects(spawn({}), /^Error: criteria must list 1 to 30 items$/)
+  await assert.rejects(spawn({ criteria: CRITERIA, decisions: [{ id: 'D1', grade: 'SOFT', text: 'x' }] }), /^Error: decision D1 needs a grade of LOCKED, ASSUMED or OPEN$/)
+  await assert.rejects(spawn({ criteria: CRITERIA, scope: 'src' }), /^Error: scope must be a list of globs$/)
+  assert.equal(created.length, before)
+
+  // The first message is the task, then the contract, criteria last; the record keeps it.
+  const contract = {
+    spec: '/home/o/specs/parser.md',
+    decisions: [{ id: 'D1', grade: 'LOCKED', text: 'the AST shape stays' }],
+    scope: ['src/parse.js', 'test/parse.test.js'],
+    criteria: [{ id: 'A1', text: 'parses a + b', check: 'node --test test/parse.test.js' }],
+  }
+  await spawn(contract)
+  const a = created.at(-1).sessionId
+  assert.equal(firsts[a], [
+    'Add the parser. Context: src/parse.js', '',
+    'Decisions:', 'D1 LOCKED: the AST shape stays',
+    'Change only: src/parse.js, test/parse.test.js',
+    'Spec: /home/o/specs/parser.md',
+    'Acceptance criteria (name each under Verified):', 'A1: parses a + b; check: node --test test/parse.test.js',
+  ].join('\n'))
+  assert.deepEqual((await threads())[a].contract, contract)
+
+  // An escalation keeps the failed thread's contract; a field it gives replaces that field only.
+  const criteria = [{ id: 'A2', text: 'parses a * b', check: 'node --test test/parse.test.js' }]
+  await tool.execute({ task: 'Add the parser, again.', escalates: 'sensencajo/dot-1', criteria }, { agent: { id: hub } })
+  const b = created.at(-1).sessionId
+  assert.deepEqual((await threads())[b].contract, { ...contract, criteria })
+  assert.ok(firsts[b].startsWith('Escalated from thread sensencajo/dot-1'))
+  assert.ok(firsts[b].endsWith('Add the parser, again.\n\nDecisions:\nD1 LOCKED: the AST shape stays\nChange only: src/parse.js, test/parse.test.js\nSpec: /home/o/specs/parser.md\nAcceptance criteria (name each under Verified):\nA2: parses a * b; check: node --test test/parse.test.js'))
+
+  // The owner's slash command spawns without a contract, and escalating such a thread with only some fields is refused.
+  assert.equal((await run('thread dot look around')).kind, 'success')
+  const c = created.at(-1).sessionId
+  assert.equal(firsts[c], 'look around')
+  assert.equal((await threads())[c].contract, undefined)
+  const made = created.length
+  await assert.rejects(tool.execute({ task: 'again', escalates: 'sensencajo/dot-3', scope: ['src/**'] }, { agent: { id: hub } }), /^Error: criteria must list 1 to 30 items$/)
+  assert.equal(created.length, made)
 })

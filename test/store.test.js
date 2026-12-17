@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { checkContract, contractText, criteriaNamed, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
 
 test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
@@ -172,4 +172,51 @@ test('usage cost: priced per bucket with the peak multiplier, or the unpriced mo
   assert.ok(Math.abs(usageCost(prices, ledger).cost - 4.6) < 1e-9, JSON.stringify(usageCost(prices, ledger)))
   assert.deepEqual(usageCost(prices, ledger, { 'qw/max': { offPeak: { miss: 1, hit: 0, write: 0, out: 0, calls: 1 } } }), { unpriced: ['qw/max'] })
   assert.deepEqual(usageCost([], {}), { cost: 0 })
+})
+
+test('contract: checked field by field, rendered criteria last, counted under Verified (0022 rows 1, 2, 4)', () => {
+  const criteria = [{ id: 'A1', text: ' parses ', check: 'npm test' }, { id: 'A10', text: 'renders', check: 'npm run e2e' }]
+  assert.equal(checkContract({}), undefined)
+  assert.equal(checkContract({ spec: '' }), undefined, 'an empty spec is unset')
+  assert.deepEqual(checkContract({ criteria }), { criteria: [{ id: 'A1', text: 'parses', check: 'npm test' }, { id: 'A10', text: 'renders', check: 'npm run e2e' }] }, 'only the fields given, trimmed')
+  for (const [args, message] of [
+    [{ criteria: [] }, 'criteria must list 1 to 30 items'],
+    [{ criteria: Array.from({ length: 31 }, (_, i) => ({ id: `A${i}`, text: 't', check: 'c' })) }, 'criteria must list 1 to 30 items'],
+    [{ criteria: 'A1' }, 'criteria must list 1 to 30 items'],
+    [{ criteria: [{ id: 'A1', text: 't', check: 'c' }, { id: 'A1', text: 'u', check: 'c' }] }, 'criteria id A1 is used twice'],
+    [{ criteria: [{ id: 'A1', text: 't', check: ' ' }] }, 'criteria A1 needs text and a check'],
+    [{ criteria: [{ id: 'A 1', text: 't', check: 'c' }] }, 'criteria id must be non-empty, without spaces'],
+    [{ criteria: [{ id: ' A1', text: 't', check: 'c' }] }, 'criteria id must be non-empty, without spaces'],
+    [{ decisions: [{ id: 'D1', grade: 'FIRM', text: 't' }] }, 'decision D1 needs a grade of LOCKED, ASSUMED or OPEN'],
+    [{ decisions: [{ id: 'D1', grade: 'OPEN', text: '' }] }, 'decision D1 needs its text'],
+    [{ decisions: [{ id: 'D1', grade: 'OPEN', text: 't' }, { id: 'D1', grade: 'OPEN', text: 'u' }] }, 'decision id D1 is used twice'],
+    [{ decisions: {} }, 'decisions must be a list'],
+    [{ scope: 'src/**' }, 'scope must be a list of globs'],
+    [{ scope: ['src/**', ''] }, 'scope must be a list of globs'],
+    [{ spec: 7 }, 'spec must be a path'],
+  ]) assert.throws(() => checkContract(args), { message }, message)
+
+  const contract = { spec: '/s/specs/x.md', decisions: [{ id: 'D1', grade: 'LOCKED', text: 'keep the API' }, { id: '0021#5', grade: 'ASSUMED', text: 'one table' }], scope: ['src/**', 'test/x.test.js'], criteria: checkContract({ criteria }).criteria }
+  assert.equal(contractText(contract), [
+    'Decisions:', 'D1 LOCKED: keep the API', '0021#5 ASSUMED: one table',
+    'Change only: src/**, test/x.test.js',
+    'Spec: /s/specs/x.md',
+    'Acceptance criteria (name each under Verified):', 'A1: parses; check: npm test', 'A10: renders; check: npm run e2e',
+  ].join('\n'))
+  assert.equal(contractText({ decisions: [], scope: [], criteria: [{ id: 'A1', text: 't', check: 'c' }] }), 'Acceptance criteria (name each under Verified):\nA1: t; check: c', 'empty parts are left out')
+  assert.equal(contractText(undefined), '')
+
+  // Whole words in the last Verified section only: A1 is not named by A10, and an earlier Verified line does not count.
+  assert.deepEqual(criteriaNamed(criteria, 'Verified: A1 ran npm test\nmore\nVerified: A10 passed'), ['A10'])
+  assert.deepEqual(criteriaNamed(criteria, 'Status: done\n- **Verified:** A1: npm test passed; A10: e2e passed'), ['A1', 'A10'], 'Markdown around the line is tolerated')
+  assert.deepEqual(criteriaNamed(criteria, 'A1 and A10 pass'), [], 'no Verified line names nothing')
+
+  const report = { sessionId: 's', projectId: 'p', turn: 2, reason: 'completed', dir: '/r', branch: 'b', task: 't', check: { status: 'passed' }, contract: { criteria } }
+  const text = reportText(report, 'Done.\nStatus: done\nVerified: A10 passed', 2000)
+  assert.match(text, /^<thread-report session="s" project="p" turn="2" reason="completed" status="done" check="passed" criteria="1\/2" dir="\/r" branch="b">\n/)
+  assert.match(text, /Verified: A10 passed\n\nNot named under Verified: A1\n<\/thread-report>$/)
+  const failed = reportText({ ...report, check: { status: 'failed', command: 'npm test', exit: '[exit code: 1]', output: 'boom' } }, 'Status: done\nVerified: not run', 2000)
+  assert.match(failed, /not run\n\nNot named under Verified: A1, A10\n\nCheck failed: npm test\n/, 'the not-named line comes before the check verdict')
+  assert.doesNotMatch(reportText(report, 'Status: done\nVerified: A1, A10', 2000), /Not named/)
+  assert.doesNotMatch(reportText({ ...report, contract: undefined }, 'Status: done', 2000), /criteria=/, 'no contract, no count')
 })

@@ -432,16 +432,102 @@ const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quo
  * @param {number} max - longest task and summary, in characters.
  */
 export function reportText(report, summary, max) {
-  const fields = { ...report, status: reportStatus(summary) }
+  const criteria = report.contract?.criteria ?? []
+  const named = criteriaNamed(criteria, summary)
+  const fields = { ...report, status: reportStatus(summary), criteria: `${named.length}/${criteria.length}` }
   const check = report.check
-  const head = ['session', 'project', 'turn', 'reason', 'status', ...(check === undefined ? [] : ['check']), 'dir', 'branch']
+  const head = ['session', 'project', 'turn', 'reason', 'status', ...(check === undefined ? [] : ['check']), ...(criteria.length === 0 ? [] : ['criteria']), 'dir', 'branch']
     .map((key) => `${key}="${attr(key === 'check' ? check.status : fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
     .join(' ')
   const body = summary?.trim() ? cutSummary(summary.trim(), max) : '(the turn produced no assistant text)'
+  // What the Verified line leaves out is told, not hidden in a count (0022 row 4).
+  const missing = criteria.filter((c) => !named.includes(c.id)).map((c) => c.id)
+  const unnamed = missing.length === 0 ? '' : `\n\nNot named under Verified: ${missing.join(', ')}`
   // The done gate's verdict follows the summary (0016 row 6).
   const verdict = check?.status === 'failed' ? `\n\nCheck failed: ${check.command}\n${check.exit}\n${check.output}`
     : check?.status === 'not-run' ? `\n\nCheck not run: ${check.reason}` : ''
-  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
+  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${unnamed}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
+}
+
+// The report's Verified line, with the Markdown STATUS_LINE tolerates.
+const VERIFIED_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Verified[*_]{0,2}:/gim
+
+/**
+ * Ids of the criteria the summary's Verified section names as whole words: the text from its last Verified line to its
+ * end (0022 row 4). A1 is not named by A10.
+ * @param {readonly { id: string }[]} criteria
+ * @param {string | undefined} text - the turn's last assistant text.
+ */
+export function criteriaNamed(criteria, text) {
+  const at = [...String(text ?? '').matchAll(VERIFIED_LINE)].at(-1)?.index
+  if (at === undefined) return []
+  const section = text.slice(at)
+  return criteria.map((c) => c.id)
+    .filter((id) => new RegExp(`(?<![\\p{L}\\p{N}_])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(section))
+}
+
+const GRADES = ['LOCKED', 'ASSUMED', 'OPEN']
+
+/**
+ * A spawn's contract fields, checked (0022 row 1): only the fields given, so an escalation can replace some of a
+ * failed thread's; undefined when none is given. An empty spec is unset.
+ * @param {{ spec?: unknown, decisions?: unknown, scope?: unknown, criteria?: unknown }} args
+ * @returns {{ spec?: string, decisions?: { id: string, grade: string, text: string }[], scope?: string[], criteria?: { id: string, text: string, check: string }[] } | undefined}
+ */
+export function checkContract({ spec, decisions, scope, criteria }) {
+  const contract = {}
+  if (spec !== undefined && spec !== '') {
+    if (typeof spec !== 'string' || spec.trim() === '') throw new Error('spec must be a path')
+    contract.spec = spec.trim()
+  }
+  if (decisions !== undefined) {
+    if (!Array.isArray(decisions)) throw new Error('decisions must be a list')
+    contract.decisions = items(decisions, 'decision', (d, id) => {
+      if (!GRADES.includes(d.grade)) throw new Error(`decision ${id} needs a grade of LOCKED, ASSUMED or OPEN`)
+      if (!filled(d.text)) throw new Error(`decision ${id} needs its text`)
+      return { id, grade: d.grade, text: d.text.trim() }
+    })
+  }
+  if (scope !== undefined) {
+    if (!Array.isArray(scope) || !scope.every(filled)) throw new Error('scope must be a list of globs')
+    contract.scope = scope.map((glob) => glob.trim())
+  }
+  if (criteria !== undefined) {
+    if (!Array.isArray(criteria) || criteria.length < 1 || criteria.length > 30) throw new Error('criteria must list 1 to 30 items')
+    contract.criteria = items(criteria, 'criteria', (c, id) => {
+      if (!filled(c.text) || !filled(c.check)) throw new Error(`criteria ${id} needs text and a check`)
+      return { id, text: c.text.trim(), check: c.check.trim() }
+    })
+  }
+  return Object.keys(contract).length === 0 ? undefined : contract
+}
+
+const filled = (value) => typeof value === 'string' && value.trim() !== ''
+
+/** A list's entries, each with a non-empty id without whitespace, unique in the list, then shaped by `entry`. */
+function items(list, kind, entry) {
+  const seen = new Set()
+  return list.map((item) => {
+    const id = typeof item?.id === 'string' ? item.id : ''
+    if (id === '' || /\s/.test(id)) throw new Error(`${kind} id must be non-empty, without spaces`)
+    if (seen.has(id)) throw new Error(`${kind} id ${id} is used twice`)
+    seen.add(id)
+    return entry(item, id)
+  })
+}
+
+/**
+ * The contract as the thread's first message gives it after the task, criteria last (0022 row 2); '' without one.
+ * @param {{ spec?: string, decisions?: readonly { id: string, grade: string, text: string }[], scope?: readonly string[], criteria?: readonly { id: string, text: string, check: string }[] } | undefined} contract
+ */
+export function contractText(contract) {
+  if (contract === undefined) return ''
+  return [
+    contract.decisions?.length ? ['Decisions:', ...contract.decisions.map((d) => `${d.id} ${d.grade}: ${d.text}`)].join('\n') : '',
+    contract.scope?.length ? `Change only: ${contract.scope.join(', ')}` : '',
+    contract.spec ? `Spec: ${contract.spec}` : '',
+    contract.criteria?.length ? ['Acceptance criteria (name each under Verified):', ...contract.criteria.map((c) => `${c.id}: ${c.text}; check: ${c.check}`)].join('\n') : '',
+  ].filter(Boolean).join('\n')
 }
 
 /** The report's usage line for a ledger delta, or '' when it counts nothing (0006 row 10). */

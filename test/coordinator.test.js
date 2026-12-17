@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
-import { tmp, wait, fakeCtx } from './helpers.js'
+import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
 
 test('coordinator: created per project, spawns threads by tool, woken once per thread turn', async () => {
   const root = tmp()
@@ -92,7 +92,17 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist']], 'only the coordinator gets the tools')
+  // 0022 row 20: the coordinator's checklists, each its section of design §5.5 verbatim.
+  const checklist = registered.find(([, t]) => t.name === 'sensencajo_checklist')[1]
+  assert.deepEqual(checklist.parameters.properties.type.enum, ['bug', 'feature', 'refactor', 'migration', 'performance', 'security'])
+  const design = readFileSync(new URL('../.telltale/specs/0022-thread-contract-as-data/design.md', import.meta.url), 'utf8')
+  const lists = design.slice(design.indexOf('# Before you write criteria\n')).split('\n```')[0].split(/\n(?=## )/).slice(1).map((x) => x.trim())
+  assert.deepEqual(await Promise.all(checklist.parameters.properties.type.enum.map((type) => checklist.execute({ type }))), lists)
+  assert.match(lists[0], /^## Bug fix\n1\. Reproduce it first/)
+  for (const type of ['chore', 'constructor', undefined]) {
+    await assert.rejects(checklist.execute({ type }), /^Error: type must be one of: bug, feature, refactor, migration, performance, security$/)
+  }
   // Each agent gets its protocol as a section on its own scope: the lone thread first, then the coordinator.
   assert.deepEqual(sections.map(([id, x]) => [id, x.name, x.order]), [[lone, 'sensencajo-thread', 9500], [coordinator.sessionId, 'sensencajo-coordinator', 9500]])
   assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
@@ -133,14 +143,16 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.',
     '',
     "A thread's task",
-    "- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>), or for a .telltale/ spec as its row number, grade and text; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.",
-    "- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.",
+    "- Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.",
+    "- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.",
+    '- For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind\'s list with sensencajo_checklist before you write its criteria.',
+    "- The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.",
   ], [
     "- done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
-  for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/]) assert.doesNotMatch(sections[1][1].text(), gone)
+  for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/, /Write it in this order/, /a few dozen criteria/]) assert.doesNotMatch(sections[1][1].text(), gone)
   assert.doesNotMatch(sections[1][1].text(), /failed twice/)
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
   const briefed = live.get(coordinator.sessionId)
@@ -177,11 +189,11 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
   const tool = registered[0][1]
   assert.deepEqual(tool.parameters.properties.dir.enum, [api, web])
-  const spawned = await tool.execute({ dir: web, task: 'wire the UI' }, { agent: live.get(coordinator.sessionId) })
+  const spawned = await tool.execute({ dir: web, task: 'wire the UI', criteria: CRITERIA }, { agent: live.get(coordinator.sessionId) })
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 5)
+  assert.equal(registered.length, 6)
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
@@ -207,7 +219,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(resolved, [coordinator.sessionId])
   const report = hub.followups[0]
   assert.equal(report.source.kind, 'sensencajo-report')
-  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" status="unknown" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n</thread-report>$`))
+  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" status="unknown" criteria="0/1" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n\nNot named under Verified: A1\n</thread-report>$`))
   await event('turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'X' } } })
   await wait(0)
   assert.equal(hub.followups.length, 2)

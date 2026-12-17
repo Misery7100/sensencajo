@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -46,6 +46,7 @@ const MEMORY_READ_TOOL = 'sensencajo_memory_read'
 const MEMORY_REWRITE_TOOL = 'sensencajo_memory_rewrite'
 const MESSAGE_TOOL = 'sensencajo_message_thread'
 const CLOSE_TOOL = 'sensencajo_close_thread'
+const CHECKLIST_TOOL = 'sensencajo_checklist'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -77,8 +78,10 @@ A spec
 - Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.
 
 A thread's task
-- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>), or for a .telltale/ spec as its row number, grade and text; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.
-- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.
+- Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.
+- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.
+- For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with ${CHECKLIST_TOOL} before you write its criteria.
+- The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
@@ -97,6 +100,50 @@ Never
 
 Record lasting decisions and conventions with ${MEMORY_TOOL}, not progress.`
 }
+
+/** What the coordinator checks before it writes one kind of task's criteria (0022 row 20, design §5.5); never a thread's text. */
+const CHECKLISTS = Object.freeze({
+  bug: `## Bug fix
+1. Reproduce it first: a test or command that fails at the base commit for the reported reason is A1. If nobody can reproduce it, the task is a diagnosis for a subagent or the owner, not a fix.
+2. When the report leaves the expected behaviour open, settle it with the owner before dispatch.
+3. Put the failing output (trace, error, wrong value) in the task verbatim, with the paths you suspect.
+4. Find every caller of the code the fix will touch, and say whether the fix belongs in the shared code or in one caller.
+5. Name the existing tests that guard the path, by command; they must pass unchanged.`,
+  feature: `## New feature
+1. State the behaviour as examples, input and expected result or a user-visible scenario, each a criterion with its test.
+2. Name what must keep working, and list under Out of scope the extras a thread may be tempted to add.
+3. Find what already exists to reuse (a helper, a pattern, a similar endpoint) and name it by path; a second mechanism for the same job is a deviation.
+4. Settle public names and persisted formats (routes, columns, config keys, flags) as LOCKED.
+5. If it touches untrusted input, auth, file paths, SQL or shell, add a criterion whose test feeds a hostile input and expects a rejection.`,
+  refactor: `## Refactor or architecture change
+1. Get the owner's target property (what should become easier, which dependency rule or boundary) and the allowed exceptions; without one, a smell may be a deliberate trade-off.
+2. The main criterion is unchanged behaviour: the existing suite passes before and after without edits. If the touched code is thinly tested, characterization tests come first, as their own task.
+3. Name the move and its scope (extract X from Y, move Z to W, invert A's dependency on B), never "clean up".
+4. One structural move per thread, in commits that each keep the tests passing.
+5. Give structural targets as numbers measured at the base commit with a named command (cycles, fan-out of the named module, layering violations); the target is "no new" unless removing them is the goal. Pair each number with the property it serves.
+6. For an audit, ask of the area: is anything unjustified, missing, duplicated, overloaded, needlessly split, misplaced, over-coupled, pointing the wrong way, solved two ways, left implicit, leaking across a boundary, self-contradictory, the wrong tool, or degraded? Tie each finding to the target property it breaks; no property, no finding. Keep these words out of thread tasks.`,
+  migration: `## Migration (schema, API, dependency upgrade)
+1. Decide rollback before dispatch, and whether old and new must run side by side (expand, migrate, contract). Threads write migrations; the owner runs them.
+2. Find the consumers (callers of the API, readers of the table, importers of the package) and name what must keep working.
+3. Add a criterion: no test deleted, skipped or excluded, and line coverage drops by at most a few points from the base commit.
+4. For a dependency upgrade, give the thread the breaking changes that touch our usages as a short list (symbol, old to new), not the raw changelog.
+5. Criteria go beyond the build: the test suite and one runtime smoke check (start it, one request or one import).
+6. Pin the target version as LOCKED; other upgrades and downgrades are out of scope.
+7. For a data migration: counts or checksums before and after on representative data, and the down migration exercised in a test.`,
+  performance: `## Performance
+1. Measure a baseline first: a benchmark command and workload that reproduce the complaint, run several times at the base commit on the same machine; record median and spread, and state the target relative to them.
+2. Profile before choosing the fix, and name the hot path from the profile in the task.
+3. Guard correctness: the existing suite, plus an old-against-new equivalence test on the same inputs when logic is rewritten.
+4. The criterion is a relative threshold with a noise margin over repeated, interleaved runs, never one run.
+5. Say which costs may rise (memory, start-up time, readability) and which may not.
+6. Rule out wins that only hold for the benchmark: caching that changes results, or skipping work for its input.`,
+  security: `## Security fix
+1. Get a proof-of-concept test first: an input that triggers the flaw at the base commit and is rejected after.
+2. Search for variants (every site with the same sink or unchecked input); fix them all, or list the rest under Out of scope with the reason.
+3. Guard legitimate use: the existing suite, plus legitimate inputs near the boundary still accepted.
+4. Decide where the fix sits, at the input boundary or at the sink, as a decision.
+5. State each security property as a test or a scanner rule, never as a reminder in prose.`,
+})
 
 /** A thread's standing duties and the report block that ends its every turn (0015 rows 3-4). */
 function threadProtocol(project, thread) {
@@ -819,11 +866,16 @@ export function apply(ctx, config) {
    * `caller` is the session that asked; a thread started from the panel has none and is a top-level session.
    * `preset`, `provider` and `model` route this one thread (0009); unset, the project's values apply.
    */
-  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, escalates, via = 'thread' }) {
+  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, escalates, contract: given, via = 'thread' }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
     const [failedId, failed] = escalates === undefined ? [] : escalatedThread(project, escalates, dir)
+    // An escalation keeps the failed thread's contract; the fields it gives replace that field (0022 row 3).
+    const merged = failed?.contract === undefined ? given : { ...failed.contract, ...given }
+    if (merged !== undefined && merged.criteria === undefined) throw new Error('criteria must list 1 to 30 items')
+    const contract = merged === undefined ? undefined
+      : { ...(merged.spec === undefined ? {} : { spec: merged.spec }), decisions: merged.decisions ?? [], scope: merged.scope ?? [], criteria: merged.criteria }
     checkOpenThreads(project, failedId)
     if (via === SPAWN_TOOL) checkBudgets(project)
     const worktrees = ctx.get('worktrees')
@@ -883,6 +935,7 @@ export function apply(ctx, config) {
         worktree: worktree.path,
         baseCommit: worktree.baseCommit,
         task,
+        ...(contract === undefined ? {} : { contract }),
         createdAt,
         ...(selection === undefined ? {} : { selection }),
         ...(rung < 0 ? {} : { rung }),
@@ -903,7 +956,9 @@ export function apply(ctx, config) {
     store.save()
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
     await joinWorkspace(sessionId, home)
-    handle.agent.followup(userMessage(failed === undefined ? task : `${handoff(failed)}\n\n${task}`, 'user'))
+    // The task, then its contract, criteria last (0022 row 2); an escalation's handoff goes first (0021 row 26).
+    const first = contract === undefined ? task : `${task}\n\n${contractText(contract)}`
+    handle.agent.followup(userMessage(failed === undefined ? first : `${handoff(failed)}\n\n${first}`, 'user'))
     const t = store.data.threads[sessionId]
     // The model it got, so a coordinator that named none still knows (0020 row 12).
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}`
@@ -1010,7 +1065,19 @@ export function apply(ctx, config) {
         type: 'object',
         properties: {
           dir: { type: 'string', enum: project.dirs, description: 'Repository the thread works in.' },
-          task: { type: 'string', description: 'What the thread should do. The thread sees only this text, the project\'s standing rules and its memory.' },
+          task: { type: 'string', description: 'The goal and the context, as paths. The thread sees only this, the contract fields, the project\'s standing rules and its memory.' },
+          spec: { type: 'string', description: "The spec's absolute path, or a .telltale/ spec's folder; the reviewer reads it." },
+          decisions: {
+            type: 'array', description: "Decisions the thread works under, each with its id (D2, or a .telltale/ spec's row number), grade and value.",
+            items: { type: 'object', properties: { id: { type: 'string' }, grade: { type: 'string', enum: ['LOCKED', 'ASSUMED', 'OPEN'] }, text: { type: 'string' } }, required: ['id', 'grade', 'text'], additionalProperties: false },
+          },
+          scope: { type: 'array', items: { type: 'string' }, description: 'Files and folders the thread may change, as globs from the repository root, such as src/**.' },
+          criteria: {
+            // DSH's tool schemas take no minItems or maxItems: the bound is checked in code (0022 row 1).
+            type: 'array',
+            description: "Acceptance criteria, A1, A2 and on, 1 to 30 of them, each with the test or command that shows it; written last in the thread's first message. Required unless escalates is set.",
+            items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, check: { type: 'string' } }, required: ['id', 'text', 'check'], additionalProperties: false },
+          },
           ...(offered === undefined ? {} : {
             preset: { type: 'string', enum: offered.map((p) => p.id), description: "Preset the thread runs on. Omit it for the project's preset." },
           }),
@@ -1025,6 +1092,9 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args, exec) {
         if (typeof args?.task !== 'string' || args.task.trim() === '') throw new Error('task must be a non-empty string')
+        // The contract is checked first, before any session exists (0022 row 1); an escalation may inherit its criteria.
+        const contract = checkContract(args)
+        if (contract?.criteria === undefined && !args.escalates) throw new Error('criteria must list 1 to 30 items')
         if (typeof args.dir !== 'string' && !args.escalates) throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
         for (const key of ['dir', 'preset', 'provider', 'model', 'effort', 'escalates']) {
           if (args[key] !== undefined && typeof args[key] !== 'string') throw new Error(`${key} must be a string`)
@@ -1033,8 +1103,27 @@ export function apply(ctx, config) {
         if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
         return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, {
           projectId: project.id, dir: args.dir, task: args.task.trim(),
-          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, escalates: args.escalates || undefined, via: SPAWN_TOOL,
+          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, escalates: args.escalates || undefined, contract, via: SPAWN_TOOL,
         })
+      },
+    }
+  }
+
+  /** One kind of task's checklist, for the coordinator before it writes criteria (0022 row 20). */
+  function checklistTool() {
+    return {
+      name: CHECKLIST_TOOL,
+      description: "The checklist to read before you write the criteria for one kind of task. Read only the kind at hand; its words are for you, not for the thread's task.",
+      parameters: {
+        type: 'object',
+        properties: { type: { type: 'string', enum: Object.keys(CHECKLISTS), description: 'The kind of task.' } },
+        required: ['type'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        if (typeof args?.type !== 'string' || !Object.hasOwn(CHECKLISTS, args.type)) throw new Error(`type must be one of: ${Object.keys(CHECKLISTS).join(', ')}`)
+        return CHECKLISTS[args.type]
       },
     }
   }
@@ -1212,6 +1301,7 @@ export function apply(ctx, config) {
         const rewrite = agent.ctx.tools.register(memoryRewriteTool(project))
         const message = agent.ctx.tools.register(messageTool(project))
         const close = agent.ctx.tools.register(closeTool(project))
+        const checklist = agent.ctx.tools.register(checklistTool())
         const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })
         let live = true
         loadRoster().then((fresh) => {
@@ -1226,6 +1316,7 @@ export function apply(ctx, config) {
           rewrite()
           message()
           close()
+          checklist()
           prompt()
         }
       }, 'sensencajo: coordinator tools'))
@@ -1403,7 +1494,7 @@ export function apply(ctx, config) {
     }
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     const text = reportText({
-      sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check,
+      sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check, contract: thread.contract,
       usage: thread.unreported, prices: storedPrices(),
     }, summary, cfg.wakeSummaryChars)
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
