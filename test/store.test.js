@@ -2,8 +2,16 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { reportStatus, catalogRejects, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
+
+test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
+  assert.equal(newestMemory('a\nb', 10), 'a\nb', 'under the budget: as it is')
+  assert.equal(newestMemory('- one\n\n- two\n- three', 14), '[1 older lines omitted; read them with sensencajo_memory_read]\n- two\n- three', 'blank lines are not counted')
+  assert.equal(newestMemory('- old\n' + 'x'.repeat(12), 10), `[1 older lines omitted; read them with sensencajo_memory_read]\n${'x'.repeat(10)}\n\n[memory cut at 10 characters]`)
+  for (const ok of ['api', 'db-2', 'a'.repeat(40)]) assert.equal(checkTopic(ok), ok)
+  for (const bad of ['rules', '', 'A', '../x', 'a b', 'a'.repeat(41), 7]) assert.throws(() => checkTopic(bad), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/, String(bad))
+})
 
 test('parseCommand covers every action and rejects junk', () => {
   assert.deepEqual(parseCommand('project add Dot Dash /a /b model=m provider=p'),

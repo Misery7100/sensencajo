@@ -1,0 +1,75 @@
+# telltale: the log of phase 1 of spec 0011: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 11
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T03:46:52Z"
+  plan: |-
+    P1 of 0011, rows 2-4.
+    - store.js:
+      - newestMemory(text, max) keeps the newest whole lines and the omitted count, cutting one over-long line at its end (row 2).
+      - checkTopic(name) refuses a bad name or 'rules' (row 4).
+      - cutMemory stays for memory set.
+    - index.js:
+      - memoryText uses newestMemory.
+      - The append reply names the omitted older lines (row 2 amends 0003 row 7).
+      - sensencajo_memory_read is registered through a separate equipRead on every session whose folder belongs to a project, the same set that receives memory. That covers the coordinator, threads, their subagents and owner sessions in a project folder (row 3).
+    - test: newestMemory cases; the read tool on a coordinator and a thread (whole file, a topic, a missing topic with the list, a bad name); the append reply.
+    Unsettled, decided in the build:
+      (a) the omitted count counts non-blank lines only;
+      (b) a missing topic with no topics reads 'topics: none';
+      (c) the topic list is the folder's other .md files whose names pass row 4;
+      (d) the read tool goes to every session in a project folder, not only coordinator and threads, so an owner session told 'read them with sensencajo_memory_read' can.
+- n: 2
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T03:48:47Z"
+  attempt: 1
+  claim: |-
+    Row 2 does not say what the omitted count counts or what happens to blank lines left at the top after the cut.
+  evidence: store.js:390
+  action: departed
+  proposal: |-
+    ASSUMED: When MEMORY.md is longer than memoryMaxChars, injection drops whole lines from the start until the rest fits, then any blank lines left at its top, and begins the block with '[<n> older lines omitted; read them with sensencajo_memory_read]', n counting the dropped non-blank lines; a single line longer than the budget is cut at its end with '[memory cut at <max> characters]'. memory set keeps its own cut (0003 row 3). The memory append reply past the budget ends '; the file is <n> characters, past memoryMaxChars (<max>): sessions receive its newest lines up to that length, and read the older ones with sensencajo_memory_read'.
+  options:
+  - count every dropped line, blank ones too
+  lean: count non-blank lines
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T03:48:47Z"
+  attempt: 1
+  claim: |-
+    Row 3 names coordinator and threads, but every session in a project folder receives memory with the 'read them with sensencajo_memory_read' note, including the owner's own sessions and thread subagents, and the row does not say how the topic list is made or what it reads when empty.
+  evidence: index.js:1100
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_memory_read is registered on every session whose folder belongs to a project, the same sessions that receive its memory: the coordinator, threads, their subagents and the owner's sessions there. With no argument it returns the whole MEMORY.md, uncapped, or 'project <id> has no memory yet' when it is missing or blank; with topic it returns <topic>.md in the folder of MEMORY.md, or 'no memory topic <topic>; topics: <list>' where the list is the folder's other .md files whose names are topics (row 4), sorted and comma-separated, or 'none'.
+  options:
+  - |-
+    coordinator and threads only: an owner session told to read older lines could not
+  lean: every session that receives memory
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T03:54:06Z"
+  attempt: 1
+  claim: |-
+    Review: placing the read tool by folder alone missed a coordinator or thread whose folder lies outside the project, missed sessions already running at load, and a blank topic file read as missing while the list named it.
+  evidence: index.js:1109
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_memory_read is registered on a project's coordinator and its live (not removed) threads by their records, and on every other session whose folder belongs to a project (the sessions that receive its memory: thread subagents, the owner's sessions there), at creation and, for sessions already running, when sensencajo loads (ctx.agents.list). With no argument it returns the whole MEMORY.md, uncapped, or 'project <id> has no memory yet' when it is missing or blank; with topic, <topic>.md in the folder of MEMORY.md, 'memory topic <topic> is empty' for a blank file, or 'no memory topic <topic>; topics: <list>' for a missing one, the list being the folder's other .md files whose names are topics (row 4), sorted and comma-separated, or 'none'. On a project removed meanwhile it fails with 'unknown project <id>', as the append tool does. Replaces p1#3.
+  options:
+  - |-
+    coordinator and threads only: an owner session told to read older lines could not
+  lean: records plus folder
+- n: 5
+  at: "2026-12-17T03:54:06Z"
+  review: |-
+    9 findings: 3 fixed (read tool by record for coordinator and threads, sessions running at load, blank topic file), 3 logged (p1#4 replacing p1#3, 0003 p0 for row 7), 2 already logged (p1#2, p1#3), 2 hold as written (the omitted-lines marker sits outside the budget, which row 2's 'until the rest fits' allows; a removed project fails as the append tool does)

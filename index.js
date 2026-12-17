@@ -1,12 +1,12 @@
 /** Host half of sensencajo: project registry, memory injection and write-back, worktree threads, and per-project coordinators. */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -41,6 +41,7 @@ const MEMORY_SOURCES = new Set(['startup', 'clear', 'compact'])
 
 const SPAWN_TOOL = 'sensencajo_spawn_thread'
 const MEMORY_TOOL = 'sensencajo_memory_append'
+const MEMORY_READ_TOOL = 'sensencajo_memory_read'
 const MESSAGE_TOOL = 'sensencajo_message_thread'
 const CLOSE_TOOL = 'sensencajo_close_thread'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
@@ -147,7 +148,7 @@ export function apply(ctx, config) {
     }
     text = text.trim()
     if (text === '') return undefined
-    text = cutMemory(text, cfg.memoryMaxChars)
+    text = newestMemory(text, cfg.memoryMaxChars)
     return `<project-memory project="${project.name}">\n${text}\n</project-memory>`
   }
 
@@ -511,7 +512,7 @@ export function apply(ctx, config) {
     const next = `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}${datedLine(text)}\n`
     writeAtomic(file, next)
     const length = next.trim().length
-    const over = length <= cfg.memoryMaxChars ? '' : `; the file is ${length} characters, past memoryMaxChars (${cfg.memoryMaxChars}): sessions receive only its first ${cfg.memoryMaxChars}, so the newest lines are not injected until a user condenses it with /sensencajo memory set`
+    const over = length <= cfg.memoryMaxChars ? '' : `; the file is ${length} characters, past memoryMaxChars (${cfg.memoryMaxChars}): sessions receive its newest lines up to that length, and read the older ones with ${MEMORY_READ_TOOL}`
     return `appended to the memory of ${project.id} at ${file}${over}`
   }
 
@@ -929,6 +930,46 @@ export function apply(ctx, config) {
     }
   }
 
+  /** Every session in a project's folder reads its memory whole, or one topic (0011 rows 3-4). */
+  function memoryReadTool(project) {
+    return {
+      name: MEMORY_READ_TOOL,
+      description: `Read the memory of project ${project.name}. With no topic: the whole MEMORY.md, including older lines your copy at the start of this session may have left out. With topic: that topic's file.`,
+      parameters: {
+        type: 'object',
+        properties: { topic: { type: 'string', description: 'A topic name; leave it out for MEMORY.md.' } },
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        const current = projectOf(project.id)
+        const topic = args?.topic === undefined ? undefined : checkTopic(args.topic)
+        const index = memoryPath(cfg.root, current)
+        const file = topic === undefined ? index : join(dirname(index), `${topic}.md`)
+        let text
+        try {
+          text = await readFile(file, 'utf8')
+        } catch (error) {
+          if (error?.code !== 'ENOENT') throw error
+        }
+        if (text?.trim()) return text
+        if (topic === undefined) return `project ${current.id} has no memory yet`
+        if (text !== undefined) return `memory topic ${topic} is empty`
+        return `no memory topic ${topic}; topics: ${memoryTopics(index).join(', ') || 'none'}`
+      },
+    }
+  }
+  /** The topic files beside MEMORY.md: the folder's other .md files whose names are topics. */
+  const memoryTopics = (index) => {
+    try {
+      return readdirSync(dirname(index)).filter((name) => name.endsWith('.md') && name !== basename(index)).map((name) => name.slice(0, -3))
+        .filter((name) => { try { return checkTopic(name) } catch { return false } }).sort()
+    } catch (error) {
+      if (error?.code === 'ENOENT') return []
+      throw error
+    }
+  }
+
   /** The coordinator's way to resolve or archive its own threads, through the owner's paths (0017 rows 1-6, 10). */
   function closeTool(project) {
     return {
@@ -1057,12 +1098,34 @@ export function apply(ctx, config) {
     }
     return undefined
   }
-  ctx.on('agent/created', ({ agent }) => equip(agent))
-  ctx.on('agent/disposed', ({ agent }) => toolDisposers.delete(agent.id))
+  /** The read tool goes to every session that receives the project's memory (0011 row 3). */
+  const readDisposers = new Map()
+  ctx.effect(() => () => {
+    for (const dispose of readDisposers.values()) dispose()
+    readDisposers.clear()
+  }, 'sensencajo: memory read')
+  function equipRead(agent) {
+    if (readDisposers.has(agent.id) || ctx.get('tools') === undefined) return
+    // A coordinator or thread by its record, wherever its folder is; any other session by its folder, as memory goes.
+    const thread = store.data.threads[agent.id]
+    const project = coordinatedProject(agent.id) ?? (thread?.removedAt === undefined ? store.data.projects[thread?.projectId] : undefined)
+      ?? projectForCwd(store.data.projects, cwdOf(agent.session), homeOf)
+    if (project === undefined) return
+    readDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.register(memoryReadTool(project)), 'sensencajo: memory read'))
+  }
+  ctx.on('agent/created', ({ agent }) => {
+    equip(agent)
+    equipRead(agent)
+  })
+  ctx.on('agent/disposed', ({ agent }) => {
+    toolDisposers.delete(agent.id)
+    readDisposers.delete(agent.id)
+  })
   for (const sessionId of [...Object.values(store.data.projects).map((p) => p.coordinatorSessionId), ...Object.keys(store.data.threads)]) {
     const live = sessionId === undefined ? undefined : ctx.agents.get?.(sessionId)
     if (live !== undefined) equip(live)
   }
+  for (const agent of ctx.agents?.list?.() ?? []) equipRead(agent)
 
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()

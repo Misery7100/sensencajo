@@ -11,8 +11,8 @@ test('a session created inside a project dir receives its memory once', async ()
   const root = tmp()
   const repo = tmp()
   let command
-  const ctx = fakeCtx({ commands: { register: (def) => { command = def; return () => {} } } })
-  apply(ctx, { root })
+  const ctx = fakeCtx({ commands: { register: (def) => { command = def; return () => {} } }, tools: {} })
+  apply(ctx, { root, memoryMaxChars: 15 })
   const caller = { id: 'caller' }
   const add = await command.handler({ agent: caller, rawInput: `project add Dot ${repo}` })
   assert.equal(add.kind, 'success', add.text)
@@ -20,13 +20,42 @@ test('a session created inside a project dir receives its memory once', async ()
   writeFileSync(join(root, 'projects', 'dot', 'memory', 'MEMORY.md'), 'Use tabs.\n')
 
   const injected = []
-  const agent = (cwd) => ({ id: 's', session: { header: { cwd } }, inject: (m) => injected.push(m) })
+  const tools = []
+  const agent = (cwd, id = 's') => ({
+    id, session: { header: { cwd } }, inject: (m) => injected.push(m),
+    ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([id, tool]); return () => {} } } },
+  })
   await ctx.listeners['agent/created']({ agent: agent(join(repo, 'src')), source: 'startup' })
   await ctx.listeners['agent/created']({ agent: agent(join(repo, 'src')), source: 'resume' })
-  await ctx.listeners['agent/created']({ agent: agent('/elsewhere'), source: 'startup' })
+  await ctx.listeners['agent/created']({ agent: agent('/elsewhere', 'out'), source: 'startup' })
   assert.equal(injected.length, 1)
   assert.equal(injected[0].role, 'user')
   assert.match(injected[0].content[0].text, /<project-memory project="Dot">\nUse tabs\.\n<\/project-memory>/)
+
+  // Past the budget the newest lines go in, after a count of the older ones; any session in the project reads the
+  // whole file or a topic (0011 rows 2-4).
+  const memoryDir = join(root, 'projects', 'dot', 'memory')
+  writeFileSync(join(memoryDir, 'MEMORY.md'), '- old one\n- old two\n- newest fact\n')
+  writeFileSync(join(memoryDir, 'api.md'), '- the API is REST\n')
+  await ctx.listeners['agent/created']({ agent: agent(join(repo, 'src'), 'later'), source: 'startup' })
+  assert.match(injected.at(-1).content[0].text, /">\n\[2 older lines omitted; read them with sensencajo_memory_read\]\n- newest fact\n</)
+  assert.deepEqual(tools.map(([id, tool]) => [id, tool.name]), [['s', 'sensencajo_memory_read'], ['later', 'sensencajo_memory_read']], 'not outside every project')
+  const read = tools[0][1]
+  assert.equal(await read.execute({}), '- old one\n- old two\n- newest fact\n', 'the whole file, uncapped')
+  assert.equal(await read.execute({ topic: 'api' }), '- the API is REST\n')
+  assert.equal(await read.execute({ topic: 'db' }), 'no memory topic db; topics: api')
+  await assert.rejects(read.execute({ topic: 'rules' }), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/)
+  writeFileSync(join(memoryDir, 'db.md'), '\n')
+  assert.equal(await read.execute({ topic: 'db' }), 'memory topic db is empty')
+  // Sessions already running when sensencajo loads get the tool too (once the first instance's save is on disk).
+  await wait(300)
+  const again = fakeCtx({ tools: {}, agents: { list: () => [agent(join(repo, 'web'), 'running')], get: () => undefined } })
+  apply(again, { root, memoryMaxChars: 15 })
+  assert.equal(tools.at(-1)[0], 'running')
+  again.dispose()
+  rmSync(memoryDir, { recursive: true })
+  assert.equal(await read.execute({}), 'project dot has no memory yet')
+  assert.equal(await read.execute({ topic: 'api' }), 'no memory topic api; topics: none')
 
   assert.match((await command.handler({ agent: caller, rawInput: 'project list' })).text, /^dot /)
   assert.equal((await command.handler({ agent: caller, rawInput: `project add Dot ${repo}` })).kind, 'error')
@@ -238,7 +267,8 @@ test('project edit changes only named fields and refuses an unknown model; memor
   const appended = await run('memory append dot prefer pnpm')
   assert.doesNotMatch(appended.text, /past memoryMaxChars/)
   assert.match(readFileSync(file, 'utf8'), /^# Rules\nUse tabs\.\n- \d{4}-\d{2}-\d{2}: prefer pnpm\n$/)
-  assert.match((await run('memory append dot the build runs in CI only')).text, /past memoryMaxChars \(60\)/)
+  assert.match((await run('memory append dot the build runs in CI only')).text,
+    /past memoryMaxChars \(60\): sessions receive its newest lines up to that length, and read the older ones with sensencajo_memory_read$/)
   assert.match((await run(`memory set dot ${'x'.repeat(70)}`)).text, /cut at 60 characters$/)
   assert.equal(readFileSync(file, 'utf8'), `${'x'.repeat(60)}\n\n[memory cut at 60 characters]\n`)
   await run('memory set dot Use tabs, not spaces.')

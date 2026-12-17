@@ -97,3 +97,12 @@ entries:
     The thread-subagent deny (09d1af6) deletes no worktree, branch or file; archive still goes through DSH.
   evidence: "`node --test test/` ℹ pass 41 ℹ fail 0"
   action: decided
+- n: 16
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T03:54:17Z"
+  attempt: 1
+  claim: "0011 P1 deletes no worktree, branch or file; it reads memory files only."
+  evidence: "`node --test test/` ℹ pass 42 ℹ fail 0"
+  action: decided

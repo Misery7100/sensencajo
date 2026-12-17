@@ -16,6 +16,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   const resolved = []
   const infos = []
   const registered = []
+  const reads = []
   const denied = []
   // Prompt sections registered through each agent's own scope (0015 rows 1, 3).
   const sections = []
@@ -39,7 +40,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
           return { dispose: () => {} }
         },
         tools: {
-          register: (tool) => { registered.push([sessionId, tool]); return () => {} },
+          register: (tool) => { (tool.name === 'sensencajo_memory_read' ? reads : registered).push([sessionId, tool]); return () => {} },
           restrict: (filter) => { denied.push([sessionId, filter.deny]); return () => {} },
         },
       },
@@ -132,6 +133,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
   assert.equal(registered.length, 4)
+  // Coordinator and threads read memory, by their records (0011 row 3).
+  assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
   // A thread's subagents, at any depth, lose it too; the coordinator's keep it (0002 row 1).
   const subagent = (id, parentSession) => Object.assign(newAgent(id), { session: { id, header: { origin: 'subagent', parentSession } } })
@@ -228,7 +231,7 @@ test('message tool: the coordinator steers its own threads; others, removed and 
   assert.deepEqual(tool.parameters.required, ['thread', 'text'])
   const mine = (await run('thread dot first task')).text.split(' ')[1]
   const theirs = (await run('thread two other task')).text.split(' ')[1]
-  assert.equal(registered.filter(([id]) => id !== hub).length, 0, 'threads get no tools')
+  assert.equal(registered.filter(([id, t]) => id !== hub && t.name !== 'sensencajo_memory_read').length, 0, 'threads get no tools but reading memory')
 
   // Delivered into the thread with steer, from the coordinator, as DSH's own relay messages are.
   assert.equal(await tool.execute({ thread: mine, text: '  rename the flag  ' }, { agent: live.get(hub) }), `message sent to thread ${mine}`)

@@ -383,6 +383,29 @@ export function cutMemory(text, max) {
   return text.length > max ? `${text.slice(0, max)}\n\n[memory cut at ${max} characters]` : text
 }
 
+/**
+ * Memory as injected: the newest whole lines that fit in `max`, after a count of the older ones left out; a single line
+ * longer than `max` is cut at its end (0011 row 2).
+ */
+export function newestMemory(text, max) {
+  const lines = text.split('\n')
+  let start = 0
+  let length = text.length
+  while (length > max && start < lines.length - 1) length -= lines[start++].length + 1
+  while (start > 0 && start < lines.length - 1 && lines[start].trim() === '') start++
+  const omitted = lines.slice(0, start).filter((line) => line.trim() !== '').length
+  const rest = cutMemory(lines.slice(start).join('\n'), max)
+  return omitted === 0 ? rest : `[${omitted} older lines omitted; read them with sensencajo_memory_read]\n${rest}`
+}
+
+/** A memory topic name: 1-40 lowercase letters, digits or hyphens, never `rules` (0011 row 4). */
+export function checkTopic(topic) {
+  if (typeof topic !== 'string' || !/^[a-z0-9-]{1,40}$/.test(topic) || topic === 'rules') {
+    throw new Error('topic must be 1-40 lowercase letters, digits or hyphens, and not rules')
+  }
+  return topic
+}
+
 /** One memory line: `- YYYY-MM-DD: text`, UTC date, the text's line breaks joined by spaces. */
 export function datedLine(text, date = new Date()) {
   return `- ${date.toISOString().slice(0, 10)}: ${text.trim().split(/\s*\n\s*/).join(' ')}`

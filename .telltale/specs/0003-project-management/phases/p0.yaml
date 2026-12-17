@@ -21,3 +21,18 @@ entries:
   options:
   - keep the row as written and drop the coordinator field from the modal
   lean: the modal edits the coordinator model
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T03:54:06Z"
+  attempt: 1
+  claim: |-
+    0011 row 2 replaced the head cut at injection with a newest-lines cut, so the append reply no longer says the newest lines are not injected.
+  evidence: index.js:515
+  action: departed
+  proposal: |-
+    ASSUMED: memory append writes the line even when the file is then longer than memoryMaxChars, and its reply ends '; the file is <n> characters, past memoryMaxChars (<max>): sessions receive its newest lines up to that length, and read the older ones with sensencajo_memory_read' (0011 row 2).
+  options:
+  - "keep row 7 as written: it no longer matches the code"
+  lean: "amend to 0011 row 2's reply"

@@ -327,3 +327,22 @@ entries:
   claim: The thread-subagent deny (09d1af6) names no model or provider id.
   evidence: "`node --test test/` ℹ pass 41 ℹ fail 0"
   action: decided
+- n: 40
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T03:54:17Z"
+  attempt: 1
+  claim: |-
+    0011 P1 (newest-lines injection, sensencajo_memory_read) injects memory through agent.inject as before and registers a tool; it writes no session event and adds no event type.
+  evidence: "`node --test test/` ℹ pass 42 ℹ fail 0"
+  action: decided
+- n: 41
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T03:54:17Z"
+  attempt: 1
+  claim: "0011 P1 names no model or provider id."
+  evidence: "`node --test test/` ℹ pass 42 ℹ fail 0"
+  action: decided
