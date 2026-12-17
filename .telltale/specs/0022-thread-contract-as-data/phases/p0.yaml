@@ -9,3 +9,7 @@ entries:
   at: "2026-12-17T18:43:07Z"
   note: |-
     Owner's live check of P1, 2026-12-17, in test-3 (bloomery): sensencajo_checklist type bug returned '## Bug fix' and item 1 verbatim; a spawn with only dir and task was refused with 'criteria must list 1 to 30 items'; thread test-3-25, spawned with D1 ASSUMED, scope scratch/** and criteria A1-A2, reported status="done" criteria="2/2" with no not-named line, and was archived (worktree removed, branch kept).
+- n: 2
+  at: "2026-12-17T19:16:27Z"
+  note: |-
+    Owner's live check of P2, 2026-12-17, project test-3: thread test-3-26 reported status="done" check="passed" criteria="2/2" under a check that needs SENSENCAJO_BASE_COMMIT set and present in the repository; sensencajo_close_thread resolve was refused verbatim with 'owes a review of its done report (turn 1): …'; the brief went to a fresh read-only subagent on the coordinator's model, and sensencajo_review_record replied 'review of sensencajo/test-3-26 recorded: 2 held'; archive replied 'archived; worktree removed'. The panel chip was not reported.
