@@ -239,6 +239,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
     maxOpenThreads: 5, usage: { total: 12345, cachedShare: 40, unpriced: ['q/x', 'q/y'] },
+    stats: { threads: 12, doneReports: 10, firstTryPasses: 0, criteriaNamed: 41, criteriaTotal: 45, reviews: 7, broken: 2, escalations: 0, checkRetries: 3 },
     threads: [
       { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', escalatedFrom: 'sensencajo/dot-0', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 }, reviewOwed: true, usage: { total: 2500000, cachedShare: 97, cost: 0.123 } },
       { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 }, reviewOwed: false, review: { turn: 1, held: ['A1'], broken: ['A2', 'A3'], unproven: [], missing: [], departures: 0 }, usage: { total: 999600, cachedShare: 0, cost: 0.004 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
@@ -268,6 +269,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     const templates = {
       threadSummary: 'open {open}/{cap}, {working} working, {idle} idle', resolvedList: 'resolved {count}', keptList: 'kept {count}', usageFigure: '{total} t {share}%', usageWithCost: '{figure} + {cost}', unpriced: 'none for {models}', summary: '{projects} {threads} {working}w',
       threads: '{n} threads', threadsOne: '{n} thread', projects: '{n}p', projectsOne: '{n}p one',
+      statsThreads: '{n} threads', statsFirstTry: '{passed} of {done} first', statsCriteria: 'named {named}/{total}', statsReviews: '{n} reviews: {broken} broken', statsEscalations: '{n} escalations',
     }
     const t = (key) => templates[key] ?? key
     const Page = registered.main.component
@@ -279,6 +281,8 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     assert.ok(textOf(head).includes('open 3/5, 1 working, 2 idle'), 'the card header counts the open threads against the cap, resolved ones left out')
     assert.ok(textOf(tree).includes('1p one 3 threads 1w'), 'the page caption counts the same threads, singular for one')
     assert.ok(textOf(head).includes('settings'), 'the card has a labelled Settings button')
+    // 0022 row 17: one line of counters under the threads, a part left out while its first count is 0.
+    assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-caption sensencajo-stats').map(textOf), ['12 threads · 0 of 10 first · named 41/45 · 7 reviews: 2 broken'])
     assert.deepEqual(toggles().map(textOf), ['threadList', 'resolved 1'], 'no kept toggle without a kept worktree')
     assert.deepEqual(toggles().map((n) => n.props['aria-expanded']), ['false', 'false'])
     for (const hidden of ['busy task', 'quiet task', 'old task']) assert.ok(!textOf(tree).includes(hidden), `${hidden} starts hidden`)

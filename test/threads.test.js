@@ -1127,6 +1127,8 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   // The panel links both ends by branch (row 10).
   const state = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   const byBranch = Object.fromEntries(state.projects[0].threads.map((t) => [t.branch, t]))
+  // 0022 row 16: every started spawn counts a thread, every started escalation an escalation; refused ones count nothing.
+  assert.deepEqual([state.projects[0].stats.threads, state.projects[0].stats.escalations], [state.projects[0].threads.length, state.projects[0].threads.filter((t) => t.escalatedFrom !== undefined).length])
   assert.deepEqual([byBranch['sensencajo/dot-1'].escalatedTo, byBranch['sensencajo/dot-2'].escalatedFrom, byBranch['sensencajo/dot-2'].escalatedTo], ['sensencajo/dot-2', 'sensencajo/dot-1', 'sensencajo/dot-3'])
   ctx.dispose()
 })

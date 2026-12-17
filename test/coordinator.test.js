@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
@@ -275,14 +276,24 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await event('turn/end', { turn: 6, reason: { kind: 'completed' } })
   await wait(0)
   assert.equal((await stateOf()).reviewOwed, true)
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'Which port?\nStatus: question' }] } })
+  await event('turn/end', { turn: 7, reason: { kind: 'completed' } })
+  await wait(0)
+  assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: unproven — no test ran' }), 'review of sensencajo/shop-2 recorded: 1 unproven')
   assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: held — npm test passes' }), 'review of sensencajo/shop-2 recorded: 1 held')
-  assert.deepEqual([(await stateOf()).reviewOwed, (await stateOf()).review.turn], [false, 6])
+  assert.deepEqual([(await stateOf()).reviewOwed, (await stateOf()).review.turn], [false, 7])
   assert.match(await close.execute({ thread: follow.sessionId, action: 'resolve' }), /resolved/)
   ctx.dispose()
   const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
   assert.deepEqual(saved.projects.shop.coordinatorDefaults, { preset: 'plan', provider: '', model: '', reasoningEffort: '' })
-  assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 6)
+  assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 7)
   assert.equal(saved.threads[follow.sessionId].reviewOwed, 5, 'the turn of the last done report owed a review')
+  // 0022 row 16: every started spawn by any route; two done reports naming their one criterion, one blocked, one question;
+  // three reviews with one broken, one unproven and one departure.
+  const { threads, doneReports, criteriaNamed, criteriaTotal, blocked, questions, reviews, broken, unproven, departures, firstTryPasses } = saved.projects.shop.stats
+  assert.equal(threads, Object.values(saved.threads).filter((t) => t.projectId === 'shop').length)
+  assert.deepEqual({ doneReports, criteriaNamed, criteriaTotal, blocked, questions, reviews, broken, unproven, departures, firstTryPasses },
+    { doneReports: 2, criteriaNamed: 2, criteriaTotal: 2, blocked: 1, questions: 1, reviews: 3, broken: 1, unproven: 1, departures: 1, firstTryPasses: undefined })
   assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
 })
 
@@ -691,6 +702,8 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
 
   // 0022 row 8: a done report whose check failed is rework and owes no review; one whose check passed owes one.
   const spawnTool = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
+  const statsBefore = (await state()).stats
+  const grew = async () => Object.fromEntries(Object.entries((await state()).stats).map(([k, v]) => [k, v - (statsBefore[k] ?? 0)]).filter(([, v]) => v !== 0))
   const contracted = (await spawnTool.execute({ dir: repoA, task: 'build it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
   const sayTo = (text) => ctx.listeners['session/event']({ id: contracted }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
   const stopAt = (turn) => ctx.listeners['agent/turn-stopping']({ agent: live.get(contracted), turn, signal: new AbortController().signal })
@@ -706,6 +719,14 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   await endAt(2)
   assert.equal(await owed(), true)
   assert.match(hub.followups.at(-1).content[0].text, /status="done" check="passed" criteria="1\/1"/)
+  // A check that passes on its second run is no first-try pass.
+  results.push(out(1), out(0))
+  await sayTo('Status: done\nVerified: A1 failed'); await stopAt(3)
+  await sayTo('Status: done\nVerified: A1 passed'); await stopAt(3)
+  await endAt(3)
+  assert.match(hub.followups.at(-1).content[0].text, /status="done" check="passed"/)
+  // 0022 row 16: a spawn, three failures sent back, three done reports of which only the second passed on its first run, each naming A1.
+  assert.deepEqual(await grew(), { threads: 1, checkRetries: 3, doneReports: 3, firstTryPasses: 1, criteriaNamed: 3, criteriaTotal: 3 })
   // Owed or not, the owner's own resolve goes through, and a resolved thread owes nothing.
   assert.equal((await run(`thread resolve ${contracted}`)).kind, 'success')
   assert.equal(await owed(), false)
@@ -1002,6 +1023,7 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   const retiredLog = join(memoryDir, 'archive', 'retired.md')
   assert.match(reply, new RegExp(`^memory rewritten: ${before.trim().length} → 22 characters; the previous version is at [^;]+; ${current.length} lines retired, logged in ${retiredLog}$`))
   assert.deepEqual(readFileSync(retiredLog, 'utf8').split('\n').slice(0, -1).map((line) => line.replace(/^- \d{4}-\d{2}-\d{2}: /, '')), current.map((line) => `${line} — merged into one fact`))
+  assert.deepEqual([stored().stats.memoryRewrites, stored().stats.linesRetired], [1, current.length], 'a refused rewrite counts nothing (0022 row 16)')
   assert.match(archive, new RegExp(`^${memoryDir}/archive/MEMORY-\\d{8}T\\d{6}Z\\.md$`))
   assert.equal(readFileSync(archive, 'utf8'), before)
   assert.equal(readFileSync(index, 'utf8'), '- 2026-12-17: one fact\n')
@@ -1045,5 +1067,106 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   await wait(10)
   assert.equal(stored().memoryConsolidation, undefined)
   assert.equal(live.get(hub).followups.length, 1)
+  ctx.dispose()
+})
+
+test('scope: a done report names the files a thread changed outside its scope, tracked or new; a failed listing leaves both out (0022 rows 18-19)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q')
+  git('config', 'user.email', 't@t')
+  git('config', 'user.name', 't')
+  mkdirSync(join(repo, 'src'))
+  mkdirSync(join(repo, 'docs'))
+  for (const [file, text] of [['src/a.js', 'a'], ['docs/x.md', 'x'], ['.gitignore', 'build/\n']]) writeFileSync(join(repo, file), text)
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  const base = git('rev-parse', 'HEAD')
+  let command
+  let baseCommit = base
+  const live = new Map()
+  const tools = []
+  const warned = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) }, steer() {},
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    worktrees: { create: async (_a, { name }) => ({ path: repo, branch: name, baseCommit, repositoryRoot: repo }) },
+  })
+  ctx.logger.warn = (text) => warned.push(text)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const spawn = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
+  const report = async (turn, scope, text = 'Status: done\nVerified: A1 passed') => {
+    const thread = (await spawn.execute({ dir: repo, task: 'edit src', criteria: CRITERIA, ...(scope === undefined ? {} : { scope }) }, { agent: hub })).split(' ')[1]
+    await ctx.listeners['session/event']({ id: thread }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+    await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+    await wait(100)
+    // Resolved, so the next spawn has a slot under the open-thread cap.
+    assert.equal((await run(`thread resolve ${thread}`)).kind, 'success')
+    return hub.followups.at(-1).content[0].text
+  }
+
+  // In scope: src/a.js, a nested file, a dotfile and a non-ASCII name under src; outside: a tracked edit, a committed
+  // change, a new file and a new folder (one entry); ignored files are no change.
+  writeFileSync(join(repo, 'src', 'a.js'), 'b')
+  mkdirSync(join(repo, 'src', 'lib', 'deep'), { recursive: true })
+  writeFileSync(join(repo, 'src', 'lib', 'deep', 'b.test.js'), 't')
+  writeFileSync(join(repo, 'src', '.env'), 'e')
+  writeFileSync(join(repo, 'src', 'ф.js'), 'f')
+  mkdirSync(join(repo, 'vendor', 'pkg'), { recursive: true })
+  for (let i = 0; i < 30; i++) writeFileSync(join(repo, 'vendor', 'pkg', `${i}.js`), 'v')
+  writeFileSync(join(repo, 'docs', 'x.md'), 'y')
+  writeFileSync(join(repo, 'notes.txt'), 'n')
+  mkdirSync(join(repo, 'build'))
+  writeFileSync(join(repo, 'build', 'out.js'), 'o')
+  writeFileSync(join(repo, 'README.md'), 'r')
+  git('add', 'README.md')
+  git('commit', '-qm', 'readme')
+  const text = await report(1, ['src/**'])
+  assert.match(text, /status="done" criteria="1\/1" scope="4 outside" dir=/)
+  assert.match(text, /\n\nChanged outside scope: README\.md, docs\/x\.md, notes\.txt, vendor\/\n/)
+  // A nested glob: only test files anywhere under src are inside.
+  const nested = await report(1, ['src/**/*.test.js', 'docs/*.md'])
+  assert.match(nested, /scope="7 outside"/)
+  for (const file of ['README.md', 'src/a.js', 'notes.txt', 'src/.env', 'src/ф.js', 'vendor/']) assert.ok(nested.split('Changed outside scope: ')[1].split('\n')[0].split(', ').includes(file), file)
+  assert.doesNotMatch(nested, /b\.test\.js|docs\/x\.md/)
+  // At most 20 paths in the line; the attribute keeps the whole count.
+  for (let i = 0; i < 25; i++) writeFileSync(join(repo, `n${i}.txt`), 'n')
+  const many = await report(1, ['src/**'])
+  assert.match(many, /scope="29 outside"/)
+  assert.equal(many.split('Changed outside scope: ')[1].split('\n')[0].split(', ').length, 21)
+  assert.match(many, /, … and 9 more\n/)
+  for (let i = 0; i < 25; i++) rmSync(join(repo, `n${i}.txt`))
+  // All inside, or no scope: neither the attribute nor the line; nor for a report that is not done.
+  assert.doesNotMatch(await report(1, ['**']), /scope=|Changed outside scope/)
+  assert.doesNotMatch(await report(1, undefined), /scope=|Changed outside scope/)
+  assert.doesNotMatch(await report(1, ['src/**'], 'Status: blocked'), /scope=|Changed outside scope/)
+  // A listing that fails leaves both out, and is logged; the report still goes.
+  baseCommit = 'f'.repeat(40)
+  const failed = await report(1, ['src/**'])
+  assert.match(failed, /^<thread-report [^>]*status="done" criteria="1\/1" dir=/)
+  assert.match(warned.at(-1), /^sensencajo: scope of session-\S+ not checked: /)
   ctx.dispose()
 })

@@ -34,6 +34,11 @@ window.__ModuleLoader__.load({
       reviewOwed: 'review owed',
       reviewedBroken: 'reviewed: {broken} broken',
       reviewedAllHeld: 'reviewed: all held',
+      statsThreads: '{n} threads',
+      statsFirstTry: '{passed} of {done} done passed first try',
+      statsCriteria: 'criteria named {named}/{total}',
+      statsReviews: '{n} reviews: {broken} broken',
+      statsEscalations: '{n} escalations',
       worktreeKept: 'worktree kept',
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
@@ -215,6 +220,7 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion: reduce) { .sensencajo-dot[data-state="working"] { animation: none; } }
 .sensencajo-thread > .sensencajo-failed { margin: 0 8px; font-size: 12px; }
 .sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
+.sensencajo-stats { padding: 8px 16px; }
 .sensencajo-no-coordinator { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -1195,7 +1201,21 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         threads.length > 0 ? h(Collapsible, { label: t('threadList') }, threads.map(row))
           : resolved.length === 0 && h('div', { className: 'sensencajo-empty-threads' }, t('noThreads')),
         resolved.length > 0 && h(Collapsible, { label: fill(t('resolvedList'), { count: resolved.length }) }, resolved.map(row)),
-        kept.length > 0 && h(Collapsible, { label: fill(t('keptList'), { count: kept.length }) }, kept.map(row)))
+        kept.length > 0 && h(Collapsible, { label: fill(t('keptList'), { count: kept.length }) }, kept.map(row)),
+        statsLine(project.stats, t))
+    }
+
+    /** The project's counters in one line, each part left out while its first count is 0 (0022 row 17). */
+    function statsLine(stats = {}, t) {
+      const n = (name) => stats[name] ?? 0
+      const parts = [
+        n('threads') > 0 && fill(t('statsThreads'), { n: n('threads') }),
+        n('doneReports') > 0 && fill(t('statsFirstTry'), { passed: n('firstTryPasses'), done: n('doneReports') }),
+        n('criteriaTotal') > 0 && fill(t('statsCriteria'), { named: n('criteriaNamed'), total: n('criteriaTotal') }),
+        n('reviews') > 0 && fill(t('statsReviews'), { n: n('reviews'), broken: n('broken') }),
+        n('escalations') > 0 && fill(t('statsEscalations'), { n: n('escalations') }),
+      ].filter(Boolean)
+      return parts.length > 0 && h('div', { className: 'sensencajo-caption sensencajo-stats' }, parts.join(' · '))
     }
 
     function Page({ t, openSession, renderFactorySlot }) {

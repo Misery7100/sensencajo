@@ -184,3 +184,13 @@ entries:
   claim: "0022 P3 touches no worktree."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
   action: decided
+- n: 25
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:51:55Z"
+  attempt: 1
+  claim: |-
+    0022 P4 reads a thread's worktree with git diff and ls-files only; it changes no worktree.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

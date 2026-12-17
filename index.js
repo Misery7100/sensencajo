@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -575,6 +575,13 @@ export function apply(ctx, config) {
     }
   }
 
+  /** Grow one of a project's counters, which only grow; the caller saves with the event (0022 row 16). */
+  function count(project, name, n = 1) {
+    if (project === undefined || n === 0) return
+    const stats = project.stats ??= {}
+    stats[name] = (stats[name] ?? 0) + n
+  }
+
   function projectOf(id) {
     const project = store.data.projects[id]
     if (project === undefined) throw new Error(`unknown project ${id}`)
@@ -666,6 +673,9 @@ export function apply(ctx, config) {
     writeAtomic(file, `${next}\n`)
     // Each retired line is kept with its reason; a retired entry naming no dropped line is ignored (0022 row 15).
     const log = join(folder, 'retired.md')
+    count(project, 'memoryRewrites')
+    count(project, 'linesRetired', dropped.length)
+    store.save()
     if (topic === undefined) memoryWritten(project, next.length, false)
     if (dropped.length > 0) appendFileSync(log, dropped.map((line) => `${datedLine(`${line} — ${why.get(line)}`)}\n`).join(''))
     // A topic the index stops naming is never named again by an append (0011 row 6): say so, so it can be put back.
@@ -962,7 +972,9 @@ export function apply(ctx, config) {
         ...(rung < 0 ? {} : { rung }),
         ...(failedId === undefined ? {} : { escalatedFrom: failedId }),
       }
+      count(project, 'threads')
       if (failed !== undefined) {
+        count(project, 'escalations')
         // Started, so the failed thread gives up its slot, in the same save as the new record (0020 row 10).
         failed.state = 'resolved'
         failed.escalatedTo = sessionId
@@ -1171,6 +1183,11 @@ export function apply(ctx, config) {
         const review = parseReview(typeof args.reply === 'string' ? args.reply : '', thread.contract.criteria)
         if (review === undefined) throw new Error("no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is")
         thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review }
+        const stored = projectOf(project.id)
+        count(stored, 'reviews')
+        count(stored, 'broken', review.broken.length)
+        count(stored, 'unproven', review.unproven.length)
+        count(stored, 'departures', review.departures)
         store.save()
         const parts = [
           review.held.length && `${review.held.length} held`,
@@ -1495,7 +1512,7 @@ export function apply(ctx, config) {
       lastText.delete(session.id)
       const gate = gates.get(session.id)
       gates.delete(session.id)
-      wake(session.id, thread, event.data, summary, gate?.turn === event.data.turn ? gate.result : undefined).catch((error) => {
+      wake(session.id, thread, event.data, summary, gate?.turn === event.data.turn && gate.result !== undefined ? { ...gate.result, runs: gate.runs } : undefined).catch((error) => {
         ctx.logger?.warn?.(`sensencajo: report of ${session.id} turn ${event.data.turn} not delivered: ${error?.message ?? error}`)
       })
     }
@@ -1527,6 +1544,8 @@ export function apply(ctx, config) {
     if (result.status === 'failed' && gate.runs <= cfg.checkRetries) {
       // The done that failed is spent: only text the thread writes after this counts for the next stop.
       lastText.delete(agent.id)
+      count(store.data.projects[thread.projectId], 'checkRetries')
+      store.save()
       agent.steer(userMessage([
         "sensencajo ran this project's check, and it failed, so the task is not done yet.",
         `Command: ${command}`, `In: ${thread.worktree}`, result.exit, result.output,
@@ -1575,8 +1594,8 @@ export function apply(ctx, config) {
     }
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
-    const status = reportStatus(summary)
-    if (status === 'working' || (status === 'unknown' && runningChildren(sessionId) > 0)) {
+    const said = reportStatus(summary)
+    if (said === 'working' || (said === 'unknown' && runningChildren(sessionId) > 0)) {
       // Held, so not reported: what it spent so far may be a runaway (0019 row 8).
       catchUp(sessionId).then(() => alertRunaway(sessionId, thread))
       return
@@ -1587,16 +1606,29 @@ export function apply(ctx, config) {
       const subagents = Object.entries(store.data.usageCursors).filter(([id, cursor]) => cursor.root === sessionId && id !== sessionId)
       await Promise.all([catchUp(sessionId), recounting, ...subagents.map(([id]) => catching.get(id))])
     }
+    const status = reportStatus(summary)
+    const outside = status === 'done' && thread.contract?.scope?.length > 0 ? await outsideScope(sessionId, thread) : undefined
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     const text = reportText({
       sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check, contract: thread.contract,
-      usage: thread.unreported, prices: storedPrices(),
+      outside, usage: thread.unreported, prices: storedPrices(),
     }, summary, cfg.wakeSummaryChars)
+    // Counted once, when the report is recorded, as a review is owed (0022 rows 8, 16): a re-send never counts again.
+    if (status === 'done') {
+      count(project, 'doneReports')
+      if (check?.status === 'passed' && check.runs === 1) count(project, 'firstTryPasses')
+      if (thread.contract !== undefined) {
+        count(project, 'criteriaNamed', criteriaNamed(thread.contract.criteria, summary).length)
+        count(project, 'criteriaTotal', thread.contract.criteria.length)
+      }
+    }
+    if (status === 'blocked') count(project, 'blocked')
+    if (status === 'question') count(project, 'questions')
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
     // A done report with a contract and no failed check is owed a review until one is recorded (0022 row 8).
-    if (thread.contract !== undefined && reportStatus(summary) === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
+    if (thread.contract !== undefined && status === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
     // Kept for an escalation's handoff (0020 row 9).
     thread.lastReport = text
     // What this report counted is spent: the next counts from where each of the thread's logs stands now.
@@ -1626,6 +1658,27 @@ export function apply(ctx, config) {
       return agent === undefined ? 0 : ctx.get('subagents')?.capacityOf(agent)?.running ?? 0
     } catch {
       return 0
+    }
+  }
+
+  /**
+   * The files a done thread changed that no scope glob matches (0022 rows 18-19): tracked changes since its base commit
+   * and untracked files, through git with fixed arguments and no shell. Undefined, and logged, when the listing fails.
+   */
+  async function outsideScope(sessionId, thread) {
+    try {
+      if (thread.baseCommit === undefined) throw new Error('no base commit')
+      const [diff, others] = await Promise.all([
+        // NUL-separated, so no path comes quoted; an untracked folder is one entry ending in '/'.
+        git('git', ['-C', thread.worktree, 'diff', '--name-only', '-z', thread.baseCommit], { timeout: 5000 }),
+        git('git', ['-C', thread.worktree, 'ls-files', '--others', '--exclude-standard', '--directory', '-z'], { timeout: 5000 }),
+      ])
+      const files = [...new Set(`${diff.stdout}\0${others.stdout}`.split('\0').filter((file) => file !== ''))]
+      // matchesGlob never lets * or ** reach a dot-leading segment; scope means an area, so they reach it here.
+      const undotted = (file) => file.replace(/(^|\/)\./g, '$1_')
+      return files.filter((file) => !thread.contract.scope.some((glob) => matchesGlob(file, glob) || matchesGlob(undotted(file), glob)))
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: scope of ${sessionId} not checked: ${error?.message ?? error}`)
     }
   }
 
@@ -2056,6 +2109,7 @@ export function apply(ctx, config) {
       rules: (() => { try { return readRules(p) } catch { return '' } })(),
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
+      stats: p.stats ?? {},
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model, effort: p.threadDefaults.reasoningEffort ?? '' },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '', effort: p.coordinatorDefaults?.reasoningEffort ?? '' },
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',

@@ -1,0 +1,103 @@
+# telltale: the log of phase 4 of spec 0022: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 22
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-17T19:40:15Z"
+  plan: |-
+    Files:
+    - index.js: a count(project, name, n) helper growing project.stats; calls at spawnThread (threads, escalations), the gate's send-back (checkRetries), wake's record of a report (doneReports, firstTryPasses from the gate's run count, blocked, questions, criteriaNamed/Total), sensencajo_review_record (reviews, broken, unproven, departures), rewriteMemory (memoryRewrites, linesRetired) (row 16); the state route gives each project's stats (row 17); wake lists the changed files of a done thread with a scoped contract with the two git commands of row 18 through the existing promisified execFile and matches them with path.matchesGlob (row 19).
+    - store.js: reportText takes the outside files: scope attribute after criteria, 'Changed outside scope:' line after the not-named line (row 19).
+    - client.js: the stats line under the card's threads, strings in the table (row 17).
+    - tests: counters across spawn, gate, report, review, rewrite; stats line rendering; scope with a real git repository in a temp folder, and a failed listing.
+    Unsettled (logged as I build): 'delivered' counts when wake records the report, as row 8 now reads, so a re-send never counts twice; the card leaves out a part when its first count is 0, words always plural; scope's attribute and line only when at least one file is outside; a thread without a base commit or a failed git call is a failed listing; scope runs only for done reports.
+- n: 2
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T19:43:35Z"
+  attempt: 1
+  claim: |-
+    Row 16 counts reports 'delivered', but row 8 now owes a review from the moment a report is recorded, before its delivery succeeds, and a crash can leave a recorded report to a later re-send.
+  evidence: index.js:1612-1625
+  action: departed
+  proposal: |-
+    ASSUMED: The report counters (doneReports, firstTryPasses, blocked, questions, criteriaNamed, criteriaTotal) grow when wake records the report, once per reported turn, so a re-send never counts it again; firstTryPasses counts a done report whose check passed with the gate's run count at 1; a refused spawn or rewrite counts nothing.
+  options:
+  - |-
+    count on delivery success: a report the start-up re-send delivers would need its own counting, and a failed delivery would drop the count
+  lean: count when recorded
+- n: 3
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T19:43:35Z"
+  attempt: 1
+  claim: |-
+    Row 17 leaves out 'parts whose counts are 0', but some parts carry two counts, and its prose example writes '1 escalation' where its template always writes 'escalations'.
+  evidence: client.js:1210-1222
+  action: departed
+  proposal: |-
+    ASSUMED: The card's stats line leaves out a part while its first count (threads, doneReports, criteriaTotal, reviews, escalations) is 0, so '0 of 10 done passed first try' shows; every word stays plural ('1 escalations'); the line uses the card's caption style and shows nothing when every part is left out.
+  options:
+  - "singular forms for 1: a second string per part, as threadsOne"
+  - |-
+    leave out a part when any of its counts is 0: '0 of 10 passed first try' would hide that none passed
+  lean: "first count decides; always plural"
+- n: 4
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T19:43:35Z"
+  attempt: 1
+  claim: |-
+    Row 19 is silent on a scope check whose every file is inside, on reports that are not done, on threads without a base commit, and on the order of the listed files.
+  evidence: index.js:1667-1683
+  action: departed
+  proposal: |-
+    ASSUMED: The scope check runs only for done reports; with no file outside, the report carries neither scope= nor the line; a thread without a base commit is a failed listing; the files are tracked changes since the base commit then untracked files, each once, in git's order, matched as git prints them (relative to the worktree), each git call bounded at 5 seconds.
+  options:
+  - |-
+    always write scope="0 outside": a field that says nothing on most reports
+  lean: only when something is outside
+- n: 5
+  decision: 19
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T19:50:34Z"
+  attempt: 1
+  claim: |-
+    Building row 19 showed three holes: git quotes non-ASCII paths ('src/ф.js' as "src/\321\204.js"), node's matchesGlob never lets * or ** match a dot-leading segment ('src/.env' is outside 'src/**'), and ls-files --others lists every file of an untracked folder, so one un-ignored node_modules floods the report.
+  evidence: |-
+    `node -e "console.log(require('node:path').matchesGlob('src/.env','src/**'))"` false
+  action: departed
+  proposal: |-
+    ASSUMED: The scope listing runs both git calls with -z and splits on NUL, so paths come as they are; ls-files also gets --directory, so an untracked folder is one entry ending in '/'; a path counts as inside when matchesGlob matches it, or matches it with each segment's leading dot replaced, so '*' and '**' reach dotfiles while '.github/**' still names them; the report's line names the first 20 outside paths and then '… and <n> more', while scope="<n> outside" keeps the full count.
+  options:
+  - |-
+    -c core.quotePath=false only: tabs, newlines and quotes would still come quoted
+  - |-
+    dotfiles stay outside unless a glob names them: '.env' edits under src would read as out of scope
+  - "no cap: a large untracked tree fills the report"
+  lean: "-z, --directory, dot-tolerant match, 20 paths"
+- n: 6
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T19:50:34Z"
+  attempt: 1
+  claim: Row 16 is silent on projects that exist before the counters do.
+  evidence: index.js:579-583
+  action: departed
+  proposal: |-
+    ASSUMED: Counters start at 0 when this version first runs, with no backfill from store.json or session logs; the card's counts cover only what happened since, and /sensencajo/state carries only the counters that have grown, as absent keys rather than 0.
+  options:
+  - |-
+    backfill threads and escalations from the stored thread records: other counters cannot be rebuilt, so the line would mix two time spans
+  lean: no backfill
+- n: 7
+  at: "2026-12-17T19:51:55Z"
+  review: |-
+    9 findings: 5 fixed (paths listed with -z; untracked folders as one entry; dotfiles reached by * and **; the outside line capped at 20 paths; tests for questions, unproven, every route's spawns and nested globs), 2 logged (p4#5-6), 3 already logged (p4#2-4)

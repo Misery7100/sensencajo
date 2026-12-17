@@ -524,3 +524,33 @@ entries:
     0022 P3 keeps memory on disk beside MEMORY.md (archive/retired.md); store.json gains nothing.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
   action: decided
+- n: 60
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:51:55Z"
+  attempt: 1
+  claim: |-
+    0022 P4 adds counters and a scope listing inside the existing plugin entry; DSH services and git through execFile only, no new process kept.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 61
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:51:55Z"
+  attempt: 1
+  claim: |-
+    0022 P4's stats line stays inside the client's single lazy factory: h() from the slot injection, strings in its own table, no import, JSX or bundler.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 62
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:51:55Z"
+  attempt: 1
+  claim: |-
+    0022 P4 keeps the counters in store.json on each project (stats); no other store.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

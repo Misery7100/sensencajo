@@ -434,15 +434,18 @@ const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quo
 export function reportText(report, summary, max) {
   const criteria = report.contract?.criteria ?? []
   const named = criteriaNamed(criteria, summary)
-  const fields = { ...report, status: reportStatus(summary), criteria: `${named.length}/${criteria.length}` }
+  // Files changed outside the contract's scope are told, never refused (0022 row 19).
+  const outside = report.outside ?? []
+  const fields = { ...report, status: reportStatus(summary), criteria: `${named.length}/${criteria.length}`, scope: `${outside.length} outside` }
   const check = report.check
-  const head = ['session', 'project', 'turn', 'reason', 'status', ...(check === undefined ? [] : ['check']), ...(criteria.length === 0 ? [] : ['criteria']), 'dir', 'branch']
+  const head = ['session', 'project', 'turn', 'reason', 'status', ...(check === undefined ? [] : ['check']), ...(criteria.length === 0 ? [] : ['criteria']), ...(outside.length === 0 ? [] : ['scope']), 'dir', 'branch']
     .map((key) => `${key}="${attr(key === 'check' ? check.status : fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
     .join(' ')
   const body = summary?.trim() ? cutSummary(summary.trim(), max) : '(the turn produced no assistant text)'
   // What the Verified line leaves out is told, not hidden in a count (0022 row 4).
   const missing = criteria.filter((c) => !named.includes(c.id)).map((c) => c.id)
-  const unnamed = missing.length === 0 ? '' : `\n\nNot named under Verified: ${missing.join(', ')}`
+  const unnamed = (missing.length === 0 ? '' : `\n\nNot named under Verified: ${missing.join(', ')}`)
+    + (outside.length === 0 ? '' : `\n\nChanged outside scope: ${outside.slice(0, 20).join(', ')}${outside.length > 20 ? `, … and ${outside.length - 20} more` : ''}`)
   // The done gate's verdict follows the summary (0016 row 6).
   const verdict = check?.status === 'failed' ? `\n\nCheck failed: ${check.command}\n${check.exit}\n${check.output}`
     : check?.status === 'not-run' ? `\n\nCheck not run: ${check.reason}` : ''
