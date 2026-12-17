@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    sensencajo_spawn_thread accepts an optional effort string beside dir, task, preset, provider and model; an empty string is unset and a non-string is refused with "effort must be a string". With provider and model it routes the thread to { provider, model, reasoningEffort: effort }. Alone it applies to the project's threadDefaults model; when threadDefaults.model is empty it reads agentDefaultModel.currentSelection() once at spawn and fixes that provider and model with the given effort. Every named selection is checked by compose against the catalog before any session exists, so an unknown effort is refused as "sensencajo_spawn_thread model override rejected: unknown reasoning effort \"<e>\" for <p>/<m>; available: <list>".
+    sensencajo_spawn_thread accepts an optional effort string beside dir, task, preset, provider and model; an empty string is unset and a non-string is refused with "effort must be a string". With provider and model it routes the thread to { provider, model, reasoningEffort: effort }. Alone it applies to the project's threadDefaults model; when threadDefaults.model is empty it reads agentDefaultModel.currentSelection() once at spawn and fixes that provider and model with the given effort, and refuses with "effort needs a model, and DSH's default model is unavailable; name provider and model too" when there is none. Every named selection is checked by compose against the catalog before any session exists, so an unknown effort is refused as "<sensencajo_spawn_thread | thread> model override rejected: unknown reasoning effort \"<e>\" for <p>/<m>; available: <list>".
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T02:01:43Z"
+    field: text
+    was: |-
+      sensencajo_spawn_thread accepts an optional effort string beside dir, task, preset, provider and model; an empty string is unset and a non-string is refused with "effort must be a string". With provider and model it routes the thread to { provider, model, reasoningEffort: effort }. Alone it applies to the project's threadDefaults model; when threadDefaults.model is empty it reads agentDefaultModel.currentSelection() once at spawn and fixes that provider and model with the given effort. Every named selection is checked by compose against the catalog before any session exists, so an unknown effort is refused as "sensencajo_spawn_thread model override rejected: unknown reasoning effort \"<e>\" for <p>/<m>; available: <list>".
+    why: |-
+      Owner accepted as built: effort alone with no default model to fix is refused, naming the fix, and its refusals carry the router's name.
+    from: p1#2
 - id: 2
   grade: ASSUMED
   text: |-
@@ -20,10 +28,17 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    Each new thread record stores selection: { provider, model, reasoningEffort }, what it starts on: the named or fixed selection, or agentDefaultModel.currentSelection() read at spawn when it follows the default. The panel thread row's model label reads "provider/model · effort" when an effort is set, else "provider/model", from the live agent or else from selection.
+    Each new thread record stores selection: { provider, model, reasoningEffort }, what it starts on: the named or fixed selection, or agentDefaultModel.currentSelection() read at spawn when it follows the default; absent when that service is missing. Every model label the panel shows (a project's thread model, the coordinator, a thread) reads "provider/model · effort" when an effort is set, else "provider/model"; a thread row reads it from the live agent or else from selection.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-17T02:01:43Z"
+    field: text
+    was: |-
+      Each new thread record stores selection: { provider, model, reasoningEffort }, what it starts on: the named or fixed selection, or agentDefaultModel.currentSelection() read at spawn when it follows the default. The panel thread row's model label reads "provider/model · effort" when an effort is set, else "provider/model", from the live agent or else from selection.
+    why: "Owner accepted as built: one label for every model the panel shows."
+    from: p1#3
 - id: 4
   grade: ASSUMED
   text: |-
