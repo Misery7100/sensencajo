@@ -17,3 +17,7 @@ entries:
   at: "2026-12-17T00:32:51Z"
   note: |-
     Owner's live check of P3 passed (2026-12-17): Settings lists one line per price with Edit and Remove; the Edit dialog saves a line's hours and multiplier and shows a refusal for bad hours inside the dialog; the panel's costs show after the recount.
+- n: 4
+  at: "2026-12-17T00:44:09Z"
+  note: |-
+    Owner's live check of P4 passed (2026-12-17): a test-3 coordinator's thread reports ended with 'Usage since the last report: …', the second report counting only its own turn.
