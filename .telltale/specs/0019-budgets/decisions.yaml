@@ -1,0 +1,65 @@
+# telltale: the graded decision rows of spec 0019. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 19
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Every call folded into a root's ledger (0006 row 1) is also folded into project.spend["YYYY-MM-DD"], a ledger of the same shape keyed by the call's local calendar day on this machine: a thread's calls into its project's, a coordinator's into its own project's, subagents into their root's project. Days more than 13 days before today are pruned at each fold. A recount (0006 row 11) clears project.spend with the other ledgers and rebuilds it from the logs.
+  paths:
+  - index.js
+  - store.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Today's spend is usageCost(prices, project.spend[today]) with the stored prices (0006 row 8); the week's is the same over the days from the latest local Monday through today. A model with no price counts $0 toward a budget.
+  paths:
+  - index.js
+  - store.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    project.budget = { daily?, weekly? }, each a number above 0 in USD, absent for none; new projects start with none. The project Settings dialog has a Budget group with "Daily budget (USD)" and "Weekly budget (USD)", empty for none, hint "Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.", saved through the owner-only project route as budget: { daily, weekly } (null removes one). editProject refuses with "budget.daily must be a number above 0, or null to remove it" (and the same for weekly).
+  paths:
+  - index.js
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A project card with a budget shows, after its Used figure, "Today $<today> of $<daily>" and/or "week $<week> of $<weekly>", joined by " · ", two decimals; a part is amber from 80% of its budget and red at or past 100%. When a model counted in the period has no price, the line's title reads "No price for <models>: not counted".
+  paths:
+  - client.js
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    spawnThread checks the budgets beside checkOpenThreads, before any session is made. A spawn from the coordinator's sensencajo_spawn_thread tool is refused when today's spend has reached the daily budget: "project <id> has spent $<today> of its $<daily> daily budget; new threads wait until tomorrow or until the owner raises it", or the weekly one: "project <id> has spent $<week> of its $<weekly> weekly budget; new threads wait until Monday or until the owner raises it". Messages to threads, reports, resolve and archive are never refused by a budget, and no running thread or coordinator is stopped.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The owner's spawns (the /sensencajo thread command, the panel's New thread and POST /sensencajo/thread) go ahead past a budget; their reply carries "over budget: $<today> of $<daily> today" or "over budget: $<week> of $<weekly> this week" (both joined by "; " when both are reached), as the route's warning field and appended to the command's text.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    After each fold into one of a project's roots, a budget sends its project's coordinator at most one message per period per level, never to an archived coordinator, as a followup user message of kind sensencajo-budget. At 80%: "Budget: project <name> has spent $<spend> of its $<budget> <daily|weekly> budget (<pct>%). Finish what is running and start nothing new without asking the owner." At the cap: "Budget: project <name> has reached its $<budget> <daily|weekly> budget ($<spend>). New threads are refused until <tomorrow|Monday>; running threads go on. Tell the owner." Sent levels are kept in project.budgetAlerts["daily:YYYY-MM-DD" | "weekly:<Monday YYYY-MM-DD>"] = "soft" | "cap", so a restart or recount sends nothing twice; keys older than 14 days are pruned.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A global setting "Runaway alert (USD)" on Settings › Sensencajo, stored as defaults.runawayUsd (default 1, 0 for off, a number >= 0). After each fold into a thread's tree, when the cost of thread.unreported (0006 row 10) passes it, the thread's coordinator (not archived) gets once, as kind sensencajo-budget: "Thread <name> (<session>) has spent $<cost> since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it." thread.runawayAlerted is set then and cleared when the thread's next report is sent. Unpriced models count $0.
+  paths:
+  - index.js
+  - client.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    The coordinator protocol (0015 row 2) gains one rule after the close rule: "A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it."
+  paths:
+  - index.js
