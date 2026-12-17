@@ -115,3 +115,7 @@ declined:
 - from: p2#3
   at: "2026-12-17T01:41:36Z"
   why: Replaced by p2#5, which checks only where the thread has not reported.
+- from: p2#4
+  at: "2026-12-17T01:41:53Z"
+  why: |-
+    Owner kept row 1 as written: the drift was fixed in code, and the recount runs once.
