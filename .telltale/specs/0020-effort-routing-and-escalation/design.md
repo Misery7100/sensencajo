@@ -1,6 +1,6 @@
 # Spec 0020 — Effort routing and escalation
 
-- **Status:** 🚧 In progress — phases 1–3 built 2026-12-17 and checked live by the owner: an effort per spawn, an escalation ladder in Settings, and escalation of a failed thread to the next rung from its branch with a handoff; the protocol escalates after two rework rounds. Next: the spawn reply names the model, an empty effort resolves to the model's default, and effort defaults in Settings (P4).
+- **Status:** ✅ Implemented — phases 1–4 built 2026-12-17 and checked live by the owner: an effort per spawn, alone or with a model; an escalation ladder in Settings; escalation of a failed thread to the next rung from its branch with a handoff, after two rework rounds; the spawn reply names the model and effort; an empty effort resolves to the model's declared default; default and per-project efforts in Settings.
 - **Scope:** A reasoning effort per spawned thread, alone or with a routed model. An
   escalation ladder of model and effort rungs in Settings › Sensencajo. An `escalates`
   argument that restarts a failed thread's task in a fresh thread on the next rung,
