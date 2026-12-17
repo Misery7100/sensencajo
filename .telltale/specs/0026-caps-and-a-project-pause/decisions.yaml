@@ -1,2 +1,94 @@
+# telltale: the graded decision rows of spec 0026. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
 spec: 26
-decisions: []
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    A paused project holds project.pausedAt (ISO time), project.pauseReason ('owner', 'daily budget' or 'weekly budget'), project.pauseStopped (the session ids whose turns the pause stopped) and project.held (a list of { sessionId, message } in arrival order); all four are absent while it runs and are kept in store.json across restarts.
+  paths:
+  - index.js
+  history:
+  - at: "2026-12-17T22:28:52Z"
+    field: text
+    was: test row
+    why: |-
+      Replaces a placeholder written while checking the command's --path handling, before any review.
+  - at: "2026-12-17T22:28:52Z"
+    field: paths
+    was:
+    - index.js
+    - client.js
+    why: |-
+      Replaces a placeholder written while checking the command's --path handling, before any review.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Pause sets pausedAt and pauseReason, then calls agent.cancel({ kind: 'hook', reason: 'sensencajo: project <id> paused' }, { keepInbox: true }) on every live running agent of the project: its coordinator, its threads not removed, and any agent whose subagentRootOf is one of those; it records the cancelled sessions in pauseStopped, logs an agent that throws and goes on, and replies 'project <id> paused; <n> turns stopped'.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    One ctx.on('agent/pre-step') listener at plugin scope finds each step's project (the agent is a coordinator or a thread, or subagentRootOf leads to one); while that project is paused it appends each of the step's messages to project.held as { sessionId, message }, saves the store, and returns { kind: 'reject' }; an agent of no project, or of a running one, goes to next().
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    While a project is paused every spawn of it is refused, the owner's included, with 'project <id> is paused; resume it first', before the open-thread and budget checks.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    While a project is paused the minute queue check skips its queued starts; after Resume they are planned again as every minute (0025 row 5).
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Resume refuses a running project with 'project <id> is not paused'; otherwise it clears pausedAt, pauseReason and pauseStopped, takes held, sends tellCoordinator(project, 'The owner resumed project <name>, paused <HH:MM> to <HH:MM> UTC (<reason>). Turns the pause stopped: <thread branches, comma-separated, and yours when the coordinator was stopped, or none>. Held messages follow; a stopped thread continues only when you message it.', 'pause'), then follows up each held message to its session in order through sessionController.resolveAgent, logging one that fails and going on; it replies 'project <id> resumed; <n> held messages delivered'.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The owner pauses and resumes from the project card (a 'Pause' button beside New thread, reading 'Resume' while paused, New thread hidden while paused, and a caption 'Paused since <HH:MM> UTC' marked for attention, with ' (<reason>)' when the reason is not owner), from the owner-only POST /sensencajo/project/pause { projectId, paused: boolean }, and from '/sensencajo project pause <id>' and 'project resume <id>'; /sensencajo/state carries pausedAt and pauseReason on a paused project.
+  paths:
+  - index.js
+  - client.js
+- id: 8
+  grade: ASSUMED
+  text: Archiving or removing a paused project clears its pause and drops held.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    A global setting maxStepsPerTurn (Settings › Sensencajo, Alerts group, label 'Steps per turn', hint 'Stop a thread's turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.'), a whole number, default 100, 0 for off: the pre-step listener rejects step maxStepsPerTurn + 1 of a thread or of a thread's subagent, each agent counted in its own turn; the coordinator and its subagents are not capped.
+  paths:
+  - index.js
+  - client.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A thread turn stopped at the step cap reports with the line 'Stopped: the step cap of <N> model calls in one turn' right after its opening tag and counts in project.stats.stepCaps; the coordinator protocol gains, after the runaway rule, '- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count.'
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    project.maxThreadsPerDay, a whole number >= 1 or absent for none, set in the project Settings Budget group as 'Threads per day': when the project's threads created today (local day, removed ones included) reach it, the coordinator's spawn is refused with 'project <id> has started <n> threads today, its cap of <cap>; new threads wait until tomorrow or until the owner raises it' and the owner's goes ahead with the warning 'over the daily thread cap: <n> of <cap>'; a queued start is checked when it starts.
+  paths:
+  - index.js
+  - client.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    project.pauseAtBudget, a boolean default off, set in the project Settings Budget group as 'Pause when a budget is reached': after each fold, a project with it on whose daily or weekly spend has reached its budget is paused as by row 2 with pauseReason 'daily budget' or 'weekly budget', whether or not its coordinator is live, and stays paused until the owner resumes it.
+  paths:
+  - index.js
+  - client.js
