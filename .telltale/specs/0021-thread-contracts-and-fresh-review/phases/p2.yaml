@@ -1,0 +1,66 @@
+# telltale: the log of phase 2 of spec 0021: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 21
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T16:07:54Z"
+  plan: |-
+    P2 is the replay of §5.4: no code in this repository; its output is a measurement note. Readiness check before any run, against the owner's bed (~/GitLibrary/Morze/measure-set): (1) no harness runs a sensencajo coordinator with threads; the bed's arms run one DSH session through torve's engine (arm.sh, configs/dsh-once.yaml: executor deepseek-v4.1-flash via modelstudio), and dsh headless answers one root task and exits, while sensencajo's coordinator is a session the plugin creates; (2) nothing says who turns each bed document into the two arms' briefs; (3) the reviewer's recall and false blocks need seeded-fault and clean changes, which the bed does not hold. Three load-bearing decisions the spec does not settle: the spec is not ready to execute. Logging each with options, ending the phase, and putting them to the owner.
+- n: 2
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T16:07:54Z"
+  attempt: 1
+  claim: |-
+    No harness can run row 15's arms: the bed runs one DSH session per trial through torve's engine, and dsh headless answers one root task and exits, while a sensencajo coordinator is a separate session the plugin creates and drives threads from.
+  evidence: |-
+    `dsh --help | grep headless` dsh headless "run the tests"              answer one task, print the result, and exit
+  action: departed
+  proposal: |-
+    ASSUMED: P2 replays the thread side only: per bed feature, one flash session through the bed's whole-document arm, given a frozen brief in the old or the new shape and the old or the new threadProtocol as standing text; the coordinator's spec, readiness gate and review are measured separately or not at all.
+  options:
+  - |-
+    full replay: build a driver that boots DSH with sensencajo per trial, hands the bed document to a coordinator and collects its threads' branches; about a day to build on DSH's API gateway, unverified, plus coordinator-model cost
+  - |-
+    drop the replay: keep P1 and P3 on the live evidence and read first-try check passes, blocked reports and rework rounds from store.json over real work; no build
+  - |-
+    thread side only through the bed's existing arm: about 3 hours to wire, measures the worker contract, not the coordinator
+  lean: "thread side only through the bed's existing arm"
+- n: 3
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T16:07:54Z"
+  attempt: 1
+  claim: |-
+    Row 15 does not say who writes each arm's brief from a bed document; a brief written per run would vary with the writer, not the protocol.
+  evidence: |-
+    `sed -n 1,5p /home/misery7100/GitLibrary/Morze/measure-set/doc_arm.py` """One document-level arm of one trial, run by scripts/measure in the trial's tree.
+  action: departed
+  proposal: |-
+    ASSUMED: One pass of the owner's coordinator model per bed feature writes both briefs from the same bed document, the old shape under 0015's protocol text and the new under 0021's, and both are frozen before the first run.
+  options:
+  - "hand-written briefs: my own wording enters both arms"
+  - |-
+    the coordinator writes a brief per run: brief quality varies run to run and confounds the arms
+  lean: one frozen pass per feature
+- n: 4
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T16:07:54Z"
+  attempt: 1
+  claim: |-
+    Row 15 measures the reviewer's recall on seeded faults and false blocks on clean changes, but the bed holds neither set; its features hold hidden checks and gold diffs.
+  evidence: |-
+    `ls /home/misery7100/GitLibrary/Morze/measure-set/bed` BUILDER.md features.yaml image kit mkbase.sh mktrial.sh probe PROTOCOL.md repos repos-writ repos-writ2 work
+  action: departed
+  proposal: |-
+    ASSUMED: The reviewer is measured on each bed feature's gold diff as the clean change and on the same diff with one mutant from measure-set/mutation as the seeded fault, under the old and the new review brief, each read once.
+  options:
+  - "defer the reviewer measurement: P2 measures threads only"
+  - "hand-seeded faults: my own faults enter the set"
+  lean: gold diffs plus one mutant each

@@ -219,3 +219,18 @@ decisions:
   text: |-
     §5.3's owner checks ship as the spec's text only: no README section and no change to the Settings checks hint.
   from: p1#8
+- id: 31
+  grade: ASSUMED
+  text: |-
+    P2 replays the thread side only: per bed feature, one flash session through the bed's whole-document arm, given a frozen brief in the old or the new shape and the old or the new threadProtocol as standing text; the coordinator's spec, readiness gate and review are measured separately or not at all.
+  from: p2#2
+- id: 32
+  grade: ASSUMED
+  text: |-
+    One pass of the owner's coordinator model per bed feature writes both briefs from the same bed document, the old shape under 0015's protocol text and the new under 0021's, and both are frozen before the first run.
+  from: p2#3
+- id: 33
+  grade: ASSUMED
+  text: |-
+    The reviewer is measured on each bed feature's gold diff as the clean change and on the same diff with one mutant from measure-set/mutation as the seeded fault, under the old and the new review brief, each read once.
+  from: p2#4
