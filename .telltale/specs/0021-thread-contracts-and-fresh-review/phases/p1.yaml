@@ -1,0 +1,123 @@
+# telltale: the log of phase 1 of spec 0021: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 21
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T15:38:34Z"
+  plan: |-
+    Files: index.js (coordinatorProtocol: 'Before writers start' per rows 1-2, 'A thread's task' per rows 3-4, the done/rework/deviations lines under Reports per rows 5-7; threadProtocol: the scope, grade, test and question lines per rows 8-11, the Deviations and Verified report lines per row 12, the done line per row 13); test/coordinator.test.js (regexes for each new passage, the kept five-line report regex, and doesNotMatch for 'stop and ask rather than guess', 'when to stop and ask' and 'fresh read-only reviewer subagent told to skip style'). No tool parameter, store field or route (row 14). Unsettled: none load-bearing. The coordinator's brief (first message) is left as it is; no row covers it and it names no review or task shape. Close-outs owed for the LOCKED rows over index.js after the tests run.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    The done gate's steer on a failed check offers only 'end your turn with Status: done again', so a thread whose check contradicts the task has no blocked exit, against 0021 row 10.
+  evidence: index.js:1343
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes the last line of 0016 row 5's steer message: after 'Fix the cause, then end your turn with Status: done again.' it adds 'If the check contradicts the task, end your turn with Status: blocked and say what contradicts it.'
+  options:
+  - |-
+    leave the steer as is: the gate keeps pushing toward done, and toward editing the test
+  lean: add the blocked line
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    Row 6 keeps 'at most two rounds, then ask the owner', while 0020 row 11's line below it escalates after two rounds and asks the owner only when no rung is left: two instructions for one case.
+  evidence: index.js:81
+  action: departed
+  proposal: |-
+    ASSUMED: coordinatorProtocol's done line is followed by: 'Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.'
+  options:
+  - "keep 'then ask the owner': contradicts the escalation line"
+  lean: point to the escalation line
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    An escalated thread's first message puts the handoff, with the failed thread's whole last report, after the task, so the task's criteria are no longer last (0021 row 3).
+  evidence: index.js:901
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes 0020 row 9's order: an escalated thread's first message is the handoff ('Escalated from thread <branch>, …' and its lastReport or 'It sent no report.'), a blank line, then the coordinator's task, so the task's criteria stay last.
+  options:
+  - "keep task first: criteria end up mid-message behind a long report"
+  lean: handoff first
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    The spawn tool's task description still says the thread sees only the task and the project memory; row 4 says the task, the standing rules and the memory.
+  evidence: index.js:1008
+  action: decided
+  proposal: |-
+    ASSUMED: The spawn tool's task description reads 'What the thread should do. The thread sees only this text, the project's standing rules and its memory.'
+  options:
+  - "leave it: the description contradicts the protocol"
+  lean: match row 4
+- n: 6
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    A Verified line naming dozens of criteria can push the report block past wakeSummaryChars (2000), and cutSummary then cuts the block from its end, Verified first.
+  evidence: store.js:463
+  action: departed
+  proposal: |-
+    ASSUMED: A report block longer than wakeSummaryChars is cut from its end as 0015 row 13 says, Verified included; the owner raises wakeSummaryChars when reports lose criteria.
+  options:
+  - "exempt the block from the cut: a report can grow without bound"
+  - "cut the block's middle: more code for a rare case"
+  lean: |-
+    keep the cut; the done gate and the review, not the Verified line, decide done
+- n: 7
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    The report's Task line keeps the task's first wakeSummaryChars characters, so a long task loses the criteria row 3 puts last.
+  evidence: store.js:444
+  action: departed
+  proposal: |-
+    ASSUMED: The report's Task line keeps the task's first wakeSummaryChars characters; a task long enough to lose its criteria there keeps them in its spec file, whose path the reviewer is given (rows 1 and 5).
+  options:
+  - "cut the task's middle so goal and criteria both survive: new cut code"
+  lean: "keep: one-thread fixes carry one criterion, longer work has a spec file"
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T15:44:47Z"
+  attempt: 1
+  claim: |-
+    §5.3's owner checks name no place to ship: the build adds no README section and no change to the Settings checks hint.
+  evidence: client.js:134
+  action: decided
+  proposal: |-
+    ASSUMED: §5.3's owner checks ship as the spec's text only: no README section and no change to the Settings checks hint.
+  options:
+  - "a README section: the README is one line today"
+  - "extend the Settings checks hint: longer hint text on every project card"
+  lean: spec text only
+- n: 9
+  at: "2026-12-17T15:45:54Z"
+  review: |-
+    8 findings: 4 fixed in code and logged (p1#2 gate blocked exit, p1#3 rework points to escalation, p1#4 handoff before the task, p1#5 spawn task description), 1 fixed in tests (exact passages in place of partial regexes), 3 kept and logged (p1#6 Verified cut by wakeSummaryChars, p1#7 Task line cut, p1#8 §5.3 ships as spec text)

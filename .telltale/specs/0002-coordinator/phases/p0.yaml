@@ -341,3 +341,23 @@ entries:
     0011 P4 touched index.js; the wake path and lastReportedTurn are unchanged.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 40
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T15:39:20Z"
+  attempt: 1
+  claim: |-
+    0021 P1: The review stays under the hub: the coordinator spawns the reviewer subagent and sends rework through sensencajo_message_thread; no thread messages another.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided
+- n: 41
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T15:39:20Z"
+  attempt: 1
+  claim: |-
+    0021 P1: No new wake: rework still goes through sensencajo_message_thread, which opens a thread turn.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided

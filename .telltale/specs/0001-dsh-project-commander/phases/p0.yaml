@@ -414,3 +414,23 @@ entries:
   claim: "0011 P4 touched index.js; no model or provider string was added."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 49
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T15:39:20Z"
+  attempt: 1
+  claim: |-
+    0021 P1: Only prompt text changed; no session event type added (0021 row 14).
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided
+- n: 50
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T15:39:20Z"
+  attempt: 1
+  claim: |-
+    0021 P1: No model id added to code; the reviewer runs on the coordinator's own model by prompt text, with no route in code.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided

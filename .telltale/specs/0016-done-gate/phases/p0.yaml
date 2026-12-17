@@ -112,3 +112,13 @@ entries:
     0011 P4 touched index.js; no tool sets or supplies a check command: the rewrite tool writes memory files only.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 14
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T15:39:20Z"
+  attempt: 1
+  claim: |-
+    0021 P1: sensencajo runs no new command; §5.3's checks are suggestions the owner may put in project.checks.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided

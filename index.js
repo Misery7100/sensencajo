@@ -68,14 +68,18 @@ Who does what
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
 Before writers start
-- For anything bigger than a one-thread fix, write a short spec in specs/<slug>.md in your working folder: the goal, acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN, and what is out of scope. Show it to the owner and wait until they settle it.
+- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder: the goal, numbered acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN with its value written out, and what is out of scope. Show it to the owner and wait until they settle it.
+- Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.
 
 A thread's task
-- Write it as: goal; context (files, and the spec's absolute path); constraints; definition of done, naming the command that must pass; when to stop and ask. The thread sees only this text and the project memory.
+- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each graded LOCKED, ASSUMED or OPEN with its value written out; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.
+- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
-- done: check the change against the spec with a fresh read-only reviewer subagent told to skip style. Send rework to the same thread with ${MESSAGE_TOOL}, at most two rounds, then ask the owner.
+- done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.
+- Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.
+- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the spec.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
 - A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.
@@ -92,16 +96,20 @@ Record lasting decisions and conventions with ${MEMORY_TOOL}, not progress.`
 /** A thread's standing duties and the report block that ends its every turn (0015 rows 3-4). */
 function threadProtocol(project, thread) {
   return `You are a thread of the sensencajo project ${project.name}: a session on branch ${thread.branch} in its own git worktree, working on the task your first message gives. Your project's coordinator reads what you report and may send you messages.
-- Stay inside the task. If it turns out wrong, unclear or bigger than it says, stop and ask rather than guess.
+- Stay inside the task: change only the files and folders it allows.
+- The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.
+- Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.
+- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.
 - You may use subagents for read-only lookups: spawn them, never fork.
 - Commit your work on your branch. Never push, merge or release, and never touch secrets: the owner does that.
 - End every turn with these five lines, last:
 Status: done | blocked | question | working
 Changed: the commits or files, or nothing
-Deviations: where you departed from the task, or none
+Deviations: each departure or choice, as what you did, path:line, and why, or none
 Questions: what you need answered, or none
-Verified: the command you ran and its result, or not run
-- Use working when you stop mid-task, for example while subagents run.`
+Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count
+- Use working when you stop mid-task, for example while subagents run.
+- Report done only when every criterion's check passed; otherwise say under Verified which did not.`
 }
 
 /** Register a system prompt section on one agent's own scope; returns its disposer (0015 row 1). */
@@ -890,7 +898,7 @@ export function apply(ctx, config) {
     store.save()
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
     await joinWorkspace(sessionId, home)
-    handle.agent.followup(userMessage(failed === undefined ? task : `${task}\n\n${handoff(failed)}`, 'user'))
+    handle.agent.followup(userMessage(failed === undefined ? task : `${handoff(failed)}\n\n${task}`, 'user'))
     const t = store.data.threads[sessionId]
     // The model it got, so a coordinator that named none still knows (0020 row 12).
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}`
@@ -997,7 +1005,7 @@ export function apply(ctx, config) {
         type: 'object',
         properties: {
           dir: { type: 'string', enum: project.dirs, description: 'Repository the thread works in.' },
-          task: { type: 'string', description: 'What the thread should do. The thread sees only this text and the project memory.' },
+          task: { type: 'string', description: 'What the thread should do. The thread sees only this text, the project\'s standing rules and its memory.' },
           ...(offered === undefined ? {} : {
             preset: { type: 'string', enum: offered.map((p) => p.id), description: "Preset the thread runs on. Omit it for the project's preset." },
           }),
@@ -1333,6 +1341,7 @@ export function apply(ctx, config) {
         "sensencajo ran this project's check, and it failed, so the task is not done yet.",
         `Command: ${command}`, `In: ${thread.worktree}`, result.exit, result.output,
         'Fix the cause, then end your turn with Status: done again.',
+        'If the check contradicts the task, end your turn with Status: blocked and say what contradicts it.',
       ].join('\n'), 'sensencajo-check'))
     }
   })

@@ -97,6 +97,22 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(sections.map(([id, x]) => [id, x.name, x.order]), [[lone, 'sensencajo-thread', 9500], [coordinator.sessionId, 'sensencajo-coordinator', 9500]])
   assert.match(sections[0][1].text(), /^You are a thread of the sensencajo project Shop: a session on branch sensencajo\/shop-1 /)
   assert.match(sections[0][1].text(), /\nStatus: done \| blocked \| question \| working\nChanged: [^\n]*\nDeviations: [^\n]*\nQuestions: [^\n]*\nVerified: /)
+  // 0021 rows 8-13, each passage whole and in order: the grade table in place of "stop and ask", per-choice Deviations, per-criterion Verified, done only when every check passed.
+  for (const passage of [[
+    '- Stay inside the task: change only the files and folders it allows.',
+    '- The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.',
+    '- Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.',
+    '- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.',
+    '- You may use subagents for read-only lookups: spawn them, never fork.',
+  ], [
+    'Deviations: each departure or choice, as what you did, path:line, and why, or none',
+    'Questions: what you need answered, or none',
+    'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count',
+    '- Use working when you stop mid-task, for example while subagents run.',
+    "- Report done only when every criterion's check passed; otherwise say under Verified which did not.",
+  ]]) assert.ok(sections[0][1].text().includes(`\n${passage.join('\n')}`), passage[0])
+  assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
+  assert.doesNotMatch(sections[0][1].text(), /stop and ask rather than guess/)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
   for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
@@ -106,6 +122,20 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     /ask the owner to stop it\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
     assert.match(sections[1][1].text(), rule)
   }
+  // 0021 rows 1-7 and p1#2, each passage whole and in order: a settled spec (a .telltale one when it covers the work), the readiness gate, the ordered brief, a review that never sees the report.
+  for (const passage of [[
+    '- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder: the goal, numbered acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN with its value written out, and what is out of scope. Show it to the owner and wait until they settle it.',
+    '- Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.',
+    '',
+    "A thread's task",
+    "- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each graded LOCKED, ASSUMED or OPEN with its value written out; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.",
+    "- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.",
+  ], [
+    "- done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.",
+    '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.',
+    "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the spec.",
+  ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
+  for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/]) assert.doesNotMatch(sections[1][1].text(), gone)
   assert.doesNotMatch(sections[1][1].text(), /failed twice/)
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
   const briefed = live.get(coordinator.sessionId)
@@ -536,6 +566,7 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
     "sensencajo ran this project's check, and it failed, so the task is not done yet.",
     'Command: npm test', `In: ${worktree}`, '[exit code: 1]', 'ok 1\nnot ok 2\n[stderr]\nboom',
     'Fix the cause, then end your turn with Status: done again.',
+    'If the check contradicts the task, end your turn with Status: blocked and say what contradicts it.',
   ].join('\n'))
   await end(1)
   const report1 = hub.followups.at(-1).content[0].text

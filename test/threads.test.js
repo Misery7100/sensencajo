@@ -1057,7 +1057,8 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   assert.equal(tool().parameters.properties.escalates.type, 'string')
   const spawn = (args) => tool().execute({ task: 'fix it', ...args }, { agent: { id: hub } })
   const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
-  const handoff = (branch, ran, report) => `fix it\n\nEscalated from thread ${branch}, which ran on ${ran} and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${report}`
+  // 0021 p1#4: the handoff first, so the task's criteria stay last.
+  const handoff = (branch, ran, report) => `Escalated from thread ${branch}, which ran on ${ran} and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${report}\n\nfix it`
 
   // A thread on the project's default model, on no rung; its report is kept for the handoff (row 9).
   await spawn({ dir: repo })
