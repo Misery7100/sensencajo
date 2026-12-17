@@ -37,9 +37,17 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    coordinatorProtocol's done line is followed by: 'Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds, then ask the owner. Check unproven lines yourself, and name any still unproven to the owner when you report the work.'
+    coordinatorProtocol's done line is followed by: 'Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.'
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T16:04:51Z"
+    field: text
+    was: |-
+      coordinatorProtocol's done line is followed by: 'Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds, then ask the owner. Check unproven lines yourself, and name any still unproven to the owner when you report the work.'
+    why: |-
+      The owner kept one instruction for a thread failing after two rounds: escalation as 0020 row 11 says, not a second 'ask the owner'.
+    from: p1#3
 - id: 7
   grade: ASSUMED
   text: |-
@@ -134,18 +142,80 @@ decisions:
 - id: 22
   grade: ASSUMED
   text: |-
-    Supersedes row 3's decisions clause: in 'A thread's task' it reads 'the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>);'. The rest of row 3 stands.
+    Supersedes row 3's decisions clause: in 'A thread's task' it reads 'the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>), or for a .telltale/ spec as its row number, grade and text;'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T16:05:15Z"
+    field: text
+    was: |-
+      Supersedes row 3's decisions clause: in 'A thread's task' it reads 'the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>);'. The rest of row 3 stands.
+    why: |-
+      The owner wanted briefs to cite .telltale/ rows by their own number, grade and text rather than an unguided mapping to D-numbers.
+    from: p3#2
 - id: 23
   grade: ASSUMED
   text: |-
-    Supersedes row 7. coordinatorProtocol's Deviations line under Reports reads: 'Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it.'
+    Supersedes row 7. coordinatorProtocol's Deviations line under Reports reads: 'Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.'
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T16:05:32Z"
+    field: text
+    was: |-
+      Supersedes row 7. coordinatorProtocol's Deviations line under Reports reads: 'Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it.'
+    why: |-
+      The owner chose to route accepted choices against a .telltale/ spec to the owner, since its files change only through telltale and the coordinator never edits repositories.
+    from: p3#3
+  - at: "2026-12-17T16:05:40Z"
+    field: text
+    was: |2-
+       For a .telltale/ spec, the line ends instead with: 'For a .telltale/ spec, tell the owner instead: its files change only through telltale.'
+    why: |-
+      Restores the row's text, which the amendment answering p3#3 lost to a scripting slip; the owner's answer to p3#3 (route accepted choices against a .telltale/ spec to the owner) stands.
 - id: 24
   grade: ASSUMED
   text: |-
     Supersedes row 12's Deviations wording: the thread's report line reads 'Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none'. Row 12's Verified line stands.
   paths:
   - index.js
+- id: 25
+  grade: ASSUMED
+  text: |-
+    Supersedes the last line of 0016 row 5's steer message: after 'Fix the cause, then end your turn with Status: done again.' it adds 'If the check contradicts the task, end your turn with Status: blocked and say what contradicts it.'
+  paths:
+  - index.js
+  from: p1#2
+- id: 26
+  grade: ASSUMED
+  text: |-
+    Supersedes 0020 row 9's order: an escalated thread's first message is the handoff ('Escalated from thread <branch>, …' and its lastReport or 'It sent no report.'), a blank line, then the coordinator's task, so the task's criteria stay last.
+  paths:
+  - index.js
+  from: p1#4
+- id: 27
+  grade: ASSUMED
+  text: |-
+    The spawn tool's task description reads 'What the thread should do. The thread sees only this text, the project's standing rules and its memory.'
+  paths:
+  - index.js
+  from: p1#5
+- id: 28
+  grade: ASSUMED
+  text: |-
+    A report block longer than wakeSummaryChars is cut from its end as 0015 row 13 says, Verified included; the owner raises wakeSummaryChars when reports lose criteria.
+  paths:
+  - store.js
+  from: p1#6
+- id: 29
+  grade: ASSUMED
+  text: |-
+    The report's Task line keeps the task's first wakeSummaryChars characters; a task long enough to lose its criteria there keeps them in its spec file, whose path the reviewer is given (rows 1 and 5).
+  paths:
+  - store.js
+  from: p1#7
+- id: 30
+  grade: ASSUMED
+  text: |-
+    §5.3's owner checks ship as the spec's text only: no README section and no change to the Settings checks hint.
+  from: p1#8
