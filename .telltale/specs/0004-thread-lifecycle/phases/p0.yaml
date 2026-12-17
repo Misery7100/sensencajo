@@ -87,3 +87,13 @@ entries:
   at: "2026-12-17T02:53:07Z"
   audit: |-
     row 1 holds: sensencajo runs only git status --porcelain, deletes no file, and archives through DSH's archiveSession
+- n: 15
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T03:40:17Z"
+  attempt: 1
+  claim: |-
+    The thread-subagent deny (09d1af6) deletes no worktree, branch or file; archive still goes through DSH.
+  evidence: "`node --test test/` ℹ pass 41 ℹ fail 0"
+  action: decided
