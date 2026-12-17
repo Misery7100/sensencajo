@@ -81,7 +81,7 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    A project's standing rules live in rules.md at <root>/projects/<id>/rules.md: the owner writes it in the Settings modal or with '/sensencajo rules set', it is injected before memory as <project-rules>, and no agent tool writes it.
+    A project's standing rules live in <root>/projects/<id>/rules.md. GET /sensencajo/state gives each project's rules text, trimmed, '' when there is none or it cannot be read, and the Settings modal shows it in a multi-line 'Standing rules' field, sending 'rules' (the trimmed text) only when it changed. POST /sensencajo/project takes rules as a string and writes it after every other check of the edit has passed and before any stored change, so a refused edit writes no rules and a failed rules write applies nothing; its reply adds the rules reply. No agent tool writes rules.md.
   paths:
   - index.js
   - client.js
@@ -109,6 +109,12 @@ decisions:
     field: lean
     was: rules.md per project
     why: Owner chose rules.md per project.
+  - at: "2026-12-17T13:50:36Z"
+    field: text
+    was: |-
+      A project's standing rules live in rules.md at <root>/projects/<id>/rules.md: the owner writes it in the Settings modal or with '/sensencajo rules set', it is injected before memory as <project-rules>, and no agent tool writes it.
+    why: "Owner kept the state route and the edit route's write order as built."
+    from: p3#3
 - id: 6
   grade: ASSUMED
   text: |-
@@ -127,11 +133,19 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    rules.md is injected at the same moments as memory (startup, clear, compact), before it, as <project-rules project="<name>">…</project-rules>, cut at rulesMaxChars (config, default 8000) with '[rules cut at <max> characters]'. The owner sets it in the project Settings modal (a multi-line 'Standing rules' field) or with '/sensencajo rules set <projectId> <text>'; an empty text deletes the file. No agent tool writes it.
+    rules.md is injected at the same moments as memory (startup, clear, compact), before it and in the same injected message, as <project-rules project="<name>">…</project-rules>, then a blank line, then <project-memory>; the rules are trimmed and cut at rulesMaxChars (config, default 8000) with '[rules cut at <max> characters]'. '/sensencajo rules set <projectId> [<text>]' writes the trimmed text whole and replies 'rules of <id> saved at <file>', adding '; the file is <n> characters, past rulesMaxChars (<max>): sessions receive its first <max>' when longer; no text removes the file, replying 'rules of <id> removed' whether or not it existed. No agent tool writes it.
   paths:
   - index.js
   - store.js
   - client.js
+  history:
+  - at: "2026-12-17T13:50:36Z"
+    field: text
+    was: |-
+      rules.md is injected at the same moments as memory (startup, clear, compact), before it, as <project-rules project="<name>">…</project-rules>, cut at rulesMaxChars (config, default 8000) with '[rules cut at <max> characters]'. The owner sets it in the project Settings modal (a multi-line 'Standing rules' field) or with '/sensencajo rules set <projectId> <text>'; an empty text deletes the file. No agent tool writes it.
+    why: |-
+      Owner kept injection as built: one message, rules first; rules set writes whole and warns past the limit.
+    from: p3#2
 - id: 8
   grade: ASSUMED
   text: |-
@@ -150,6 +164,20 @@ decisions:
     Before sensencajo_memory_rewrite writes, it copies the file it replaces to memory/archive/<MEMORY|topic>-<YYYYMMDDTHHMMSSZ>.md (UTC) beside MEMORY.md, creating the folder; if the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
   paths:
   - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    project add and project edit refuse a memory path that resolves to the project's rules.md with 'memory path cannot be the standing rules file', so no memory tool writes rules.md. At injection rules and memory are read apart: a failed read of one is logged ('rules of <id> not injected into <session>' or 'memory of <id> …') and the other is injected alone.
+  paths:
+  - index.js
+  from: p3#4
+- id: 12
+  grade: ASSUMED
+  text: |-
+    'No agent tool writes rules.md' means no sensencajo tool; DSH's own file tools on the coordinator can reach it, as they can reach MEMORY.md, and sensencajo does not guard either file.
+  paths:
+  - index.js
+  from: p3#5
 declined:
 - from: p1#3
   at: "2026-12-17T12:59:43Z"
