@@ -11,9 +11,12 @@
   review-owed flag that blocks resolving a done thread until its review is recorded,
   and a bounded failure packet in place of raw output tails. P3: the memory rewrite
   keeps or retires every old line, and every appended line names its source. P4:
-  per-project counters, and a scope check of the files a thread changed. Touches
-  `index.js`, `store.js`, `client.js` and their tests. Contract changes: new spawn
-  parameters, two new coordinator tools, new parameters on the memory tools, new
+  per-project counters, and a scope check of the files a thread changed. P1 also gives
+  the coordinator task-type checklists through a tool, and P2 hands each owner check
+  the thread's base commit and documents owner checks in the README. Touches
+  `index.js`, `store.js`, `client.js`, `README.md` and their tests. Contract changes: new spawn
+  parameters, two new coordinator tools, new parameters on the memory tools, a coordinator checklist tool, a
+  `SENSENCAJO_BASE_COMMIT` variable in each check's environment, new
   thread and project fields in `store.json`, a new report attribute and two report
   lines. No new event types (0001 row 2), no new wakes (0002 row 2), no model text
   reaches a shell (0016 row 1).
@@ -279,6 +282,99 @@ each with `path.matchesGlob` against the globs. Files outside go into the report
 the not-named line. Nothing is refused: an out-of-scope edit may be a Deviation the
 coordinator accepts.
 
+### 5.5 Task-type checklists and protected files (P1)
+
+`sensencajo_checklist({ type })`, registered on the coordinator only, with `type` one of
+`bug`, `feature`, `refactor`, `migration`, `performance`, `security`, returns that
+type's section below, title and numbered items, verbatim. Its description: "The
+checklist to read before you write the criteria for one kind of task. Read only the
+kind at hand; its words are for you, not for the thread's task." The lists come from
+`research_notes/Coordinator checklists and fitness checks/notes.md` §2 and §5.2, where
+each item is marked measured or unmeasured; the refactor list carries ANF's audit
+questions (item 6), which stay out of thread tasks.
+
+```
+# Before you write criteria
+
+## Bug fix
+1. Reproduce it first: a test or command that fails at the base commit for the reported reason is A1. If nobody can reproduce it, the task is a diagnosis for a subagent or the owner, not a fix.
+2. When the report leaves the expected behaviour open, settle it with the owner before dispatch.
+3. Put the failing output (trace, error, wrong value) in the task verbatim, with the paths you suspect.
+4. Find every caller of the code the fix will touch, and say whether the fix belongs in the shared code or in one caller.
+5. Name the existing tests that guard the path, by command; they must pass unchanged.
+
+## New feature
+1. State the behaviour as examples, input and expected result or a user-visible scenario, each a criterion with its test.
+2. Name what must keep working, and list under Out of scope the extras a thread may be tempted to add.
+3. Find what already exists to reuse (a helper, a pattern, a similar endpoint) and name it by path; a second mechanism for the same job is a deviation.
+4. Settle public names and persisted formats (routes, columns, config keys, flags) as LOCKED.
+5. If it touches untrusted input, auth, file paths, SQL or shell, add a criterion whose test feeds a hostile input and expects a rejection.
+
+## Refactor or architecture change
+1. Get the owner's target property (what should become easier, which dependency rule or boundary) and the allowed exceptions; without one, a smell may be a deliberate trade-off.
+2. The main criterion is unchanged behaviour: the existing suite passes before and after without edits. If the touched code is thinly tested, characterization tests come first, as their own task.
+3. Name the move and its scope (extract X from Y, move Z to W, invert A's dependency on B), never "clean up".
+4. One structural move per thread, in commits that each keep the tests passing.
+5. Give structural targets as numbers measured at the base commit with a named command (cycles, fan-out of the named module, layering violations); the target is "no new" unless removing them is the goal. Pair each number with the property it serves.
+6. For an audit, ask of the area: is anything unjustified, missing, duplicated, overloaded, needlessly split, misplaced, over-coupled, pointing the wrong way, solved two ways, left implicit, leaking across a boundary, self-contradictory, the wrong tool, or degraded? Tie each finding to the target property it breaks; no property, no finding. Keep these words out of thread tasks.
+
+## Migration (schema, API, dependency upgrade)
+1. Decide rollback before dispatch, and whether old and new must run side by side (expand, migrate, contract). Threads write migrations; the owner runs them.
+2. Find the consumers (callers of the API, readers of the table, importers of the package) and name what must keep working.
+3. Add a criterion: no test deleted, skipped or excluded, and line coverage drops by at most a few points from the base commit.
+4. For a dependency upgrade, give the thread the breaking changes that touch our usages as a short list (symbol, old to new), not the raw changelog.
+5. Criteria go beyond the build: the test suite and one runtime smoke check (start it, one request or one import).
+6. Pin the target version as LOCKED; other upgrades and downgrades are out of scope.
+7. For a data migration: counts or checksums before and after on representative data, and the down migration exercised in a test.
+
+## Performance
+1. Measure a baseline first: a benchmark command and workload that reproduce the complaint, run several times at the base commit on the same machine; record median and spread, and state the target relative to them.
+2. Profile before choosing the fix, and name the hot path from the profile in the task.
+3. Guard correctness: the existing suite, plus an old-against-new equivalence test on the same inputs when logic is rewritten.
+4. The criterion is a relative threshold with a noise margin over repeated, interleaved runs, never one run.
+5. Say which costs may rise (memory, start-up time, readability) and which may not.
+6. Rule out wins that only hold for the benchmark: caching that changes results, or skipping work for its input.
+
+## Security fix
+1. Get a proof-of-concept test first: an input that triggers the flaw at the base commit and is rejected after.
+2. Search for variants (every site with the same sink or unchecked input); fix them all, or list the rest under Out of scope with the reason.
+3. Guard legitimate use: the existing suite, plus legitimate inputs near the boundary still accepted.
+4. Decide where the fix sits, at the input boundary or at the sink, as a decision.
+5. State each security property as a test or a scanner rule, never as a reminder in prose.
+```
+
+`coordinatorProtocol`'s "A thread's task" gains two lines after the "Keep it to what
+the thread needs" line: "For a bug fix, a new feature, a refactor or architecture
+change, a migration, performance work or a security fix, read that kind's list with
+sensencajo_checklist before you write its criteria." and "The project's check command
+and its configuration and baseline files are the owner's: never list them in a
+thread's scope, and send back as rework any change a thread makes to them."
+
+### 5.6 The base commit for owner checks, and the README (P2)
+
+Each gate run passes `env: { SENSENCAJO_BASE_COMMIT: <thread.baseCommit> }` to the
+shell's `resolve` (DSH's `ShellExecRequest.env`, merged after its credential scrub).
+The value is the commit the worktree was made from, never model text (0016 row 1). An
+owner's check can then fail when a thread changed what it must not:
+
+```
+git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- tests/acceptance .dependency-cruiser.cjs .dependency-cruiser-known-violations.json && npx depcruise src --config .dependency-cruiser.cjs --ignore-known && npx vitest run
+```
+
+The README gains a `## Checks` section for owners: when the gate runs and what it sends
+back; `SENSENCAJO_BASE_COMMIT`; that a new worktree has no installed dependencies, so
+the command installs them first or calls tools installed outside the worktree
+(`npm ci --prefer-offline --no-audit --fund=false && …`, `uv sync --frozen -q && …`);
+the protected-files guard above, with ratchet files kept out of files threads edit
+(import-linter in `.importlinter`, not `pyproject.toml`); the fitness commands with
+their ratchets (`depcruise --ignore-known` after one `--baseline` run; `lint-imports`;
+`diff-cover coverage.xml --compare-branch="$SENSENCAJO_BASE_COMMIT" --fail-under=80`;
+optionally `jscpd src --threshold <today's percentage>`); that madge, pydeps and
+ESLint's `import-x/no-cycle` are not suggested (no baseline mode, always exit 0, and
+missed cycles, in that order); and that a project gating on telltale names its
+binary by absolute path, `~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale`,
+because DSH's PATH has it only while telltale's DSH plugin is loaded.
+
 ## 6. Tests
 
 - P1: spawn validation (each refusal), the rendered first message for full and empty
@@ -306,6 +402,17 @@ coordinator accepts.
   trigger yet.
 - **Keyed memory supersession.** The guard catches loss; supersession waits for stale
   lines seen misleading threads.
+- **"End with the report block on every stop" in the thread protocol.** A forced
+  extra step after a check or a telltale hook can end without a `Status:` line, and its
+  report then reads `status="unknown"`. The owner chose not to add the line
+  (2026-12-17); the unknown status already shows the coordinator.
+- **Running each criterion's check at the base commit before dispatch.** It catches
+  criteria that cannot fail, at a check run per dispatch. The owner chose not to add
+  it (2026-12-17); the bug-fix, performance and security checklists ask for it where
+  it matters.
+- **Installing dependencies in a new worktree.** The owner's check command does it
+  (§5.6); an owner-set setup command would be a second kind of command beside
+  `project.checks` and would need its own decision under 0016 row 1.
 
 ## 8. Risks
 
@@ -328,8 +435,9 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 ## 10. Phasing
 
-- **P1 — Contract on spawn.** §5.1, rows 1–5. About 3 hours.
-- **P2 — Review and failure packet.** §5.2, rows 6–11. About 3 hours.
+- **P1 — Contract on spawn.** §5.1 and §5.5, rows 1–5 and 20–22. About 3.5 hours.
+- **P2 — Review, failure packet and owner checks.** §5.2 and §5.6, rows 6–11 and
+  23–24. About 3.5 hours.
 - **P3 — Memory guard and sources.** §5.3, rows 12–15. About 2 hours.
 - **P4 — Counters and scope.** §5.4, rows 16–19. About 2 hours; row 18 is OPEN and
   touches how 0016 row 1 (LOCKED) is read, so the owner grades it before P4 starts.

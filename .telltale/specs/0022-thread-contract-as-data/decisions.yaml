@@ -152,3 +152,33 @@ decisions:
   paths:
   - index.js
   - store.js
+- id: 20
+  grade: ASSUMED
+  text: |-
+    sensencajo_checklist({ type }) is registered on the coordinator only, with type one of 'bug', 'feature', 'refactor', 'migration', 'performance', 'security' (anything else refused with 'type must be one of: bug, feature, refactor, migration, performance, security'), and returns that type's section of design §5.5 verbatim: its '## <title>' line and numbered items (bug fix 5, new feature 5, refactor or architecture change 6, migration 7, performance 6, security fix 5). Its description reads 'The checklist to read before you write the criteria for one kind of task. Read only the kind at hand; its words are for you, not for the thread's task.'
+  paths:
+  - index.js
+- id: 21
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'A thread's task' gains, after the 'Keep it to what the thread needs' line (row 5): 'For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with sensencajo_checklist before you write its criteria.'
+  paths:
+  - index.js
+- id: 22
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'A thread's task' gains, after the checklist line (row 21): 'The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.'
+  paths:
+  - index.js
+- id: 23
+  grade: ASSUMED
+  text: |-
+    Supersedes 0016 row 4's resolve arguments: each gate run also passes env: { SENSENCAJO_BASE_COMMIT: thread.baseCommit } to the shell's resolve (DSH ShellExecRequest.env, merged after its credential scrub). The value is the commit the thread's worktree was made from, set by sensencajo, never model text.
+  paths:
+  - index.js
+- id: 24
+  grade: ASSUMED
+  text: |-
+    README.md gains a '## Checks' section for owners, holding: when the gate runs and what it sends back; SENSENCAJO_BASE_COMMIT; that a new worktree has no installed dependencies, so the check installs them first ('npm ci --prefer-offline --no-audit --fund=false && …', 'uv sync --frozen -q && …') or calls tools installed outside it; the protected-files guard 'git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- <test and ratchet files> && …', with import-linter kept in .importlinter rather than pyproject.toml; the fitness commands with their ratchets: 'npx depcruise src --config .dependency-cruiser.cjs --ignore-known' after one '--baseline' run, 'lint-imports', 'diff-cover coverage.xml --compare-branch="$SENSENCAJO_BASE_COMMIT" --fail-under=80', and optionally 'jscpd src --threshold <today's percentage>'; that madge (no baseline mode), pydeps (always exits 0) and ESLint import-x/no-cycle (missed cycles the others found) are not suggested; and that a project gating on telltale names it by absolute path, ~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale, because DSH's PATH has it only while telltale's DSH plugin is loaded.
+  paths:
+  - README.md
