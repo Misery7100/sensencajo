@@ -1,0 +1,11 @@
+# telltale: the log of spec 0011 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 11
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-17T12:58:04Z"
+  note: |-
+    Owner's live check of P1 passed (2026-12-17): with 120 scratch lines (about 12,000 characters) in test-3's MEMORY.md, a test-3 thread's <project-memory> block opened with '[49 older lines omitted; read them with sensencajo_memory_read]'; sensencajo_memory_read with no topic returned all 120 lines from 'scratch fact 001'; topic nope replied 'no memory topic nope; topics: none'.
