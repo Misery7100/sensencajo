@@ -105,7 +105,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.',
     '- You may use subagents for read-only lookups: spawn them, never fork.',
   ], [
-    'Deviations: each departure or choice, as what you did, path:line, and why, or none',
+    'Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none',
     'Questions: what you need answered, or none',
     'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count',
     '- Use working when you stop mid-task, for example while subagents run.',
@@ -122,18 +122,23 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     /ask the owner to stop it\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
     assert.match(sections[1][1].text(), rule)
   }
-  // 0021 rows 1-7 and p1#2, each passage whole and in order: a settled spec (a .telltale one when it covers the work), the readiness gate, the ordered brief, a review that never sees the report.
+  // 0021 rows 1-7, p1#3 and rows 18-23, each passage whole and in order: a settled spec (a .telltale one when it covers the work), the readiness gate, the ordered brief, a review that never sees the report.
   for (const passage of [[
-    '- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder: the goal, numbered acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN with its value written out, and what is out of scope. Show it to the owner and wait until they settle it.',
+    '- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder in the shape under A spec. Show it to the owner and wait until they settle it.',
     '- Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.',
     '',
+    'A spec',
+    "- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.",
+    '- Grade a decision by what a thread does when building contradicts it. LOCKED: the thread stops with Status: blocked, and only the owner changes it; use it for what is costly to reopen or reaches beyond the task. ASSUMED: the thread departs and reports why; most decisions are ASSUMED. OPEN: left for the thread to decide and report.',
+    '- Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.',
+    '',
     "A thread's task",
-    "- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each graded LOCKED, ASSUMED or OPEN with its value written out; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.",
+    "- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>), or for a .telltale/ spec as its row number, grade and text; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.",
     "- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.",
   ], [
     "- done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.',
-    "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the spec.",
+    "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
   for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/]) assert.doesNotMatch(sections[1][1].text(), gone)
   assert.doesNotMatch(sections[1][1].text(), /failed twice/)

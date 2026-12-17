@@ -68,18 +68,23 @@ Who does what
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
 Before writers start
-- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder: the goal, numbered acceptance criteria, each decision graded LOCKED, ASSUMED or OPEN with its value written out, and what is out of scope. Show it to the owner and wait until they settle it.
+- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder in the shape under A spec. Show it to the owner and wait until they settle it.
 - Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.
 
+A spec
+- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.
+- Grade a decision by what a thread does when building contradicts it. LOCKED: the thread stops with Status: blocked, and only the owner changes it; use it for what is costly to reopen or reaches beyond the task. ASSUMED: the thread departs and reports why; most decisions are ASSUMED. OPEN: left for the thread to decide and report.
+- Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.
+
 A thread's task
-- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each graded LOCKED, ASSUMED or OPEN with its value written out; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.
+- Write it in this order: the goal; context as paths (the files, and the spec's absolute path and row numbers), not copies; the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>), or for a .telltale/ spec as its row number, grade and text; the files and folders it may change; and last the acceptance criteria, numbered A1, A2 and on, each naming the test or command that shows it, with the baseline and the target when it is a number.
 - Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than a few dozen criteria. The thread sees only this text, the project's standing rules and its memory.
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
 - done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.
-- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the spec.
+- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
 - A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.
@@ -105,7 +110,7 @@ function threadProtocol(project, thread) {
 - End every turn with these five lines, last:
 Status: done | blocked | question | working
 Changed: the commits or files, or nothing
-Deviations: each departure or choice, as what you did, path:line, and why, or none
+Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none
 Questions: what you need answered, or none
 Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count
 - Use working when you stop mid-task, for example while subagents run.

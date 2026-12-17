@@ -1,0 +1,45 @@
+# telltale: the log of phase 3 of spec 0021: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 21
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-17T15:51:49Z"
+  plan: |-
+    Files: index.js (coordinatorProtocol: the spec clause per row 18, a new 'A spec' section after 'Before writers start' per rows 19-21, the decisions clause of 'A thread's task' per row 22, the Deviations line under Reports per row 23; threadProtocol: the Deviations report line per row 24); test/coordinator.test.js (the exact passages, updated and added). Unsettled: none load-bearing. P1's seven proposals still wait for the owner; none touches these lines except p1#3 (the rework line), which stays as built.
+- n: 2
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T15:54:44Z"
+  attempt: 1
+  claim: |-
+    Row 22 cites decisions as 'D2 ASSUMED: <value>', but a .telltale/ spec (row 18) numbers its decisions as rows, so the coordinator must translate with no rule.
+  evidence: index.js:80
+  action: departed
+  proposal: |-
+    ASSUMED: The decisions clause reads 'the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>), or for a .telltale/ spec as its row number, grade and text;'.
+  options:
+  - "leave it: the coordinator guesses a mapping"
+  lean: name the .telltale/ form
+- n: 3
+  decision: 23
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T15:54:44Z"
+  attempt: 1
+  claim: |-
+    Row 23 sends accepted deviations to the spec's ## Log, which a .telltale/ spec does not have and whose files change only through telltale.
+  evidence: index.js:87
+  action: departed
+  proposal: |-
+    ASSUMED: Row 23's line ends with: 'For a .telltale/ spec, tell the owner instead: its files change only through telltale.'
+  options:
+  - |-
+    let the coordinator write the .telltale/ files: they are hand-edit refused and live in the repository the coordinator never edits
+  lean: tell the owner
+- n: 4
+  at: "2026-12-17T15:54:51Z"
+  review: |-
+    0 departures; 1 earlier one already held (p1#3, waiting for the owner); 2 spec gaps for .telltale/ specs fixed and logged (p3#2 row numbering in the brief, p3#3 accepted deviations go to the owner)
