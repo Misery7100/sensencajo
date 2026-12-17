@@ -361,3 +361,22 @@ entries:
     0021 P1: No new wake: rework still goes through sensencajo_message_thread, which opens a thread turn.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 42
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T16:06:18Z"
+  attempt: 1
+  claim: |-
+    0021 P3 (3e0a7c3): The coordinator still only hubs: it writes specs in its own folder and briefs threads; no thread messages another.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided
+- n: 43
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T16:06:18Z"
+  attempt: 1
+  claim: "0021 P3 (3e0a7c3): No new wake: protocol text only."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided

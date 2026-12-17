@@ -122,3 +122,12 @@ entries:
     0021 P1: sensencajo runs no new command; §5.3's checks are suggestions the owner may put in project.checks.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
   action: decided
+- n: 15
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T16:06:18Z"
+  attempt: 1
+  claim: "0021 P3 (3e0a7c3): sensencajo runs no new command; protocol text only."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 43 ℹ fail 0"
+  action: decided
