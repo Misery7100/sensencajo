@@ -13,3 +13,7 @@ entries:
   at: "2026-12-17T02:11:20Z"
   note: |-
     Owner's live check of P2 passed (2026-12-17): on Settings › Sensencajo the Escalation ladder group added three rungs through the Add rung dialog, numbered with their efforts ('default' for an empty one), Up and Down reordered them and the order survived a reload, the end buttons were disabled, and a repeated rung was refused in the dialog with 'ladder rung 4 repeats rung 1'.
+- n: 3
+  at: "2026-12-17T02:25:56Z"
+  note: |-
+    Owner's live check of P3 passed (2026-12-17): the test-3 coordinator escalated sensencajo/test-3-19 (which committed escalation-smoke.txt as fd50d278, on the default flash model with no effort, so on no rung) with escalates and no model; sensencajo/test-3-20 started from base fd50d278aa69, found the file with 'one', and reported done. store.json shows test-3-20 on rung 0 (flash · high, the first rung differing from what test-3-19 ran on), test-3-19 resolved with escalatedTo and test-3-20 with escalatedFrom, and test-3-19's lastReport kept. The coordinator could not name the new thread's model: neither the spawn reply nor the report states it. Seen: a thread on the model's default effort records effort '', so if the catalog's default effort equals rung 0's, the first escalation changes nothing; DSH's catalog may give reasoning.defaultEffort to resolve it.
