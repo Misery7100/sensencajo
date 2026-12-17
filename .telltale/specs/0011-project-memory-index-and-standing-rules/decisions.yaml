@@ -100,3 +100,21 @@ decisions:
   - index.js
   - store.js
   - client.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    When an append (sensencajo_memory_append or /sensencajo memory append) leaves MEMORY.md at floor(0.75 × memoryMaxChars) characters or more (6000 by default) and the project has no recorded request, project.memoryConsolidation is set to "asked", saved and flushed, and then the project's live coordinator is sent once: "Project memory is <n> of <max> characters. Consolidate it: read it with sensencajo_memory_read, then replace it with sensencajo_memory_rewrite: merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact." With no coordinator, an archived one, or no session service, nothing is sent and nothing recorded. The record is deleted whenever MEMORY.md is written below the threshold (a rewrite or memory set).
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_rewrite is registered on coordinators only, with { text: string, topic?: string }. Without topic it replaces MEMORY.md; with topic, memory/<topic>.md, the name checked as row 4. It refuses an empty or blank text ("text must be non-empty"), a topic file that does not exist ("no memory topic <topic>; start it with sensencajo_memory_append"), and an index longer than memoryMaxChars ("memory rewrite is <n> characters; keep it under <max>"); a topic has no length cap. It replies "memory rewritten: <old> → <new> characters; the previous version is at <archive path>".
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Before sensencajo_memory_rewrite writes, it copies the file it replaces to memory/archive/<MEMORY|topic>-<YYYYMMDDTHHMMSSZ>.md (UTC) beside MEMORY.md, creating the folder; if the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
+  paths:
+  - index.js
