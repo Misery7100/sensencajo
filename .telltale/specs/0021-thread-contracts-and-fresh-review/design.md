@@ -9,7 +9,8 @@
   subagent that never sees the thread's report and answers per criterion; the thread's
   "stop and ask rather than guess" becomes telltale's grade table with `Status: blocked`
   as the sanctioned exit; the report's `Deviations:` and `Verified:` lines become
-  per-choice and per-criterion. P2 replays bed tasks on flash threads to measure P1
+  per-choice and per-criterion. P3 gives sensencajo its own spec format, so none of
+  this needs telltale installed. P2 replays bed tasks on flash threads to measure P1
   against today's protocol, and its result decides whether the code in §10's unscheduled
   phase is built. Touches `index.js` (`coordinatorProtocol`, `threadProtocol`) and
   `test/coordinator.test.js`. No contract changes: no tool parameter, store field, route,
@@ -172,6 +173,39 @@ reviewer's broken lines are scored for recall on seeded faults and for false blo
 clean changes, separately. The adoption rule is fixed before the first run (row 16).
 The phase ships a measurement note in this spec's log, not code.
 
+### 5.5 sensencajo's own spec format (P3)
+
+The owner's call after P1: sensencajo must not rely on telltale being installed. P1 names
+grades but never defines them for the coordinator, and leaves `specs/<slug>.md` without a
+shape, so a coordinator in a repository without `.telltale/` invents both. P3 puts
+telltale's contract shape (numbered criteria, graded decisions with stated values, a log
+of what threads chose) into the coordinator's protocol as plain Markdown it writes in its
+own folder. No code reads the file; the model is its reader, and the research found
+content, not format, moves readers. A repository's `.telltale/` spec stays usable when
+one covers the work (row 1).
+
+"Before writers start" points at the new section, which follows it:
+
+```
+- For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder in the shape under A spec. Show it to the owner and wait until they settle it.
+...
+A spec
+- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.
+- Grade a decision by what a thread does when building contradicts it. LOCKED: the thread stops with Status: blocked, and only the owner changes it; use it for what is costly to reopen or reaches beyond the task. ASSUMED: the thread departs and reports why; most decisions are ASSUMED. OPEN: left for the thread to decide and report.
+- Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.
+```
+
+The brief cites decisions by their spec line; in "A thread's task", the decisions clause
+reads "the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>);".
+The Deviations line under Reports becomes:
+
+```
+- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it.
+```
+
+The thread's report line becomes
+`Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none`.
+
 ## 6. Tests
 
 - P1: `test/coordinator.test.js` matches each new passage of §5.1 and §5.2 by regex,
@@ -221,6 +255,9 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 ## 10. Phasing
 
 - **P1 — The contract.** §5.1–5.3, rows 1–14. About 1 hour. Live check in §6.
+- **P3 — sensencajo's own spec format.** §5.5, rows 18–24. About 30 minutes. Built
+  before P2, so the replay measures it. Live check: the P1 live check in a project with no
+  `.telltale/`, where the coordinator's `specs/<slug>.md` has the §5.5 shape.
 - **P2 — The replay.** §5.4, rows 15–17. About a day of runs on the bed, plus model cost.
   Waits on P1.
 - **Unscheduled — Code for the contract.** Criteria on spawn with a `criteria="k/n"`

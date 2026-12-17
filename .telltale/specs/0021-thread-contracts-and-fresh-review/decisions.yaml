@@ -107,3 +107,45 @@ decisions:
   - |-
     12 features, 3 runs per arm: about 4.5x the cost; resolves about 10 points
   lean: "10 features, 2 runs per arm"
+- id: 18
+  grade: ASSUMED
+  text: |-
+    Supersedes row 1's spec clause. coordinatorProtocol's 'Before writers start' opens with: 'For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder in the shape under A spec. Show it to the owner and wait until they settle it.'
+  paths:
+  - index.js
+- id: 19
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol gains a section 'A spec' after 'Before writers start', opening with: 'specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.'
+  paths:
+  - index.js
+- id: 20
+  grade: ASSUMED
+  text: |-
+    'A spec' continues: 'Grade a decision by what a thread does when building contradicts it. LOCKED: the thread stops with Status: blocked, and only the owner changes it; use it for what is costly to reopen or reaches beyond the task. ASSUMED: the thread departs and reports why; most decisions are ASSUMED. OPEN: left for the thread to decide and report.'
+  paths:
+  - index.js
+- id: 21
+  grade: ASSUMED
+  text: |-
+    'A spec' ends with: 'Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.'
+  paths:
+  - index.js
+- id: 22
+  grade: ASSUMED
+  text: |-
+    Supersedes row 3's decisions clause: in 'A thread's task' it reads 'the decisions the thread needs, each as its spec line (D2 ASSUMED: <value>);'. The rest of row 3 stands.
+  paths:
+  - index.js
+- id: 23
+  grade: ASSUMED
+  text: |-
+    Supersedes row 7. coordinatorProtocol's Deviations line under Reports reads: 'Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it.'
+  paths:
+  - index.js
+- id: 24
+  grade: ASSUMED
+  text: |-
+    Supersedes row 12's Deviations wording: the thread's report line reads 'Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none'. Row 12's Verified line stands.
+  paths:
+  - index.js
