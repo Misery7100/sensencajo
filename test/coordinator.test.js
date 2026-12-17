@@ -1341,10 +1341,16 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
     await wait(0)
     assert.equal(live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-queued').length, 1, 'the owner\'s own queued start tells no one')
 
-    // Row 5: the minute check starts it at 04:00, as the coordinator's child.
+    // Row 5: the minute check starts it at 04:00, as the coordinator's child; a paused project's start waits for
+    // Resume, then starts at the next minute (0026 row 5).
     mock.timers.tick(58 * 60000)
     for (let i = 0; i < 5; i++) await wait(0)
     assert.equal(live.size, sessions, 'not before its time')
+    assert.equal((await run('project pause dot')).text, 'project dot paused; 0 turns stopped')
+    mock.timers.tick(2 * 60000)
+    for (let i = 0; i < 20; i++) await wait(0)
+    assert.equal(live.size, sessions, 'not while paused')
+    await run('project resume dot')
     mock.timers.tick(60000)
     for (let i = 0; i < 20; i++) await wait(0)
     assert.equal(live.size, sessions + 1)
@@ -1404,4 +1410,131 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
   } finally {
     mock.timers.reset()
   }
+})
+
+test('pause: stops the project\'s running turns, holds every message that would start a step, refuses spawns, and resume delivers the note then the held messages (0026 P1)', async () => {
+  const root = tmp()
+  const repo = realpathSync(tmp())
+  let command
+  const routes = {}
+  const live = new Map()
+  const tools = []
+  const sent = []
+  let hubId
+  const newAgent = (sessionId, header = {}) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header }, followups: [], cancels: [], model: { current: () => undefined, select: () => {} },
+      followup(m) { this.followups.push(m); sent.push([sessionId, m]) },
+      cancel(...args) { this.cancels.push(args) },
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await options.setup?.({}, agent)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+      list: () => [...live.values()],
+    },
+    // The coordinator resolves slowest, so only an awaited note can land before the held messages.
+    sessionController: { resolveAgent: async (id) => { if (id === hubId) await wait(5); return { agent: live.get(id) ?? newAgent(id) } } },
+    tools: {},
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm', reasoningEffort: '' }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repo }) },
+  }
+  let ctx = fakeCtx(services)
+  apply(ctx, { root })
+  const run = async (rawInput) => (await command.handler({ agent: { id: 'user' }, rawInput })).text
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  await run(`project add Dot ${repo}`)
+  await run(`project add Two ${realpathSync(tmp())}`)
+  await run('project coordinator dot')
+  hubId = [...live.keys()][0]
+  const spawn = tools.find(([id, t]) => id === hubId && t.name === 'sensencajo_spawn_thread')[1]
+  const give = (task) => spawn.execute({ dir: repo, task, criteria: CRITERIA }, { agent: live.get(hubId) })
+  const [busy, quiet] = [(await give('busy')).split(' ')[1], (await give('quiet')).split(' ')[1]]
+  const sub = newAgent('sub-1', { origin: 'subagent', parentSession: busy })
+  const stranger = newAgent('stranger')
+  for (const agent of [live.get(hubId), live.get(busy), sub, stranger]) agent.status = 'running'
+
+  // Rows 1-2: Pause stops the running turns of the coordinator, a thread and its subagent, not another session.
+  assert.equal(await run('project pause dot'), 'project dot paused; 3 turns stopped')
+  const stop = [{ kind: 'hook', reason: 'sensencajo: project dot paused' }, { keepInbox: true }]
+  assert.deepEqual([hubId, busy, 'sub-1', quiet, 'stranger'].map((id) => live.get(id).cancels), [[stop], [stop], [stop], [], []])
+  assert.equal(await run('project pause dot'), 'project dot is already paused', 'p1#2')
+  for (const agent of live.values()) agent.status = 'idle'
+
+  // Row 3: every step of the project's sessions is refused and its messages held, in order; other sessions go on.
+  const gate = (agent, messages) => ctx.handlers['agent/pre-step'][0]({ agent, messages, turn: 2, step: 1 }, async () => 'next')
+  const report = { id: 'r1', role: 'user', content: [{ type: 'text', text: 'a report' }], source: { kind: 'sensencajo-report' } }
+  const owner = { id: 'o1', role: 'user', content: [{ type: 'text', text: 'from the owner' }], source: { kind: 'user' } }
+  const child = { id: 'c1', role: 'user', content: [{ type: 'text', text: 'subagent done' }], source: { kind: 'subagent' } }
+  assert.deepEqual(await gate(sub, [child]), { kind: 'reject' })
+  assert.deepEqual(await gate(live.get(hubId), [report, owner]), { kind: 'reject' })
+  assert.deepEqual(await gate(live.get(quiet), []), { kind: 'reject' })
+  assert.equal(await gate(stranger, [owner]), 'next')
+
+  // A thread turn the gate refused ends as blocked and reports nothing; its messages are held instead (p1#3).
+  await ctx.listeners['session/event']({ id: quiet }, { type: 'turn/start', data: { turn: 1 } })
+  await ctx.listeners['session/event']({ id: quiet }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'blocked' } } })
+  await wait(50)
+  assert.deepEqual(live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-report'), [])
+
+  // Row 4: every spawn is refused, the owner's too.
+  await assert.rejects(give('more'), /^Error: project dot is paused; resume it first$/)
+  assert.equal(await run('thread dot by hand'), 'sensencajo: project dot is paused; resume it first')
+
+  // Row 1: the pause and what it holds are on disk and outlive a restart.
+  await wait(300)
+  const paused = stored().projects.dot
+  assert.equal(paused.pauseReason, 'owner')
+  assert.deepEqual(paused.pauseStopped, [hubId, busy, 'sub-1'])
+  assert.deepEqual(paused.held, [{ sessionId: 'sub-1', message: child }, { sessionId: hubId, message: report }, { sessionId: hubId, message: owner }])
+  ctx.dispose()
+  ctx = fakeCtx(services)
+  apply(ctx, { root })
+  assert.deepEqual(await gate(live.get(busy), []), { kind: 'reject' }, 'still paused after a restart')
+  const state = (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects
+  assert.deepEqual([state[0].pausedAt, state[0].pauseReason, state[1].pausedAt], [paused.pausedAt, 'owner', undefined], 'row 7: the state carries the pause')
+
+  // Row 6: Resume tells the coordinator first which turns stopped, then delivers the held messages in order.
+  sent.length = 0
+  assert.equal(await run('project resume dot'), 'project dot resumed; 3 held messages delivered')
+  const at = new Date(paused.pausedAt).toISOString().slice(11, 16)
+  assert.match(sent[0][1].content[0].text, new RegExp(`^The owner resumed project Dot, paused ${at} to \\d\\d:\\d\\d UTC \\(owner\\)\\. Turns the pause stopped: sensencajo/dot-1, yours\\. Held messages follow; a stopped thread continues only when you message it\\.$`))
+  assert.equal(sent[0][1].source.kind, 'sensencajo-pause')
+  assert.deepEqual(sent.slice(1), [['sub-1', child], [hubId, report], [hubId, owner]])
+  assert.equal(await gate(live.get(busy), []), 'next')
+  await wait(300)
+  assert.deepEqual(['pausedAt', 'pauseReason', 'pauseStopped', 'held'].filter((key) => key in stored().projects.dot), [])
+  assert.equal(await run('project resume dot'), 'sensencajo: project dot is not paused')
+
+  // Row 7: the owner's route; row 8: archiving a paused project clears its pause and what it held.
+  assert.deepEqual(await post('/sensencajo/project/pause', { projectId: 'dot', paused: 'yes' }), { error: 'body must be { projectId, paused }' })
+  assert.deepEqual(await post('/sensencajo/project/pause', { projectId: 'dot', paused: true }), { ok: true, text: 'project dot paused; 0 turns stopped' })
+  await gate(live.get(quiet), [owner])
+  services.workspaceRegistry = { archivedSessionIds: [], pinnedSessionIds: [], archiveSession: async () => {} }
+  assert.match(await run('project archive dot'), /^project dot archived/)
+  await wait(300)
+  assert.deepEqual(['pausedAt', 'pauseReason', 'pauseStopped', 'held'].filter((key) => key in stored().projects.dot), [])
+  assert.equal(await run('project pause dot'), 'sensencajo: project dot is archived; unarchive it first', 'p1#4')
+  // Removing a paused project takes what it held with it.
+  await run('project pause two')
+  await run('project rm two')
+  await wait(300)
+  assert.equal(stored().projects.two, undefined)
 })

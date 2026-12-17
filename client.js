@@ -43,6 +43,14 @@ window.__ModuleLoader__.load({
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
       resolveFailed: 'Not resolved: {reason}',
+      pause: 'Pause',
+      resume: 'Resume',
+      pauseOf: 'Pause {name}',
+      resumeOf: 'Resume {name}',
+      pauseFailed: 'Not paused: {reason}',
+      resumeFailed: 'Not resumed: {reason}',
+      pausedSince: 'Paused since {time} UTC',
+      pausedSinceWhy: 'Paused since {time} UTC ({reason})',
       queuedLine: 'Queued: {task} — starts {time} UTC, {model} at {factor}×',
       queuedUnchecked: 'Queued: {task} — start not checked yet',
       cancelQueuedOf: 'Cancel queued {task}',
@@ -217,7 +225,7 @@ window.__ModuleLoader__.load({
 .sensencajo-check { color: var(--dsw-alias-label-secondary); }
 .sensencajo-check[data-passed="false"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-review { color: var(--dsw-alias-label-secondary); }
-.sensencajo-review[data-attention="true"] { color: var(--dsw-alias-state-error-primary); }
+.sensencajo-review[data-attention="true"], .sensencajo-paused[data-attention="true"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
 .sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-business-primary); animation: sensencajo-pulse 1.6s ease-in-out infinite; }
 .sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
@@ -1090,6 +1098,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
     }
 
+    /** Pause, or Resume while paused (0026 row 7); a refusal shows beside it. */
+    function PauseButton({ project, reload, t }) {
+      const [state, save] = useSave('/sensencajo/project/pause')
+      const paused = project.pausedAt !== undefined
+      const onClick = async () => { if (await save({ projectId: project.id, paused: !paused }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t(paused ? 'resumeFailed' : 'pauseFailed'), { reason: state.error })),
+        h(Button, { key: 'pause', size: 'sm', 'aria-label': fill(t(paused ? 'resumeOf' : 'pauseOf'), { name: project.name }), disabled: state.saving, onClick }, t(paused ? 'resume' : 'pause')),
+      ]
+    }
+
     /** Start coordinator on a card without one (0010 row 14); a refusal shows beside it. */
     function StartCoordinator({ project, reload, t }) {
       const [state, save] = useSave('/sensencajo/project/coordinator')
@@ -1193,10 +1212,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h('div', { className: 'sensencajo-head-line' },
             h('span', { className: 'sensencajo-project-name', title: project.name }, project.name),
             h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { open: threads.length, cap: project.maxOpenThreads, working, idle: threads.length - working })),
-            // An archived project starts nothing new (0010 row 5): Unarchive takes New thread's place.
+            project.pausedAt !== undefined && h('span', { className: 'sensencajo-caption sensencajo-paused', 'data-attention': 'true' },
+              fill(t(project.pauseReason === 'owner' ? 'pausedSince' : 'pausedSinceWhy'), { time: project.pausedAt.slice(11, 16), reason: project.pauseReason })),
+            // An archived project starts nothing new (0010 row 5): Unarchive takes New thread's place. A paused one
+            // starts nothing either until Resume (0026 row 7).
             project.archivedAt === undefined
-              ? h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread'))
+              ? project.pausedAt === undefined && h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread'))
               : h(UnarchiveButton, { project, reload, t }),
+            project.archivedAt === undefined && h(PauseButton, { project, reload, t }),
             h(Button, {
               size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setDialog('settings'),
             }, h(GearIcon), t('settings'))),

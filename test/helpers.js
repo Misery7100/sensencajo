@@ -24,6 +24,8 @@ export function fakeCtx(services = {}) {
     inject: (names, fn) => { if (names.every((n) => services[n])) fn(ctx) },
     ...services,
     listeners,
+    // Each event's handlers in order, for a waterfall such as agent/pre-step whose return value matters.
+    handlers,
     dispose: () => disposers.forEach((d) => typeof d === 'function' && d()),
   }
   return ctx

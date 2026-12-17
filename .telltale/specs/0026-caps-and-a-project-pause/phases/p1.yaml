@@ -1,0 +1,64 @@
+# telltale: the log of phase 1 of spec 0026: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 26
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T22:30:01Z"
+  plan: |-
+    index.js: projectOfAgent(agent) (a thread's project, a coordinator's, or via subagentRootOf); pauseProject(id, reason) cancels running agents with keepInbox and records pauseStopped (rows 1-2); one agent/pre-step listener that holds the step's messages in project.held and rejects while paused, returning next() at once when no project is paused (row 3); spawnThread refuses a paused project first, queueing included (row 4); runQueue skips paused projects (row 5); resumeProject awaits the note then each held follow-up in order; tellCoordinator returns its promise so Resume can await it (row 6); panelState pausedAt/pauseReason, POST /sensencajo/project/pause, run() cases (row 7); archiveProject and removeProject clear the pause and drop held (row 8). store.js: parseCommand 'project pause|resume <id>' and USAGE lines (row 7). client.js: Pause/Resume button, caption, New thread hidden (row 7). test/helpers.js: fakeCtx exposes its handlers so a waterfall listener's return can be read. Tests in coordinator, client and store test files. Unsettled: pausing a paused project replies 'project <id> is already paused' rather than refusing; a held message is stored as DSH gave it; the resume note is sent with followup like tellCoordinator but awaited, so it lands before the held messages.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T22:30:01Z"
+  attempt: 1
+  claim: No row says what pausing a project that is already paused does.
+  evidence: index.js:753-763
+  action: decided
+  proposal: |-
+    ASSUMED: pausing a paused project changes nothing and replies 'project <id> is already paused'; its pausedAt, pauseReason and held stay as they are.
+  options:
+  - |-
+    refuse with an error: the card's button cannot be pressed twice anyway, but the slash command would fail
+  lean: reply, change nothing
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T22:39:16Z"
+  attempt: 1
+  claim: |-
+    A step the gate rejects ends the thread's turn as blocked, and the turn/end listener then runs wake, so every message held for a thread also sent an empty reason="blocked" report to the coordinator, itself held until Resume.
+  evidence: index.js:1707-1733
+  action: departed
+  proposal: |-
+    ASSUMED: a thread turn that ends as blocked while its project is paused sends no report; the messages the gate held carry what happened.
+  options:
+  - |-
+    let the blocked reports through: one empty report per held message, delivered on Resume
+  lean: skip them
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T22:39:16Z"
+  attempt: 1
+  claim: |-
+    No row says whether an archived project can be paused; the card hides Pause on an archived card, so a pause set by command could not be lifted from the card.
+  evidence: index.js:766-769
+  action: decided
+  proposal: |-
+    ASSUMED: pausing an archived project is refused with 'project <id> is archived; unarchive it first', as a spawn is.
+  options:
+  - "allow it: the card shows Paused with no Resume until Unarchive"
+  lean: refuse
+- n: 5
+  at: "2026-12-17T22:39:46Z"
+  note: |-
+    Review findings kept as built: a thread stopped while it says working or has running subagents sends no aborted report (0015 row 10), but the resume note names it, so the coordinator still learns its turn stopped; pauseStopped and the reply's count leave out an agent whose cancel threw, which is logged; the resume note names stopped threads and yours, not stopped subagents, whose results reach their thread as held messages; Start coordinator stays on a paused card and the new coordinator's steps are held like any other; the pause route refuses a malformed body with 'body must be { projectId, paused }', as the other routes do; a paused project's queued starts keep their last computed start on the card until the first check after Resume. Fixed: the slash command's hint now lists pause and resume, and removing a paused project is tested.
+- n: 6
+  at: "2026-12-17T22:39:46Z"
+  review: |-
+    11 findings: 4 fixed (a gated thread turn reports nothing, p1#3; an archived project cannot be paused, p1#4; the command hint lists pause and resume; removing a paused project is tested), 1 already logged (p1#2), 6 kept as built and noted (p1#5)

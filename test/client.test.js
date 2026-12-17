@@ -758,6 +758,7 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
   const posted = []
   let refuse = false
   let gate
+  let pauseReason = 'owner'
   const saved = [globalThis.fetch, globalThis.document]
   globalThis.document = { activeElement: null }
   globalThis.fetch = async (url, init) => {
@@ -767,6 +768,12 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     posted.push([url, JSON.parse(init.body)])
     await gate
     if (refuse) return reply(400, { error: refuse })
+    if (url === '/sensencajo/project/pause') {
+      const { projectId, paused } = JSON.parse(init.body)
+      const project = projects.find((p) => p.id === projectId)
+      if (paused) Object.assign(project, { pausedAt: '2026-12-18T22:40:00.000Z', pauseReason })
+      else { delete project.pausedAt; delete project.pauseReason }
+    }
     return reply(200, { text: 'ok' })
   }
   try {
@@ -776,6 +783,8 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
       sessions: '{n} sessions', sessionsOne: '{n} session',
       summary: '{projects} {threads} {working}', projects: '{n} projects', projectsOne: '{n} project', saveFailed: 'Not saved: {reason}',
       startCoordinatorOf: 'Start a coordinator for {name}', startFailed: 'Not started: {reason}',
+      pauseOf: 'Pause {name}', resumeOf: 'Resume {name}', resumeFailed: 'Not resumed: {reason}',
+      pausedSince: 'Paused since {time} UTC', pausedSinceWhy: 'Paused since {time} UTC ({reason})',
     }
     const t = (key) => texts[key] ?? key
     const props = { ...registered.main.options.inject(), t }
@@ -792,7 +801,27 @@ test('panel: Archive, Unarchive and Delete from the Settings modal, and archived
     const cardOf = (name) => nodes(tree).find((n) => n.props.className === 'sensencajo-project' && nodes(n).some((m) => textOf(m) === name && m.props.className === 'sensencajo-project-name'))
     const cardButtons = (name) => nodes(cardOf(name)).filter((n) => n.type === 'button' && n.props.className === 'sensencajo-button').map((n) => textOf(n).trim())
     assert.deepEqual(cardButtons('Old'), ['unarchive', 'settings'], 'an archived card offers only Unarchive and Settings, not Start coordinator')
-    assert.deepEqual(cardButtons('Dot'), ['newThread', 'settings', 'startCoordinator'])
+    assert.deepEqual(cardButtons('Dot'), ['newThread', 'pause', 'settings', 'startCoordinator'])
+
+    // Pause posts at once; a paused card says since when, offers Resume, and hides New thread (0026 row 7).
+    const pausedCaption = () => textOf(nodes(cardOf('Dot')).find((n) => n.props.className === 'sensencajo-caption sensencajo-paused') ?? { props: {}, children: [] })
+    await click('Pause Dot')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/pause', { projectId: 'dot', paused: true }])
+    assert.deepEqual(cardButtons('Dot'), ['resume', 'settings', 'startCoordinator'])
+    assert.equal(pausedCaption(), 'Paused since 22:40 UTC')
+    refuse = 'project dot is not paused'
+    await click('Resume Dot')
+    assert.equal(textOf(nodes(cardOf('Dot')).find((n) => n.props.role === 'alert')), 'Not resumed: project dot is not paused')
+    refuse = false
+    await click('Resume Dot')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/pause', { projectId: 'dot', paused: false }])
+    assert.deepEqual(cardButtons('Dot'), ['newThread', 'pause', 'settings', 'startCoordinator'])
+    assert.equal(pausedCaption(), '')
+    // A pause the project set itself names its reason.
+    pauseReason = 'daily budget'
+    await click('Pause Dot')
+    assert.equal(pausedCaption(), 'Paused since 22:40 UTC (daily budget)')
+    await click('Resume Dot')
 
     // Unarchive on the card posts at once.
     await click('Unarchive Old')

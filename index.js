@@ -762,6 +762,57 @@ export function apply(ctx, config) {
     return `project ${id} removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept`
   }
 
+  /** Stop every running turn of a project; the pre-step gate holds what would start the next (0026 rows 1-2). */
+  function pauseProject(id, reason = 'owner') {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    if (project.archivedAt !== undefined) throw new Error(`project ${id} is archived; unarchive it first`)
+    if (project.pausedAt !== undefined) return `project ${id} is already paused`
+    project.pausedAt = new Date().toISOString()
+    project.pauseReason = reason
+    project.pauseStopped = []
+    for (const agent of ctx.agents?.list?.() ?? []) {
+      if (agent.status !== 'running' || projectOfAgent(agent) !== project) continue
+      try {
+        agent.cancel({ kind: 'hook', reason: `sensencajo: project ${id} paused` }, { keepInbox: true })
+        project.pauseStopped.push(agent.id)
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: ${agent.id} of project ${id} not stopped: ${error?.message ?? error}`)
+      }
+    }
+    store.save()
+    store.flush()
+    return `project ${id} paused; ${project.pauseStopped.length} turns stopped`
+  }
+  function clearPause(project) {
+    for (const key of ['pausedAt', 'pauseReason', 'pauseStopped', 'held']) delete project[key]
+  }
+  /** The coordinator hears first which turns stopped, then every held message goes on in order (0026 row 6). */
+  async function resumeProject(id) {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    if (project.pausedAt === undefined) throw new Error(`project ${id} is not paused`)
+    const { pausedAt, pauseReason, pauseStopped = [], held = [] } = project
+    clearPause(project)
+    store.save()
+    const hhmm = (time) => new Date(time).toISOString().slice(11, 16)
+    const stopped = [...pauseStopped.filter((s) => store.data.threads[s] !== undefined).map((s) => store.data.threads[s].branch),
+      ...(pauseStopped.includes(project.coordinatorSessionId) ? ['yours'] : [])]
+    await tellCoordinator(project, `The owner resumed project ${project.name}, paused ${hhmm(pausedAt)} to ${hhmm(Date.now())} UTC (${pauseReason}). Turns the pause stopped: ${stopped.join(', ') || 'none'}. Held messages follow; a stopped thread continues only when you message it.`, 'pause')
+    let delivered = 0
+    for (const { sessionId, message } of held) {
+      try {
+        const resolved = await ctx.get('sessionController')?.resolveAgent(sessionId)
+        if (resolved?.agent === undefined) throw resolved?.error ?? new Error('it could not be resolved')
+        resolved.agent.followup(message)
+        delivered++
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: held message to ${sessionId} not sent: ${error?.message ?? error}`)
+      }
+    }
+    return `project ${id} resumed; ${delivered} held messages delivered`
+  }
+
   /**
    * Archive a project after archiving its threads, then its coordinator, one by one in DSH (0010 rows 5-6);
    * never archiveAllSessions, which would take the owner's other sessions in that folder (row 1).
@@ -809,6 +860,8 @@ export function apply(ctx, config) {
     }
     project.archivedAt = new Date().toISOString()
     dropQueued(id)
+    // An archived session runs nothing; nothing is left to hold or resume (0026 row 8).
+    clearPause(project)
     if (hubPinned) project.coordinatorPinned = true
     project.updatedAt = Date.now()
     store.save()
@@ -959,6 +1012,8 @@ export function apply(ctx, config) {
     // At boot DSH mounts its services after this plugin: a pass waits until a spawn and its report can work (0025 p1#6).
     if (ctx.get('worktrees') === undefined || ctx.get('sessionController') === undefined) return
     for (const [id, entry] of Object.entries(store.data.queued ?? {})) {
+      // A paused project's starts wait; after Resume they are planned again (0026 row 5).
+      if (store.data.projects[entry.projectId]?.pausedAt !== undefined) continue
       let at
       try {
         const next = await queuedStart(entry.args)
@@ -997,6 +1052,7 @@ export function apply(ctx, config) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
+    if (project.pausedAt !== undefined) throw new Error(`project ${projectId} is paused; resume it first`)
     const [failedId, failed] = escalates === undefined ? [] : escalatedThread(project, escalates, dir)
     // An escalation keeps the failed thread's contract; the fields it gives replace that field (0022 row 3).
     const merged = failed?.contract === undefined ? given : { ...failed.contract, ...given }
@@ -1582,6 +1638,17 @@ export function apply(ctx, config) {
     }
     return undefined
   }
+  /** The project an agent belongs to: as its coordinator, as a thread not removed, or as a subagent of either. */
+  function projectOfAgent(agent) {
+    const own = (id) => {
+      const thread = store.data.threads[id]
+      return thread === undefined ? coordinatedProject(id) : thread.removedAt === undefined ? store.data.projects[thread.projectId] : undefined
+    }
+    if (store.data.threads[agent.id] !== undefined || coordinatedProject(agent.id) !== undefined) return own(agent.id)
+    const root = subagentRootOf(agent)
+    return root === undefined ? undefined : own(root.id)
+  }
+
   /** The read tool goes to every session that receives the project's memory (0011 row 3). */
   const readDisposers = new Map()
   ctx.effect(() => () => {
@@ -1629,6 +1696,18 @@ export function apply(ctx, config) {
     return () => clearInterval(timer)
   }, 'sensencajo: queued starts')
 
+  // While a project is paused no step of its sessions runs, whatever woke them; the messages that would have entered
+  // the step are held for Resume, since DSH ends a rejected step's messages there (0026 row 3).
+  ctx.on('agent/pre-step', async (payload, next) => {
+    if (!Object.values(store.data.projects).some((p) => p.pausedAt !== undefined)) return next()
+    const project = projectOfAgent(payload.agent)
+    if (project?.pausedAt === undefined) return next()
+    for (const message of payload.messages ?? []) (project.held ??= []).push({ sessionId: payload.agent.id, message })
+    store.save()
+    store.flush()
+    return { kind: 'reject' }
+  })
+
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()
   ctx.on('session/event', (session, event) => {
@@ -1652,6 +1731,8 @@ export function apply(ctx, config) {
       lastText.delete(session.id)
       const gate = gates.get(session.id)
       gates.delete(session.id)
+      // A turn the pause gate refused made no call; its messages are held for Resume, so there is nothing to report (0026 p1#3).
+      if (event.data.reason?.kind === 'blocked' && store.data.projects[thread.projectId]?.pausedAt !== undefined) return
       wake(session.id, thread, event.data, summary, gate?.turn === event.data.turn && gate.result !== undefined ? { ...gate.result, runs: gate.runs } : undefined).catch((error) => {
         ctx.logger?.warn?.(`sensencajo: report of ${session.id} turn ${event.data.turn} not delivered: ${error?.message ?? error}`)
       })
@@ -1958,7 +2039,7 @@ export function apply(ctx, config) {
   /** One budget, runaway or memory message to the project's coordinator; a failed send is logged, not retried. */
   function tellCoordinator(project, text, kind = 'budget') {
     const resolver = ctx.get('sessionController')
-    Promise.resolve(resolver?.resolveAgent(project.coordinatorSessionId)).then((resolved) => {
+    return Promise.resolve(resolver?.resolveAgent(project.coordinatorSessionId)).then((resolved) => {
       if (resolved?.agent === undefined) throw resolved?.error ?? new Error('the coordinator could not be resolved')
       resolved.agent.followup(userMessage(text, `sensencajo-${kind}`))
     }).catch((error) => ctx.logger?.warn?.(`sensencajo: ${kind} message to ${project.id} not sent: ${error?.message ?? error}`))
@@ -2187,6 +2268,7 @@ export function apply(ctx, config) {
       case 'project-list': return listProjects()
       case 'project-rm': return removeProject(command.id)
       case 'project-archive': return archiveProject(command.id, command.archived, command.stop)
+      case 'project-pause': return command.paused ? pauseProject(command.id) : resumeProject(command.id)
       default:
         if (command.error === undefined) return command.usage
         throw new Error(`${command.error}\n${command.usage}`)
@@ -2250,6 +2332,7 @@ export function apply(ctx, config) {
       rules: (() => { try { return readRules(p) } catch { return '' } })(),
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
+      ...(p.pausedAt === undefined ? {} : { pausedAt: p.pausedAt, pauseReason: p.pauseReason }),
       stats: p.stats ?? {},
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model, effort: p.threadDefaults.reasoningEffort ?? '' },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '', effort: p.coordinatorDefaults?.reasoningEffort ?? '' },
@@ -2438,6 +2521,13 @@ export function apply(ctx, config) {
       handler: jsonPost(async (body) => { const { projectId, archived, stop } = projectArchiveRequest(body); return { text: await archiveProject(projectId, archived, stop === true) } }),
     }), 'sensencajo: project archive route')
     ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/project/pause', auth: 'required',
+      handler: jsonPost(async (body) => {
+        if (typeof body?.projectId !== 'string' || typeof body.paused !== 'boolean') throw new Error('body must be { projectId, paused }')
+        return { text: body.paused ? pauseProject(body.projectId) : await resumeProject(body.projectId) }
+      }),
+    }), 'sensencajo: project pause route')
+    ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project/delete', auth: 'required',
       handler: jsonPost(async (body) => ({ text: removeProject(projectIdRequest(body)) })),
     }), 'sensencajo: project delete route')
@@ -2455,7 +2545,7 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
       description: 'Manage sensencajo projects, coordinators and project memory, and spawn, resolve and archive worktree threads',
-      input: { hint: 'project add|list|edit|rm|archive|unarchive|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>, rules set <projectId> <text>' },
+      input: { hint: 'project add|list|edit|rm|archive|unarchive|pause|resume|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>, rules set <projectId> <text>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }

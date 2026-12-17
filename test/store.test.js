@@ -18,6 +18,10 @@ test('parseCommand covers every action and rejects junk', () => {
     { action: 'project-add', name: 'Dot', dirs: ['Dash', '/a', '/b'], options: { model: 'm', provider: 'p' } })
   assert.deepEqual(parseCommand('project list'), { action: 'project-list' })
   assert.deepEqual(parseCommand('project rm dot'), { action: 'project-rm', id: 'dot' })
+  // 0026 row 7.
+  assert.deepEqual(parseCommand('project pause dot'), { action: 'project-pause', id: 'dot', paused: true })
+  assert.deepEqual(parseCommand('project resume dot'), { action: 'project-pause', id: 'dot', paused: false })
+  assert.equal(parseCommand('project resume').error, 'project resume takes one project id')
   const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, effort: undefined, escalates: undefined, start: undefined, ...fields })
   assert.deepEqual(parseCommand('thread dot dir=/a fix the bug'), thread({ dir: '/a', task: 'fix the bug' }))
   // 0025 row 2: start= is one more leading token; its value is checked where the spawn is.

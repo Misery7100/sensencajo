@@ -680,3 +680,32 @@ entries:
     0025 P2 names no model: the card shows the model each queued start resolved from the spawn's own rule.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
   action: decided
+- n: 76
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:34:39Z"
+  attempt: 1
+  claim: |-
+    0026 P1 keeps the pause and its held messages in store.json and adds no session event type; it reads agent/pre-step, a DSH extension point, and appends nothing to any session.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
+  action: decided
+- n: 77
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:34:39Z"
+  attempt: 1
+  claim: |-
+    0026 P1's Pause/Resume button and paused caption are h() calls inside the one lazy factory; client.js gains no import and no JSX.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
+  action: decided
+- n: 78
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:34:39Z"
+  attempt: 1
+  claim: "0026 P1 names no model."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
+  action: decided

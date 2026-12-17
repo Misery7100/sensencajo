@@ -293,6 +293,8 @@ const USAGE = [
   '  /sensencajo project rm <projectId>',
   '  /sensencajo project archive <projectId> [stop]',
   '  /sensencajo project unarchive <projectId>',
+  '  /sensencajo project pause <projectId>',
+  '  /sensencajo project resume <projectId>',
   '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]',
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo memory set <projectId> <text>',
@@ -333,6 +335,9 @@ export function parseCommand(rawInput) {
   if (group === 'project' && verb === 'list' && rest.length === 0) return { action: 'project-list' }
   if (group === 'project' && verb === 'rm') {
     return rest.length === 1 ? { action: 'project-rm', id: rest[0] } : usage('project rm takes one project id')
+  }
+  if (group === 'project' && (verb === 'pause' || verb === 'resume')) {
+    return rest.length === 1 ? { action: 'project-pause', id: rest[0], paused: verb === 'pause' } : usage(`project ${verb} takes one project id`)
   }
   if (group === 'project' && (verb === 'archive' || verb === 'unarchive')) {
     const [id, flag, ...extra] = rest

@@ -572,3 +572,33 @@ entries:
   claim: "0025 P2 wakes no thread: cancelling a queued start touches no session."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
   action: decided
+- n: 63
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:34:39Z"
+  attempt: 1
+  claim: |-
+    0026 P1 adds no path between threads: held messages go back to the session that was to receive them, and the resume note goes to the coordinator.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
+  action: decided
+- n: 64
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:34:39Z"
+  attempt: 1
+  claim: |-
+    0026 P1 wakes no thread of its own accord: Resume only re-delivers messages that were already on their way to a session.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
+  action: decided
+- n: 65
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:39:46Z"
+  attempt: 1
+  claim: |-
+    0026 P1's review fix skips the report of a thread turn the pause gate refused; it adds no wake.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
+  action: decided
