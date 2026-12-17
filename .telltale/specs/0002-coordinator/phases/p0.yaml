@@ -237,3 +237,18 @@ entries:
   at: "2026-12-17T02:55:07Z"
   note: |-
     Audit 2026-12-17, latent gap under row 1: the session_send_message deny covers only recorded thread sessions; a thread's subagents, created from DSH's subagent service context, would keep that tool if dsh-tool-session-control were enabled. Today it is disabled in DSH's web bundle (dsh-web-app cordis.patch.yml) and not enabled in the owner's profile, so no path exists.
+- n: 29
+  at: "2026-12-17T03:39:47Z"
+  note: |-
+    Fix outside any phase, from the 2026-12-17 audit (p0#28): a thread's subagents, at any depth, get the same session_send_message deny as the thread, found by walking session.header.parentSession while origin is subagent.
+- n: 30
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T03:40:00Z"
+  attempt: 1
+  claim: |-
+    Thread isolation now reaches a thread's subagents at any depth; the coordinator's subagents keep the tool, and reports still go only to the project's coordinator.
+  evidence: |-
+    `node --test test/coordinator.test.js` 6 passed; with the thread-root check disabled, 1 failed
+  action: decided

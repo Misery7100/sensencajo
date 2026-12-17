@@ -1040,7 +1040,22 @@ export function apply(ctx, config) {
           prompt()
         }
       }, 'sensencajo: thread isolation'))
+    } else if (threadRootOf(agent) !== undefined) {
+      // A thread's subagent is made in DSH's subagent context, outside the thread's scope: it gets the same deny (0002 row 1).
+      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: ['session_send_message'] }), 'sensencajo: thread isolation'))
     }
+  }
+  /** The recorded thread a subagent chain started from, walking parentSession while the origin is subagent. */
+  function threadRootOf(agent) {
+    const seen = new Set([agent.id])
+    let header = agent.session?.header
+    while (header?.origin === 'subagent' && header.parentSession !== undefined && !seen.has(header.parentSession)) {
+      const id = header.parentSession
+      if (store.data.threads[id] !== undefined) return id
+      seen.add(id)
+      header = ctx.agents.get?.(id)?.session?.header
+    }
+    return undefined
   }
   ctx.on('agent/created', ({ agent }) => equip(agent))
   ctx.on('agent/disposed', ({ agent }) => toolDisposers.delete(agent.id))

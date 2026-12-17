@@ -133,6 +133,12 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
   assert.equal(registered.length, 4)
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
+  // A thread's subagents, at any depth, lose it too; the coordinator's keep it (0002 row 1).
+  const subagent = (id, parentSession) => Object.assign(newAgent(id), { session: { id, header: { origin: 'subagent', parentSession } } })
+  for (const agent of [subagent('sub-1', follow.sessionId), subagent('sub-2', 'sub-1'), subagent('sub-c', coordinator.sessionId)]) {
+    await ctx.listeners['agent/created']({ agent, source: 'subagent' })
+  }
+  assert.deepEqual(denied.slice(2), [['sub-1', ['session_send_message']], ['sub-2', ['session_send_message']]])
   assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
   assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
 
