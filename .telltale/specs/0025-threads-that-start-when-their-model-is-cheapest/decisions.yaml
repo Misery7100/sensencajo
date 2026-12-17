@@ -1,0 +1,60 @@
+# telltale: the graded decision rows of spec 0025. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 25
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    cheapestStart(price, now) in store.js returns the first minute from now on, walking one minute at a time for at most 8 days with isPeak, at which the model pays its lowest factor: with no price entry, empty hours or peakFactor 1 it returns now; with peakFactor above 1 the first minute outside hours; with peakFactor below 1 the first minute inside hours; with no such minute within 8 days, now.
+  paths:
+  - store.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    sensencajo_spawn_thread gains start, 'now' (the default) or 'cheap', and the slash thread command takes start=cheap; another value is refused with 'start must be now or cheap', and escalates with start 'cheap' is refused with 'an escalation starts now'.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A cheap spawn resolves the model the thread would start on by the spawn's rule (named provider/model, else the project's threadDefaults, an empty model meaning agentDefaultModel.currentSelection()) and finds its entry in defaults.prices; when cheapestStart is the current minute it spawns at once, otherwise it checks the project, dir, contract and routed preset and model, stores the spawn, and replies 'queued <id>: starts at <YYYY-MM-DD HH:MM> UTC, when <provider>/<model> costs <factor>× (<hours>); now <current factor>×'. The open-thread cap and budget are checked at start.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    store.data.queued maps 'queued-<n>' to { projectId, args, queuedAt, by }, args the spawn's arguments as given and by 'tool' or 'command'; an absent queued reads as {}.
+  paths:
+  - index.js
+  - store.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Once a minute and once at start, on an unref'd timer, sensencajo resolves each queued entry's model and cheapestStart again from the current prices; an entry whose start has come is removed and spawned through spawnThread, with the live coordinator as caller; a failed spawn drops the entry and sends tellCoordinator(project, 'queued <id> did not start: <error>. Its task: <first 200 characters of the task>', 'queued').
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    sensencajo_close_thread accepts a queued id: either action removes the entry and replies 'queued <id> cancelled; it never started'; deleting or archiving a project drops its queued entries.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The coordinator protocol's 'Who does what' list gains: '- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts.'
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A queued thread is not paused or moved when its model's price rises after it starts; the coordinator's model has no window; nothing starts while DSH is not running, and an entry due meanwhile starts at the first check after DSH returns if its window is still open, else at its next window.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state carries each project's queued entries as { id, task, startsAt, model, factor }; the project card lists each under its threads as 'Queued: <task, one line> — starts <HH:MM> UTC, <provider>/<model> at <factor>×' with a Cancel button (text label) that posts to the owner-only route POST /sensencajo/queued/cancel { id }.
+  paths:
+  - index.js
+  - client.js
