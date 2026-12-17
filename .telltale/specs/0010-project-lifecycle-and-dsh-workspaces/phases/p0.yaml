@@ -137,3 +137,13 @@ entries:
   claim: "0022 P1 touches no DSH workspace."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
   action: decided
+- n: 20
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:58:07Z"
+  attempt: 1
+  claim: |-
+    0022 P2 adds no model selection; the reviewer runs on the coordinator's own model, as the done line says.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

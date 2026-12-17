@@ -240,8 +240,8 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
     maxOpenThreads: 5, usage: { total: 12345, cachedShare: 40, unpriced: ['q/x', 'q/y'] },
     threads: [
-      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', escalatedFrom: 'sensencajo/dot-0', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 }, usage: { total: 2500000, cachedShare: 97, cost: 0.123 } },
-      { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 }, usage: { total: 999600, cachedShare: 0, cost: 0.004 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
+      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', escalatedFrom: 'sensencajo/dot-0', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 }, reviewOwed: true, usage: { total: 2500000, cachedShare: 97, cost: 0.123 } },
+      { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 }, reviewOwed: false, review: { turn: 1, held: ['A1'], broken: ['A2', 'A3'], unproven: [], missing: [], departures: 0 }, usage: { total: 999600, cachedShare: 0, cost: 0.004 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
     ],
   }
   const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '' }
@@ -289,6 +289,9 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     assert.equal(nodes(tree).find((n) => textOf(n) === '12k t 40%' && n.props.title !== undefined)?.props.title, 'none for q/x, q/y', 'an unpriced figure names its models')
     assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-check').map((n) => [textOf(n), n.props['data-passed']]),
       [['checkFailed', 'false'], ['checkPassed', 'true']], 'a chip on each checked thread, none on the others')
+    // 0022 row 9: review owed, or the last review's broken count; none on a thread never reviewed.
+    assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-review').map((n) => [textOf(n), n.props['data-attention']]),
+      [['reviewOwed', 'true'], ['reviewedBroken', 'true']])
     assert.ok(!textOf(tree).includes('old task'), 'a resolved thread stays under the resolved toggle')
     toggles()[1].props.onClick()
     tree = runtime.render(Page, { t })

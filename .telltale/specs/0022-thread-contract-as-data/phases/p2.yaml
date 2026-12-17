@@ -1,0 +1,115 @@
+# telltale: the log of phase 2 of spec 0022: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 22
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T18:46:14Z"
+  plan: |-
+    Files: store.js gains pure reviewBrief(thread) (row 6: the §5.2 brief from the stored contract, worktree and base commit; Spec line only with a spec), parseReview(reply, criteria) (row 7: criterion and departure lines, Markdown stripped) and failurePacket(stdout, stderr) (row 11). index.js: sensencajo_review_brief and sensencajo_review_record registered with the coordinator's tools (rows 6-7), taking the thread's session id as close and message do; wake stores thread.reviewOwed = turn on a done report of a thread with a contract whose check did not fail (row 8); the close tool's resolve refuses while owed, archive and the owner's routes do not (row 8); GET /sensencajo/state gives reviewOwed and review (row 9); the done line under Reports (row 10); runCheck builds its output with failurePacket and passes env SENSENCAJO_BASE_COMMIT (rows 11, 23). client.js: the review chip, text labels from the client's string table (row 9). README.md: the Checks section (row 24). Tests in store.test.js, threads.test.js, coordinator.test.js, client.test.js. Unsettled, small: record for a thread without a contract (refuse with the brief's no-contract text); a criterion named on several lines (the first counts); the packet reads stdout, a '[stderr]' line and stderr as one stream, and with no matching line keeps that stream's last 2000 characters, so the 2000 bound holds. None load-bearing.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T18:51:42Z"
+  attempt: 1
+  claim: |-
+    Rows 6-7 name the tools' thread argument but not its form, and are silent on recording a review for a thread without a contract and on a criterion two lines name.
+  evidence: index.js:1163-1210
+  action: decided
+  proposal: |-
+    ASSUMED: sensencajo_review_brief and sensencajo_review_record take the thread's session id, as the close and message tools do; record refuses a thread without a contract with the brief's text 'thread <id> has no contract; review it from its task'; when several lines name one criterion, the first one counts.
+  options:
+  - |-
+    accept a branch too: a second way to name a thread, unlike the close and message tools
+  - |-
+    the last line counts: a reviewer's restatement at the end would override its first verdict
+  lean: "session id; refuse without a contract; the first line counts"
+- n: 3
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T18:51:42Z"
+  attempt: 1
+  claim: |-
+    Row 11 bounds the packet at 2000 characters but falls back to 'the last 2000 characters as before', and before meant 2000 per stream; it also does not say how the two streams combine.
+  evidence: store.js:443-470
+  action: departed
+  proposal: |-
+    ASSUMED: The failure packet reads stdout, a '[stderr]' line and stderr as one stream; with no failing line it is that stream's last 2000 characters, so a long stderr can push stdout out; when the last 15 lines alone pass the bound, they are cut from the start and no failing line fits.
+  options:
+  - |-
+    2000 per stream when nothing matches, as 0016 row 5 had: up to 4000 characters, past row 11's bound
+  - |-
+    1000 per stream when nothing matches: stdout's end always shows, but each half is shorter
+  lean: one stream, last 2000 characters
+- n: 4
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T18:57:59Z"
+  attempt: 1
+  claim: |-
+    Row 8 says a review is owed from a done report's delivery, and is silent on where the owed turn lives and what happens to it when the thread is closed.
+  evidence: index.js:1566-1569
+  action: departed
+  proposal: |-
+    ASSUMED: A review is owed from the moment the done report is recorded, before its delivery succeeds; store.json keeps reviewOwed as that report's turn, never cleared, and owed means no review recorded for that turn or a later one; a resolved or archived thread owes nothing in /sensencajo/state, so its chip goes.
+  options:
+  - |-
+    owe only once delivery succeeds: a report waiting for its re-send could be resolved unreviewed
+  - |-
+    keep the chip on closed threads: the owner's own resolve would leave a 'review owed' it cannot clear
+  lean: "owed from recording; nothing owed once closed"
+- n: 5
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T18:57:59Z"
+  attempt: 1
+  claim: |-
+    Row 7 gives the criterion line's shape but not its case, its spacing, or a line naming an id outside the contract.
+  evidence: store.js:485-500
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_review_record matches the contract's own ids exactly, the verdict word in any case ('**Broken**'), with spaces allowed before ':'; a line naming an id outside the contract counts as neither a verdict nor a departure.
+  options:
+  - "verdict in lower case only: a reviewer's 'Held' would be lost"
+  - "count an unknown id as a departure: inflates departures with typos"
+  lean: exact ids, any-case verdicts, unknown ids ignored
+- n: 6
+  decision: 23
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T18:57:59Z"
+  attempt: 1
+  claim: |-
+    Threads stored before baseCommit existed have none, so row 23's env has no value to give them.
+  evidence: index.js:1517-1520
+  action: departed
+  proposal: |-
+    ASSUMED: A gate run for a thread without a stored base commit passes no env, so SENSENCAJO_BASE_COMMIT is unset rather than empty.
+  options:
+  - |-
+    pass an empty SENSENCAJO_BASE_COMMIT: git diff "" fails with a confusing error
+  lean: no env
+- n: 7
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T18:57:59Z"
+  attempt: 1
+  claim: |-
+    §5.2's brief always shows 'Spec: <spec>', but a contract's spec is optional (row 1).
+  evidence: store.js:440-462
+  action: departed
+  proposal: |-
+    ASSUMED: The review brief leaves out its Spec line when the contract has no spec.
+  options:
+  - "print 'Spec: none': a line the reviewer cannot act on"
+  lean: leave it out
+- n: 8
+  at: "2026-12-17T18:58:07Z"
+  review: |-
+    14 findings: 6 fixed (ids matched as the contract gives them; README check counting, --base, two unrequested claims; closed threads owe nothing; missing tests for archive, later record and owner resolve), 4 logged (p2#4-7), 4 already logged (p2#2-3)

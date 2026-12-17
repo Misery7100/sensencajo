@@ -165,3 +165,13 @@ entries:
   claim: "0022 P1 runs no Git command and removes no worktree or branch."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
   action: decided
+- n: 23
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:58:07Z"
+  attempt: 1
+  claim: |-
+    0022 P2 creates no worktree and changes none; the reviewer reads the thread's worktree read-only.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

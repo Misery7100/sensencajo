@@ -400,3 +400,23 @@ entries:
     0022 P1 changes only the report's text (criteria count and not-named line); wake still reports a turn once, guarded by lastReportedTurn.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
   action: decided
+- n: 46
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:58:06Z"
+  attempt: 1
+  claim: |-
+    0022 P2's review tools act only on the coordinator's own threads; threads still never talk to each other.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided
+- n: 47
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:58:07Z"
+  attempt: 1
+  claim: |-
+    0022 P2's review goes through the coordinator: the brief and the record are its tools, threads get neither.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

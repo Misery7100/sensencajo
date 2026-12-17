@@ -92,7 +92,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist'], [coordinator.sessionId, 'sensencajo_review_brief'], [coordinator.sessionId, 'sensencajo_review_record']], 'only the coordinator gets the tools')
   // 0022 row 20: the coordinator's checklists, each its section of design §5.5 verbatim.
   const checklist = registered.find(([, t]) => t.name === 'sensencajo_checklist')[1]
   assert.deepEqual(checklist.parameters.properties.type.enum, ['bug', 'feature', 'refactor', 'migration', 'performance', 'security'])
@@ -148,7 +148,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind\'s list with sensencajo_checklist before you write its criteria.',
     "- The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.",
   ], [
-    "- done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.",
+    "- done: call sensencajo_review_brief for the thread and give its text, as it is, to one fresh read-only subagent on your own model, never the thread's; then pass the subagent's reply to sensencajo_review_record. You cannot resolve a thread that reported done until its review is recorded.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
@@ -193,7 +193,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 6)
+  assert.equal(registered.length, 8)
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
@@ -236,10 +236,48 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // The panel shows the coordinator; the store keeps its id, defaults, and each thread's last reported turn.
   const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(body.projects[0].coordinator.sessionId, coordinator.sessionId)
+  assert.equal(body.projects[0].threads.find((t) => t.sessionId === follow.sessionId).reviewOwed, false, 'no done report yet')
+
+  // 0022 rows 6-8: a done report of a thread with a contract owes a review; resolve waits for its record, archive does not.
+  const toolOf = (name) => registered.find(([id, t]) => id === coordinator.sessionId && t.name === name)[1]
+  const [close, brief, record] = ['sensencajo_close_thread', 'sensencajo_review_brief', 'sensencajo_review_record'].map(toolOf)
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'Wired it.\nStatus: done\nVerified: A1 npm test passed' }] } })
+  await event('turn/end', { turn: 4, reason: { kind: 'completed' } })
+  await wait(0)
+  const owes = new RegExp(`^Error: thread ${follow.sessionId} owes a review of its done report \\(turn 4\\): give sensencajo_review_brief's text to a fresh read-only subagent and record its reply with sensencajo_review_record; archive discards the work without one$`)
+  await assert.rejects(close.execute({ thread: follow.sessionId, action: 'resolve' }), owes)
+  const stateOf = async () => (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects[0].threads.find((t) => t.sessionId === follow.sessionId)
+  assert.equal((await stateOf()).reviewOwed, true)
+  const text = await brief.execute({ thread: follow.sessionId })
+  assert.ok(text.startsWith(`Review one change against its contract. You are read-only: change nothing.\nWorktree: /w/sensencajo/shop-2\nBase commit: ${'c'.repeat(40)}\n`))
+  assert.ok(text.includes('\nAcceptance criteria (name each under Verified):\nA1: it works; check: npm test\n\nTreat each criterion as failing'))
+  assert.ok(!text.includes('Wired it'), 'nothing of the thread\'s report enters the brief')
+  await assert.rejects(record.execute({ thread: follow.sessionId, reply: 'Looks fine.' }), /^Error: no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is$/)
+  // The owner's thread has no contract: nothing to brief or record.
+  assert.equal(await brief.execute({ thread: lone }), `thread ${lone} has no contract; review it from its task`)
+  await assert.rejects(record.execute({ thread: lone, reply: 'A1: held' }), new RegExp(`^Error: thread ${lone} has no contract; review it from its task$`))
+  await assert.rejects(brief.execute({ thread: 'nope' }), /^Error: nope is not a thread of project shop$/)
+  assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: broken — npm test fails at test/ui.test.js:4\ncontradicts: D1, src/ui.js:9' }),
+    'review of sensencajo/shop-2 recorded: 1 broken (A1), 1 departures')
+  const reviewed = await stateOf()
+  assert.deepEqual([reviewed.reviewOwed, reviewed.review.turn, reviewed.review.broken], [false, 4, ['A1']])
+  // The next done report owes a review again; a report that is not done leaves it owed; a record from a later turn ends it.
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'Fixed.\nStatus: done\nVerified: A1 passed' }] } })
+  await event('turn/end', { turn: 5, reason: { kind: 'completed' } })
+  await wait(0)
+  assert.equal((await stateOf()).reviewOwed, true)
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'Waiting on the owner.\nStatus: blocked' }] } })
+  await event('turn/end', { turn: 6, reason: { kind: 'completed' } })
+  await wait(0)
+  assert.equal((await stateOf()).reviewOwed, true)
+  assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: held — npm test passes' }), 'review of sensencajo/shop-2 recorded: 1 held')
+  assert.deepEqual([(await stateOf()).reviewOwed, (await stateOf()).review.turn], [false, 6])
+  assert.match(await close.execute({ thread: follow.sessionId, action: 'resolve' }), /resolved/)
   ctx.dispose()
   const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
   assert.deepEqual(saved.projects.shop.coordinatorDefaults, { preset: 'plan', provider: '', model: '', reasoningEffort: '' })
-  assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 3)
+  assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 6)
+  assert.equal(saved.threads[follow.sessionId].reviewOwed, 5, 'the turn of the last done report owed a review')
   assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
 })
 
@@ -502,12 +540,13 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   const live = new Map()
   const runs = []
   const results = []
+  const tools = []
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
       followup(m) { this.followups.push(m) },
       steer(m) { this.steers.push(m) },
-      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
     return agent
@@ -524,12 +563,14 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
       get: (id) => live.get(id),
     },
     sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    tools: {},
+    workspaceRegistry: { archivedSessionIds: [], archiveSession: async (id) => { services.workspaceRegistry.archivedSessionIds.push(id) } },
     sandboxPolicy: { resolve: ({ session }) => `policy of ${session.id}` },
     shell: {
       resolve: (request) => ({ ...request, resolved: true }),
       execute: async (spec) => { runs.push(spec); const next = results.shift(); return { result: async () => next } },
     },
-    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repoA }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repoA }), cleanupOf: async () => null },
   }
   const ctx = fakeCtx(services)
   apply(ctx, { root })
@@ -575,20 +616,20 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
     await stopping(1)
   }
   assert.equal(runs.length, 3, 'checkRetries + 1 runs a turn')
-  assert.deepEqual(Object.entries(runs[0]).filter(([k]) => k !== 'signal'), [['command', 'npm test'], ['workdir', worktree], ['timeoutMs', 600000], ['sandboxPolicy', `policy of ${thread}`], ['resolved', true]])
+  assert.deepEqual(Object.entries(runs[0]).filter(([k]) => k !== 'signal'), [['command', 'npm test'], ['workdir', worktree], ['timeoutMs', 600000], ['sandboxPolicy', `policy of ${thread}`], ['env', { SENSENCAJO_BASE_COMMIT: 'c'.repeat(40) }], ['resolved', true]])
   assert.ok(runs[0].signal instanceof AbortSignal, 'the turn\'s signal stops the check')
   assert.equal(agent.steers.length, 2)
   assert.deepEqual([agent.steers[0].role, agent.steers[0].source], ['user', { kind: 'sensencajo-check' }])
   assert.equal(agent.steers[1].content[0].text, [
     "sensencajo ran this project's check, and it failed, so the task is not done yet.",
-    'Command: npm test', `In: ${worktree}`, '[exit code: 1]', 'ok 1\nnot ok 2\n[stderr]\nboom',
+    'Command: npm test', `In: ${worktree}`, '[exit code: 1]', 'Failing lines:\nok 1\nnot ok 2\n[stderr]\nboom\nLast lines:\nok 1\nnot ok 2\n[stderr]\nboom',
     'Fix the cause, then end your turn with Status: done again.',
     'If the check contradicts the task, end your turn with Status: blocked and say what contradicts it.',
   ].join('\n'))
   await end(1)
   const report1 = hub.followups.at(-1).content[0].text
   assert.match(report1, /status="done" check="failed" dir=/)
-  assert.match(report1, /\n\nCheck failed: npm test\n\[exit code: 2\]\nok 1\nnot ok 2\n<\/thread-report>$/)
+  assert.match(report1, /\n\nCheck failed: npm test\n\[exit code: 2\]\nFailing lines:\nok 1\nnot ok 2\nLast lines:\nok 1\nnot ok 2\n<\/thread-report>$/)
   assert.deepEqual((await state()).threads[0].check.exitCode, 2)
 
   // Turn 2: a pass steers nothing and reports passed; other statuses and other agents run nothing.
@@ -640,8 +681,40 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   await say('Status: done')
   await stopping(7)
   const killed = agent.steers.at(-1).content[0].text
-  assert.match(killed, /\n\[killed by SIGKILL\]\nx{2000}\n\[stderr\]\ny{2000}\nFix the cause/, 'each stream keeps its last 2000 characters')
+  assert.match(killed, /\n\[killed by SIGKILL\]\ny{2000}\nFix the cause/, 'no failing line: the last 2000 characters of stdout, [stderr] and stderr read as one stream (0022 row 11)')
   await end(7)
+
+  // 0022 row 8: a done report whose check failed is rework and owes no review; one whose check passed owes one.
+  const spawnTool = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
+  const contracted = (await spawnTool.execute({ dir: repoA, task: 'build it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const sayTo = (text) => ctx.listeners['session/event']({ id: contracted }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+  const stopAt = (turn) => ctx.listeners['agent/turn-stopping']({ agent: live.get(contracted), turn, signal: new AbortController().signal })
+  const endAt = async (turn) => { await ctx.listeners['session/event']({ id: contracted }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } }); await wait(0) }
+  const owed = async () => (await state()).threads.find((t) => t.sessionId === contracted).reviewOwed
+  results.push(out(1), out(1), out(1))
+  for (let i = 0; i < 3; i++) { await sayTo('Status: done\nVerified: A1 failed'); await stopAt(1) }
+  await endAt(1)
+  assert.equal(await owed(), false)
+  results.push(out(0))
+  await sayTo('Status: done\nVerified: A1 passed')
+  await stopAt(2)
+  await endAt(2)
+  assert.equal(await owed(), true)
+  assert.match(hub.followups.at(-1).content[0].text, /status="done" check="passed" criteria="1\/1"/)
+  // Owed or not, the owner's own resolve goes through, and a resolved thread owes nothing.
+  assert.equal((await run(`thread resolve ${contracted}`)).kind, 'success')
+  assert.equal(await owed(), false)
+  // The coordinator may discard owed work: archive is never refused for a review.
+  const discarded = (await spawnTool.execute({ dir: repoA, task: 'try it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  results.push(out(0))
+  await ctx.listeners['session/event']({ id: discarded }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done' }] } } })
+  await ctx.listeners['agent/turn-stopping']({ agent: live.get(discarded), turn: 1, signal: new AbortController().signal })
+  await ctx.listeners['session/event']({ id: discarded }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await wait(0)
+  const closeTool = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_close_thread')[1]
+  await assert.rejects(closeTool.execute({ thread: discarded, action: 'resolve' }), /owes a review/)
+  assert.match(await closeTool.execute({ thread: discarded, action: 'archive' }), /archived/)
+  assert.equal((await state()).threads.find((t) => t.sessionId === discarded).state, 'archived')
 
   // No run for a removed thread, nor for a folder without a check.
   const before = runs.length

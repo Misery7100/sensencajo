@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -47,6 +47,8 @@ const MEMORY_REWRITE_TOOL = 'sensencajo_memory_rewrite'
 const MESSAGE_TOOL = 'sensencajo_message_thread'
 const CLOSE_TOOL = 'sensencajo_close_thread'
 const CHECKLIST_TOOL = 'sensencajo_checklist'
+const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
+const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -85,7 +87,7 @@ A thread's task
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
-- done: review the change with one fresh read-only subagent on your own model, never the thread's. Give it the spec's path, the task's criteria and decisions, the worktree path and the base commit, and nothing of the thread's report. Ask it to treat each criterion as failing until evidence shows otherwise and to answer one line per criterion: held, broken or unproven. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count. Finding nothing is a valid answer; it skips style.
+- done: call ${REVIEW_BRIEF_TOOL} for the thread and give its text, as it is, to one fresh read-only subagent on your own model, never the thread's; then pass the subagent's reply to ${REVIEW_RECORD_TOOL}. You cannot resolve a thread that reported done until its review is recorded.
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.
 - Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
@@ -1109,6 +1111,59 @@ export function apply(ctx, config) {
     }
   }
 
+  /** A thread of `project` by its session id, as the close and message tools take it. */
+  function projectThread(project, id) {
+    const thread = typeof id === 'string' ? store.data.threads[id] : undefined
+    if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
+    return thread
+  }
+
+  const threadParameter = { type: 'string', description: 'The thread\'s session id, as its <thread-report session="…"> gives it.' }
+
+  /** The brief a fresh reviewer gets, printed from the stored contract, never the thread's account (0022 row 6). */
+  function reviewBriefTool(project) {
+    return {
+      name: REVIEW_BRIEF_TOOL,
+      description: `The brief for reviewing a thread of project ${project.name} that reported done: give it, as it is, to one fresh read-only subagent.`,
+      parameters: { type: 'object', properties: { thread: threadParameter }, required: ['thread'], additionalProperties: false },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        const thread = projectThread(project, args?.thread)
+        return thread.contract === undefined ? `thread ${args.thread} has no contract; review it from its task` : reviewBrief(thread)
+      },
+    }
+  }
+
+  /** The reviewer's reply, counted per criterion and kept on the thread; it ends the review owed (0022 rows 7-8). */
+  function reviewRecordTool(project) {
+    return {
+      name: REVIEW_RECORD_TOOL,
+      description: `Record the reply of the subagent that reviewed a thread of project ${project.name}, as it is.`,
+      parameters: {
+        type: 'object',
+        properties: { thread: threadParameter, reply: { type: 'string', description: "The reviewer's reply, as it is." } },
+        required: ['thread', 'reply'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        const thread = projectThread(project, args?.thread)
+        if (thread.contract === undefined) throw new Error(`thread ${args.thread} has no contract; review it from its task`)
+        const review = parseReview(typeof args.reply === 'string' ? args.reply : '', thread.contract.criteria)
+        if (review === undefined) throw new Error("no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is")
+        thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review }
+        store.save()
+        const parts = [
+          review.held.length && `${review.held.length} held`,
+          review.broken.length && `${review.broken.length} broken (${review.broken.join(', ')})`,
+          review.unproven.length && `${review.unproven.length} unproven`,
+          review.departures && `${review.departures} departures`,
+        ].filter(Boolean)
+        return `review of ${thread.branch} recorded: ${parts.join(', ')}${review.missing.length ? `; not named: ${review.missing.join(', ')}` : ''}`
+      },
+    }
+  }
+
   /** One kind of task's checklist, for the coordinator before it writes criteria (0022 row 20). */
   function checklistTool() {
     return {
@@ -1237,6 +1292,10 @@ export function apply(ctx, config) {
         const id = args.thread
         const thread = typeof id === 'string' ? store.data.threads[id] : undefined
         if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
+        // Accepting work waits for its review; discarding it does not, nor do the owner's own close actions (0022 row 8).
+        if (args.action === 'resolve' && reviewOwed(thread)) {
+          throw new Error(`thread ${id} owes a review of its done report (turn ${thread.reviewOwed}): give ${REVIEW_BRIEF_TOOL}'s text to a fresh read-only subagent and record its reply with ${REVIEW_RECORD_TOOL}; archive discards the work without one`)
+        }
         // The coordinator never stops a thread's activity (0017 row 5).
         return args.action === 'resolve' ? resolveThread(id) : archiveThread(id, false, 'wait for its report, or ask the owner to stop it')
       },
@@ -1302,6 +1361,8 @@ export function apply(ctx, config) {
         const message = agent.ctx.tools.register(messageTool(project))
         const close = agent.ctx.tools.register(closeTool(project))
         const checklist = agent.ctx.tools.register(checklistTool())
+        const brief = agent.ctx.tools.register(reviewBriefTool(project))
+        const record = agent.ctx.tools.register(reviewRecordTool(project))
         const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })
         let live = true
         loadRoster().then((fresh) => {
@@ -1317,6 +1378,8 @@ export function apply(ctx, config) {
           message()
           close()
           checklist()
+          brief()
+          record()
           prompt()
         }
       }, 'sensencajo: coordinator tools'))
@@ -1452,7 +1515,9 @@ export function apply(ctx, config) {
     let result
     try {
       const sandboxPolicy = ctx.get('sandboxPolicy')?.resolve({ session: agent.session })
-      const run = await shell.execute(shell.resolve({ command, workdir: thread.worktree, timeoutMs: cfg.checkTimeoutMs, signal, sandboxPolicy }))
+      // The base commit is sensencajo's own value, never model text (0022 row 23, 0016 row 1).
+      const env = thread.baseCommit === undefined ? undefined : { SENSENCAJO_BASE_COMMIT: thread.baseCommit }
+      const run = await shell.execute(shell.resolve({ command, workdir: thread.worktree, timeoutMs: cfg.checkTimeoutMs, signal, sandboxPolicy, env }))
       result = await run.result()
     } catch (error) {
       if (signal?.aborted) return undefined
@@ -1460,9 +1525,8 @@ export function apply(ctx, config) {
     }
     if (result.aborted || signal?.aborted) return undefined
     const exit = result.timedOut ? `[timed out after ${result.timeoutMs} ms]` : result.signal ? `[killed by ${result.signal}]` : `[exit code: ${result.exitCode}]`
-    // The last 2000 characters of each stream (0016 row 5): a long stderr never hides stdout's end.
-    const stderr = (result.stderr?.text ?? '').slice(-2000)
-    const output = `${(result.stdout?.text ?? '').slice(-2000)}${stderr === '' ? '' : `\n[stderr]\n${stderr}`}`
+    // Its failing lines and last lines, at most 2000 characters (0022 row 11).
+    const output = failurePacket(result.stdout?.text ?? '', result.stderr?.text ?? '')
     return { status: result.exitCode === 0 && !result.timedOut ? 'passed' : 'failed', command, exitCode: result.exitCode, exit, output }
   }
 
@@ -1500,6 +1564,8 @@ export function apply(ctx, config) {
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
+    // A done report with a contract and no failed check is owed a review until one is recorded (0022 row 8).
+    if (thread.contract !== undefined && reportStatus(summary) === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
     // Kept for an escalation's handoff (0020 row 9).
     thread.lastReport = text
     // What this report counted is spent: the next counts from where each of the thread's logs stands now.
@@ -1814,6 +1880,11 @@ export function apply(ctx, config) {
   ctx.inject(['sessionController', 'workspaceRegistry'], () => resendReports().catch((error) =>
     ctx.logger?.warn?.(`sensencajo: pending reports not re-sent: ${error?.message ?? error}`)))
 
+  /** Whether a thread owes a review of a done report: none recorded for that turn or a later one (0022 row 8). */
+  function reviewOwed(thread) {
+    return thread.reviewOwed !== undefined && (thread.review?.turn ?? 0) < thread.reviewOwed
+  }
+
   function threadOf(sessionId) {
     const thread = store.data.threads[sessionId]
     if (thread !== undefined) return thread
@@ -1930,6 +2001,9 @@ export function apply(ctx, config) {
       task: thread.task,
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
+      // Nothing is owed by a thread already closed.
+      reviewOwed: !archived.has(sessionId) && thread.state !== 'resolved' && reviewOwed(thread),
+      ...(thread.review === undefined ? {} : { review: thread.review }),
       ...(thread.usage === undefined ? {} : { usage: usageOf(thread.usage) }),
       // Linked by branch, as the owner reads them (0020 row 10).
       ...(thread.escalatedFrom === undefined ? {} : { escalatedFrom: store.data.threads[thread.escalatedFrom]?.branch }),

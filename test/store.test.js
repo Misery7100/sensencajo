@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { checkContract, contractText, criteriaNamed, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
 
 test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
@@ -219,4 +219,62 @@ test('contract: checked field by field, rendered criteria last, counted under Ve
   assert.match(failed, /not run\n\nNot named under Verified: A1, A10\n\nCheck failed: npm test\n/, 'the not-named line comes before the check verdict')
   assert.doesNotMatch(reportText(report, 'Status: done\nVerified: A1, A10', 2000), /Not named/)
   assert.doesNotMatch(reportText({ ...report, contract: undefined }, 'Status: done', 2000), /criteria=/, 'no contract, no count')
+})
+
+test('review: the brief from the stored contract, the reply read per criterion (0022 rows 6-7)', () => {
+  const contract = { spec: '/s/x.md', decisions: [{ id: 'D1', grade: 'LOCKED', text: 'keep the API' }], scope: ['src/**'], criteria: [{ id: 'A1', text: 'parses', check: 'npm test' }, { id: 'A2', text: 'renders', check: 'npm run e2e' }, { id: 'A3', text: 'logs', check: 'grep' }] }
+  assert.equal(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }), [
+    'Review one change against its contract. You are read-only: change nothing.',
+    'Worktree: /w/t',
+    'Base commit: b0',
+    'Read the change with: git -C /w/t diff b0, and git -C /w/t status for files not committed.',
+    'Spec: /s/x.md',
+    'Decisions:', 'D1 LOCKED: keep the API', 'Change only: src/**',
+    'Acceptance criteria (name each under Verified):', 'A1: parses; check: npm test', 'A2: renders; check: npm run e2e', 'A3: logs; check: grep',
+    '',
+    'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.',
+    "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
+    "Then one line for each departure no criterion covers: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.",
+    'Finding nothing is a valid answer. Skip style.',
+  ].join('\n'))
+  assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract: { ...contract, spec: undefined } }).includes('Spec:'), 'no spec, no Spec line')
+
+  const reply = [
+    'Findings:',
+    '- **A1:** held — npm test passes',
+    '2. A2: **Broken** — test/e2e.test.js:9 fails',
+    '`A1`: broken — a later line does not change the first',
+    'A9: broken — not a criterion of this thread',
+    '**contradicts**: D1, src/api.js:3',
+    '> omits: the docs page',
+    'adds nothing else',
+  ].join('\n')
+  assert.deepEqual(parseReview(reply, contract.criteria), { held: ['A1'], broken: ['A2'], unproven: [], missing: ['A3'], departures: 2 })
+  assert.equal(parseReview('Looks good to me.', contract.criteria), undefined)
+  // Ids are matched as the contract gives them: any character but whitespace, and exactly.
+  assert.deepEqual(parseReview('A_1: held\n**x:1**: broken\na_1: broken', [{ id: 'A_1' }, { id: 'x:1' }]), { held: ['A_1'], broken: ['x:1'], unproven: [], missing: [], departures: 0 })
+})
+
+test('failure packet: failing lines with their context, then the last lines, in 2000 characters (0022 row 11)', () => {
+  const tap = 'TAP version 13\nok 1 - adds\nnot ok 2 - parses\n  ---\n  expected: 3\n  actual: 4\n  ...\nok 3 - logs\n# pass 2\n# fail 1\n'
+  assert.equal(failurePacket(tap, ''), [
+    'Failing lines:', 'ok 1 - adds', 'not ok 2 - parses', '  ---', '  expected: 3', '  actual: 4', '  ...', 'ok 3 - logs', '# pass 2', '# fail 1',
+    'Last lines:', 'TAP version 13', 'ok 1 - adds', 'not ok 2 - parses', '  ---', '  expected: 3', '  actual: 4', '  ...', 'ok 3 - logs', '# pass 2', '# fail 1',
+  ].join('\n'))
+  const pytest = `${'collected 200 items\n'}${'.'.repeat(80)}\n${Array.from({ length: 40 }, (_, i) => `tests/test_mod.py::test_${i} PASSED`).join('\n')}\nFAILED tests/test_mod.py::test_parse - AssertionError: assert 3 == 4\n========= 1 failed, 199 passed in 2.1s =========\n`
+  const packet = failurePacket(pytest, '')
+  assert.ok(packet.startsWith('Failing lines:\ntests/test_mod.py::test_39 PASSED\nFAILED tests/test_mod.py::test_parse - AssertionError: assert 3 == 4\n'))
+  assert.ok(!packet.includes('collected 200 items'), 'lines far from a failure are left out of the failing lines and the last lines')
+  assert.match(failurePacket('', 'FAIL src/parse.test.js\n  ● parses\n\n    Expected: 3\n    Received: 4\n'), /^Failing lines:\n\[stderr\]\nFAIL src\/parse\.test\.js\n  ● parses\n\n    Expected: 3\n    Received: 4\nLast lines:\n/, 'stderr is read after stdout as one stream')
+  // Many failures: at most 40 lines, each cut to 200 characters, and the whole within 2000, the failing lines giving way first.
+  const many = [...Array.from({ length: 60 }, (_, i) => `not ok ${i} ${'x'.repeat(300)}`), ...Array.from({ length: 15 }, (_, i) => `# summary ${i}`)].join('\n')
+  const cut = failurePacket(many, '')
+  assert.ok(cut.length <= 2000, String(cut.length))
+  const [failing, last] = cut.split('\nLast lines:\n')
+  assert.equal(last, Array.from({ length: 15 }, (_, i) => `# summary ${i}`).join('\n'), 'the last lines survive whole')
+  assert.ok(failing.startsWith('Failing lines:\nnot ok 0 '))
+  assert.ok(failing.split('\n').slice(1).every((line) => line.length <= 200) && failing.split('\n').length > 2)
+  const long = failurePacket(Array.from({ length: 20 }, (_, i) => `not ok ${i} ${'x'.repeat(300)}`).join('\n'), '')
+  assert.ok(long.startsWith('Last lines:\n') && long.length <= 2000, 'last lines too long for the bound leave no room for failing lines')
+  assert.equal(failurePacket('x'.repeat(2500), 'all good'), `${'x'.repeat(2500)}\n[stderr]\nall good`.slice(-2000), 'no failing line: the last 2000 characters')
 })

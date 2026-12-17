@@ -474,3 +474,33 @@ entries:
     0022 P1 names no model or provider: spawn routing, inheritance and catalog checks are unchanged.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 45 ℹ fail 0"
   action: decided
+- n: 55
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:51:53Z"
+  attempt: 1
+  claim: |-
+    0022 P2's review chip stays inside the client's single lazy factory: h() from the slot injection, strings in its own table, no import, JSX or bundler.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided
+- n: 56
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:58:06Z"
+  attempt: 1
+  claim: |-
+    0022 P2 adds two coordinator tools and a resolve refusal inside the existing plugin entry; DSH services only, no new process.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided
+- n: 57
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T18:58:06Z"
+  attempt: 1
+  claim: |-
+    0022 P2 keeps state in store.json alongside each thread (review, reviewOwed); no other store.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

@@ -31,6 +31,9 @@ window.__ModuleLoader__.load({
       archived: 'archived',
       checkPassed: 'Check passed',
       checkFailed: 'Check failed',
+      reviewOwed: 'review owed',
+      reviewedBroken: 'reviewed: {broken} broken',
+      reviewedAllHeld: 'reviewed: all held',
       worktreeKept: 'worktree kept',
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
@@ -203,6 +206,8 @@ window.__ModuleLoader__.load({
 .sensencajo-state[data-state="working"] { color: var(--dsw-alias-state-business-primary); }
 .sensencajo-check { color: var(--dsw-alias-label-secondary); }
 .sensencajo-check[data-passed="false"] { color: var(--dsw-alias-state-error-primary); }
+.sensencajo-review { color: var(--dsw-alias-label-secondary); }
+.sensencajo-review[data-attention="true"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
 .sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-business-primary); animation: sensencajo-pulse 1.6s ease-in-out infinite; }
 .sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
@@ -1114,6 +1119,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', { className: 'sensencajo-state', 'data-state': thread.state }, t(thread.state)),
             ...(thread.check === undefined ? [] : [h('span', { key: 'check', className: 'sensencajo-check', 'data-passed': String(thread.check.passed) },
               t(thread.check.passed ? 'checkPassed' : 'checkFailed'))]),
+            // A review owed, or the last one's broken count (0022 row 9).
+            ...(thread.reviewOwed ? [h('span', { key: 'review', className: 'sensencajo-review', 'data-attention': 'true' }, t('reviewOwed'))]
+              : thread.review === undefined ? []
+              : [h('span', { key: 'review', className: 'sensencajo-review', 'data-attention': String(thread.review.broken.length > 0) },
+                thread.review.broken.length === 0 ? t('reviewedAllHeld') : fill(t('reviewedBroken'), { broken: thread.review.broken.length }))]),
             meta.filter(Boolean).map((m) => (typeof m === 'string' ? h('span', { key: m }, m) : m)))),
         h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }),
         onArchive !== undefined && thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t }))

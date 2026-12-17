@@ -449,6 +449,79 @@ export function reportText(report, summary, max) {
   return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${unnamed}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
 }
 
+/**
+ * The review brief for a thread with a contract (0022 row 6): where the change is, the contract as the thread got it,
+ * and how to answer. Nothing of the thread's reports enters it.
+ * @param {{ worktree: string, baseCommit: string, contract: { spec?: string, decisions?: readonly object[], scope?: readonly string[], criteria: readonly object[] } }} thread
+ */
+export function reviewBrief(thread) {
+  const { worktree, baseCommit, contract } = thread
+  return [
+    'Review one change against its contract. You are read-only: change nothing.',
+    `Worktree: ${worktree}`,
+    `Base commit: ${baseCommit}`,
+    `Read the change with: git -C ${worktree} diff ${baseCommit}, and git -C ${worktree} status for files not committed.`,
+    ...(contract.spec ? [`Spec: ${contract.spec}`] : []),
+    contractText({ ...contract, spec: undefined }),
+    '',
+    'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.',
+    "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
+    "Then one line for each departure no criterion covers: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.",
+    'Finding nothing is a valid answer. Skip style.',
+  ].join('\n')
+}
+
+// A line's first word with the Markdown a reviewer may put around it: indent, quote, bullet or number, emphasis, code.
+const LEAD = String.raw`^[\s>]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?[*_\x60]*`
+const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|settles)[*_\x60]*[ \t]*:`, 'i')
+
+/**
+ * A reviewer's reply read line by line (0022 row 7): each criterion's verdict from the first line that names it, the
+ * criteria no line names, and how many lines report a departure. Undefined when no line names a criterion.
+ * @param {string} reply
+ * @param {readonly { id: string }[]} criteria
+ */
+export function parseReview(reply, criteria) {
+  const ids = new Set(criteria.map((c) => c.id))
+  // Built from the contract's own ids, which may hold any character but whitespace (0022 row 1).
+  const alternatives = [...ids].map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  const VERDICT_LINE = new RegExp(String.raw`${LEAD}(${alternatives})[*_\x60]*[ \t]*:[\s*_\x60]*(held|broken|unproven)\b`, 'i')
+  const verdicts = new Map()
+  let departures = 0
+  for (const line of String(reply).split('\n')) {
+    const verdict = VERDICT_LINE.exec(line)
+    if (verdict !== null && ids.has(verdict[1]) && !verdicts.has(verdict[1])) verdicts.set(verdict[1], verdict[2].toLowerCase())
+    else if (DEPARTURE_LINE.test(line)) departures += 1
+  }
+  if (verdicts.size === 0) return undefined
+  const named = (kind) => [...ids].filter((id) => verdicts.get(id) === kind)
+  return { held: named('held'), broken: named('broken'), unproven: named('unproven'), missing: [...ids].filter((id) => !verdicts.has(id)), departures }
+}
+
+// A line that reports a failure in common test runners' output (0022 row 11).
+const FAILING_LINE = /\b(not ok|fail(ed|ure|s)?|error|assert\w*|expected|actual|received)\b|[✗✖×]/i
+
+/**
+ * A failed check's output in at most 2000 characters (0022 row 11): its failing lines, each with the line before and
+ * the two after, then its last 15 lines; the failing lines give way first. Stdout, a '[stderr]' line and stderr are
+ * read as one stream; with no failing line it is that stream's last 2000 characters.
+ * @param {string} stdout
+ * @param {string} stderr
+ */
+export function failurePacket(stdout, stderr) {
+  const text = `${stdout}${stderr === '' ? '' : `\n[stderr]\n${stderr}`}`
+  const lines = text.replace(/\n+$/, '').split('\n')
+  const picked = new Set()
+  lines.forEach((line, i) => {
+    if (FAILING_LINE.test(line)) for (let j = i - 1; j <= i + 2; j++) if (j >= 0 && j < lines.length) picked.add(j)
+  })
+  if (picked.size === 0) return text.slice(-2000)
+  const failing = [...picked].sort((a, b) => a - b).slice(0, 40).map((i) => lines[i].slice(0, 200))
+  const last = `Last lines:\n${lines.slice(-15).join('\n').slice(-1988)}`
+  while (failing.length > 0 && `Failing lines:\n${failing.join('\n')}\n${last}`.length > 2000) failing.pop()
+  return failing.length === 0 ? last : `Failing lines:\n${failing.join('\n')}\n${last}`
+}
+
 // The report's Verified line, with the Markdown STATUS_LINE tolerates.
 const VERIFIED_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Verified[*_]{0,2}:/gim
 

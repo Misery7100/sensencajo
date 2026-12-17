@@ -1,1 +1,79 @@
 # sensencajo
+
+## Checks
+
+A project can set one check command per folder, in the project's Settings. When a
+thread ends a turn with `Status: done`, sensencajo runs that folder's command in the
+thread's worktree, through DSH's shell and under the thread's sandbox. A failed check
+goes back into the same turn, up to `checkRetries` times. Each time, the thread gets
+the check's failing lines and last lines, at most 2000 characters. The last result
+goes into the thread's report to the coordinator, which counts a done report only
+when its check passed or no check ran. Only the command you set ever runs; no model
+can set or change one.
+
+### What the command gets
+
+- Its working directory is the thread's worktree.
+- `SENSENCAJO_BASE_COMMIT` holds the commit the worktree was made from. Compare
+  against it, not against `main`, which moves on while the thread works.
+- A new worktree has no installed dependencies: no `node_modules`, no `.venv`.
+  Install them first, or call tools installed outside the worktree (`npx -y`, `uvx`,
+  global installs):
+
+  ```
+  npm ci --prefer-offline --no-audit --fund=false && npm test
+  uv sync --frozen -q && uv run pytest -q
+  ```
+
+### Guard the files threads must not change
+
+Make the check fail when a thread changed the tests or the check's own configuration:
+
+```
+git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- tests/acceptance .dependency-cruiser.cjs .dependency-cruiser-known-violations.json && npm test
+```
+
+Keep the files you guard out of files threads edit for their work. For example, keep
+import-linter's contracts in `.importlinter`, not in `pyproject.toml`.
+
+### Fitness checks
+
+Each of these fails only on new violations once given a baseline, so a thread never
+fails on debt it did not create.
+
+- **Dependency cycles and layering, JS/TS:** run
+  `npx depcruise src --config .dependency-cruiser.cjs --baseline` once and commit the
+  baseline file it writes. Then check with
+  `npx depcruise src --config .dependency-cruiser.cjs --ignore-known`.
+- **Layers, boundaries and cycles, Python:** `lint-imports`, with layers, forbidden,
+  protected and `acyclic_siblings` contracts, and `ignored_imports` for today's
+  exceptions.
+- **Coverage of changed lines:** after a test run that writes `coverage.xml`, run
+  `diff-cover coverage.xml --compare-branch="$SENSENCAJO_BASE_COMMIT" --fail-under=80`.
+- **Duplication, optional:** `jscpd src --threshold <today's percentage>`.
+
+Not suggested:
+- madge has no baseline mode, so it fails from day one in a repository with cycles.
+- pydeps always exits 0.
+- ESLint's `import-x/no-cycle` missed cycles that the tools above found.
+
+For example, a JS/TS project:
+
+```
+npm ci --prefer-offline --no-audit --fund=false && git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- .dependency-cruiser.cjs .dependency-cruiser-known-violations.json && npx depcruise src --config .dependency-cruiser.cjs --ignore-known && npx vitest run
+```
+
+And a Python project with uv:
+
+```
+uv sync --frozen -q && git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- .importlinter && uv run lint-imports && uv run pytest -q --cov=src --cov-report=xml && uvx diff-cover coverage.xml --compare-branch="$SENSENCAJO_BASE_COMMIT" --fail-under=80
+```
+
+### telltale
+
+A project that gates on telltale should name it by absolute path. DSH's `PATH` has
+telltale only while telltale's DSH plugin is loaded:
+
+```
+~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale check --base "$SENSENCAJO_BASE_COMMIT"
+```
