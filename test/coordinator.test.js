@@ -127,7 +127,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
   assert.doesNotMatch(sections[0][1].text(), /stop and ask rather than guess/)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
-  for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
+  for (const rule of [/spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
     // 0019 row 9: right after the close rule.
     /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
@@ -206,12 +206,64 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   // 0002 row 1 and 0023 row 1: threads, and only threads, lose session_send_message and tersio's rtk_run.
   assert.deepEqual(denied, [[lone, ['session_send_message', 'rtk_run']], [follow.sessionId, ['session_send_message', 'rtk_run']]], 'threads, and only threads, lose session_send_message and rtk_run')
-  // A thread's subagents, at any depth, lose it too; the coordinator's keep it (0002 row 1).
-  const subagent = (id, parentSession) => Object.assign(newAgent(id), { session: { id, header: { origin: 'subagent', parentSession } } })
-  for (const agent of [subagent('sub-1', follow.sessionId), subagent('sub-2', 'sub-1'), subagent('sub-c', coordinator.sessionId)]) {
+  // A thread's subagents, at any depth, lose it too (0002 row 12, 0023 row 1).
+  const appended = []
+  const subagent = (id, parentSession) => Object.assign(newAgent(id), {
+    session: { id, header: { origin: 'subagent', parentSession }, append: (type, data) => appended.push([id, type, data]) },
+  })
+  for (const agent of [subagent('sub-1', follow.sessionId), subagent('sub-2', 'sub-1')]) {
     await ctx.listeners['agent/created']({ agent, source: 'subagent' })
   }
   assert.deepEqual(denied.slice(2), [['sub-1', ['session_send_message', 'rtk_run']], ['sub-2', ['session_send_message', 'rtk_run']]])
+  // 0024 rows 1-3: a coordinator's subagents, at any depth, are read-only: the deny, and one sandbox/mode event unless
+  // their override already reads read-only; without a sandbox policy, a warning and the deny alone.
+  const readOnlyDeny = [
+    'write', 'edit', 'apply_patch', 'str_replace_editor',
+    'session_send_message', 'send_message', 'interrupt_agent', 'project_thread_start', 'project_thread_message', 'project_memory_write', 'im_send', 'im_reply', 'im_send_file',
+    'subagent', 'subagent_fork', 'workflow', 'ralph',
+    'plugin_manager', 'plugin_market', 'schedule_create', 'schedule_edit', 'job_kill', 'enter_worktree', 'exit_worktree', 'change_host',
+    'rtk_run', 'codegraph_sync',
+  ]
+  // The fake policy reads a session's override back from its sandbox/mode events, as DSH's does.
+  const overrides = new Map([['sub-c2', 'read-only']])
+  const get = ctx.get
+  ctx.get = (name) => name === 'sandboxPolicy'
+    ? { overrideOf: (session) => appended.findLast(([id, type]) => id === session.id && type === 'sandbox/mode')?.[2].mode ?? overrides.get(session.id) }
+    : get(name)
+  for (const agent of [subagent('sub-c', coordinator.sessionId), subagent('sub-c2', coordinator.sessionId), subagent('sub-c3', 'sub-c')]) {
+    await ctx.listeners['agent/created']({ agent, source: 'subagent' })
+  }
+  // A resumed subagent, disposed and created again, gets no second event: its override already reads read-only.
+  await ctx.listeners['agent/disposed']({ agent: { id: 'sub-c' } })
+  await ctx.listeners['agent/created']({ agent: live.get('sub-c'), source: 'subagent' })
+  assert.deepEqual(appended, [['sub-c', 'sandbox/mode', { mode: 'read-only' }], ['sub-c3', 'sandbox/mode', { mode: 'read-only' }]])
+  assert.deepEqual(denied.slice(4).map(([id]) => id), ['sub-c', 'sub-c2', 'sub-c3', 'sub-c'])
+  denied.pop()
+  // A session it cannot append to, with a sandbox policy (0024 p1#2), or no sandbox policy at all: a warning and the deny alone.
+  const warned = []
+  ctx.logger.warn = (text) => warned.push(text)
+  const bare = Object.assign(newAgent('sub-c4'), { session: { id: 'sub-c4', header: { origin: 'subagent', parentSession: coordinator.sessionId } } })
+  await ctx.listeners['agent/created']({ agent: bare, source: 'subagent' })
+  // A sandbox that fails to set still leaves the deny in place (0024 p1#3).
+  const failing = subagent('sub-c6', coordinator.sessionId)
+  failing.session.append = () => { throw new Error('session is read-only') }
+  await ctx.listeners['agent/created']({ agent: failing, source: 'subagent' })
+  ctx.get = get
+  await ctx.listeners['agent/created']({ agent: subagent('sub-c5', coordinator.sessionId), source: 'subagent' })
+  assert.deepEqual(warned, [['sub-c4', 'its session takes no events'], ['sub-c6', 'session is read-only'], ['sub-c5', 'DSH has no sandbox policy']]
+    .map(([id, reason]) => `sensencajo: subagent ${id} of a coordinator has no read-only sandbox: ${reason}`))
+  assert.equal(appended.length, 2)
+  assert.deepEqual(denied.slice(4), ['sub-c', 'sub-c2', 'sub-c3', 'sub-c4', 'sub-c6', 'sub-c5'].map((id) => [id, readOnlyDeny]))
+  // The coordinator itself, and an agent no chain links to a thread or a coordinator, are denied nothing.
+  await ctx.listeners['agent/created']({ agent: subagent('stray', 'user'), source: 'subagent' })
+  assert.equal(denied.length, 10)
+  // After a reload, every live agent DSH lists is equipped again: a coordinator's subagent gets the deny (0024 p1#4).
+  await wait(300)
+  const reloaded = fakeCtx({ tools: {}, agents: { list: () => [subagent('sub-r', coordinator.sessionId)], get: (id) => live.get(id) } })
+  apply(reloaded, { root, wakeSummaryChars: 50 })
+  assert.deepEqual(denied.at(-1), ['sub-r', readOnlyDeny])
+  reloaded.dispose()
+  assert.equal(denied.some(([id]) => id === coordinator.sessionId), false)
   assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
   assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
 

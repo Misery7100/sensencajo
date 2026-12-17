@@ -50,6 +50,15 @@ const CHECKLIST_TOOL = 'sensencajo_checklist'
 // A thread never messages another session (0002 rows 1 and 12), and never runs a shell outside its worktree: tersio's
 // rtk_run runs every command in the home folder (0023 row 1).
 const THREAD_DENIED_TOOLS = Object.freeze(['session_send_message', 'rtk_run'])
+// A coordinator's subagent reads and reports (0024 row 2): no file writes, no other sessions, no delegation, no host
+// changes, and no shell outside DSH's sandbox.
+const SUBAGENT_DENIED_TOOLS = Object.freeze([
+  'write', 'edit', 'apply_patch', 'str_replace_editor',
+  'session_send_message', 'send_message', 'interrupt_agent', 'project_thread_start', 'project_thread_message', 'project_memory_write', 'im_send', 'im_reply', 'im_send_file',
+  'subagent', 'subagent_fork', 'workflow', 'ralph',
+  'plugin_manager', 'plugin_market', 'schedule_create', 'schedule_edit', 'job_kill', 'enter_worktree', 'exit_worktree', 'change_host',
+  'rtk_run', 'codegraph_sync',
+])
 const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
@@ -70,7 +79,7 @@ function coordinatorProtocol(project, cfg) {
 
 Who does what
 - Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
-- Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself.
+- Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate.
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
 Before writers start
@@ -1399,7 +1408,7 @@ export function apply(ctx, config) {
     for (const dispose of toolDisposers.values()) dispose()
     toolDisposers.clear()
   }, 'sensencajo: coordinator tools')
-  /** Coordinators get the spawn tool; threads lose session_send_message and rtk_run, so no thread reaches another session or works outside its worktree. */
+  /** Coordinators get the spawn tool; threads lose session_send_message and rtk_run, so no thread reaches another session or works outside its worktree; a coordinator's subagents are read-only. */
   function equip(agent) {
     if (toolDisposers.has(agent.id) || ctx.get('tools') === undefined) return
     const project = coordinatedProject(agent.id)
@@ -1447,18 +1456,40 @@ export function apply(ctx, config) {
           prompt()
         }
       }, 'sensencajo: thread isolation'))
-    } else if (threadRootOf(agent) !== undefined) {
-      // A thread's subagent is made in DSH's subagent context, outside the thread's scope: it gets the same deny (0002 row 12, 0023 row 1).
-      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: [...THREAD_DENIED_TOOLS] }), 'sensencajo: thread isolation'))
+    } else {
+      // A subagent is made in DSH's subagent context, outside its parent's scope, so it is restricted on its own.
+      const root = subagentRootOf(agent)
+      if (root?.kind === 'thread') {
+        // The thread's deny (0002 row 12, 0023 row 1).
+        toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: [...THREAD_DENIED_TOOLS] }), 'sensencajo: thread isolation'))
+      } else if (root?.kind === 'coordinator') {
+        // The deny first: a sandbox that cannot be set only warns (0024 p1#3).
+        toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: [...SUBAGENT_DENIED_TOOLS] }), 'sensencajo: read-only subagent'))
+        readOnlySandbox(agent)
+      }
     }
   }
-  /** The recorded thread a subagent chain started from, walking parentSession while the origin is subagent. */
-  function threadRootOf(agent) {
+  /** Puts a coordinator's subagent in DSH's read-only sandbox, once: the event stays in its own log (0024 row 3). */
+  function readOnlySandbox(agent) {
+    const policy = ctx.get('sandboxPolicy')
+    let reason
+    try {
+      if (policy === undefined) reason = 'DSH has no sandbox policy'
+      else if (typeof agent.session?.append !== 'function') reason = 'its session takes no events'
+      else if (policy.overrideOf?.(agent.session) !== 'read-only') agent.session.append('sandbox/mode', { mode: 'read-only' })
+    } catch (error) {
+      reason = error?.message ?? String(error)
+    }
+    if (reason !== undefined) ctx.logger?.warn?.(`sensencajo: subagent ${agent.id} of a coordinator has no read-only sandbox: ${reason}`)
+  }
+  /** The first recorded thread or project coordinator a subagent chain started from, walking parentSession while the origin is subagent. */
+  function subagentRootOf(agent) {
     const seen = new Set([agent.id])
     let header = agent.session?.header
     while (header?.origin === 'subagent' && header.parentSession !== undefined && !seen.has(header.parentSession)) {
       const id = header.parentSession
-      if (store.data.threads[id] !== undefined) return id
+      if (store.data.threads[id] !== undefined) return { kind: 'thread', id }
+      if (coordinatedProject(id) !== undefined) return { kind: 'coordinator', id }
       seen.add(id)
       header = ctx.agents.get?.(id)?.session?.header
     }
@@ -1491,7 +1522,11 @@ export function apply(ctx, config) {
     const live = sessionId === undefined ? undefined : ctx.agents.get?.(sessionId)
     if (live !== undefined) equip(live)
   }
-  for (const agent of ctx.agents?.list?.() ?? []) equipRead(agent)
+  // Every live agent, so subagents that outlive a reload are restricted again (0024 p1#4).
+  for (const agent of ctx.agents?.list?.() ?? []) {
+    equip(agent)
+    equipRead(agent)
+  }
 
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()

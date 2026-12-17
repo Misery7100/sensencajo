@@ -573,3 +573,33 @@ entries:
   claim: "0023 stores nothing new."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 65
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:10:26Z"
+  attempt: 1
+  claim: |-
+    0024 adds a deny and one sandbox/mode event, DSH's own event type, appended to a coordinator subagent's own log; no sensencajo event type, no process.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 66
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:10:26Z"
+  attempt: 1
+  claim: |-
+    0024 stores nothing new in store.json; the sandbox mode lives in the subagent's own session log.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 67
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:15:25Z"
+  attempt: 1
+  claim: |-
+    0024's review fixes add no event type: the startup sweep equips every listed agent, and a failed sandbox only warns.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

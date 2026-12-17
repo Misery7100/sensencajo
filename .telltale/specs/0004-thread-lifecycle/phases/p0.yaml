@@ -204,3 +204,13 @@ entries:
     0023 creates and changes no worktree; it keeps threads' shell work inside theirs.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 27
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:10:26Z"
+  attempt: 1
+  claim: |-
+    0024 creates and changes no worktree; a coordinator's subagents lose enter_worktree and exit_worktree.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

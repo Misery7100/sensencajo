@@ -495,3 +495,22 @@ entries:
   - |-
     keep only session_send_message denied: threads write into the home folder through rtk_run
   lean: deny both
+- n: 55
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:10:26Z"
+  attempt: 1
+  claim: |-
+    0024 keeps the hub: a coordinator's subagents are now also denied session_send_message, send_message and project_thread_message, so no subagent steers a thread around the coordinator (test asserts the exact deny for depth 1 and 2).
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 56
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T21:10:26Z"
+  attempt: 1
+  claim: "0024 adds no wake and no route."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

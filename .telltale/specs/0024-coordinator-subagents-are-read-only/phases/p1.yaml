@@ -1,0 +1,67 @@
+# telltale: the log of phase 1 of spec 0024: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 24
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T21:08:48Z"
+  plan: |-
+    Files:
+    - index.js: SUBAGENT_DENIED_TOOLS beside THREAD_DENIED_TOOLS (row 2); threadRootOf becomes subagentRootOf returning { kind, id } (row 1); equip's third case restricts a coordinator's subagent and calls readOnly(agent), which appends sandbox/mode read-only unless overrideOf already reads read-only, or warns (row 3); the coordinator protocol's subagent line gains row 4's sentence.
+    - test/coordinator.test.js: the restrict test gains a coordinator's subagent and its subagent, the sandbox append once, the no-sandbox warning, and the protocol sentence.
+    LOCKED rows touched: 0002 row 1 (hub-and-spoke: the deny keeps session_send_message from subagents of the coordinator too) and 0001 row 2 (no new event type: sandbox/mode is DSH's own); close-outs owed.
+    Unsettled: a session without an append function is treated like a missing sandbox policy (warn, deny only) — logged when built.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T21:09:04Z"
+  attempt: 1
+  claim: |-
+    Row 3 covers a missing sandboxPolicy service but not a subagent session without an append function, which a plugin cannot then put in the read-only sandbox.
+  evidence: index.js:1403
+  action: departed
+  proposal: |-
+    ASSUMED: a coordinator's subagent whose session has no append function is treated as with no sandboxPolicy service: nothing is appended, the same warning is logged, and the deny still applies.
+  options:
+  - "throw from agent/created: the subagent would keep every tool"
+  lean: warn and deny
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T21:14:40Z"
+  attempt: 1
+  claim: |-
+    Row 3 does not say what happens when the sandbox cannot be set; built first, an error from overrideOf or append left equip before the deny, so the subagent kept every tool, and a session without append warned 'DSH has no sandbox policy' though a policy existed.
+  evidence: index.js:1466-1477
+  action: departed
+  proposal: |-
+    ASSUMED: a coordinator's subagent is denied SUBAGENT_DENIED_TOOLS before its sandbox is set; a sandbox that cannot be set (no sandboxPolicy service, a session without append, or an error) only warns 'sensencajo: subagent <id> of a coordinator has no read-only sandbox: <reason>', the reason 'DSH has no sandbox policy', 'its session takes no events' or the error's message.
+  options:
+  - "sandbox first, as built: an error leaves the subagent with every tool"
+  lean: deny first, warn with the reason
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T21:14:40Z"
+  attempt: 1
+  claim: |-
+    The startup sweep equipped only coordinators and threads by their stored ids, so after sensencajo reloads, a live subagent of a coordinator or a thread kept every tool until it was created again.
+  evidence: index.js:1516-1520
+  action: departed
+  proposal: |-
+    ASSUMED: at start, sensencajo equips every live agent DSH lists, so subagents of coordinators and threads that outlive a reload are restricted again; the sweep over stored coordinator and thread ids stays for a host without agents.list.
+  options:
+  - "leave the gap: a reload during a subagent's run frees it"
+  lean: equip every listed agent
+- n: 5
+  at: "2026-12-17T21:15:25Z"
+  note: |-
+    Review findings kept as built: equip returns early with no tools service, so such a host gets neither the deny nor the sandbox (DSH always has one); the sandbox warning repeats on each agent/created of a subagent that cannot be put in read-only, not once per subagent; a sandbox policy without overrideOf counts as not read-only and appends again, which sets the same mode.
+- n: 6
+  at: "2026-12-17T21:15:25Z"
+  review: |-
+    7 findings: 3 fixed (deny before sandbox, with the reason in the warning: p1#3; every live agent equipped at start: p1#4; resume test now disposes and re-creates), 1 already logged (p1#2, reworded by p1#3), 3 kept as built and noted (p1#5)
