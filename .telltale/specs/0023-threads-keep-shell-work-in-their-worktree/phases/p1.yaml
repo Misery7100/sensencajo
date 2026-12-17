@@ -1,0 +1,38 @@
+# telltale: the log of phase 1 of spec 0023: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 23
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T20:29:37Z"
+  plan: |-
+    Files:
+    - index.js: THREAD_DENIED_TOOLS = ['session_send_message', 'rtk_run'] used at both tools.restrict calls for a thread and a thread's subagent (row 1); threadProtocol gains §5.2's line after 'Stay inside the task' (row 2).
+    - README.md: '## Other plugins' after '## Checks' (row 3).
+    - test/coordinator.test.js: the recorded denies and the protocol line.
+    Rows 1 and 2 touch the code 0002 row 1 (LOCKED) governs: the deny widens, session_send_message stays denied; close-out owed. Unsettled: none.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-17T20:33:30Z"
+  attempt: 1
+  claim: |-
+    Row 1 calls the deny 0002 row 1's, but 0002 row 1 (LOCKED) is the hub-and-spoke rule; the deny is 0002 row 12 (ASSUMED), which this change departs from, logged in 0002 p0.
+  evidence: index.js:1451
+  action: departed
+  proposal: |-
+    ASSUMED: Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this supersedes 0002 row 12's deny list, and keeps 0002 row 1. The coordinator is denied nothing.
+  options:
+  - |-
+    leave the row naming 0002 row 1: a reader would look for the deny in the wrong row
+  lean: name 0002 row 12
+- n: 3
+  at: "2026-12-17T20:33:39Z"
+  note: |-
+    tersio's own prompt section (order 50000) still tells every session, threads included, to run shell commands through rtk_run while RTK mode is on; the deny hides the tool, not that section, and the thread protocol line says rtk_run is not available. Accepted under row 4.
+- n: 4
+  at: "2026-12-17T20:33:39Z"
+  review: |-
+    2 findings: 1 fixed (comments now name 0002 row 12 for the deny), 1 logged (the deny departs from 0002 row 12: 0002 p0; row 1's wrong reference: p1#2); tersio's prompt section noted

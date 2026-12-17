@@ -194,3 +194,13 @@ entries:
     0022 P4 reads a thread's worktree with git diff and ls-files only; it changes no worktree.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 26
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T20:30:22Z"
+  attempt: 1
+  claim: |-
+    0023 creates and changes no worktree; it keeps threads' shell work inside theirs.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

@@ -174,3 +174,13 @@ entries:
     0022 P4's git calls carry fixed arguments and the stored base commit, never model text; the gate still runs only the owner's stored command (0022 row 18).
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 21
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T20:30:22Z"
+  attempt: 1
+  claim: |-
+    0023 runs no command of its own; the gate still runs only the owner's stored command.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided

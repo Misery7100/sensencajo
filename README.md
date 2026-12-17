@@ -77,3 +77,12 @@ telltale only while telltale's DSH plugin is loaded:
 ```
 ~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale check --base "$SENSENCAJO_BASE_COMMIT"
 ```
+
+## Other plugins
+
+**tersio.** Threads cannot use tersio's `rtk_run`, because it runs every command in
+your home folder instead of the thread's worktree. They use DSH's `bash` instead.
+While tersio's RTK mode is on, tersio sends every `bash` command through the `rtk`
+binary, and without that binary every `bash` call fails with `rtk is not installed`.
+Install it with `tersio doctor --fix rtk`, or turn RTK mode off; otherwise threads
+have no shell and stop as blocked.

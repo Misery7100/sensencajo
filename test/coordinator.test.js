@@ -111,6 +111,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // 0021 rows 8-13, each passage whole and in order: the grade table in place of "stop and ask", per-choice Deviations, per-criterion Verified, done only when every check passed.
   for (const passage of [[
     '- Stay inside the task: change only the files and folders it allows.',
+    // 0023 row 2: bash, never rtk_run.
+    '- Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.',
     '- The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.',
     '- Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.',
     '- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.',
@@ -202,13 +204,14 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.equal(registered.length, 8)
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
-  assert.deepEqual(denied, [[lone, ['session_send_message']], [follow.sessionId, ['session_send_message']]], 'threads, and only threads, lose session_send_message')
+  // 0002 row 1 and 0023 row 1: threads, and only threads, lose session_send_message and tersio's rtk_run.
+  assert.deepEqual(denied, [[lone, ['session_send_message', 'rtk_run']], [follow.sessionId, ['session_send_message', 'rtk_run']]], 'threads, and only threads, lose session_send_message and rtk_run')
   // A thread's subagents, at any depth, lose it too; the coordinator's keep it (0002 row 1).
   const subagent = (id, parentSession) => Object.assign(newAgent(id), { session: { id, header: { origin: 'subagent', parentSession } } })
   for (const agent of [subagent('sub-1', follow.sessionId), subagent('sub-2', 'sub-1'), subagent('sub-c', coordinator.sessionId)]) {
     await ctx.listeners['agent/created']({ agent, source: 'subagent' })
   }
-  assert.deepEqual(denied.slice(2), [['sub-1', ['session_send_message']], ['sub-2', ['session_send_message']]])
+  assert.deepEqual(denied.slice(2), [['sub-1', ['session_send_message', 'rtk_run']], ['sub-2', ['session_send_message', 'rtk_run']]])
   assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
   assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
 
@@ -374,7 +377,7 @@ test('message tool: the coordinator steers its own threads; others, removed and 
   assert.equal((await run('project rm two')).kind, 'success')
   for (const id of [mine, theirs]) await ctx.listeners['agent/created']({ agent: live.get(id), source: 'resume' })
   assert.deepEqual(sections.slice(before), [[mine, 'sensencajo-thread']])
-  assert.deepEqual(denied.slice(-2), [[mine, ['session_send_message']], [theirs, ['session_send_message']]])
+  assert.deepEqual(denied.slice(-2), [[mine, ['session_send_message', 'rtk_run']], [theirs, ['session_send_message', 'rtk_run']]])
 
   // A thread whose project the owner deleted is removed, and no longer the coordinator's to message.
   assert.equal((await run('project rm dot')).kind, 'success')

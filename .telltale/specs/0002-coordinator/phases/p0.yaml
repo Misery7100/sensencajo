@@ -460,3 +460,38 @@ entries:
     0022 P4's scope line goes through the coordinator's report like the rest; threads get nothing new.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
   action: decided
+- n: 52
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T20:30:22Z"
+  attempt: 1
+  claim: |-
+    0023 widens the threads' deny to session_send_message and rtk_run through one constant; threads and their subagents still cannot message any session (tests assert the exact deny list for threads and subagents).
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 53
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T20:30:22Z"
+  attempt: 1
+  claim: "0023 adds no wake and no route; reports reach the coordinator as before."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 48 ℹ fail 0"
+  action: decided
+- n: 54
+  decision: 12
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T20:33:30Z"
+  attempt: 1
+  claim: |-
+    0023 found that tersio's rtk_run runs every command in the home folder, so a thread denied only session_send_message can still do its shell work outside its worktree.
+  evidence: index.js:49-52
+  action: departed
+  proposal: |-
+    ASSUMED: thread sessions and their subagents get agent.ctx.tools.restrict({ deny: ['session_send_message', 'rtk_run'] }) when created or resumed (0023 row 1): no host tool gives a thread a path to another session, and none runs its shell outside its worktree.
+  options:
+  - |-
+    keep only session_send_message denied: threads write into the home folder through rtk_run
+  lean: deny both

@@ -915,7 +915,7 @@ test('project lifecycle: archive archives its sessions one by one, refuses new w
   const restrict = (rule) => { denied.push(rule); return () => {} }
   await ctx.listeners['agent/disposed']({ agent: { id: t1 } })
   await ctx.listeners['agent/created']({ agent: { id: t1, session: { id: t1, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict } } }, source: 'resume' })
-  assert.deepEqual(denied, [{ deny: ['session_send_message'] }])
+  assert.deepEqual(denied, [{ deny: ['session_send_message', 'rtk_run'] }])
   ctx.dispose()
 })
 

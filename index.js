@@ -47,6 +47,9 @@ const MEMORY_REWRITE_TOOL = 'sensencajo_memory_rewrite'
 const MESSAGE_TOOL = 'sensencajo_message_thread'
 const CLOSE_TOOL = 'sensencajo_close_thread'
 const CHECKLIST_TOOL = 'sensencajo_checklist'
+// A thread never messages another session (0002 rows 1 and 12), and never runs a shell outside its worktree: tersio's
+// rtk_run runs every command in the home folder (0023 row 1).
+const THREAD_DENIED_TOOLS = Object.freeze(['session_send_message', 'rtk_run'])
 const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
@@ -151,6 +154,7 @@ const CHECKLISTS = Object.freeze({
 function threadProtocol(project, thread) {
   return `You are a thread of the sensencajo project ${project.name}: a session on branch ${thread.branch} in its own git worktree, working on the task your first message gives. Your project's coordinator reads what you report and may send you messages.
 - Stay inside the task: change only the files and folders it allows.
+- Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.
 - The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.
 - Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.
 - Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.
@@ -724,7 +728,7 @@ export function apply(ctx, config) {
 
   /**
    * Forget a project; everything on disk and in DSH stays (0010 row 7). Its thread records are kept, marked removed:
-   * they still deny each thread session_send_message when it resumes (0002 row 1), and still count in branch numbers,
+   * they still deny each thread session_send_message and rtk_run when it resumes (0002 row 12, 0023 row 1), and still count in branch numbers,
    * so a project re-added under the same id never reuses a kept branch.
    */
   function removeProject(id) {
@@ -1395,7 +1399,7 @@ export function apply(ctx, config) {
     for (const dispose of toolDisposers.values()) dispose()
     toolDisposers.clear()
   }, 'sensencajo: coordinator tools')
-  /** Coordinators get the spawn tool; threads lose the host's session_send_message, so no thread can reach another session. */
+  /** Coordinators get the spawn tool; threads lose session_send_message and rtk_run, so no thread reaches another session or works outside its worktree. */
   function equip(agent) {
     if (toolDisposers.has(agent.id) || ctx.get('tools') === undefined) return
     const project = coordinatedProject(agent.id)
@@ -1434,7 +1438,7 @@ export function apply(ctx, config) {
     } else if (store.data.threads[agent.id] !== undefined) {
       const thread = store.data.threads[agent.id]
       toolDisposers.set(agent.id, agent.ctx.effect(() => {
-        const isolation = agent.ctx.tools.restrict({ deny: ['session_send_message'] })
+        const isolation = agent.ctx.tools.restrict({ deny: [...THREAD_DENIED_TOOLS] })
         // A removed thread keeps its isolation but has no project left to work for (0015 row 3).
         const project = thread.removedAt === undefined ? store.data.projects[thread.projectId] : undefined
         const prompt = project === undefined ? () => {} : promptSection(agent, { name: 'sensencajo-thread', order: 9500, text: () => threadProtocol(project, thread) })
@@ -1444,8 +1448,8 @@ export function apply(ctx, config) {
         }
       }, 'sensencajo: thread isolation'))
     } else if (threadRootOf(agent) !== undefined) {
-      // A thread's subagent is made in DSH's subagent context, outside the thread's scope: it gets the same deny (0002 row 1).
-      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: ['session_send_message'] }), 'sensencajo: thread isolation'))
+      // A thread's subagent is made in DSH's subagent context, outside the thread's scope: it gets the same deny (0002 row 12, 0023 row 1).
+      toolDisposers.set(agent.id, agent.ctx.effect(() => agent.ctx.tools.restrict({ deny: [...THREAD_DENIED_TOOLS] }), 'sensencajo: thread isolation'))
     }
   }
   /** The recorded thread a subagent chain started from, walking parentSession while the origin is subagent. */
