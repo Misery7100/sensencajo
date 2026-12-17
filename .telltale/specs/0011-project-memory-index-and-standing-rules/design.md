@@ -1,6 +1,6 @@
 # Spec 0011 — Project memory index and standing rules
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-17 and checked live by the owner: sessions receive the newest memory lines once the file passes its limit, and read the rest with sensencajo_memory_read. Next: topics (P2), standing rules (P3), consolidation (P4). Depends on 0001, 0003.
+- **Status:** 🚧 In progress — phases 1–2 built 2026-12-17 and checked live by the owner: sessions receive the newest memory lines once the file passes its limit and read the rest with sensencajo_memory_read; memory lines can be filed under topics, each named once in MEMORY.md. Next: standing rules (P3), consolidation (P4). Depends on 0001, 0003.
 - **Scope:** Project memory stops losing its newest lines once it grows past
   `memoryMaxChars`, every project session can read memory on demand, memory can be split
   into an index and topic files, a project can carry standing rules the owner writes

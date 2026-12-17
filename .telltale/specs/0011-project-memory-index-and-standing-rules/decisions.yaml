@@ -66,10 +66,18 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    A memory topic name matches [a-z0-9-]{1,40} and is not 'rules'; any other name is refused with 'topic must be 1-40 lowercase letters, digits or hyphens, and not rules' before any file is read or written.
+    A memory topic name matches [a-z0-9-]{1,40} and is not 'rules'; any other name is refused with 'topic must be 1-40 lowercase letters, digits or hyphens, and not rules', and a name whose <topic>.md is the memory file's own name, compared without case, with 'topic <topic> is the memory file itself; choose another name', both before any file is read or written. The tools read an empty or null topic as none; the slash command's bare 'topic=' is refused. The topic list leaves out the memory file, compared without case.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T13:08:29Z"
+    field: text
+    was: |-
+      A memory topic name matches [a-z0-9-]{1,40} and is not 'rules'; any other name is refused with 'topic must be 1-40 lowercase letters, digits or hyphens, and not rules' before any file is read or written.
+    why: |-
+      Owner kept the case-insensitive refusal of a topic naming the memory file, and an empty topic from a tool meaning none.
+    from: p2#4
 - id: 5
   grade: ASSUMED
   text: |-
@@ -104,10 +112,18 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    With topic, sensencajo_memory_append and '/sensencajo memory append <projectId> [topic=<topic>] <text>' append the dated line to <topic>.md next to MEMORY.md. The first line filed under a new topic also appends '- YYYY-MM-DD: topic <topic>: <text>' to MEMORY.md; later lines under that topic touch only the topic file. Existing MEMORY.md files are the index as they stand; nothing is moved or rewritten.
+    With topic, sensencajo_memory_append and '/sensencajo memory append <projectId> topic=<topic> <text>' (topic= only as the word right after the project id; memory set takes none) append the dated line to <topic>.md next to MEMORY.md. A topic whose file is missing or blank is new: its first line also appends '- YYYY-MM-DD: topic <topic>: <text>' to MEMORY.md, written before the topic file, so a crash between them repeats an index line rather than leaving a topic unnamed; later lines touch only the topic file. The reply reads 'appended to memory topic <topic> of <id> at <file>', followed for a new topic by '; topic <topic> is new, so <MEMORY.md path> now names it' and, when that line takes MEMORY.md past memoryMaxChars, the over-limit note of 0003 row 7. Existing MEMORY.md files are the index as they stand; nothing is moved or rewritten.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T13:08:28Z"
+    field: text
+    was: |-
+      With topic, sensencajo_memory_append and '/sensencajo memory append <projectId> [topic=<topic>] <text>' append the dated line to <topic>.md next to MEMORY.md. The first line filed under a new topic also appends '- YYYY-MM-DD: topic <topic>: <text>' to MEMORY.md; later lines under that topic touch only the topic file. Existing MEMORY.md files are the index as they stand; nothing is moved or rewritten.
+    why: |-
+      Owner kept topics as built: missing or blank is new, MEMORY.md written first, the reply and slash grammar as built.
+    from: p2#2
 - id: 7
   grade: ASSUMED
   text: |-

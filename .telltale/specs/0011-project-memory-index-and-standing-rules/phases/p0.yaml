@@ -9,3 +9,7 @@ entries:
   at: "2026-12-17T12:58:04Z"
   note: |-
     Owner's live check of P1 passed (2026-12-17): with 120 scratch lines (about 12,000 characters) in test-3's MEMORY.md, a test-3 thread's <project-memory> block opened with '[49 older lines omitted; read them with sensencajo_memory_read]'; sensencajo_memory_read with no topic returned all 120 lines from 'scratch fact 001'; topic nope replied 'no memory topic nope; topics: none'.
+- n: 2
+  at: "2026-12-17T13:08:09Z"
+  note: |-
+    Owner's live check of P2 passed (2026-12-17): test-3's coordinator appended two lines under topic smoke-check; MEMORY.md gained the one line '- 2026-12-17: topic smoke-check: scratch: first smoke line', smoke-check.md held both lines, and topic memory was refused.
