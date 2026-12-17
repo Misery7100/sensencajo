@@ -13,3 +13,7 @@ entries:
   at: "2026-12-17T13:08:09Z"
   note: |-
     Owner's live check of P2 passed (2026-12-17): test-3's coordinator appended two lines under topic smoke-check; MEMORY.md gained the one line '- 2026-12-17: topic smoke-check: scratch: first smoke line', smoke-check.md held both lines, and topic memory was refused.
+- n: 3
+  at: "2026-12-17T13:46:36Z"
+  note: |-
+    Owner's live check of P3 passed (2026-12-17): the owner saved a scratch rule in test-3's Settings › Standing rules; a new test-3 thread quoted '<project-rules project="test-3">' with that rule verbatim and no <project-memory> block after it (test-3 had no memory). The long-running coordinator, started before the rule existed, did not receive it, as rules arrive only at startup, clear and compact. The thread still ended its turn with the five report lines rather than the scratch word, so the protocol's 'last' outranked the rule.
