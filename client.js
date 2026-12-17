@@ -98,6 +98,9 @@ window.__ModuleLoader__.load({
       projectFolderHint: 'Its DSH workspace holds the project\'s coordinator and threads.',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
+      alertsTitle: 'Alerts',
+      runawayLabel: 'Runaway alert (USD)',
+      runawayHint: 'Tell a thread\'s coordinator once when the thread spends more than this without reporting. 0 turns it off.',
       budgetLabel: 'Budget',
       budgetHint: 'Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.',
       budgetDaily: 'Daily budget (USD)',
@@ -839,8 +842,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       React.useEffect(() => {
         getJson('/sensencajo/state').then(
           (data) => {
-            // The Prices group saves on its own (0006 row 7): the page's form leaves the list out.
-            const { prices, ...defaults } = data.defaults
+            // The Prices group saves on its own (0006 row 7): the page's form leaves the list out. The runaway amount
+            // edits as text (0019 row 8).
+            const { prices, runawayUsd, ...rest } = data.defaults
+            const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1) }
             setLoaded({ defaults, prices: prices ?? [] })
             setForm(defaults)
           },
@@ -851,7 +856,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const dirty = Object.keys(changes).length > 0
       const onSave = async () => {
         const saved = form
-        if (await save({ changes }) !== undefined) setLoaded((previous) => ({ ...previous, defaults: saved }))
+        // A number goes as one; text that is no number goes as typed, for the host to refuse.
+        const runaway = changes.runawayUsd?.trim()
+        const body = runaway === undefined ? changes : { ...changes, runawayUsd: runaway !== '' && Number.isFinite(Number(runaway)) ? Number(runaway) : runaway }
+        if (await save({ changes: body }) !== undefined) setLoaded((previous) => ({ ...previous, defaults: saved }))
       }
       return h('div', { className: 'sensencajo-section' },
         h('style', null, CSS),
@@ -866,6 +874,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             label: t('coordinatorPresetLabel'), value: form.defaultCoordinatorPreset ?? '', presets,
             onChange: (defaultCoordinatorPreset) => set({ defaultCoordinatorPreset }), t,
           })),
+        form !== undefined && h(Group, { title: t('alertsTitle') },
+          h(Row, { title: t('runawayLabel'), hint: t('runawayHint') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('runawayLabel'), inputMode: 'decimal', value: form.runawayUsd, onChange: (event) => set({ runawayUsd: event.target.value }) }))),
         form !== undefined && h(PricesGroup, { initial: loaded.prices, models, t }),
         form !== undefined && h('div', { className: 'sensencajo-footer' },
           h(Button, { variant: 'primary', disabled: !dirty || state.saving, onClick: onSave }, state.saving ? t('saving') : t('save')),

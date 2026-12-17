@@ -493,7 +493,9 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(sections[0][1].text(), /\nStatus: done \| blocked \| question \| working\nChanged: [^\n]*\nDeviations: [^\n]*\nQuestions: [^\n]*\nVerified: /)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
   for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
-    /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/]) {
+    /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
+    // 0019 row 9: right after the close rule.
+    /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/]) {
     assert.match(sections[1][1].text(), rule)
   }
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
@@ -1073,6 +1075,18 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     assert.equal(save().props.disabled, true, 'a saved page has nothing left to save')
     assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'status')), 'saved')
 
+    // Runaway alert (0019 row 8): prefilled with the host's default, sent as a number, or as typed when it is no number.
+    const runaway = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'runawayLabel')
+    assert.equal(runaway().props.value, '1')
+    for (const [typed, sent] of [[' 0.5 ', 0.5], ['abc', 'abc']]) {
+      runaway().props.onChange({ target: { value: typed } })
+      tree = runtime.render(Section, { t })
+      posted.length = 0
+      await save().props.onClick()
+      assert.deepEqual(posted, [{ changes: { runawayUsd: sent } }])
+      tree = runtime.render(Section, { t })
+    }
+
     // Prices (0006 row 7): Add price opens a dialog; its Save posts the whole list, numbers as numbers.
     const byLabel = (label) => nodes(tree).find((n) => n.props['aria-label'] === label)
     const click = (label) => { nodes(tree).find((n) => n.type !== 'input' && textOf(n) === label && typeof n.props.onClick === 'function').props.onClick(); tree = runtime.render(Section, { t }) }
@@ -1141,7 +1155,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
   assert.deepEqual((await state()).defaults,
-    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [] })
+    { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1 })
   // Prices and peak hours (0006 row 7): each refusal names what is wrong, and leaves the store alone.
   const price = { provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6 }
   for (const [changes, message] of [
@@ -1153,7 +1167,10 @@ test('global defaults: checked like a project, copied into new projects only, ne
     [{ prices: [{ ...price, peakFactor: null }] }, /peakFactor must be a number >= 0/],
     [{ prices: [{ ...price, hours: 'whenever' }] }, /price for p\/flash: hours must look like Mon-Fri 01:00-04:00, 06:00-10:00/],
     [{ peakHours: 'Mon 01:00-02:00' }, /unknown change peakHours/],
+    [{ runawayUsd: -1 }, /^runawayUsd must be a number >= 0, 0 for off$/],
+    [{ runawayUsd: '2' }, /^runawayUsd must be a number >= 0, 0 for off$/],
   ]) assert.match((await post(changes))[1].error, message, JSON.stringify(changes))
+  assert.equal((await post({ runawayUsd: 0.5 }))[0], 200, 'the runaway alert amount (0019 row 8)')
   // A line without hours, as saved before per-line hours, keeps the old global window (0006 row 5).
   assert.equal((await post({ prices: [price] }))[0], 200)
   assert.deepEqual((await state()).defaults.prices, [{ ...price, hours: 'Sat 01:00-02:00', peakFactor: 1 }], 'peakFactor defaults to 1; hours default to the old window')
@@ -1180,7 +1197,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan' })
+  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash' }, defaultCoordinatorModel: { provider: '', model: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5 })
   const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],
@@ -2494,6 +2511,139 @@ test('budgets: spend per local day, the coordinator refused at a budget, the own
   await wait(50)
   const recounted = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual([recounted.spendCounted, Object.keys(recounted.projects.dot.spend).sort()], [true, [localDay(yesterday), localDay(now)]])
+  assert.equal(openStore(root).data.spendCounted, true, 'the flag survives a load, so the recount is not repeated')
+})
+
+test('budget alerts: the coordinator told once at 80% and at the cap, and once of a runaway thread (0019 P2)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const routes = {}
+  const created = []
+  const logs = {}
+  const messages = []
+  const archived = []
+  let seq = 0
+  const call = (time, tokens) => ({ type: 'event', event: { type: 'assistant/message', seq: ++seq, time, data: { message: { source: { provider: 'ds', model: 'pro' } }, usage: { inputTokens: tokens, outputTokens: 0 } } } })
+  const services = () => ({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options.sessionId)
+        const agent = { id: options.sessionId, followup: () => {}, session: { header: {} }, ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } } }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    sessionController: {
+      events: async ({ address }) => ({ records: logs[address.sessionId ?? address.childSessionId] ?? [], hasMore: false, cursor: 0 }),
+      resolveAgent: async () => ({ agent: { followup: (m) => messages.push(m.content[0].text) } }),
+    },
+    workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  })
+  let ctx = fakeCtx(services())
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return res.status
+  }
+  // $1 per 1000 uncached tokens: the coordinator's calls fold at its turn's end; a thread's through its subagent's end,
+  // so no report is sent.
+  const spend = async (id, tokens) => {
+    ;(logs[id] ??= []).push(call(Date.now(), tokens))
+    if (id === hub) await ctx.listeners['session/event']({ id }, { type: 'turn/end', data: { turn: 1 } })
+    else await ctx.listeners['subagent/end']({ id })
+    await wait(20)
+  }
+  const told = () => messages.splice(0)
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  let hub
+  hub = created.at(-1)
+  assert.equal(await post('/sensencajo/defaults', { changes: { prices: [{ provider: 'ds', model: 'pro', hit: 0, miss: 1000, output: 0, hours: '' }], runawayUsd: 2 } }), 200)
+  assert.equal(await post('/sensencajo/project', { id: 'dot', changes: { budget: { daily: 5 } } }), 200)
+
+  // Daily: nothing under 80%; one message at 80%, none more until the cap, one at the cap (row 7).
+  await spend(hub, 3000)
+  assert.deepEqual(told(), [])
+  await spend(hub, 1000)
+  assert.deepEqual(told(), ['Budget: project Dot has spent $4.00 of its $5.00 daily budget (80%). Finish what is running and start nothing new without asking the owner.'])
+  await spend(hub, 100)
+  assert.deepEqual(told(), [])
+  await spend(hub, 1000)
+  assert.deepEqual(told(), ['Budget: project Dot has reached its $5.00 daily budget ($5.10). New threads are refused until tomorrow; running threads go on. Tell the owner.'])
+  // A recount and a restart send nothing twice.
+  assert.equal(await post('/sensencajo/defaults', { changes: { prices: [{ provider: 'ds', model: 'pro', hit: 0, miss: 1000, output: 0, hours: 'Sat 00:00-00:01' }] } }), 200)
+  await wait(50)
+  ctx.dispose()
+  await wait(20)
+  ctx = fakeCtx(services())
+  apply(ctx, { root })
+  await wait(50)
+  await spend(hub, 10)
+  assert.deepEqual(told(), [], 'recorded levels are not sent again')
+  // Weekly at 80% while the coordinator is archived: nothing, and nothing recorded, so it comes once it is back.
+  assert.equal(await post('/sensencajo/project', { id: 'dot', changes: { budget: { weekly: 6 } } }), 200)
+  archived.push(hub)
+  await spend(hub, 10)
+  assert.deepEqual(told(), [])
+  archived.length = 0
+  await spend(hub, 10)
+  assert.deepEqual(told(), ['Budget: project Dot has spent $5.13 of its $6.00 weekly budget (85%). Finish what is running and start nothing new without asking the owner.'])
+  // Lowered under the spend: the cap follows.
+  assert.equal(await post('/sensencajo/project', { id: 'dot', changes: { budget: { weekly: 5 } } }), 200)
+  await spend(hub, 10)
+  assert.deepEqual(told(), ['Budget: project Dot has reached its $5.00 weekly budget ($5.14). New threads are refused until Monday; running threads go on. Tell the owner.'])
+
+  // Runaway (row 8): a thread past runawayUsd without a report is named once; its next report rearms it.
+  assert.equal((await run('thread dot loop')).kind, 'success')
+  const loop = created.at(-1)
+  await ctx.listeners['subagent/start']({ id: 'kid', parentSessionId: loop })
+  await spend('kid', 1500)
+  assert.deepEqual(told(), [])
+  await spend('kid', 1000)
+  assert.deepEqual(told(), [`Thread sensencajo/dot-1 (${loop}) has spent $2.50 since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it.`])
+  await spend('kid', 1000)
+  assert.deepEqual(told(), [])
+  const report = async (turn) => {
+    await ctx.listeners['session/event']({ id: loop }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+    await wait(20)
+    return told()
+  }
+  assert.match((await report(1)).join('\n'), /^<thread-report /)
+  // A turn that is reported is not a runaway, however much it spent.
+  logs[loop] = [call(Date.now(), 3000)]
+  const turnTwo = await report(2)
+  assert.equal(turnTwo.length, 1)
+  assert.match(turnTwo[0], /^<thread-report [^]*Usage since the last report: 3000 uncached/)
+  await spend('kid', 2100)
+  assert.equal(told().length, 1, 'rearmed by the report')
+  await report(3)
+  // A turn held as working has not reported: its spend is checked when it ends.
+  logs[loop].push(call(Date.now(), 2500))
+  const event = (type, data) => ctx.listeners['session/event']({ id: loop }, { type, data })
+  await event('turn/start', { turn: 4 })
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'Still going.\nStatus: working' }] } })
+  await event('turn/end', { turn: 4, reason: { kind: 'completed' } })
+  await wait(20)
+  assert.deepEqual(told(), [`Thread sensencajo/dot-1 (${loop}) has spent $2.50 since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it.`])
+  // Off at 0, and never sent to an archived coordinator.
+  await report(5)
+  assert.equal(await post('/sensencajo/defaults', { changes: { runawayUsd: 0 } }), 200)
+  await spend('kid', 3000)
+  assert.deepEqual(told(), [])
+  assert.equal(await post('/sensencajo/defaults', { changes: { runawayUsd: 1 } }), 200)
+  archived.push(hub)
+  await spend('kid', 3000)
+  assert.deepEqual(told(), [])
+  ctx.dispose()
 })
 
 test('report discipline: mid-task turns are held; a report a crash left pending is sent at start only when the coordinator never got it', async () => {

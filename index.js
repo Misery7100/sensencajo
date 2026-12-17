@@ -75,6 +75,7 @@ Reports
 - done: check the change against the spec with a fresh read-only reviewer subagent told to skip style. Send rework to the same thread with ${MESSAGE_TOOL}, at most two rounds, then ask the owner.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
+- A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.
 - A task that failed twice goes to the owner, not to a new thread.
 - A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.
 
@@ -256,6 +257,8 @@ export function apply(ctx, config) {
       defaultCoordinatorPreset: stored.defaultCoordinatorPreset ?? '',
       // What the usage figures are priced with, each line with its hours (0006 rows 5, 7).
       prices: storedPrices(),
+      // Tell a thread's coordinator once past this much spend without a report; 0 is off (0019 row 8).
+      runawayUsd: stored.runawayUsd ?? 1,
     }
   }
 
@@ -279,6 +282,11 @@ export function apply(ctx, config) {
     for (const [key, value] of Object.entries(changes)) {
       if (key === 'prices') {
         next.prices = checkPrices(value, legacyHours())
+        continue
+      }
+      if (key === 'runawayUsd') {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('runawayUsd must be a number >= 0, 0 for off')
+        next.runawayUsd = value
         continue
       }
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
@@ -1032,7 +1040,11 @@ export function apply(ctx, config) {
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
     const status = reportStatus(summary)
-    if (status === 'working' || (status === 'unknown' && runningChildren(sessionId) > 0)) return
+    if (status === 'working' || (status === 'unknown' && runningChildren(sessionId) > 0)) {
+      // Held, so not reported: what it spent so far may be a runaway (0019 row 8).
+      catchUp(sessionId).then(() => alertRunaway(sessionId, thread))
+      return
+    }
     // The usage read is whole: the thread's and its subagents' folds, and any recount, even one begun meanwhile, are done (0006 row 10).
     for (let seen = -1; seen !== generation;) {
       seen = generation
@@ -1049,6 +1061,7 @@ export function apply(ctx, config) {
     thread.lastReportedTurn = turn
     // What this report counted is spent: the next counts from where each of the thread's logs stands now.
     delete thread.unreported
+    delete thread.runawayAlerted
     for (const cursor of Object.values(store.data.usageCursors)) if (cursor.root === sessionId) cursor.reported = cursor.seq
     thread.pendingReport = pending
     store.save()
@@ -1197,6 +1210,62 @@ export function apply(ctx, config) {
     for (const day of Object.keys(spend ?? {})) if (day < oldest) delete spend[day]
     cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
     store.save()
+    if (project !== undefined) alertBudgets(project)
+  }
+
+  /**
+   * The project's coordinator, unless it has none or DSH archived it: alerts go nowhere else (0002 row 1, 0019 rows 7-8).
+   * Without the workspace registry nobody can tell, so nothing is sent.
+   */
+  function liveCoordinator(project) {
+    const hub = project?.coordinatorSessionId
+    return hub === undefined || ctx.get('workspaceRegistry') === undefined || archivedIds().has(hub) ? undefined : hub
+  }
+
+  /** One budget or runaway message to the project's coordinator; a failed send is logged, not retried. */
+  function tellCoordinator(project, text) {
+    const resolver = ctx.get('sessionController')
+    Promise.resolve(resolver?.resolveAgent(project.coordinatorSessionId)).then((resolved) => {
+      if (resolved?.agent === undefined) throw resolved?.error ?? new Error('the coordinator could not be resolved')
+      resolved.agent.followup(userMessage(text, 'sensencajo-budget'))
+    }).catch((error) => ctx.logger?.warn?.(`sensencajo: budget message to ${project.id} not sent: ${error?.message ?? error}`))
+  }
+
+  /**
+   * Tell the coordinator once per budget, period and level: at 80% and at the cap. Levels are recorded before they are
+   * sent, so a restart or a recount never sends one twice (0019 row 7).
+   */
+  function alertBudgets(project) {
+    const { today, week, oldest } = periodDays(Date.now())
+    for (const key of Object.keys(project.budgetAlerts ?? {})) if (key.slice(key.indexOf(':') + 1) < oldest) delete project.budgetAlerts[key]
+    const budget = project.budget ?? {}
+    if ((budget.daily === undefined && budget.weekly === undefined) || liveCoordinator(project) === undefined) return
+    const spend = projectSpend(project)
+    const sent = (project.budgetAlerts ??= {})
+    for (const [period, key, spent, limit] of [['daily', `daily:${today}`, spend.today.cost, budget.daily], ['weekly', `weekly:${week[0]}`, spend.week.cost, budget.weekly]]) {
+      const level = limit === undefined ? undefined : spent >= limit ? 'cap' : spent >= 0.8 * limit ? 'soft' : undefined
+      if (level === undefined || sent[key] === 'cap' || sent[key] === level) continue
+      sent[key] = level
+      // On disk before it is sent, so a crash never sends it twice.
+      store.save()
+      store.flush()
+      tellCoordinator(project, level === 'cap'
+        ? `Budget: project ${project.name} has reached its ${usd(limit)} ${period} budget (${usd(spent)}). New threads are refused until ${period === 'daily' ? 'tomorrow' : 'Monday'}; running threads go on. Tell the owner.`
+        : `Budget: project ${project.name} has spent ${usd(spent)} of its ${usd(limit)} ${period} budget (${Math.floor((100 * spent) / limit)}%). Finish what is running and start nothing new without asking the owner.`)
+    }
+  }
+
+  /** Tell the coordinator once when a thread spends past runawayUsd without reporting; its next report rearms it (0019 row 8). */
+  function alertRunaway(sessionId, thread) {
+    const limit = store.data.defaults.runawayUsd ?? 1
+    const project = store.data.projects[thread.projectId]
+    if (!(limit > 0) || thread.runawayAlerted || liveCoordinator(project) === undefined) return
+    const { cost } = pricedCost(storedPrices(), thread.unreported)
+    if (cost <= limit) return
+    thread.runawayAlerted = true
+    store.save()
+    store.flush()
+    tellCoordinator(project, `Thread ${thread.branch} (${sessionId}) has spent ${usd(cost)} since its last report without reporting. Check on it with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.`)
   }
 
   /**
@@ -1232,7 +1301,13 @@ export function apply(ctx, config) {
     store.save()
   })
   ctx.on('subagent/end', ({ id }) => {
-    if (store.data.usageCursors[id] !== undefined) catchUp(id)
+    if (store.data.usageCursors[id] === undefined) return
+    // A subagent of a thread ended mid-turn: the thread has not reported what it spent (0019 row 8).
+    catchUp(id).then(() => {
+      const root = store.data.usageCursors[id]?.root
+      const thread = store.data.threads[root]
+      if (thread !== undefined && thread.removedAt === undefined) alertRunaway(root, thread)
+    })
   })
   // At start, every root and every subagent already seen, one session at a time.
   ctx.inject(['sessionController'], () => {

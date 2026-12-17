@@ -35,7 +35,11 @@ export function openStore(root) {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
     if (parsed?.format !== FORMAT) throw new Error(`sensencajo: ${file} has format ${parsed?.format}, expected ${FORMAT}`)
-    data = { format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {}, usageCursors: parsed.usageCursors ?? {} }
+    data = {
+      format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {}, usageCursors: parsed.usageCursors ?? {},
+      // The one-time spend recount is done (0019 row 1).
+      ...(parsed.spendCounted === true ? { spendCounted: true } : {}),
+    }
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
   }

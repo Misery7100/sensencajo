@@ -1,0 +1,89 @@
+# telltale: the log of phase 2 of spec 0019: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 19
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T01:24:00Z"
+  plan: |-
+    index.js: after foldNew folds new calls, alertBudgets(project) compares today and the week with the project's budgets and, for a level (soft at 80%, cap at 100%) not yet in project.budgetAlerts under 'daily:<day>' or 'weekly:<Monday>', records it and sends the row 7 text to the project's coordinator (not archived) as a followup of kind sensencajo-budget; old keys pruned past the 13-day window (row 7). When the fold's root is a thread, alertRunaway prices thread.unreported and, past defaults.runawayUsd (default 1, 0 off) and not yet flagged, sets thread.runawayAlerted and sends the row 8 text; wake clears the flag with unreported when a report is sent (row 8). setDefaults takes runawayUsd, a finite number >= 0; globalDefaults sends it (row 8). coordinatorProtocol gains the row 9 rule after the close rule (row 9). client.js: Settings › Sensencajo gains an Alerts group with 'Runaway alert (USD)', edited as text and sent as a number, or as typed when it is no number, for the host to refuse (row 8). Tests: one soft and one cap message per period, none again after a restart or recount, none to an archived coordinator; a straight jump to the cap sends only the cap; runaway sent once, again only after a report, off at 0; the setting's refusal; the protocol text. Unsettled, deciding with log: an alert is recorded before it is sent, so a failed send is lost with a warning rather than retried; a coordinator still archived when a level is crossed gets nothing and the level stays unrecorded; the runaway thread is named by its branch.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T01:27:03Z"
+  attempt: 1
+  claim: |-
+    Row 7 does not say what happens to a level crossed while the coordinator is archived, or when a send fails.
+  evidence: index.js:1232
+  action: departed
+  proposal: |-
+    ASSUMED: After each fold into one of a project's roots, each budget (daily, weekly) is compared with today's and the week's spend. A level (soft from 80%, cap at 100%) not yet recorded in project.budgetAlerts["daily:YYYY-MM-DD" | "weekly:<Monday YYYY-MM-DD>"] is recorded, then sent to the project's coordinator as a followup user message of kind sensencajo-budget; a budget passed at once sends only its cap. At 80%: "Budget: project <name> has spent $<spend> of its $<budget> <daily|weekly> budget (<pct>%). Finish what is running and start nothing new without asking the owner." (pct rounded down). At the cap: "Budget: project <name> has reached its $<budget> <daily|weekly> budget ($<spend>). New threads are refused until <tomorrow|Monday>; running threads go on. Tell the owner." Amounts have two decimals. A project with no coordinator, or an archived one, gets nothing and records nothing, so a later fold after unarchiving sends it. A failed send is logged as a warning and not retried. A restart or recount sends nothing twice; keys whose day is before the 13th day before today are pruned.
+  options:
+  - |-
+    retry a failed send at the next fold: a coordinator that keeps failing is messaged at every fold
+  lean: record, then send once
+- n: 3
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T01:27:03Z"
+  attempt: 1
+  claim: |-
+    Row 8 names the thread by <name>, but a thread record has no name field; its setting needs a place on the Settings page and a refusal.
+  evidence: index.js:1251
+  action: departed
+  proposal: |-
+    ASSUMED: A global setting "Runaway alert (USD)" in an Alerts group on Settings › Sensencajo, hint "Tell a thread's coordinator once when the thread spends more than this without reporting. 0 turns it off.", stored as defaults.runawayUsd (default 1); the page edits it as text and sends a number, or the text as typed when it is no number; setDefaults refuses anything but a finite number >= 0 with "runawayUsd must be a number >= 0, 0 for off". After each fold into a thread's tree, when the priced cost of thread.unreported passes it (unpriced models $0), the thread's coordinator, when it has one that is not archived, gets once, as kind sensencajo-budget: "Thread <branch> (<session>) has spent $<cost> since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it." thread.runawayAlerted is set then and cleared when the thread's next report is sent.
+  options:
+  - "name the thread by its task: long, and not unique"
+  lean: its branch, which is unique and shown on the card
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-17T01:32:47Z"
+  attempt: 1
+  claim: |-
+    Phase 1 set store.data.spendCounted, but openStore kept only its known keys on load, so the one-time recount ran at every start; fixed here, openStore keeps the flag.
+  evidence: store.js:41
+  action: departed
+- n: 5
+  decision: 8
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T01:32:47Z"
+  attempt: 1
+  claim: |-
+    Checking the runaway amount at every fold sent 'without reporting' just before the report of any turn that spent past it, since the report's own fold runs first.
+  evidence: index.js:1044
+  action: departed
+  proposal: |-
+    ASSUMED: A global setting "Runaway alert (USD)" in an Alerts group on Settings › Sensencajo, hint "Tell a thread's coordinator once when the thread spends more than this without reporting. 0 turns it off.", stored as defaults.runawayUsd (default 1); the page edits it as text and sends a number, or the text as typed when it is no number; setDefaults refuses anything but a finite number >= 0 with "runawayUsd must be a number >= 0, 0 for off". The priced cost of thread.unreported (unpriced models $0) is checked against it when one of the thread's subagents ends, and when a thread turn ends held (working, or subagents still running), never at the end of a turn that is reported. Past it, and not yet flagged, the thread's coordinator, when it has one that is not archived, gets once, as kind sensencajo-budget: "Thread <branch> (<session>) has spent $<cost> since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it." thread.runawayAlerted is set and flushed to disk before the send, and cleared when the thread's next report is recorded. This replaces p2#3.
+  options:
+  - "check at every fold: a false alert before each costly report"
+  lean: check only where the thread has not reported
+- n: 6
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T01:32:47Z"
+  attempt: 1
+  claim: |-
+    A level recorded with the store's delayed save could be sent again after a crash, and archivedIds reads nothing archived while DSH's workspace registry is not up yet.
+  evidence: index.js:1249
+  action: departed
+  proposal: |-
+    ASSUMED: After each fold into one of a project's roots, each budget (daily, weekly) is compared with today's and the week's spend. A level (soft from 80%, cap at 100%) not yet recorded in project.budgetAlerts["daily:YYYY-MM-DD" | "weekly:<Monday YYYY-MM-DD>"] is recorded and flushed to disk, then sent to the project's coordinator as a followup user message of kind sensencajo-budget; a budget passed at once sends only its cap, and a budget lowered under the spend sends the cap that follows. At 80%: "Budget: project <name> has spent $<spend> of its $<budget> <daily|weekly> budget (<pct>%). Finish what is running and start nothing new without asking the owner." (pct rounded down). At the cap: "Budget: project <name> has reached its $<budget> <daily|weekly> budget ($<spend>). New threads are refused until <tomorrow|Monday>; running threads go on. Tell the owner." Amounts have two decimals. A project with no coordinator, an archived one, or no workspace registry to tell gets nothing and records nothing, so the first fold after the coordinator is back sends it. A failed send is logged as a warning and not retried. A restart or recount sends nothing twice; keys whose day is before the 13th day before today are pruned at every fold. This replaces p2#2.
+  options:
+  - "send without flushing: a crash can resend after restart"
+  lean: flush, then send
+- n: 7
+  at: "2026-12-17T01:32:47Z"
+  note: |-
+    Review: 16 findings. Fixed with tests: a false runaway alert before every costly reported turn (p2#5); the one-time spend recount repeated at every start because openStore dropped spendCounted (p2#4, drift from P1); levels sent before reaching disk, and alerts possible while DSH's workspace registry is not up (p2#6; the registry case has no test). Tests added: weekly 80% held back while the coordinator is archived and sent once it is back; a lowered budget sends its cap; a held turn's spend checked. Logged or replaced: p2#2 by p2#6, p2#3 by p2#5. Kept as built: runawayAlerted is cleared when the report is recorded, before delivery; a subagent that ends just before its thread's reported turn can still trigger the runaway alert; the defaults route's reply ends 'existing projects keep their values' though runawayUsd applies at once. Spec prose: 0015 §5.1's protocol text predates the 0017 close rule and this row's rule (0015 row 2 points at it).
+- n: 8
+  at: "2026-12-17T01:32:47Z"
+  review: |-
+    16 findings: 3 fixed with tests (false runaway, repeated recount, unflushed levels), 1 fixed without a test (late workspace registry), 3 test gaps closed, 6 in the replacing proposals p2#5 and p2#6, 3 kept as built and noted (p2#7)

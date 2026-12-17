@@ -186,3 +186,25 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="report discipline" test/` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 23
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:32:55Z"
+  attempt: 1
+  claim: |-
+    0019 P2's budget and runaway messages go only to the thread's own project coordinator (liveCoordinator), never thread to thread.
+  evidence: |-
+    `node --test --test-name-pattern="budget alerts" test/` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 24
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:32:56Z"
+  attempt: 1
+  claim: |-
+    0019 P2 changes wake only on a held turn, which still returns before recording or sending a report; each turn is reported at most once.
+  evidence: |-
+    `node --test --test-name-pattern="report discipline" test/` ℹ pass 1 ℹ fail 0
+  action: decided
