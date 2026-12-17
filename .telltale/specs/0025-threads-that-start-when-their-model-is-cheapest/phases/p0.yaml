@@ -1,0 +1,11 @@
+# telltale: the log of spec 0025 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 25
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-17T22:02:27Z"
+  note: |-
+    Owner's live check of P1, 2026-12-17, project test-3: at 21:51 UTC a cheap spawn replied 'queued queued-d6abfbe5: starts at 2026-12-17 22:00 UTC, when qwen-token-plan-individual/deepseek-v4.1-flash-1214 costs 0.5× (22:00-08:00); now 1×'; a second was cancelled with 'queued queued-45578a08 cancelled; it never started'. The first started on its own at 22:00:22 UTC (thread record createdAt), reported status="done" criteria="1/1" on branch sensencajo/test-3-30, and its 3 model calls landed in the price's 0.5× period (store.json spend, 2026-12-18 local day, peak bucket); store.json queued was empty afterwards.
