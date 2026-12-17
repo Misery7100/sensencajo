@@ -25,3 +25,7 @@ entries:
   at: "2026-12-17T20:02:17Z"
   note: |-
     Owner's live check of P4, second try, 2026-12-17, project test-3: thread test-3-28 (contract scope ["scratch/**"]) reported status="done" criteria="1/1" with no scope attribute, and its worktree was clean at archive. Its session log shows why: it ran 'mkdir -p scratch && printf … > scratch/scope-in.txt && printf … > notes-outside.txt' through tersio's rtk_run tool, which runs every command with cwd set to the home folder (@krtclcdy/tersio 2.25.30, extensions/dsh/index.ts:175, execShellP(command, { cwd: homeDir() })), ignoring the session's working directory; both files landed in /home/misery7100. The scope listing saw the worktree correctly: nothing had changed there. Counters in store.json after both tries: threads 2, blocked 1, doneReports 1, criteriaNamed 1, criteriaTotal 1.
+- n: 6
+  at: "2026-12-17T20:13:58Z"
+  note: |-
+    Owner's panel check of P4, 2026-12-17: test-3's card shows '2 threads · 0 of 1 done passed first try · criteria named 1/1' under its threads.

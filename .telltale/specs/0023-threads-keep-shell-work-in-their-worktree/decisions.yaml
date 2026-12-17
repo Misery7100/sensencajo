@@ -1,0 +1,28 @@
+# telltale: the graded decision rows of spec 0023. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 23
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this widens 0002 row 1's deny without changing it. The coordinator is denied nothing.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    threadProtocol gains, after 'Stay inside the task: change only the files and folders it allows.', the line: '- Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.'
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    README.md gains a '## Other plugins' section after '## Checks', saying: threads cannot use tersio's rtk_run, because it runs every command in the home folder instead of the thread's worktree, so they use DSH's bash; while tersio's RTK mode is on, tersio sends every bash command through the rtk binary, and without it every bash call fails with 'rtk is not installed'; install it with 'tersio doctor --fix rtk' or turn RTK mode off, or threads have no shell and stop as blocked.
+  paths:
+  - README.md
+- id: 4
+  grade: ASSUMED
+  text: |-
+    sensencajo does not fix or work around tersio: no check at spawn that bash works, no setting for more denied tools until a second tool that runs outside the session's directory appears, and any report upstream is the owner's to file.
