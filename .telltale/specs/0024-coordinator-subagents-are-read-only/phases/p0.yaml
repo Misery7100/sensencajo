@@ -26,3 +26,7 @@ entries:
     an allow-list: robust to new tools, but needs a DSH call to list a subagent's tools and drops GitHub reads
   - "leave as built: rely on the child's never approval for GitHub writes"
   lean: "extend the deny list (the owner's choice, 2026-12-18)"
+- n: 3
+  at: "2026-12-17T21:22:01Z"
+  note: |-
+    Owner's live check of the wider deny (p0#2), 2026-12-18, project test-3: a coordinator's subagent listed 61 tools, down from 89; none of the 28 added names, no write, edit, session_send_message, subagent, schedule_create or rtk_run; dsh_daemon_status, dsh_daemon_logs and the GitHub reads (get_*, list_*, search_*, issue_read, pull_request_read) remain.
