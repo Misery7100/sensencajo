@@ -48,7 +48,7 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    Each price line carries its own time window: hours, a string in the grammar an optional day range (Mon..Sun, "A-B" or one day; absent is every day) then comma-separated HH:MM-HH:MM ranges in UTC, where a range whose end is not after its start crosses midnight (22:00-08:00); "" means no window. A call folds into its model's peak bucket when its time falls inside the hours of its model's price line at fold time, else into offPeak; a model with no price line or no hours folds as offPeak. A stored line without hours (saved before this row) takes the old global defaults.peakHours, or "Mon-Fri 01:00-04:00, 06:00-10:00" when unset, so its meaning is kept; the global setting is no longer edited. Owner chose per-line windows (2026-12-17): DeepSeek doubles weekday 01:00-04:00 and 06:00-10:00 UTC, Model Studio discounts 22:00-08:00.
+    Each price line carries hours: an optional day range (Mon..Sun, "A-B" or one day; absent is every day) then comma-separated HH:MM-HH:MM ranges in UTC, end exclusive; a range whose end is not after its start crosses midnight (22:00-08:00), and an equal start and end covers the whole day; days are checked against each minute's own UTC day, so "Mon-Fri 22:00-02:00" covers Monday 01:00 but not Saturday 01:00. Hours are stored trimmed; "" or whitespace means no window. A call folds into its model's peak bucket when its time falls inside the hours of its model's line at fold time, else offPeak; a model with no line or no hours folds as offPeak. A line without hours, stored before this row or posted without the field, takes the old global defaults.peakHours, or "Mon-Fri 01:00-04:00, 06:00-10:00" when unset; the state route serves each line with its hours, so the next save stores them. A POST carrying peakHours is refused as an unknown change.
   paths:
   - index.js
   - store.js
@@ -58,6 +58,13 @@ decisions:
     was: |-
       A call is peak when its time falls inside the peak hours in force when it is folded, store.json defaults.peakHours, default 'Mon-Fri 01:00-04:00, 06:00-10:00' in UTC. Grammar: an optional day range (Mon..Sun, 'A-B' or a single day; absent means every day) then comma-separated HH:MM-HH:MM ranges, end exclusive. Changing it does not reclassify usage already folded. Owner chose a peak setting with a per-model multiplier (2026-12-17).
     why: "Owner chose a window per price line: providers price different hours."
+  - at: "2026-12-17T00:31:32Z"
+    field: text
+    was: |-
+      Each price line carries its own time window: hours, a string in the grammar an optional day range (Mon..Sun, "A-B" or one day; absent is every day) then comma-separated HH:MM-HH:MM ranges in UTC, where a range whose end is not after its start crosses midnight (22:00-08:00); "" means no window. A call folds into its model's peak bucket when its time falls inside the hours of its model's price line at fold time, else into offPeak; a model with no price line or no hours folds as offPeak. A stored line without hours (saved before this row) takes the old global defaults.peakHours, or "Mon-Fri 01:00-04:00, 06:00-10:00" when unset, so its meaning is kept; the global setting is no longer edited. Owner chose per-line windows (2026-12-17): DeepSeek doubles weekday 01:00-04:00 and 06:00-10:00 UTC, Model Studio discounts 22:00-08:00.
+    why: |-
+      Owner accepted as built: hours are UTC, a crossing range counts by each minute's own day, and lines saved without hours keep the old window.
+    from: p3#2
 - id: 6
   grade: ASSUMED
   text: |-
@@ -132,9 +139,17 @@ decisions:
 - id: 11
   grade: ASSUMED
   text: |-
-    A save that changes any price line's hours (or adds or removes a line that has hours) recounts all usage: every ledger is cleared, every usage cursor's seq is set back to -1 keeping its root and parent, and every tracked session is caught up again one after another, so past calls fall into the new windows. A save that changes only prices or multipliers recounts nothing, since cost is worked out at read (row 8).
+    A save whose price lines differ from the stored ones in any '<provider>/<model> <hours>' (a line added or removed, or its hours changed) recounts all usage: every ledger is cleared, every usage cursor's seq is set back to -1 keeping its root and parent, and every tracked session is caught up again one after another, in the background after the save answers; meanwhile the panel shows partial figures. A fold already reading when a recount starts drops what it read and leaves its cursor. A save that changes only prices or multipliers recounts nothing (row 8). A replaced coordinator's usage is not refolded, since its session no longer resolves to the project.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T00:31:32Z"
+    field: text
+    was: |-
+      A save that changes any price line's hours (or adds or removes a line that has hours) recounts all usage: every ledger is cleared, every usage cursor's seq is set back to -1 keeping its root and parent, and every tracked session is caught up again one after another, so past calls fall into the new windows. A save that changes only prices or multipliers recounts nothing, since cost is worked out at read (row 8).
+    why: |-
+      Owner accepted as built: adding or removing any line recounts too, so a new multiplier never meets peak counts split by the old global window.
+    from: p3#3
 declined:
 - from: p1#3
   at: "2026-12-16T22:38:19Z"
