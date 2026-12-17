@@ -161,9 +161,17 @@ decisions:
 - id: 10
   grade: ASSUMED
   text: |-
-    Before sensencajo_memory_rewrite writes, it copies the file it replaces to memory/archive/<MEMORY|topic>-<YYYYMMDDTHHMMSSZ>.md (UTC) beside MEMORY.md, creating the folder; if the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
+    Before sensencajo_memory_rewrite writes, it copies the file it replaces to <folder of MEMORY.md>/archive/<name>-<YYYYMMDDTHHMMSSZ>.md (UTC), name being the topic or the memory file's name without .md (MEMORY by default), creating the folder; a copy never replaces an earlier one, so a second in the same second is <name>-<stamp>-2.md, then -3. If the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T14:32:41Z"
+    field: text
+    was: |-
+      Before sensencajo_memory_rewrite writes, it copies the file it replaces to memory/archive/<MEMORY|topic>-<YYYYMMDDTHHMMSSZ>.md (UTC) beside MEMORY.md, creating the folder; if the copy fails, nothing is written. Nothing in sensencajo deletes the archive.
+    why: |-
+      Owner kept the archive as built: name from the topic or memory file, -2 on a same-second collision.
+    from: p4#4
 - id: 11
   grade: ASSUMED
   text: |-
@@ -178,6 +186,27 @@ decisions:
   paths:
   - index.js
   from: p3#5
+- id: 13
+  grade: ASSUMED
+  text: |-
+    Only an append that wrote MEMORY.md (a plain append, or the index line of a new topic) checks the threshold; an append to an existing topic and memory set never ask. Every write of MEMORY.md below floor(0.75 × memoryMaxChars) (an append, memory set or a rewrite) deletes the record. The request goes as a followup with source kind 'sensencajo-memory'; a failed send is logged ('memory message to <id> not sent') and not retried, as budget messages are.
+  paths:
+  - index.js
+  from: p4#2
+- id: 14
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_rewrite checks in this order: the topic name (row 4), a blank text ('text must be non-empty'), a missing file ('no memory topic <topic>; start it with sensencajo_memory_append', or for MEMORY.md 'project <id> has no memory yet; start it with sensencajo_memory_append'), then an index longer than memoryMaxChars. It writes the trimmed text and a final newline; the reply's character counts are of the trimmed old and new text. An empty or null topic is none, as for the other memory tools.
+  paths:
+  - index.js
+  from: p4#3
+- id: 15
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_rewrite treats a blank file as missing ('no memory topic <topic>; …' or 'project <id> has no memory yet; …'), as row 6 treats a blank topic as new. After a rewrite of MEMORY.md, its reply adds '; MEMORY.md no longer names topics <a, b>: add a line 'topic <name>: …' for each to keep it listed' for every topic file whose 'topic <name>:' line the new text lacks; the rewrite is not refused. The tool's description asks for one 'topic <name>: …' line per topic.
+  paths:
+  - index.js
+  from: p4#6
 declined:
 - from: p1#3
   at: "2026-12-17T12:59:43Z"
