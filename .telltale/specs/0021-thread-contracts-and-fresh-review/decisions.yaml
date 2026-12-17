@@ -110,7 +110,7 @@ decisions:
 - id: 16
   grade: ASSUMED
   text: |-
-    The unscheduled code (a criteria count, a review-owed flag, a memory rewrite guard, a scope check) waits on failures seen in real threads, not on a replay: each piece is built when a live thread fails in the way it guards against, and that failure is cited in the spec's log. P1's text, and the review brief, change only by a new row, when real threads show them doing harm: work blocked on a clean change, or a departure no report names.
+    The code half of the contract (a criteria count, a review-owed flag, a memory rewrite guard, a scope check, plus a bounded failure packet and per-project counters) is specified in spec 0022 (Thread contract as data) and built there phase by phase. It does not wait on failures seen in real threads: each guard exists to make visible a failure that is otherwise silent. P1's text and the review brief change only by a new row, when 0022's counters or real threads show them doing harm: work blocked on a clean change, or a departure no report names.
   history:
   - at: "2026-12-17T17:53:15Z"
     field: text
@@ -118,6 +118,12 @@ decisions:
       P2's adoption rule, fixed before the first run: P1 stays when its hidden-check pass rate is at most 10 points below today's arm and its unrecorded departures are no higher; otherwise a new row reverts P1's text. The unscheduled code phase is built only when P1 also passes at least 10 points more tasks or halves unrecorded departures. The review brief stays only when its false blocks on clean changes exceed today's arm by at most one.
     why: |-
       The owner dropped the bed replay: flash already passes 21 of 22 whole-document trials on the bed, torve's prompt already gives both arms a graded contract, and 20 trials per arm cannot resolve 10 points, so the bed could only show harm, at about 13 hours of wiring and runs.
+  - at: "2026-12-17T18:07:19Z"
+    field: text
+    was: |-
+      The unscheduled code (a criteria count, a review-owed flag, a memory rewrite guard, a scope check) waits on failures seen in real threads, not on a replay: each piece is built when a live thread fails in the way it guards against, and that failure is cited in the spec's log. P1's text, and the review brief, change only by a new row, when real threads show them doing harm: work blocked on a clean change, or a departure no report names.
+    why: |-
+      The owner pointed out that the research's build list was left half done. The guards exist to make failures visible that are otherwise silent (an omitted criterion, a skipped review, a memory line lost in a rewrite, an out-of-scope edit), so waiting to see those failures would never trigger them.
 - id: 17
   grade: ASSUMED
   text: "P2 runs no bed features: the replay is dropped (row 15)."

@@ -1,0 +1,134 @@
+# telltale: the graded decision rows of spec 0022. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 22
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Supersedes 0021 row 14. sensencajo_spawn_thread gains spec?: string, decisions?: [{ id, grade: 'LOCKED'|'ASSUMED'|'OPEN', text }], scope?: [string] (globs from the repository root) and criteria: [{ id, text, check }] with 1 to 30 items, required unless escalates is set. Ids are non-empty, have no whitespace and are unique within their list; text and check are non-empty. Refusals, raised before any session exists: 'criteria must list 1 to 30 items', 'criteria id <id> is used twice', 'criteria <id> needs text and a check', 'decision <id> needs a grade of LOCKED, ASSUMED or OPEN', 'scope must be a list of globs'.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A thread's first message is its task, a blank line, then 'Decisions:' with one line per decision as '<id> <grade>: <text>', then 'Change only: <globs joined by ", ">', then 'Spec: <spec>', then 'Acceptance criteria (name each under Verified):' with one line per criterion as '<id>: <text>; check: <check>', last. A part with nothing in it is left out. An escalated thread's message is the handoff, a blank line, then this (0021 row 26).
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The thread record keeps contract: { spec?, decisions, scope, criteria } as given. A spawn with escalates and no criteria takes the failed thread's stored contract whole; any contract field it gives replaces that field. '/sensencajo thread' spawns with no contract, and a thread without one gets none of 0022's contract checks: no criteria count, review brief, review owed or scope check.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Every report of a thread with a contract carries criteria="k/n" after status (after check when present): n criteria, k of them named under Verified. The Verified section is the text from the last line starting with 'Verified:', with the Markdown STATUS_LINE tolerates (indent, bullet or quote, emphasis), to the end of the summary; an id counts when it appears there as a whole word (A1 does not match A10). When k < n, the line 'Not named under Verified: <ids joined by ", ">' follows the summary, before the check verdict.
+  paths:
+  - store.js
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Supersedes 0021 rows 3, 4, 22 and 27. coordinatorProtocol's 'A thread's task' reads: 'Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.' then 'Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.' The spawn tool's task description reads 'The goal and the context, as paths. The thread sees only this, the contract fields, the project's standing rules and its memory.'
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    sensencajo_review_brief({ thread }) is registered on the coordinator and returns, for a thread with a contract, the brief of design §5.2 verbatim: 'Review one change against its contract. You are read-only: change nothing.', the worktree, the base commit, 'Read the change with: git -C <worktree> diff <baseCommit>, and git -C <worktree> status for files not committed.', the spec, the contract's Decisions, Change only and Acceptance criteria parts as in the first message, then the instructions: assume each criterion fails until evidence shows otherwise; one line per criterion 'A1: held | broken | unproven — evidence', a broken line counting only with a failing check, a failing input or the disagreeing spec and code lines; then one line per departure no criterion covers, 'contradicts | omits | adds | settles: what, path:line', each kind defined; finding nothing is valid; skip style. Nothing of the thread's reports enters it. For a thread without a contract it answers 'thread <id> has no contract; review it from its task'.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    sensencajo_review_record({ thread, reply }) takes the reviewer's reply as it is. A criterion line is one whose first word, stripped of Markdown, is a criterion id followed by ':' and then held, broken or unproven; a departure line is one whose first word is contradicts, omits, adds or settles followed by ':'. With no criterion line it refuses: 'no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is'. Otherwise it stores thread.review = { at, turn, held, broken, unproven, missing, departures } (id lists, missing being the criteria no line names, departures a count; turn the last reported turn) and answers 'review of <branch> recorded: h held, b broken (<ids>), u unproven, d departures; not named: <ids>', leaving out the parts that are empty.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A thread with a contract owes a review from the delivery of a done report whose check passed or did not run until a review record with that report's turn or a later one exists. While it owes one, sensencajo_close_thread with action resolve refuses: 'thread <id> owes a review of its done report (turn N): give sensencajo_review_brief's text to a fresh read-only subagent and record its reply with sensencajo_review_record; archive discards the work without one'. archive is not refused, nor are the owner's own close actions.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state carries each thread's reviewOwed (boolean) and review; the thread card shows a text chip 'review owed' while one is owed, otherwise after a record 'reviewed: <b> broken', or 'reviewed: all held' when none is broken.
+  paths:
+  - client.js
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Supersedes 0021 row 5. coordinatorProtocol's done line under Reports reads: 'done: call sensencajo_review_brief for the thread and give its text, as it is, to one fresh read-only subagent on your own model, never the thread's; then pass the subagent's reply to sensencajo_review_record. You cannot resolve a thread that reported done until its review is recorded.'
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Supersedes the output clause of 0016 rows 5 and 6. A failed check's output, in the steer and in the report, is at most 2000 characters built from stdout then stderr: 'Failing lines:' and each line matching /\b(not ok|fail(ed|ure|s)?|error|assert\w*|expected|actual|received)\b|[✗✖×]/i with the line before it and the two after it, in order, without repeats, at most 40 lines cut to 200 characters each; then 'Last lines:' and the stream's last 15 lines. When no line matches, the output is the last 2000 characters as before. The whole is cut to 2000 characters, the failing lines giving way first.
+  paths:
+  - index.js
+  - store.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    Supersedes 0003 row 4 for sensencajo_memory_append only. The tool gains a required source: string, described 'Where the fact comes from: owner, a spec row (0021#16), a thread's branch, or a commit.', and writes '- YYYY-MM-DD: <text> (source: <source>)'; a topic's index line carries the same source. '/sensencajo memory append' is unchanged and writes no source.
+  paths:
+  - index.js
+  - store.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_append's description gains: 'Keep only what neither a spec nor the code holds: the owner's preferences, facts that span repositories, approaches tried and rejected, and lessons a passing check proved.'
+  paths:
+  - index.js
+- id: 14
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_rewrite gains retired?: [{ line, why }]. After 0011 row 14's checks and before it archives, every non-blank line of the current file, trimmed, must appear as a trimmed line of the new text or equal the trimmed line of a retired entry; otherwise it refuses with 'memory rewrite refused: <n> lines of the current file are neither kept nor retired:', the first 10 such lines, and 'Keep each one as it is, or list it under retired with why.' A retired entry that matches no line is ignored.
+  paths:
+  - index.js
+- id: 15
+  grade: ASSUMED
+  text: |-
+    A rewrite that succeeds appends each retired line to <folder of MEMORY.md>/archive/retired.md as '- YYYY-MM-DD: <line> — <why>', and its reply gains '; <r> lines retired, logged in <path>' when r > 0.
+  paths:
+  - index.js
+- id: 16
+  grade: ASSUMED
+  text: |-
+    Each project gains stats, integers that only grow, saved with the event that changes them: threads (a spawn by any route), doneReports (a done report delivered), firstTryPasses (a done report whose check passed on its turn's first run), checkRetries (the gate sends a failed check back), blocked and questions (a report with that status delivered), criteriaNamed and criteriaTotal (a done report of a thread with a contract adds k and n), reviews, broken, unproven and departures (a review recorded adds 1 and its counts), escalations (a spawn with escalates), memoryRewrites and linesRetired (a rewrite that succeeds adds 1 and its retired count).
+  paths:
+  - index.js
+- id: 17
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out parts whose counts are 0.
+  paths:
+  - client.js
+  - index.js
+- id: 18
+  grade: OPEN
+  text: |-
+    How the scope check lists the files a thread changed since its baseCommit, given 0016 row 1 (LOCKED: sensencajo runs a check command only from project.checks, and no model text reaches the shell).
+  paths:
+  - index.js
+  options:
+  - |-
+    git through execFile: 'git -C <worktree> diff --name-only <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard', fixed arguments and no shell, as index.js:1777 already runs 'git status --porcelain' on close; reads 0016 row 1 as governing check commands, not sensencajo's own fixed git calls
+  - |-
+    the owner's check command does it: sensencajo writes the scope to a file in the worktree for the owner's script to read; no git call of sensencajo's own, but every project's check must learn to read it
+  - |-
+    no scope check: the reviewer gets the scope in its brief and judges it; zero code, and out-of-scope edits are seen only when the reviewer reads the whole diff
+  lean: git through execFile
+- id: 19
+  grade: ASSUMED
+  text: |-
+    When a done report is delivered for a thread whose contract has scope, each changed file (row 18) is matched with node:path matchesGlob against the globs; files matching none go into the report as scope="<n> outside" after criteria and a line 'Changed outside scope: <paths joined by ", ">' after the not-named line. Nothing is refused, and a listing that fails leaves both out and is logged.
+  paths:
+  - index.js
+  - store.js
