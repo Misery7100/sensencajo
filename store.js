@@ -161,6 +161,12 @@ export function checkPrices(list, legacyHours = DEFAULT_PEAK_HOURS) {
  * bucket times peakFactor (0006 row 8). { cost } when every model is priced, else { unpriced: ['<provider>/<model>'] }.
  */
 export function usageCost(prices, ...ledgers) {
+  const { cost, unpriced } = pricedCost(prices, ...ledgers)
+  return unpriced.length > 0 ? { unpriced } : { cost }
+}
+
+/** The cost of the priced models alone, and the sorted names of the others: a budget counts those as $0 (0019 row 2). */
+export function pricedCost(prices, ...ledgers) {
   const byName = new Map((prices ?? []).map((price) => [`${price.provider}/${price.model}`, price]))
   const unpriced = new Set()
   let cost = 0
@@ -177,7 +183,21 @@ export function usageCost(prices, ...ledgers) {
       }
     }
   }
-  return unpriced.size > 0 ? { unpriced: [...unpriced].sort() } : { cost }
+  return { cost, unpriced: [...unpriced].sort() }
+}
+
+/** A time's calendar day on this machine, as 'YYYY-MM-DD' (0019 row 1). */
+export function localDay(time) {
+  const date = new Date(time)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** Today's day key, the week's (the latest Monday through today), and the oldest day kept, 13 days before today (0019 rows 1, 2). */
+export function periodDays(now) {
+  const date = new Date(now)
+  const day = (offset) => localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset))
+  const sinceMonday = (date.getDay() + 6) % 7
+  return { today: day(0), week: Array.from({ length: sinceMonday + 1 }, (_, i) => day(i - sinceMonday)), oldest: day(-13) }
 }
 
 /** Lowercase slug usable in a branch name. */

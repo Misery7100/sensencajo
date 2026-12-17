@@ -98,6 +98,14 @@ window.__ModuleLoader__.load({
       projectFolderHint: 'Its DSH workspace holds the project\'s coordinator and threads.',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
+      budgetLabel: 'Budget',
+      budgetHint: 'Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.',
+      budgetDaily: 'Daily budget (USD)',
+      budgetWeekly: 'Weekly budget (USD)',
+      budgetNone: 'None',
+      spendToday: 'Today {spent} of {budget}',
+      spendWeek: 'week {spent} of {budget}',
+      spendUnpriced: 'No price for {models}: not counted',
       checksLabel: 'Checks',
       checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
       checkPlaceholder: 'npm test',
@@ -240,6 +248,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-srow-title { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .sensencajo-srow-desc, .sensencajo-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-footer { display: flex; align-items: center; gap: 8px; }
+.sensencajo-spend[data-level="soft"] { color: var(--dsw-alias-state-warn-primary); }
+.sensencajo-spend[data-level="cap"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-failed { margin: 0; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }
 
 /* PermissionRow.module.css .selector, opening Menu.module.css .list and .item */
@@ -521,6 +531,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const checks = Object.fromEntries(Object.entries(form.checks ?? {}).map(([dir, command]) => [dir, command.trim()])
         .filter(([dir, command]) => form.dirs.includes(dir) && command !== (project.checks?.[dir] ?? '')))
       if (Object.keys(checks).length > 0) changes.checks = checks
+      // A changed budget goes as a number, a cleared one as null; text that is no number goes as typed, for the host to
+      // refuse, so a typo never removes a budget (0019 row 3).
+      const budget = Object.fromEntries(Object.entries(form.budget ?? {}).map(([period, text]) => [period, text.trim()])
+        .filter(([period, text]) => text !== String(project.budget?.[period] ?? ''))
+        .map(([period, text]) => [period, text === '' ? null : Number.isFinite(Number(text)) ? Number(text) : text]))
+      if (Object.keys(budget).length > 0) changes.budget = budget
       return changes
     }
 
@@ -695,6 +711,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
         memory: project.memory, dirs: project.dirs, checks: project.checks ?? {},
+        budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
       }))
       const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
@@ -737,6 +754,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(Row, { title: t('memoryPath'), hint: t('memoryHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('memoryPath'), value: form.memory, onChange: (event) => set({ memory: event.target.value }) }))),
         h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }),
+        h(Group, { title: t('budgetLabel'), hint: t('budgetHint') },
+          [['daily', 'budgetDaily'], ['weekly', 'budgetWeekly']].map(([period, label]) => h(Row, { key: period, title: t(label) },
+            h('input', {
+              className: 'sensencajo-input', 'aria-label': t(label), inputMode: 'decimal', placeholder: t('budgetNone'),
+              value: form.budget[period], onChange: (event) => set({ budget: { ...form.budget, [period]: event.target.value } }),
+            })))),
         // One check per saved folder; a folder added in this save gets its row once saved.
         h(Group, { title: t('checksLabel'), hint: t('checksHint') },
           project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => h(Row, { key: dir, title: dir },
@@ -746,17 +769,36 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             })))))
     }
 
+    /**
+     * The card's spend against its budgets: 'Today $4.10 of $5.00 · week $12.30 of $30.00', a part amber from 80% and
+     * red at its cap, the title naming models not counted (0019 row 4). Nothing without a budget.
+     */
+    function spendNode(project, t) {
+      const parts = [['daily', 'today', 'spendToday'], ['weekly', 'week', 'spendWeek']].filter(([period]) => project.budget?.[period] !== undefined && project.spend !== undefined)
+      if (parts.length === 0) return null
+      const unpriced = [...new Set(parts.flatMap(([, key]) => project.spend[key].unpriced))].sort()
+      return h('span', { key: 'spend', title: unpriced.length === 0 ? undefined : fill(t('spendUnpriced'), { models: unpriced.join(', ') }) },
+        parts.flatMap(([period, key, label], i) => {
+          const spent = project.spend[key].cost
+          const budget = project.budget[period]
+          const level = spent >= budget ? 'cap' : spent >= 0.8 * budget ? 'soft' : undefined
+          return [i > 0 && ' · ', h('span', { key, className: 'sensencajo-spend', 'data-level': level }, fill(t(label), { spent: `$${spent.toFixed(2)}`, budget: `$${budget.toFixed(2)}` }))]
+        }))
+    }
+
     /** Start a thread from the panel: a directory when the project has several, and the task. */
     function NewThreadModal({ project, onClose, onSaved, t }) {
       const [dir, setDir] = React.useState(project.dirs[0])
       const [task, setTask] = React.useState('')
       const [state, save] = useSave('/sensencajo/thread')
       const onStart = async () => {
-        if (await save({ projectId: project.id, ...(project.dirs.length > 1 ? { dir } : {}), task }) === undefined) return
+        const reply = await save({ projectId: project.id, ...(project.dirs.length > 1 ? { dir } : {}), task })
+        if (reply === undefined) return
         onSaved()
-        onClose()
+        // Started past a budget: the dialog stays open on the warning, with Start spent (0019 row 6).
+        if (reply.warning === undefined) onClose()
       }
-      const footer = footerOf({ state, onClose, onSubmit: onStart, idle: t('start'), busy: t('starting'), disabled: task.trim() === '', t })
+      const footer = footerOf({ state, onClose, onSubmit: onStart, idle: t('start'), busy: t('starting'), disabled: task.trim() === '' || state.done === true, t })
       return h(Modal, { title: fill(t('newThreadIn'), { name: project.name }), onClose, footer, t },
         h(Group, {},
           project.dirs.length > 1 && h(Row, { title: t('dirLabel') },
@@ -1022,7 +1064,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
               shortNames(project.dirs).flatMap((name, i) => [i > 0 && ', ', h('span', { key: project.dirs[i], title: project.dirs[i] }, name)])),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaPreset')), project.preset || t('metaDefault')),
             h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')),
-            project.usage && h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaUsage')), usageNode(project.usage, t)))),
+            project.usage && h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaUsage')), usageNode(project.usage, t)),
+            spendNode(project, t))),
         dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
         dialog === 'archive' && h(ProjectArchiveModal, { project, onClose: close, onSaved: reload, t }),
         dialog === 'delete' && h(DeleteProjectModal, { project, onClose: close, onSaved: reload, t }),

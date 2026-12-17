@@ -44,3 +44,13 @@ entries:
   at: "2026-12-17T00:46:05Z"
   audit: |-
     Row 1 holds: no workspace delete, reorder, rename or bulk archive is called; workspaces come only from create(dir), only sensencajo's own sessions are attached, and project archive goes one session at a time. pinSession (0013 rows 9-11) pins a session, not a workspace order.
+- n: 9
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:11:41Z"
+  attempt: 1
+  claim: |-
+    0019 P1 makes no workspace call: no delete, reorder, rename or bulk archive.
+  evidence: "`node --test --test-name-pattern=\"workspaces:\" test/` ℹ pass 1 ℹ fail 0"
+  action: decided

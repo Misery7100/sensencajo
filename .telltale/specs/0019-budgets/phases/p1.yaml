@@ -1,0 +1,78 @@
+# telltale: the log of phase 1 of spec 0019: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 19
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T01:08:10Z"
+  plan: |-
+    store.js: localDay(time) and periodDays(now) give local 'YYYY-MM-DD' keys, today and the days since Monday (rows 1, 2); pricedCost(prices, ...ledgers) gives { cost of priced models, unpriced list }, and usageCost builds on it unchanged (row 2). index.js: foldNew also folds each call into its project's spend[localDay] and prunes days before today-13; recountUsage clears project.spend (row 1). projectSpend(project) prices today and the week; budgetsReached lists the budgets met (row 2). editProject takes budget {daily?, weekly?}: number above 0 or null to remove, refusal text from row 3; the route's EDITABLE gains budget with its own type check (row 3). spawnThread refuses a spawn via the coordinator tool at a reached budget, before any session (row 5); the command and the thread route add the over-budget warning (row 6). panelState sends each project's budget and spend { today, week } as { cost, unpriced } (row 4). client.js: a Budget group in the Settings dialog, sending only changed fields with null for cleared ones (row 3); the card's spend line after Used, amber from 80% and red at 100%, title naming unpriced models (row 4); the New thread dialog stays open on a warning with Start spent, as Add project does (row 6). Tests: day keys and pruning, recount rebuild; budget refusals and edit; tool refusal texts, route warning; panel line and colours; dialog fields and New thread warning. Unsettled, deciding with log: amounts print with two decimals on both sides ('$5.00'); both reached budgets each print their own 'over budget: …', joined by '; '; the spend line shows only when a budget is set.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T01:11:06Z"
+  attempt: 1
+  claim: |-
+    Row 3 names the refusal for a bad amount but not for an unknown period or a budget that is not an object.
+  evidence: index.js:410
+  action: departed
+  proposal: |-
+    ASSUMED: project.budget = { daily?, weekly? }, each a number above 0 in USD, absent for none; new projects start with none. The project Settings dialog has a Budget group with "Daily budget (USD)" and "Weekly budget (USD)" (placeholder "None"), empty for none, hint "Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.", saving only a changed field: a number, or null when cleared. The owner-only project route takes budget: { daily?, weekly? } and refuses another shape with "budget must be { daily?, weekly? }"; editProject refuses "unknown budget <key>; it is daily or weekly" and "budget.daily must be a number above 0, or null to remove it" (the same for weekly); removing both deletes project.budget.
+  options:
+  - "accept and ignore unknown keys: a typo saves nothing, silently"
+  lean: refuse them
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T01:11:11Z"
+  attempt: 1
+  claim: |-
+    The New thread dialog closed on every successful start, so the owner would never read the over-budget warning row 6 sends.
+  evidence: client.js:796
+  action: departed
+  proposal: |-
+    ASSUMED: The owner's spawns (the /sensencajo thread command, the panel's New thread and POST /sensencajo/thread) go ahead past a budget; each reached budget adds "over budget: $<today> of $<daily> today" or "over budget: $<week> of $<weekly> this week", joined by "; ", with amounts to two decimals, as the route's warning field and appended to the command's text after "; ". The New thread dialog then stays open on the warning with Start disabled, as Add project does, until the owner closes it.
+  options:
+  - "close the dialog anyway: the warning is never seen"
+  lean: stay open on the warning
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T01:16:33Z"
+  attempt: 1
+  claim: |-
+    Ledgers folded before this build carry their cursors past older calls, so without a backfill a project's spend today and this week would start at $0 after the upgrade.
+  evidence: index.js:1240
+  action: departed
+  proposal: |-
+    ASSUMED: Every call folded into a root's ledger (0006 row 1) is also folded into project.spend["YYYY-MM-DD"], a ledger of the same shape keyed by the call's local calendar day on this machine: a thread's calls into its project's, a coordinator's into its own project's, subagents into their root's project. Days before the 13th day before today are pruned at each fold. A recount (0006 row 11) clears project.spend with the other ledgers and rebuilds it. A store that folded calls before this row (store.data.spendCounted unset and some cursor past -1) is recounted once at start, and spendCounted is set.
+  options:
+  - "no backfill: spend counts only calls after the upgrade"
+  lean: recount once at start
+- n: 5
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T01:16:33Z"
+  attempt: 1
+  claim: |-
+    A number input blanks text the browser cannot parse, so a typo in a budget field would be sent as a cleared field and silently remove the budget.
+  evidence: client.js:535
+  action: departed
+  proposal: |-
+    ASSUMED: project.budget = { daily?, weekly? }, each a number above 0 in USD, absent for none; new projects start with none. The project Settings dialog has a Budget group with "Daily budget (USD)" and "Weekly budget (USD)", text fields (decimal keyboard, placeholder "None"), empty for none, hint "Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.", saving only a changed field: a number, null when cleared, or the text as typed when it is no number, for the host to refuse. The owner-only project route takes budget: { daily?, weekly? } and refuses another shape with "budget must be { daily?, weekly? }"; editProject refuses "unknown budget <key>; it is daily or weekly" and "budget.daily must be a number above 0, or null to remove it" (the same for weekly); removing both deletes project.budget. This replaces p1#2.
+  options:
+  - "a number input: a typo removes the budget"
+  lean: a text field, typos refused by the host
+- n: 6
+  at: "2026-12-17T01:16:33Z"
+  note: |-
+    Review: 11 findings. Fixed: no backfill of spend after the upgrade (a one-time recount at start, p1#4, tested by a store with folded cursors and no spend); a number input that blanked typos and removed the budget (text field, typos sent for the host to refuse, p1#5 replacing p1#2). Tests added: a negative budget refused, null removal checked on the state, two local days in two keys. Already logged: p1#2/p1#5 (route shape, unknown key, changed fields only), p1#3 (New thread stays open on the warning). Kept as built: amounts print with two decimals everywhere ('$5.00'), as row 4 states; the open-thread cap is checked before the budgets, and daily before weekly, the refusal naming the first reached; the spend line is an unlabelled span after Used and shows without it; panelState always sends budget ({} for none) and spend { today, week } of { cost, unpriced } only with a budget. The client's typo-as-text branch has no test of its own. Live check: spend folds at turn end, so the coordinator's first spawn on a fresh project is not refused; set the budget after some spend.
+- n: 7
+  at: "2026-12-17T01:16:33Z"
+  review: |-
+    11 findings: 2 fixed with tests (upgrade recount; typo removing a budget), 2 test gaps closed, 2 already logged (p1#2, p1#3), 5 kept as built and noted (p1#6)

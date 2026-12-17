@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
 import { apply } from '../index.js'
-import { reportStatus, catalogRejects, datedLine, isPeak, usageCost, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { reportStatus, catalogRejects, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'sensencajo-')))
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -749,6 +749,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [], checks: { '/r': 'npm test', '/s': 'make' },
+    budget: { daily: 5, weekly: 3 }, spend: { today: { cost: 4.5, unpriced: ['q/x'] }, week: { cost: 4.5, unpriced: ['q/x'] } },
   }
   const posted = []
   let warning = 'the running coordinator keeps its model: gone'
@@ -841,6 +842,18 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     // only those changes go out, each model change clearing its effort.
     nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'coordinatorPresetLabel').props.onChange({ target: { value: ' review ' } })
     tree = runtime.render(Page, { t })
+    // Budget (0019 rows 3-4): the card's line, amber from 80% and red at the cap, naming what it does not count; the
+    // dialog's fields prefilled, a changed one sent as a number and a cleared one as null.
+    const spendParts = nodes(tree).filter((n) => n.props.className === 'sensencajo-spend')
+    assert.deepEqual(spendParts.map((n) => [textOf(n), n.props['data-level']]), [['spendToday', 'soft'], ['spendWeek', 'cap']])
+    assert.ok(nodes(tree).some((n) => n.props.title === 'spendUnpriced'))
+    const budgetInput = (label) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === label)
+    assert.deepEqual([budgetInput('budgetDaily').props.value, budgetInput('budgetWeekly').props.value], ['5', '3'])
+    budgetInput('budgetDaily').props.onChange({ target: { value: ' 7.5 ' } })
+    tree = runtime.render(Page, { t })
+    budgetInput('budgetWeekly').props.onChange({ target: { value: '' } })
+    tree = runtime.render(Page, { t })
+    assert.equal(budgetInput('budgetDaily').props.type, undefined, 'a text field: the browser never blanks a typo')
     // Checks: one prefilled input per folder; an edit to /r is dropped with the folder, a padded edit to /s is trimmed.
     const checkInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `checksLabel: ${dir}`)
     assert.deepEqual([checkInput('/r').props.value, checkInput('/s').props.value], ['npm test', 'make'])
@@ -852,7 +865,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' } } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: '', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null } } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -1290,13 +1303,17 @@ test('panel: two-line card, rows that open their session and copy its id, New th
   }
   const posted = []
   const copied = []
+  let threadWarning
   const saved = [globalThis.fetch, globalThis.document, Object.getOwnPropertyDescriptor(globalThis, 'navigator')]
   globalThis.document = { activeElement: null }
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (text) => { copied.push(text) } } } })
   globalThis.fetch = async (url, init) => {
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, projects: [project] })
-    if (init?.method === 'POST') { posted.push([url, JSON.parse(init.body)]); return reply(200, { ok: true, text: 'done' }) }
+    if (init?.method === 'POST') {
+      posted.push([url, JSON.parse(init.body)])
+      return reply(200, { ok: true, text: 'done', ...(url === '/sensencajo/thread' && threadWarning !== undefined ? { warning: threadWarning } : {}) })
+    }
     return reply(404, {})
   }
   try {
@@ -1360,6 +1377,20 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     assert.deepEqual(posted, [['/sensencajo/thread', { projectId: 'dot', dir: '/w/b/app', task: 'do it' }]])
     tree = runtime.render(Page, props)
     assert.equal(nodes(tree).find((n) => n.props.role === 'dialog'), undefined, 'a started thread closes the dialog')
+    // Started past a budget (0019 row 6): the dialog stays open on the warning, with Start spent.
+    threadWarning = 'over budget: $3.00 of $2.00 today'
+    nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'newThread').props.onClick()
+    tree = runtime.render(Page, props)
+    nodes(tree).find((n) => n.type === 'textarea').props.onChange({ target: { value: 'more' } })
+    tree = runtime.render(Page, props)
+    await start().props.onClick()
+    tree = runtime.render(Page, props)
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert')), 'savedWithWarning')
+    assert.equal(start().props.disabled, true, 'Start is spent')
+    nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'cancel').props.onClick()
+    tree = runtime.render(Page, props)
+    posted.length = 0
+    threadWarning = undefined
 
     // Add project: name and dirs, Add disabled until both are there.
     nodes(tree).find((n) => n.type === 'button' && textOf(n) === 'addProject').props.onClick()
@@ -2349,6 +2380,122 @@ test('open-thread cap: a spawn past it is refused on every path before any sessi
   }
 })
 
+test('budgets: spend per local day, the coordinator refused at a budget, the owner warned past it (0019 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const routes = {}
+  const created = []
+  const tools = []
+  const logs = {}
+  const now = Date.now()
+  const call = (seq, time, tokens) => ({ type: 'event', event: { type: 'assistant/message', seq, time, data: { message: { source: { provider: 'ds', model: 'pro' } }, usage: { inputTokens: tokens, outputTokens: 0 } } } })
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options.sessionId)
+        const agent = {
+          id: options.sessionId, followup: () => {}, session: { header: {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push(tool); return () => {} }, restrict: () => () => {} } },
+        }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }) },
+    workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  })
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return [res.status, res.body]
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  const budget = (changes) => post('/sensencajo/project', { id: 'dot', changes: { budget: changes } })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = created.at(-1)
+  // ds/pro at $1000 per 1M uncached: 3000 tokens today cost $3; a call 20 days ago is outside every period and pruned.
+  const price = { provider: 'ds', model: 'pro', hit: 0, miss: 1000, output: 0, hours: '' }
+  assert.equal((await post('/sensencajo/defaults', { changes: { prices: [price] } }))[0], 200)
+  const today = new Date(now)
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12).getTime()
+  // Yesterday's call costs nothing, so the figures below hold on any weekday; it only adds a day key.
+  logs[hub] = [call(1, now - 20 * 864e5, 9000), call(2, yesterday, 0), call(3, now, 3000)]
+  await ctx.listeners['session/event']({ id: hub }, { type: 'turn/end', data: { turn: 1 } })
+  await wait(20)
+
+  // Budget edits (row 3): numbers above 0, null removes one; no budget, no spend in the state.
+  assert.deepEqual([(await state()).budget, (await state()).spend], [{}, undefined])
+  for (const [changes, error] of [
+    [{ daily: 0 }, 'budget.daily must be a number above 0, or null to remove it'],
+    [{ daily: -1 }, 'budget.daily must be a number above 0, or null to remove it'],
+    [{ weekly: '5' }, 'budget.weekly must be a number above 0, or null to remove it'],
+    [{ monthly: 1 }, 'unknown budget monthly; it is daily or weekly'],
+    [5, 'budget must be { daily?, weekly? }'],
+  ]) assert.deepEqual(await budget(changes), [400, { error }], JSON.stringify(changes))
+  assert.equal((await budget({ daily: 5, weekly: 3 }))[0], 200)
+  assert.deepEqual([(await state()).budget, (await state()).spend], [{ daily: 5, weekly: 3 }, { today: { cost: 3, unpriced: [] }, week: { cost: 3, unpriced: [] } }])
+
+  // The coordinator's spawn is refused at a reached budget, before any session (row 5).
+  const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
+  const before = created.length
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one' }, {}),
+    /^Error: project dot has spent \$3\.00 of its \$3\.00 weekly budget; new threads wait until Monday or until the owner raises it$/)
+  assert.equal((await budget({ daily: 2, weekly: null }))[0], 200)
+  assert.deepEqual((await state()).budget, { daily: 2 }, 'null removes a budget')
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one' }, {}),
+    /^Error: project dot has spent \$3\.00 of its \$2\.00 daily budget; new threads wait until tomorrow or until the owner raises it$/)
+  assert.equal(created.length, before)
+
+  // The owner's spawns go ahead with a warning (row 6).
+  const [status, reply] = await post('/sensencajo/thread', { projectId: 'dot', task: 'two' })
+  assert.deepEqual([status, reply.warning], [200, 'over budget: $3.00 of $2.00 today'])
+  assert.equal((await budget({ weekly: 1 }))[0], 200)
+  assert.match((await run('thread dot three')).text, /; over budget: \$3\.00 of \$2\.00 today; over budget: \$3\.00 of \$1\.00 this week$/)
+  assert.equal(created.length, before + 2)
+
+  // A recount rebuilds the days (row 1); an unpriced model counts $0 and is named (row 2).
+  assert.equal((await post('/sensencajo/defaults', { changes: { prices: [{ ...price, hours: 'Sat 00:00-01:00' }] } }))[0], 200)
+  await wait(20)
+  assert.equal((await state()).spend.today.cost, 3)
+  assert.equal((await post('/sensencajo/defaults', { changes: { prices: [] } }))[0], 200)
+  await wait(20)
+  assert.deepEqual((await state()).spend.today, { cost: 0, unpriced: ['ds/pro'] })
+  await spawn.execute({ dir: realpathSync(repo), task: 'four' }, {})
+  assert.equal(created.length, before + 3, 'nothing priced, nothing reached')
+  ctx.dispose()
+  await wait(50)
+  const file = join(root, 'store.json')
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual(Object.keys(data.projects.dot.spend).sort(), [localDay(yesterday), localDay(now)], 'one key per local day; older days are pruned')
+
+  // A store folded before spend per day existed is recounted once at start, so its spend is whole (row 1).
+  delete data.spendCounted
+  delete data.projects.dot.spend
+  writeFileSync(file, JSON.stringify(data))
+  const again = fakeCtx({
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: { get: () => undefined },
+    sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }) },
+  })
+  apply(again, { root })
+  await wait(50)
+  assert.deepEqual(Object.keys((await state()).spend), ['today', 'week'])
+  again.dispose()
+  await wait(50)
+  const recounted = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual([recounted.spendCounted, Object.keys(recounted.projects.dot.spend).sort()], [true, [localDay(yesterday), localDay(now)]])
+})
+
 test('report discipline: mid-task turns are held; a report a crash left pending is sent at start only when the coordinator never got it', async () => {
   const root = tmp()
   const repo = tmp()
@@ -2412,7 +2559,7 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
     await wait(0)
   }
   // What is on disk now; the store writes lazily, and flushes when it records a reported turn.
-  const stored = () => { try { return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[thread] } catch { return {} } }
+  const stored = () => { try { return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[thread] ?? {} } catch { return {} } }
 
   // The thread's model calls, as its log holds them (0006 row 10).
   const spend = (seq, usage) => (log.get(thread) ?? log.set(thread, []).get(thread))
@@ -2985,6 +3132,16 @@ test('peak hours parse the default grammar and refuse junk (0006 row 5)', () => 
   // Days are each minute's own: Mon-Fri 22:00-02:00 covers Monday 01:00 and Friday 23:00, not Saturday 01:00.
   const weeknights = parsePeakHours('Mon-Fri 22:00-02:00')
   assert.deepEqual([[14, 1], [18, 23], [19, 1]].map(([day, hour]) => isPeak(Date.UTC(2026, 11, day, hour), weeknights)), [true, true, false])
+})
+
+test('day keys: local days, the week from Monday, and the oldest day kept (0019 rows 1-2)', () => {
+  const sunday = new Date(2026, 11, 20, 12).getTime()
+  assert.equal(localDay(sunday), '2026-12-20')
+  assert.deepEqual(periodDays(sunday), {
+    today: '2026-12-20', week: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'], oldest: '2026-12-07',
+  })
+  assert.deepEqual(periodDays(new Date(2026, 11, 14, 0, 5).getTime()).week, ['2026-12-14'], 'Monday starts a week')
+  assert.equal(periodDays(new Date(2027, 0, 2, 12).getTime()).oldest, '2026-12-20', 'across a year')
 })
 
 test('usage cost: priced per bucket with the peak multiplier, or the unpriced models named (0006 rows 8-9)', () => {

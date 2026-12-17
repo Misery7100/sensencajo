@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, isPeak, parsePeakHours, reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, cutMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -356,6 +356,7 @@ export function apply(ctx, config) {
     if (options.memory === '') throw new Error('memory path cannot be empty')
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
     const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
+    const budget = options.budget === undefined ? undefined : nextBudget(project, options.budget)
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
     if (options.coordinatorPreset) await ctx.get('agentPresets')?.resolve(options.coordinatorPreset)
@@ -382,6 +383,10 @@ export function apply(ctx, config) {
       if (Object.keys(checks).length === 0) delete project.checks
       else project.checks = checks
     }
+    if (budget !== undefined) {
+      if (Object.keys(budget).length === 0) delete project.budget
+      else project.budget = budget
+    }
     if (options.name !== undefined) project.name = options.name
     if (options.preset !== undefined) project.preset = options.preset
     if (options.memory !== undefined) project.memory = options.memory
@@ -396,6 +401,18 @@ export function apply(ctx, config) {
       if (!selected.ok) warning = selected.text
     }
     return { text: notes.join('; '), warning }
+  }
+
+  /** The project's budget after an edit: each USD amount above 0, null removing it (0019 row 3). */
+  function nextBudget(project, changes) {
+    const next = { ...project.budget }
+    for (const [period, amount] of Object.entries(changes)) {
+      if (period !== 'daily' && period !== 'weekly') throw new Error(`unknown budget ${period}; it is daily or weekly`)
+      if (amount === null) delete next[period]
+      else if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) next[period] = amount
+      else throw new Error(`budget.${period} must be a number above 0, or null to remove it`)
+    }
+    return next
   }
 
   /**
@@ -590,6 +607,7 @@ export function apply(ctx, config) {
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
     checkOpenThreads(project)
+    if (via === SPAWN_TOOL) checkBudgets(project)
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
@@ -1162,6 +1180,9 @@ export function apply(ctx, config) {
     const ledger = (owner[0][owner[1]] ??= {})
     // A thread also keeps what its next report has yet to count: calls past where its last report left each log (0006 row 10).
     const unreported = owner[1] === 'usage' ? (owner[0].unreported ??= {}) : undefined
+    // And its project counts it by local day, for the budgets (0019 row 1).
+    const project = owner[1] === 'usage' ? store.data.projects[owner[0].projectId] : owner[0]
+    const spend = project === undefined ? undefined : (project.spend ??= {})
     for (const event of fresh.sort((a, b) => a.seq - b.seq)) {
       if (event.type !== 'assistant/message' || event.data?.usage === undefined) continue
       const source = event.data.message?.source ?? {}
@@ -1170,7 +1191,10 @@ export function apply(ctx, config) {
       const period = hours !== undefined && isPeak(event.time, hours) ? 'peak' : 'offPeak'
       foldUsage(ledger, model, period, event.data.usage)
       if (unreported !== undefined && event.seq > (cursor.reported ?? -1)) foldUsage(unreported, model, period, event.data.usage)
+      if (spend !== undefined) foldUsage(spend[localDay(event.time)] ??= {}, model, period, event.data.usage)
     }
+    const { oldest } = periodDays(Date.now())
+    for (const day of Object.keys(spend ?? {})) if (day < oldest) delete spend[day]
     cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
     store.save()
   }
@@ -1188,7 +1212,10 @@ export function apply(ctx, config) {
       delete thread.usage
       delete thread.unreported
     }
-    for (const project of Object.values(store.data.projects)) delete project.coordinatorUsage
+    for (const project of Object.values(store.data.projects)) {
+      delete project.coordinatorUsage
+      delete project.spend
+    }
     for (const cursor of Object.values(store.data.usageCursors)) cursor.seq = -1
     store.save()
     recounting = Object.keys(store.data.usageCursors).reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
@@ -1209,8 +1236,13 @@ export function apply(ctx, config) {
   })
   // At start, every root and every subagent already seen, one session at a time.
   ctx.inject(['sessionController'], () => {
+    // Spend per day came after the ledgers: a store that folded calls before it is recounted once, so the budgets see them (0019 row 1).
+    const unspent = store.data.spendCounted !== true && Object.values(store.data.usageCursors).some((cursor) => cursor.seq >= 0)
+    store.data.spendCounted = true
     const roots = [...Object.keys(store.data.threads), ...Object.values(store.data.projects).map((p) => p.coordinatorSessionId)]
     const ids = new Set([...roots.filter((id) => id !== undefined && cursorOf(id) !== undefined), ...Object.keys(store.data.usageCursors)])
+    if (unspent) return void recountUsage()
+    store.save()
     ;[...ids].reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
   })
 
@@ -1220,6 +1252,40 @@ export function apply(ctx, config) {
     const open = Object.entries(store.data.threads).filter(([id, t]) => t.projectId === project.id && t.removedAt === undefined && t.state !== 'resolved' && !archived.has(id)).length
     const cap = openThreadCap(cfg)
     if (open >= cap) throw new Error(`project ${project.id} has ${open} open threads, its cap of ${cap}; resolve or archive one first`)
+  }
+
+  /** Today's and this week's spend, each { cost, unpriced } with unpriced models at $0 (0019 row 2). */
+  function projectSpend(project, now = Date.now()) {
+    const { today, week } = periodDays(now)
+    const prices = storedPrices()
+    return { today: pricedCost(prices, project.spend?.[today]), week: pricedCost(prices, ...week.map((day) => project.spend?.[day])) }
+  }
+
+  /** The project's budgets its spend has reached, daily first: [{ period, spent, budget }] (0019 rows 5, 6). */
+  function budgetsReached(project) {
+    const budget = project.budget ?? {}
+    if (budget.daily === undefined && budget.weekly === undefined) return []
+    const spend = projectSpend(project)
+    return [['daily', spend.today.cost, budget.daily], ['weekly', spend.week.cost, budget.weekly]]
+      .filter(([, spent, limit]) => limit !== undefined && spent >= limit).map(([period, spent, limit]) => ({ period, spent, budget: limit }))
+  }
+
+  const usd = (n) => `$${n.toFixed(2)}`
+
+  /** The coordinator starts no thread past a budget (0019 row 5). */
+  function checkBudgets(project) {
+    const [reached] = budgetsReached(project)
+    if (reached === undefined) return
+    throw new Error(reached.period === 'daily'
+      ? `project ${project.id} has spent ${usd(reached.spent)} of its ${usd(reached.budget)} daily budget; new threads wait until tomorrow or until the owner raises it`
+      : `project ${project.id} has spent ${usd(reached.spent)} of its ${usd(reached.budget)} weekly budget; new threads wait until Monday or until the owner raises it`)
+  }
+
+  /** The owner's spawn goes ahead past a budget, with this warning (0019 row 6). */
+  function budgetWarning(projectId) {
+    const project = store.data.projects[projectId]
+    const notes = project === undefined ? [] : budgetsReached(project).map((r) => `over budget: ${usd(r.spent)} of ${usd(r.budget)} ${r.period === 'daily' ? 'today' : 'this week'}`)
+    return notes.length === 0 ? undefined : notes.join('; ')
   }
 
   /** Session ids in DSH's archive set; empty without the workspaceRegistry service. */
@@ -1290,7 +1356,11 @@ export function apply(ctx, config) {
 
   async function run(agent, command) {
     switch (command.action) {
-      case 'thread': return spawnThread(agent, command)
+      case 'thread': {
+        const text = await spawnThread(agent, command)
+        const warning = budgetWarning(command.projectId)
+        return warning === undefined ? text : `${text}; ${warning}`
+      }
       case 'thread-resolve': return resolveThread(command.sessionId)
       case 'thread-archive': return archiveThread(command.sessionId, command.stop)
       case 'project-coordinator': return createCoordinator(agent, command)
@@ -1364,6 +1434,9 @@ export function apply(ctx, config) {
         .filter((t) => t.projectId === p.id && t.removedAt === undefined).map((t) => t.usage)),
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
       maxOpenThreads: openThreadCap(cfg),
+      budget: p.budget ?? {},
+      // Priced only when there is a budget to hold it against (0019 row 4).
+      ...(p.budget === undefined ? {} : { spend: projectSpend(p) }),
     }))
     return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), projects }
   }
@@ -1393,7 +1466,7 @@ export function apply(ctx, config) {
     memory: 'string', preset: 'string', dirs: 'array',
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
-    checks: 'object',
+    checks: 'object', budget: 'budget',
   }
 
   /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
@@ -1402,10 +1475,12 @@ export function apply(ctx, config) {
     for (const [key, value] of Object.entries(body.changes)) {
       const type = EDITABLE[key]
       if (type === undefined) throw new Error(`unknown change ${key}`)
+      const record = typeof value === 'object' && value !== null && !Array.isArray(value)
       const ok = type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string')
-        : type === 'object' ? typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((v) => typeof v === 'string')
-          : typeof value === type
-      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : type === 'object' ? 'an object of commands' : 'a string'}`)
+        : type === 'object' ? record && Object.values(value).every((v) => typeof v === 'string')
+          : type === 'budget' ? record
+            : typeof value === type
+      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : type === 'object' ? 'an object of commands' : type === 'budget' ? '{ daily?, weekly? }' : 'a string'}`)
     }
     return { id: body.id, options: body.changes }
   }
@@ -1501,7 +1576,10 @@ export function apply(ctx, config) {
       kind: 'exact', path: '/sensencajo/defaults', auth: 'required', handler: jsonPost(async (body) => ({ text: await setDefaults(body?.changes) })),
     }), 'sensencajo: defaults route')
     ctx.effect(() => ctx.webServer.register({
-      kind: 'exact', path: '/sensencajo/thread', auth: 'required', handler: jsonPost(async (body) => ({ text: await spawnThread(undefined, threadRequest(body)) })),
+      kind: 'exact', path: '/sensencajo/thread', auth: 'required', handler: jsonPost(async (body) => {
+        const request = threadRequest(body)
+        return { text: await spawnThread(undefined, request), warning: budgetWarning(request.projectId) }
+      }),
     }), 'sensencajo: thread route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/projects', auth: 'required', handler: jsonPost((body) => addProject(projectRequest(body))),

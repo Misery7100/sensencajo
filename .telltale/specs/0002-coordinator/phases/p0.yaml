@@ -165,3 +165,24 @@ entries:
   at: "2026-12-17T00:46:26Z"
   audit: |-
     Row 1 holds: threads are denied session_send_message (index.js:897), reports go only to the project's coordinator, and sensencajo's tools are registered for coordinators only. Row 2 holds: wake re-checks lastReportedTurn after its last await (the P4 fold wait) and records it before delivering; the start-up re-send sends only a report the coordinator's log lacks.
+- n: 21
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:11:41Z"
+  attempt: 1
+  claim: |-
+    0019 P1 refuses the coordinator's spawn tool at a budget and adds no thread-to-thread path; threads keep the session_send_message deny.
+  evidence: "`node --test --test-name-pattern=\"message tool\" test/` ℹ pass 1 ℹ fail 0"
+  action: decided
+- n: 22
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:11:41Z"
+  attempt: 1
+  claim: |-
+    0019 P1 does not touch wake or report delivery; each thread turn is still reported at most once.
+  evidence: |-
+    `node --test --test-name-pattern="report discipline" test/` ℹ pass 1 ℹ fail 0
+  action: decided

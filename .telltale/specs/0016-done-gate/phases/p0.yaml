@@ -45,3 +45,13 @@ entries:
   at: "2026-12-17T00:46:13Z"
   audit: |-
     Row 1 holds: the check command is read only from the stored project.checks (index.js:954), set only through the owner-only project route; no model tool, slash command or report text reaches the shell.
+- n: 6
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:11:41Z"
+  attempt: 1
+  claim: |-
+    0019 P1 adds a budget field to the owner-only project route beside checks; the check command still comes only from the owner's stored project.checks.
+  evidence: "`node --test --test-name-pattern=\"done gate\" test/` ℹ pass 1 ℹ fail 0"
+  action: decided

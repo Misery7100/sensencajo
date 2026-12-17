@@ -58,3 +58,14 @@ entries:
   at: "2026-12-17T00:45:49Z"
   audit: |-
     Row 1 holds: sensencajo removes no worktree or branch; its one git call is a read-only status --porcelain on a kept worktree (index.js:1283); archives go through DSH's archiveSession.
+- n: 11
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T01:11:41Z"
+  attempt: 1
+  claim: |-
+    0019 P1 removes no worktree or branch; it adds only budget checks and spend counting.
+  evidence: |-
+    `node --test --test-name-pattern="thread lifecycle" test/` ℹ pass 1 ℹ fail 0
+  action: decided
