@@ -1,0 +1,11 @@
+# telltale: the log of spec 0021 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 21
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-17T16:03:20Z"
+  note: |-
+    Owner's live check of P1 and P3, 2026-12-17, project test-3 (bloomery, which has .telltale/ but no spec covering the scratch work). Step 1: the coordinator wrote specs/scratch-contract.md in the §5.5 shape (title, Status: draft, Goal, A1-A2 with check:, D1-D3 graded, Out of scope; the empty ## Log was left out), found the LOCKED contract unsatisfiable and asked the owner before starting any thread. Minor misses: D2 graded LOCKED though only D1 was asked to be; D3 graded OPEN for an unsettled conflict. Step 2: the owner settled it as is; the coordinator added D4 rather than renumbering, briefed the thread with goal, context paths, decisions as spec lines, allowed files, criteria, then a 'When to stop' paragraph after them. Thread test-3-24 ended Status: blocked naming LOCKED D1 and D2, Verified per criterion (A1 passed, A2 failed, exit 1), Deviations none, and edited neither file. Caveat: D4 told the thread to block, so this shows compliance, not unprompted judgment; P2 measures that. Cleanup: thread archived, spec deleted; branch sensencajo/test-3-24 (commit cfad926f) kept.
