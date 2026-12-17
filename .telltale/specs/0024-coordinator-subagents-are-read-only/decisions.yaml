@@ -1,0 +1,34 @@
+# telltale: the graded decision rows of spec 0024. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 24
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    threadRootOf becomes subagentRootOf(agent): the same walk over session.header.parentSession while origin is 'subagent', returning { kind: 'thread', id } at the first recorded thread or { kind: 'coordinator', id } at the first project's coordinatorSessionId, whichever it meets first, otherwise undefined. equip's third case uses it; a thread's subagent keeps THREAD_DENIED_TOOLS.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A coordinator's subagent is restricted with tools.restrict({ deny: SUBAGENT_DENIED_TOOLS }), one frozen constant in index.js: write, edit, apply_patch, str_replace_editor, session_send_message, send_message, interrupt_agent, project_thread_start, project_thread_message, project_memory_write, im_send, im_reply, im_send_file, subagent, subagent_fork, workflow, ralph, plugin_manager, plugin_market, schedule_create, schedule_edit, job_kill, enter_worktree, exit_worktree, change_host, rtk_run, codegraph_sync.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    When it equips a coordinator's subagent, sensencajo appends agent.session.append('sandbox/mode', { mode: 'read-only' }) unless ctx.get('sandboxPolicy').overrideOf(agent.session) is already 'read-only'. With no sandboxPolicy service nothing is appended and it warns 'sensencajo: subagent <id> of a coordinator has no read-only sandbox: DSH has no sandbox policy'; the deny still applies.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    In coordinatorProtocol, the line that sends read-only work to a subagent ends with: 'Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate.'
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    sensencajo ships no presets, pins no subagent model, and limits no network for a coordinator's subagents; the coordinator itself and threads' subagents are restricted as before.
