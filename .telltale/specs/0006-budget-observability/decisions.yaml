@@ -132,10 +132,18 @@ decisions:
 - id: 10
   grade: ASSUMED
   text: |-
-    Each report gains, after its check lines, 'Usage this turn: <miss> uncached, <hit> cached, <out> out' plus ', $<cost>' when every model in the delta is priced, where the figures are the root's ledger at turn/end minus its ledger at turn/start, so subagents that ended during the turn count. Owner chose the usage line (2026-12-17).
+    Each report gains, after its check lines, "Usage since the last report: <uncached> uncached, <hit> cached, <out> out" plus ", $<cost>" to four decimals when every model counted is priced (row 8's formula); uncached is miss plus cache write. The figures are thread.unreported: every fold into a thread's ledger also folds into it each call whose seq is past its cursor's reported mark, so a held turn's usage, or one reported to no coordinator, reaches the next report sent. Sending a report deletes thread.unreported and sets each of the thread's cursors' reported to its seq, flushed with lastReportedTurn. Before reading, the report waits for the thread's own fold, any pending fold of its subagents, and any recount, one begun meanwhile included. A recount clears unreported with the ledgers and keeps the reported marks, so it refolds only what no report has counted. A report with nothing counted carries no usage line. A thread reported before this row counts only calls folded after it. This replaces p4#2.
   paths:
   - store.js
   - index.js
+  history:
+  - at: "2026-12-17T00:44:50Z"
+    field: text
+    was: |-
+      Each report gains, after its check lines, 'Usage this turn: <miss> uncached, <hit> cached, <out> out' plus ', $<cost>' when every model in the delta is priced, where the figures are the root's ledger at turn/end minus its ledger at turn/start, so subagents that ended during the turn count. Owner chose the usage line (2026-12-17).
+    why: |-
+      Owner accepted as built: usage since the last report, so held turns are counted, kept in an unreported ledger so a recount never counts a call twice.
+    from: p4#3
 - id: 11
   grade: ASSUMED
   text: |-
@@ -154,3 +162,7 @@ declined:
 - from: p1#3
   at: "2026-12-16T22:38:19Z"
   why: Folded into p1#6, which the owner accepted for row 6.
+- from: p4#2
+  at: "2026-12-17T00:44:51Z"
+  why: |-
+    Replaced by p4#3: subtracting a ledger snapshot skews the cost after a recount.

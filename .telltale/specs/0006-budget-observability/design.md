@@ -1,6 +1,6 @@
 # Spec 0006 — Usage ledger and cost
 
-- **Status:** 🚧 In progress — phases 1–3 built 2026-12-17 and checked live by the owner: tokens per model and peak period from DSH's logs, priced from a list in Settings where each price line carries its own UTC hours and multiplier, edited in a dialog; a change of the lines recounts usage. Next: usage in reports (P4).
+- **Status:** ✅ Implemented — phases 1–4 built 2026-12-17 and checked live by the owner: tokens per model and peak period from DSH's logs, priced from a list in Settings where each price line carries its own UTC hours and multiplier, edited in a dialog; a change of the lines recounts usage; each thread report carries its usage since the last report.
 - **Scope:** sensencajo counts the tokens every thread and coordinator spends, their
   subagents included, split into cache miss, cache hit, cache write and output, per
   model and per peak or off-peak hour; prices them from a list the owner keeps in DSH
