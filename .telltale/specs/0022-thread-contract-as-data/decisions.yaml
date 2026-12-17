@@ -123,9 +123,17 @@ decisions:
 - id: 13
   grade: ASSUMED
   text: |-
-    sensencajo_memory_append's description gains: 'Keep only what neither a spec nor the code holds: the owner's preferences, facts that span repositories, approaches tried and rejected, and lessons a passing check proved.'
+    sensencajo_memory_append's description gains: 'Keep only what neither a spec nor the code holds: the owner's preferences, facts that span repositories, approaches tried and rejected, and lessons a passing check proved.' The description's earlier sentence reads '… keeps one short line per durable fact later threads need, not progress.', and the coordinator protocol's closing line reads 'Record lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress.'
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T19:38:25Z"
+    field: text
+    was: |-
+      sensencajo_memory_append's description gains: 'Keep only what neither a spec nor the code holds: the owner's preferences, facts that span repositories, approaches tried and rejected, and lessons a passing check proved.'
+    why: |-
+      The owner kept the built wording: the model is no longer told to record decisions, which specs hold.
+    from: p3#5
 - id: 14
   grade: ASSUMED
   text: |-
@@ -135,9 +143,17 @@ decisions:
 - id: 15
   grade: ASSUMED
   text: |-
-    A rewrite that succeeds appends each retired line to <folder of MEMORY.md>/archive/retired.md as '- YYYY-MM-DD: <line> — <why>', and its reply gains '; <r> lines retired, logged in <path>' when r > 0.
+    A rewrite that succeeds appends each retired line to <folder of MEMORY.md>/archive/retired.md as '- YYYY-MM-DD: <line> — <why>', and its reply gains '; <r> lines retired, logged in <path>' when r > 0. It logs one line for each line of the current file the new text does not keep, in file order, why's line breaks joined by spaces; a retired entry naming a kept line is ignored; the reply's part goes after the archive path and before the topics warning.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T19:38:25Z"
+    field: text
+    was: |-
+      A rewrite that succeeds appends each retired line to <folder of MEMORY.md>/archive/retired.md as '- YYYY-MM-DD: <line> — <why>', and its reply gains '; <r> lines retired, logged in <path>' when r > 0.
+    why: |-
+      The owner kept the built log: only dropped lines, the retirement dated apart from the line's own date.
+    from: p3#3
 - id: 16
   grade: ASSUMED
   text: |-
@@ -253,3 +269,24 @@ decisions:
   - index.js
   - store.js
   from: p2#2
+- id: 28
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_append refuses a missing or blank source with 'source must be a non-empty string' and trims it; sensencajo_memory_rewrite refuses a retired that is not a list of objects with non-empty line and why with 'retired must be a list of { line, why }, both non-empty'; the refusal of row 14 lists each unaccounted line once, one per line, after its first line.
+  paths:
+  - index.js
+  from: p3#2
+- id: 29
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_rewrite's description gains 'Each line of the current file is either kept as it is or listed under retired with why.', and retired is described 'Each line of the current file the new text does not keep as it is, with why: what it merged into, or why it no longer holds.'
+  paths:
+  - index.js
+  from: p3#4
+- id: 30
+  grade: ASSUMED
+  text: |-
+    sensencajo_memory_rewrite checks retired's shape after 0011 row 14's checks, just before the guard; when two retired entries name one line, the last one's why is logged; the item's line is described 'The line as it is in the current file.'; the consolidation request is cleared before retired.md is appended, so a failed append leaves the rewrite and the cleared request in place and only the log short.
+  paths:
+  - index.js
+  from: p3#6
