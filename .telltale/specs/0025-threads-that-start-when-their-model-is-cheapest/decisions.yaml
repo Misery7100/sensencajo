@@ -25,16 +25,31 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    store.data.queued maps 'queued-<n>' to { projectId, args, queuedAt, by }, args the spawn's arguments as given and by 'tool' or 'command'; an absent queued reads as {}.
+    store.data.queued maps 'queued-' plus the first 8 hex digits of a random UUID to { projectId, args, queuedAt, by }, by 'tool' or 'command'; args are the spawn's arguments after the tool's or command's own checks: projectId, the trimmed task, the non-empty routing fields, the checked contract, and via ('sensencajo_spawn_thread' for the tool, absent for the command); an absent queued reads as {}, and openStore keeps queued across restarts.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T22:06:58Z"
+    field: text
+    was: |-
+      store.data.queued maps 'queued-<n>' to { projectId, args, queuedAt, by }, args the spawn's arguments as given and by 'tool' or 'command'; an absent queued reads as {}.
+    why: "The owner kept random ids: a cancelled id is never reused."
+    from: p1#2
 - id: 5
   grade: ASSUMED
   text: |-
-    Once a minute and once at start, on an unref'd timer, sensencajo resolves each queued entry's model and cheapestStart again from the current prices; an entry whose start has come is removed and spawned through spawnThread, with the live coordinator as caller; a failed spawn drops the entry and sends tellCoordinator(project, 'queued <id> did not start: <error>. Its task: <first 200 characters of the task>', 'queued').
+    Once a minute and once at start, on an unref'd timer, one pass at a time: a pass does nothing until ctx.worktrees and ctx.sessionController exist, and skips an entry whose model cannot be resolved yet; otherwise it resolves each entry's model and cheapestStart again from the current prices, and an entry whose re-check throws counts as due. A due entry is removed and spawned through spawnThread, with caller { id: <the project's coordinatorSessionId> } when by is 'tool' and no caller when by is 'command'; a failed spawn drops the entry and sends tellCoordinator(project, 'queued <id> did not start: <error>. Its task: <first 200 characters of the task>', 'queued').
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T22:06:58Z"
+    field: text
+    was: |-
+      Once a minute and once at start, on an unref'd timer, sensencajo resolves each queued entry's model and cheapestStart again from the current prices; an entry whose start has come is removed and spawned through spawnThread, with the live coordinator as caller; a failed spawn drops the entry and sends tellCoordinator(project, 'queued <id> did not start: <error>. Its task: <first 200 characters of the task>', 'queued').
+    why: |-
+      The owner kept the built check: wait for DSH's services at boot, start a broken entry now so its error arrives at once, and let by decide the caller.
+    from: p1#6
 - id: 6
   grade: ASSUMED
   text: |-
@@ -58,3 +73,22 @@ decisions:
   paths:
   - index.js
   - client.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    the panel's HTTP spawn route takes no start and always starts at once; queueing is the tool's and the slash command's.
+  paths:
+  - index.js
+  from: p1#4
+declined:
+- from: p1#8
+  at: "2026-12-17T22:06:58Z"
+  why: "Folded into row 4's amendment from p1#2, which states the checked args."
+- from: p1#3
+  at: "2026-12-17T22:06:58Z"
+  why: |-
+    Folded into row 5's amendment from p1#6, which states the caller by origin.
+- from: p1#7
+  at: "2026-12-17T22:06:59Z"
+  why: |-
+    Folded into row 5's amendment from p1#6, which states that a re-check that throws counts as due.
