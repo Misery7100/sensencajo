@@ -155,3 +155,12 @@ entries:
     0022 P2: the gate still runs only the owner's stored command; SENSENCAJO_BASE_COMMIT is sensencajo's own value, never model text.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
   action: decided
+- n: 19
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:30:12Z"
+  attempt: 1
+  claim: "0022 P3 leaves the gate alone: only the owner's stored command runs."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

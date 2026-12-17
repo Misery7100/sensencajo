@@ -1,7 +1,7 @@
 /** Host half of sensencajo: project registry, memory injection and write-back, worktree threads, and per-project coordinators. */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -100,7 +100,7 @@ Never
 - Push, merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
 - Use Agent Teams or the workflow tool unless the owner asks.
 
-Record lasting decisions and conventions with ${MEMORY_TOOL}, not progress.`
+Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.`
 }
 
 /** What the coordinator checks before it writes one kind of task's criteria (0022 row 20, design §5.5); never a thread's text. */
@@ -595,7 +595,9 @@ export function apply(ctx, config) {
    * <topic>.md beside MEMORY.md, and a new topic is first named in MEMORY.md (0011 row 6): index first, so a crash
    * between the two leaves at worst a repeated index line, never a topic the index does not name.
    */
-  function appendMemory(project, text, topic) {
+  function appendMemory(project, text, topic, source) {
+    // The coordinator's lines name where each fact comes from; the owner's slash command writes none (0022 row 12).
+    if (source !== undefined) text = `${text} (source: ${source})`
     const index = memoryPath(cfg.root, project)
     const file = topic === undefined ? undefined : topicPath(index, topic)
     const addLine = (file, line) => {
@@ -638,7 +640,7 @@ export function apply(ctx, config) {
    * Replace MEMORY.md or one topic whole, after copying the old file into the archive; the archive is never deleted
    * (0011 rows 9-10). One synchronous step, so no append interleaves.
    */
-  function rewriteMemory(project, text, topic) {
+  function rewriteMemory(project, text, topic, retired = []) {
     const index = memoryPath(cfg.root, project)
     const file = topic === undefined ? index : topicPath(index, topic)
     const next = text.trim()
@@ -647,12 +649,29 @@ export function apply(ctx, config) {
     // A blank file is no memory yet, as a blank topic is a new one (0011 row 6).
     if (!old?.trim()) throw new Error(topic === undefined ? `project ${project.id} has no memory yet; start it with ${MEMORY_TOOL}` : `no memory topic ${topic}; start it with ${MEMORY_TOOL}`)
     if (topic === undefined && next.length > cfg.memoryMaxChars) throw new Error(`memory rewrite is ${next.length} characters; keep it under ${cfg.memoryMaxChars}`)
-    const archive = archiveMemory(file, join(dirname(index), 'archive'), topic ?? basename(index).replace(/\.md$/, ''))
+    // No line leaves the file unaccounted for: each is kept as it is, or retired with why (0022 row 14).
+    if (!Array.isArray(retired) || !retired.every((e) => typeof e?.line === 'string' && e.line.trim() !== '' && typeof e.why === 'string' && e.why.trim() !== '')) {
+      throw new Error('retired must be a list of { line, why }, both non-empty')
+    }
+    const lines = (t) => t.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+    const kept = new Set(lines(next))
+    const why = new Map(retired.map((entry) => [entry.line.trim(), entry.why]))
+    const dropped = [...new Set(lines(old))].filter((line) => !kept.has(line))
+    const unaccounted = dropped.filter((line) => !why.has(line))
+    if (unaccounted.length > 0) {
+      throw new Error([`memory rewrite refused: ${unaccounted.length} lines of the current file are neither kept nor retired:`, ...unaccounted.slice(0, 10), 'Keep each one as it is, or list it under retired with why.'].join('\n'))
+    }
+    const folder = join(dirname(index), 'archive')
+    const archive = archiveMemory(file, folder, topic ?? basename(index).replace(/\.md$/, ''))
     writeAtomic(file, `${next}\n`)
+    // Each retired line is kept with its reason; a retired entry naming no dropped line is ignored (0022 row 15).
+    const log = join(folder, 'retired.md')
     if (topic === undefined) memoryWritten(project, next.length, false)
+    if (dropped.length > 0) appendFileSync(log, dropped.map((line) => `${datedLine(`${line} — ${why.get(line)}`)}\n`).join(''))
     // A topic the index stops naming is never named again by an append (0011 row 6): say so, so it can be put back.
     const unnamed = topic === undefined ? memoryTopics(index).filter((name) => !next.includes(`topic ${name}:`)) : []
     return `memory rewritten: ${old.trim().length} → ${next.length} characters; the previous version is at ${archive}`
+      + (dropped.length === 0 ? '' : `; ${dropped.length} lines retired, logged in ${log}`)
       + (unnamed.length === 0 ? '' : `; MEMORY.md no longer names topics ${unnamed.join(', ')}: add a line 'topic <name>: …' for each to keep it listed`)
   }
 
@@ -1187,20 +1206,22 @@ export function apply(ctx, config) {
   function memoryTool(project) {
     return {
       name: MEMORY_TOOL,
-      description: `Append one dated line to the memory of project ${project.name}. MEMORY.md, which every new session in the project receives, keeps one short line per durable fact later threads need, such as decisions and conventions, not progress. Put detail under a topic: the line goes to that topic's file, which sessions read on demand with ${MEMORY_READ_TOOL}, and the first line under a new topic also adds one line naming it to MEMORY.md.`,
+      description: `Append one dated line to the memory of project ${project.name}. MEMORY.md, which every new session in the project receives, keeps one short line per durable fact later threads need, not progress. Put detail under a topic: the line goes to that topic's file, which sessions read on demand with ${MEMORY_READ_TOOL}, and the first line under a new topic also adds one line naming it to MEMORY.md. Keep only what neither a spec nor the code holds: the owner's preferences, facts that span repositories, approaches tried and rejected, and lessons a passing check proved.`,
       parameters: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'The fact to record, as one line; line breaks become spaces.' },
           topic: { type: 'string', description: 'A topic name (1-40 lowercase letters, digits or hyphens, not rules); leave it out for MEMORY.md.' },
+          source: { type: 'string', description: "Where the fact comes from: owner, a spec row (0021#16), a thread's branch, or a commit." },
         },
-        required: ['text'],
+        required: ['text', 'source'],
         additionalProperties: false,
       },
       output: STRING_OUTPUT,
       async execute(args) {
         if (typeof args?.text !== 'string' || args.text.trim() === '') throw new Error('text must be a non-empty string')
-        return appendMemory(projectOf(project.id), args.text, args.topic || undefined)
+        if (typeof args.source !== 'string' || args.source.trim() === '') throw new Error('source must be a non-empty string')
+        return appendMemory(projectOf(project.id), args.text, args.topic || undefined, args.source.trim())
       },
     }
   }
@@ -1209,12 +1230,22 @@ export function apply(ctx, config) {
   function memoryRewriteTool(project) {
     return {
       name: MEMORY_REWRITE_TOOL,
-      description: `Replace the memory of project ${project.name}, or one topic's file, with a consolidated text. Read it with ${MEMORY_READ_TOOL} first; merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact in MEMORY.md, which must stay within ${cfg.memoryMaxChars} characters, and one 'topic <name>: …' line naming each topic. The previous version is archived, never lost.`,
+      description: `Replace the memory of project ${project.name}, or one topic's file, with a consolidated text. Read it with ${MEMORY_READ_TOOL} first; merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact in MEMORY.md, which must stay within ${cfg.memoryMaxChars} characters, and one 'topic <name>: …' line naming each topic. Each line of the current file is either kept as it is or listed under retired with why. The previous version is archived, never lost.`,
       parameters: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'The whole new file.' },
           topic: { type: 'string', description: 'An existing topic to rewrite; leave it out for MEMORY.md.' },
+          retired: {
+            type: 'array',
+            description: 'Each line of the current file the new text does not keep as it is, with why: what it merged into, or why it no longer holds.',
+            items: {
+              type: 'object',
+              properties: { line: { type: 'string', description: 'The line as it is in the current file.' }, why: { type: 'string' } },
+              required: ['line', 'why'],
+              additionalProperties: false,
+            },
+          },
         },
         required: ['text'],
         additionalProperties: false,
@@ -1222,7 +1253,7 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args) {
         if (typeof args?.text !== 'string') throw new Error('text must be non-empty')
-        return rewriteMemory(projectOf(project.id), args.text, args.topic || undefined)
+        return rewriteMemory(projectOf(project.id), args.text, args.topic || undefined, args.retired ?? [])
       },
     }
   }

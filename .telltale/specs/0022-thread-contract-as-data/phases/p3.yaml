@@ -1,0 +1,100 @@
+# telltale: the log of phase 3 of spec 0022: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 22
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-17T19:23:48Z"
+  plan: |-
+    Files:
+    - index.js: memoryTool gains required source (row 12) and row 13's description sentence; appendMemory(project, text, topic, source) writes '<text> (source: <source>)' to the line and to a new topic's index line; the slash command passes no source. memoryRewriteTool gains retired; rewriteMemory checks every trimmed non-blank line of the current file against the new text's trimmed lines and retired lines after 0011 row 14's checks and before the archive copy (row 14); after the write it appends each retired line to <MEMORY.md folder>/archive/retired.md and adds the reply part (row 15).
+    - test/coordinator.test.js: sources on the tool, the slash command without one; the guard's refusal, retired lines logged, unmatched retired ignored; existing rewrites pass retired or keep lines.
+    - README.md untouched.
+    Unsettled (logged as I build): the refusal for a missing source ('source must be a non-empty string', as text has); validating retired ('retired must be a list of { line, why }', both non-empty strings); refused lines listed once each, one per line; retired.md gets only retired entries naming a current line the new text does not keep; the reply part goes after the archive path, before the topics warning; the rewrite tool's description and the retired field tell the model to list each line it drops.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T19:25:50Z"
+  attempt: 1
+  claim: |-
+    Rows 12 and 14 add source and retired but give no refusal for a bad value of either, and row 14 does not say how the refused lines are listed.
+  evidence: index.js:1228-1262
+  action: decided
+  proposal: |-
+    ASSUMED: sensencajo_memory_append refuses a missing or blank source with 'source must be a non-empty string' and trims it; sensencajo_memory_rewrite refuses a retired that is not a list of objects with non-empty line and why with 'retired must be a list of { line, why }, both non-empty'; the refusal of row 14 lists each unaccounted line once, one per line, after its first line.
+  options:
+  - "accept a blank source and write none: the coordinator could skip sources"
+  - |-
+    list a repeated line once per occurrence: the count would grow with repeats the rewrite merges anyway
+  lean: "refuse blank values; each line once"
+- n: 3
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T19:25:50Z"
+  attempt: 1
+  claim: |-
+    Row 15 logs 'each retired line' but is silent on retired entries that name a line the new text keeps, on line breaks in why, and on where its reply part goes.
+  evidence: index.js:653-673
+  action: departed
+  proposal: |-
+    ASSUMED: retired.md gets one line for each line of the current file the new text does not keep, in file order, as '- YYYY-MM-DD: <line> — <why>' with why's line breaks joined by spaces; a retired entry naming a kept line is ignored; the reply's '; r lines retired, logged in <path>' goes after the archive path and before the topics warning.
+  options:
+  - |-
+    log every retired entry that names a current line, kept or not: a kept fact would read as retired
+  lean: only lines the new text drops
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T19:25:50Z"
+  attempt: 1
+  claim: |-
+    Row 14 adds retired to the tool, but the model only learns to use it from the tool's text, which no row words.
+  evidence: index.js:1268-1290
+  action: decided
+  proposal: |-
+    ASSUMED: sensencajo_memory_rewrite's description gains 'Each line of the current file is either kept as it is or listed under retired with why.', and retired is described 'Each line of the current file the new text does not keep as it is, with why: what it merged into, or why it no longer holds.'
+  options:
+  - |-
+    leave the description as it was: the coordinator learns of the guard from its first refusal
+  lean: say it in the description
+- n: 5
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T19:29:14Z"
+  attempt: 1
+  claim: |-
+    Row 13 adds 'Keep only what neither a spec nor the code holds' to the append tool, but the tool's description and the coordinator protocol still tell it to record decisions and conventions, which specs hold.
+  evidence: index.js:103
+  action: departed
+  proposal: |-
+    ASSUMED: The append tool's description reads '… keeps one short line per durable fact later threads need, not progress.' before row 13's sentence, and the protocol's closing line reads 'Record lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress.'
+  options:
+  - |-
+    leave both wordings: the model is told both to record decisions and not to
+  lean: "drop 'decisions and conventions' from both"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T19:30:03Z"
+  attempt: 1
+  claim: |-
+    Row 14 is silent on the order of the retired check against 0011 row 14's, on two retired entries naming one line, on the item's line description, and on when the consolidation request is cleared relative to the retired log.
+  evidence: index.js:641-675
+  action: decided
+  proposal: |-
+    ASSUMED: sensencajo_memory_rewrite checks retired's shape after 0011 row 14's checks, just before the guard; when two retired entries name one line, the last one's why is logged; the item's line is described 'The line as it is in the current file.'; the consolidation request is cleared before retired.md is appended, so a failed append leaves the rewrite and the cleared request in place and only the log short.
+  options:
+  - |-
+    check retired's shape first: a malformed retired would hide a bad-topic or blank-text refusal
+  - "the first entry's why: a correction later in the list would be lost"
+  lean: "shape after 0011's checks; the last why"
+- n: 7
+  at: "2026-12-17T19:30:12Z"
+  review: |-
+    11 findings: 4 fixed (memory wording no longer says decisions and conventions; retired's shape checked after 0011 row 14's checks; request cleared before the retired log; tests for repeats and kept retired entries), 3 logged (p3#5-6), 4 already logged (p3#2-4); the consolidation request's text left as 0011 row 8 has it, since the rewrite tool's description now names retired

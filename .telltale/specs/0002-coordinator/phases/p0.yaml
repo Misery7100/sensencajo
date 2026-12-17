@@ -420,3 +420,23 @@ entries:
     0022 P2's review goes through the coordinator: the brief and the record are its tools, threads get neither.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
   action: decided
+- n: 48
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:30:12Z"
+  attempt: 1
+  claim: |-
+    0022 P3's memory tools stay on the coordinator; threads still never talk to each other.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided
+- n: 49
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:30:12Z"
+  attempt: 1
+  claim: |-
+    0022 P3 adds no thread tool; memory is written only through the coordinator.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

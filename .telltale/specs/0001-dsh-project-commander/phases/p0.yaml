@@ -504,3 +504,23 @@ entries:
     0022 P2 keeps state in store.json alongside each thread (review, reviewOwed); no other store.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
   action: decided
+- n: 58
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:30:12Z"
+  attempt: 1
+  claim: |-
+    0022 P3 changes two memory tools' fields and checks inside the existing plugin entry; DSH services only, no new process.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided
+- n: 59
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T19:30:12Z"
+  attempt: 1
+  claim: |-
+    0022 P3 keeps memory on disk beside MEMORY.md (archive/retired.md); store.json gains nothing.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 47 ℹ fail 0"
+  action: decided

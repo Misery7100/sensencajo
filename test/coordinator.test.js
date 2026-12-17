@@ -152,7 +152,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
-  for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/, /Write it in this order/, /a few dozen criteria/]) assert.doesNotMatch(sections[1][1].text(), gone)
+  assert.match(sections[1][1].text(), /\nRecord lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress\.$/)
+  for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/, /Write it in this order/, /a few dozen criteria/, /decisions and conventions/]) assert.doesNotMatch(sections[1][1].text(), gone)
   assert.doesNotMatch(sections[1][1].text(), /failed twice/)
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
   const briefed = live.get(coordinator.sessionId)
@@ -168,23 +169,27 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
 
   // The memory tool appends one dated line to the project's memory.
   const memoryTool = registered[1][1]
-  assert.match(await memoryTool.execute({ text: 'API and web\ndeploy together' }), /appended to the memory of shop/)
-  assert.match(readFileSync(join(root, 'projects', 'shop', 'memory', 'MEMORY.md'), 'utf8'), /^- \d{4}-\d{2}-\d{2}: API and web deploy together\n$/)
-  await assert.rejects(memoryTool.execute({ text: ' ' }), /non-empty/)
+  assert.deepEqual(memoryTool.parameters.required, ['text', 'source'])
+  assert.doesNotMatch(memoryTool.description, /decisions and conventions/, 'decisions live in specs (0022 row 13)')
+  assert.match(memoryTool.description, /Keep only what neither a spec nor the code holds: the owner's preferences, facts that span repositories, approaches tried and rejected, and lessons a passing check proved\.$/)
+  assert.match(await memoryTool.execute({ text: 'API and web\ndeploy together', source: ' owner ' }), /appended to the memory of shop/)
+  assert.match(readFileSync(join(root, 'projects', 'shop', 'memory', 'MEMORY.md'), 'utf8'), /^- \d{4}-\d{2}-\d{2}: API and web deploy together \(source: owner\)\n$/)
+  await assert.rejects(memoryTool.execute({ text: ' ', source: 'owner' }), /non-empty/)
+  for (const source of [undefined, ' ', 7]) await assert.rejects(memoryTool.execute({ text: 'x', source }), /^Error: source must be a non-empty string$/)
   // With a topic: the first line also names the topic in MEMORY.md; the second touches only the topic file.
   const memoryDir = join(root, 'projects', 'shop', 'memory')
-  assert.equal(await memoryTool.execute({ text: 'checkout uses Stripe', topic: 'payments' }),
+  assert.equal(await memoryTool.execute({ text: 'checkout uses Stripe', topic: 'payments', source: '0021#16' }),
     `appended to memory topic payments of shop at ${join(memoryDir, 'payments.md')}; topic payments is new, so ${join(memoryDir, 'MEMORY.md')} now names it`)
-  assert.equal(await memoryTool.execute({ text: 'refunds go through support', topic: 'payments' }), `appended to memory topic payments of shop at ${join(memoryDir, 'payments.md')}`)
-  assert.match(readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8'), /^- \S+: API and web deploy together\n- \S+: topic payments: checkout uses Stripe\n$/)
-  assert.match(readFileSync(join(memoryDir, 'payments.md'), 'utf8'), /^- \S+: checkout uses Stripe\n- \S+: refunds go through support\n$/)
+  assert.equal(await memoryTool.execute({ text: 'refunds go through support', topic: 'payments', source: 'sensencajo/shop-1' }), `appended to memory topic payments of shop at ${join(memoryDir, 'payments.md')}`)
+  assert.match(readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8'), /^- \S+: API and web deploy together \(source: owner\)\n- \S+: topic payments: checkout uses Stripe \(source: 0021#16\)\n$/)
+  assert.match(readFileSync(join(memoryDir, 'payments.md'), 'utf8'), /^- \S+: checkout uses Stripe \(source: 0021#16\)\n- \S+: refunds go through support \(source: sensencajo\/shop-1\)\n$/)
   const indexBefore = readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8')
-  await assert.rejects(memoryTool.execute({ text: 'x', topic: 'rules' }), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/)
-  await assert.rejects(memoryTool.execute({ text: 'x', topic: '../MEMORY' }), /^Error: topic must be/)
-  await assert.rejects(memoryTool.execute({ text: 'x', topic: 'memory' }), /^Error: topic memory is the memory file itself; choose another name$/)
+  await assert.rejects(memoryTool.execute({ text: 'x', topic: 'rules', source: 'owner' }), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/)
+  await assert.rejects(memoryTool.execute({ text: 'x', topic: '../MEMORY', source: 'owner' }), /^Error: topic must be/)
+  await assert.rejects(memoryTool.execute({ text: 'x', topic: 'memory', source: 'owner' }), /^Error: topic memory is the memory file itself; choose another name$/)
   assert.equal(existsSync(join(memoryDir, 'rules.md')), false, 'a refused topic writes nothing')
   assert.equal(readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8'), indexBefore, 'nor touches the index')
-  assert.match(await memoryTool.execute({ text: 'one more fact', topic: '' }), /^appended to the memory of shop at /, 'an empty topic is no topic')
+  assert.match(await memoryTool.execute({ text: 'one more fact', topic: '', source: 'owner' }), /^appended to the memory of shop at /, 'an empty topic is no topic')
 
   // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
   const tool = registered[0][1]
@@ -937,13 +942,15 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   const append = tool('sensencajo_memory_append')
   const rewrite = tool('sensencajo_memory_rewrite')
   assert.equal(registered.filter(([, t]) => t.name === 'sensencajo_memory_rewrite').length, 1, 'coordinators only')
+  // Every line of a file, retired, so a rewrite that is not about the guard passes it.
+  const retireAll = (file = index) => readFileSync(file, 'utf8').split('\n').filter((line) => line.trim() !== '').map((line) => ({ line, why: 'test' }))
   live.get(hub).followups.length = 0
 
   // Under 75: no request. Crossing it: one request, recorded first. A further append: none.
-  await append.execute({ text: 'short' })
+  await append.execute({ text: 'short', source: 'owner' })
   await wait(10)
   assert.equal(live.get(hub).followups.length, 0)
-  await append.execute({ text: 'b'.repeat(50) })
+  await append.execute({ text: 'b'.repeat(50), source: 'owner' })
   await wait(10)
   const length = readFileSync(index, 'utf8').trim().length
   assert.equal(stored().memoryConsolidation, 'asked')
@@ -957,7 +964,7 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   await run('memory set dot - one fact')
   assert.equal(stored().memoryConsolidation, undefined, 'memory set below the threshold clears the request')
   writeFileSync(index, asked)
-  await append.execute({ text: 'again' })
+  await append.execute({ text: 'again', source: 'owner' })
   await wait(10)
   assert.equal(live.get(hub).followups.length, 2)
   live.get(hub).followups.length = 1
@@ -968,20 +975,33 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   await assert.rejects(rewrite.execute({ text: 'x'.repeat(101) }), /^Error: memory rewrite is 101 characters; keep it under 100$/)
   await assert.rejects(rewrite.execute({ text: 'x', topic: 'api' }), /^Error: no memory topic api; start it with sensencajo_memory_append$/)
   await assert.rejects(rewrite.execute({ text: 'x', topic: 'rules' }), /^Error: topic must be/)
+  await assert.rejects(rewrite.execute({ text: 'x', topic: 'rules', retired: 'x' }), /^Error: topic must be/, '0011 row 14\'s checks come before the guard')
+  await assert.rejects(rewrite.execute({ text: ' ', retired: 'x' }), /^Error: text must be non-empty$/)
   assert.equal(readFileSync(index, 'utf8'), before)
   assert.equal(existsSync(join(memoryDir, 'archive')), false)
   writeFileSync(join(memoryDir, 'archive'), 'not a folder')
-  await assert.rejects(rewrite.execute({ text: '- 2026-12-17: one fact' }), /EEXIST|ENOTDIR/)
+  await assert.rejects(rewrite.execute({ text: '- 2026-12-17: one fact', retired: retireAll() }), /EEXIST|ENOTDIR/)
   assert.equal(readFileSync(index, 'utf8'), before, 'a failed archive copy writes nothing')
   rmSync(join(memoryDir, 'archive'))
   writeFileSync(join(memoryDir, 'blank.md'), '\n')
   await assert.rejects(rewrite.execute({ text: 'x', topic: 'blank' }), /^Error: no memory topic blank; start it with sensencajo_memory_append$/)
   rmSync(join(memoryDir, 'blank.md'))
 
+  // 0022 row 14: no line leaves unaccounted for. A line kept as it is (whatever its indentation) or retired passes; any other refuses, naming the first 10, and writes nothing.
+  const current = before.split('\n').filter((line) => line.trim() !== '')
+  for (const bad of ['x', [{ line: 'x' }], [{ line: 'x', why: ' ' }], [null]]) await assert.rejects(rewrite.execute({ text: 'x', retired: bad }), /^Error: retired must be a list of \{ line, why \}, both non-empty$/)
+  await assert.rejects(rewrite.execute({ text: `- 2026-12-17: new\n   ${current[0]}   \n- 2026-12-17: newer`, retired: [{ line: 'no such line', why: 'ignored' }] }),
+    { message: [`memory rewrite refused: ${current.length - 1} lines of the current file are neither kept nor retired:`, ...current.slice(1, 11), 'Keep each one as it is, or list it under retired with why.'].join('\n') })
+  assert.equal(readFileSync(index, 'utf8'), before)
+  assert.equal(existsSync(join(memoryDir, 'archive')), false, 'a refused rewrite archives nothing')
+
   // A rewrite archives the old file, writes the new one and clears the request; a later crossing asks again.
-  const reply = await rewrite.execute({ text: '- 2026-12-17: one fact\n' })
-  const [, archive] = /the previous version is at (.+)$/.exec(reply)
-  assert.match(reply, new RegExp(`^memory rewritten: ${before.trim().length} → 22 characters; `))
+  // 0022 row 15: each retired line goes to archive/retired.md with its date and why; the reply counts them.
+  const reply = await rewrite.execute({ text: '- 2026-12-17: one fact\n', retired: [...current.map((line) => ({ line: ` ${line} `, why: 'merged into\none fact' })), { line: 'no such line', why: 'ignored' }] })
+  const [, archive] = /the previous version is at ([^;]+)/.exec(reply)
+  const retiredLog = join(memoryDir, 'archive', 'retired.md')
+  assert.match(reply, new RegExp(`^memory rewritten: ${before.trim().length} → 22 characters; the previous version is at [^;]+; ${current.length} lines retired, logged in ${retiredLog}$`))
+  assert.deepEqual(readFileSync(retiredLog, 'utf8').split('\n').slice(0, -1).map((line) => line.replace(/^- \d{4}-\d{2}-\d{2}: /, '')), current.map((line) => `${line} — merged into one fact`))
   assert.match(archive, new RegExp(`^${memoryDir}/archive/MEMORY-\\d{8}T\\d{6}Z\\.md$`))
   assert.equal(readFileSync(archive, 'utf8'), before)
   assert.equal(readFileSync(index, 'utf8'), '- 2026-12-17: one fact\n')
@@ -990,28 +1010,38 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   await wait(10)
   assert.equal(live.get(hub).followups.length, 1, 'memory set never asks')
   await run('memory set dot - one fact')
-  await append.execute({ text: 'c'.repeat(60) })
+  await append.execute({ text: 'c'.repeat(60), source: 'owner' })
   await wait(10)
   assert.equal(live.get(hub).followups.length, 2, 'asked again after the rewrite cleared it')
 
   // A second rewrite in the same second keeps the first copy; a topic is rewritten with no length cap.
   const firstText = readFileSync(index, 'utf8')
-  const second = /the previous version is at (.+)$/.exec(await rewrite.execute({ text: '- 2026-12-17: kept' }))[1]
-  const third = /the previous version is at (.+)$/.exec(await rewrite.execute({ text: '- 2026-12-17: kept again' }))[1]
+  const second = /the previous version is at ([^;]+)/.exec(await rewrite.execute({ text: '- 2026-12-17: kept', retired: retireAll() }))[1]
+  const third = /the previous version is at ([^;]+)/.exec(await rewrite.execute({ text: '- 2026-12-17: kept again', retired: retireAll() }))[1]
   assert.notEqual(second, third)
   assert.deepEqual([readFileSync(second, 'utf8'), readFileSync(third, 'utf8')], [firstText, '- 2026-12-17: kept\n'], 'each copy is the file it replaced')
-  await rewrite.execute({ text: '- 2026-12-17: x' })
+  await rewrite.execute({ text: '- 2026-12-17: x', retired: retireAll() })
   live.get(hub).followups.length = 0
-  await append.execute({ text: 'e'.repeat(60), topic: 'api' })
+  await append.execute({ text: 'e'.repeat(60), topic: 'api', source: 'owner' })
   await wait(10)
   assert.equal(live.get(hub).followups.length, 1, 'a new topic\'s index line that crosses the threshold asks')
-  assert.match(await rewrite.execute({ text: '- 2026-12-17: x' }), /; MEMORY\.md no longer names topics api: add a line 'topic <name>: …' for each to keep it listed$/)
-  assert.doesNotMatch(await rewrite.execute({ text: '- 2026-12-17: topic api: the API' }), /no longer names/)
-  assert.match(await rewrite.execute({ text: 'y'.repeat(300), topic: 'api' }), /^memory rewritten: \d+ → 300 characters; the previous version is at .*\/archive\/api-\d{8}T\d{6}Z(-\d+)?\.md$/)
+  assert.match(await rewrite.execute({ text: '- 2026-12-17: x', retired: retireAll() }), /; MEMORY\.md no longer names topics api: add a line 'topic <name>: …' for each to keep it listed$/)
+  assert.doesNotMatch(await rewrite.execute({ text: '- 2026-12-17: topic api: the API', retired: retireAll() }), /no longer names/)
+  // A topic's rewrite is guarded the same way, its retired lines logged beside MEMORY.md's.
+  // A repeated line counts once; a retired entry naming a kept line is ignored; of two entries for one line, the last why is logged.
+  writeFileSync(join(memoryDir, 'dup.md'), '- a\n- a\n- b\n- c\n')
+  await assert.rejects(rewrite.execute({ text: '- b', topic: 'dup' }), /^Error: memory rewrite refused: 2 lines of the current file are neither kept nor retired:\n- a\n- c\n/)
+  assert.match(await rewrite.execute({ text: '- b', topic: 'dup', retired: [{ line: '- a', why: 'first' }, { line: '- a', why: 'merged' }, { line: '- b', why: 'kept anyway' }, { line: '- c', why: 'stale' }] }), /; 2 lines retired, logged in /)
+  assert.deepEqual(readFileSync(retiredLog, 'utf8').split('\n').slice(-3, -1).map((line) => line.replace(/^- \d{4}-\d{2}-\d{2}: /, '')), ['- a — merged', '- c — stale'])
+  const many = Array.from({ length: 12 }, (_, i) => `- 2026-12-17: fact ${i}`)
+  writeFileSync(join(memoryDir, 'many.md'), `${many.join('\n')}\n`)
+  await assert.rejects(rewrite.execute({ text: 'x', topic: 'many' }), { message: ['memory rewrite refused: 12 lines of the current file are neither kept nor retired:', ...many.slice(0, 10), 'Keep each one as it is, or list it under retired with why.'].join('\n') })
+  await assert.rejects(rewrite.execute({ text: 'y'.repeat(300), topic: 'api' }), /^Error: memory rewrite refused: 1 lines of the current file/)
+  assert.match(await rewrite.execute({ text: 'y'.repeat(300), topic: 'api', retired: retireAll(join(memoryDir, 'api.md')) }), /^memory rewritten: \d+ → 300 characters; the previous version is at .*\/archive\/api-\d{8}T\d{6}Z(-\d+)?\.md; 1 lines retired, logged in .*\/archive\/retired\.md$/)
   assert.equal(readFileSync(join(memoryDir, 'api.md'), 'utf8'), `${'y'.repeat(300)}\n`)
   // An archived coordinator is asked nothing, and nothing is recorded.
   archived.push(hub)
-  await append.execute({ text: 'f'.repeat(70) })
+  await append.execute({ text: 'f'.repeat(70), source: 'owner' })
   await wait(10)
   assert.equal(stored().memoryConsolidation, undefined)
   assert.equal(live.get(hub).followups.length, 1)
