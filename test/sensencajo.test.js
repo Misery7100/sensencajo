@@ -36,10 +36,12 @@ test('parseCommand covers every action and rejects junk', () => {
     { action: 'project-add', name: 'Dot', dirs: ['Dash', '/a', '/b'], options: { model: 'm', provider: 'p' } })
   assert.deepEqual(parseCommand('project list'), { action: 'project-list' })
   assert.deepEqual(parseCommand('project rm dot'), { action: 'project-rm', id: 'dot' })
-  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, ...fields })
+  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, effort: undefined, ...fields })
   assert.deepEqual(parseCommand('thread dot dir=/a fix the bug'), thread({ dir: '/a', task: 'fix the bug' }))
   assert.deepEqual(parseCommand('thread dot model=strong preset=review-loop provider=p dir=/a review x=1'),
     thread({ dir: '/a', preset: 'review-loop', provider: 'p', model: 'strong', task: 'review x=1' }), 'leading options in any order; the rest is the task')
+  assert.deepEqual(parseCommand('thread dot effort=max fix'), thread({ effort: 'max', task: 'fix' }), 'effort alone (0020 row 2)')
+  assert.deepEqual(parseCommand('thread dot effort= fix').effort, undefined, 'an empty effort is unset')
   assert.equal(parseCommand('thread dot provider=p fix').error, 'thread takes provider= and model= together; model= is missing')
   assert.equal(parseCommand('thread dot model=m fix').error, 'thread takes provider= and model= together; provider= is missing')
   assert.equal(parseCommand('thread dot preset=plan').error, 'thread needs a task')
@@ -261,7 +263,7 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
   assert.deepEqual(Object.values(saved.threads).filter((t) => t.projectId === 'dot').map((t) => t.branch).sort(), ['sensencajo/dot-1', 'sensencajo/dot-2'])
   const thread = saved.threads[created[0].sessionId]
-  assert.deepEqual(Object.keys(thread).sort(), ['baseCommit', 'branch', 'createdAt', 'dir', 'projectId', 'task', 'worktree'])
+  assert.deepEqual(Object.keys(thread).sort(), ['baseCommit', 'branch', 'createdAt', 'dir', 'projectId', 'selection', 'task', 'worktree'])
 })
 
 test('a model override is validated against the live catalog at spawn', async () => {
@@ -308,10 +310,12 @@ test('panel state route reports projects, threads, and live state/model/tokens',
   const live = {
     status: 'running',
     session: {},
-    model: { current: () => ({ provider: 'p', model: 'm1' }) },
+    model: { current: () => ({ provider: 'p', model: 'm1', reasoningEffort: 'high' }) },
     followup: () => {},
   }
   const ctx = fakeCtx({
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'd1' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'd1', reasoning: { efforts: [{ id: 'max' }] } }] }] }) },
     commands: { register: (def) => { command = def; return () => {} } },
     webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
     agents: {
@@ -326,14 +330,17 @@ test('panel state route reports projects, threads, and live state/model/tokens',
   await command.handler({ agent: { id: 'c' }, rawInput: `project add Dot ${repo}` })
   liveId = (await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot one' })).text.split(' ')[1]
   await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot two' })
+  await command.handler({ agent: { id: 'c' }, rawInput: 'thread dot effort=max three' })
   assert.equal(route.path, '/sensencajo/state')
   const body = await (await route.resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(body.refreshMs, 2000)
   const [project] = body.projects
   assert.equal(project.id, 'dot')
   const byTask = Object.fromEntries(project.threads.map((t) => [t.task, t]))
-  assert.deepEqual([byTask.one.state, byTask.one.model, byTask.one.tokens], ['working', 'p/m1', { used: 1234, window: 128000 }])
-  assert.deepEqual([byTask.two.state, byTask.two.live, byTask.two.model, byTask.two.tokens], ['idle', false, undefined, undefined])
+  assert.deepEqual([byTask.one.state, byTask.one.model, byTask.one.tokens], ['working', 'p/m1 · high', { used: 1234, window: 128000 }])
+  // Not loaded: the model it started on (0020 row 3).
+  assert.deepEqual([byTask.two.state, byTask.two.live, byTask.two.model, byTask.two.tokens], ['idle', false, 'p/d1', undefined])
+  assert.equal(byTask.three.model, 'p/d1 · max')
   ctx.dispose()
 })
 
@@ -1742,9 +1749,10 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
       mount: async (_ctx, id) => { mounted.push(id) },
     },
     agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'cheap' }) },
-    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap' }, { id: 'strong' }] }] }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap', reasoning: { efforts: catalogEfforts.map((id) => ({ id })) } }, { id: 'strong', reasoning: { efforts: catalogEfforts.map((id) => ({ id })) } }] }] }) },
     worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
   }
+  let catalogEfforts = []
   const ctx = fakeCtx(services)
   apply(ctx, { root, maxOpenThreads: 8 })
   await wait(0)
@@ -1779,6 +1787,40 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   assert.deepEqual([created.at(-1).meta.agentPreset, created.at(-1).agentOptions.model], ['review-loop', 'strong'])
   assert.deepEqual(await run('thread dot provider=p model=huge x'), { kind: 'error', text: 'sensencajo: thread model override rejected: unknown model "huge" for provider "p"; available: cheap, strong' })
 
+  // Effort (0020 rows 1, 3): alone on the default model, fixed at spawn; alone on the project's model; with a routed model.
+  catalogEfforts = ['high', 'max']
+  await spawn({ effort: 'max' })
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'cheap', reasoningEffort: 'max' }, 'the default model, fixed with the effort')
+  assert.deepEqual(created.at(-1).recorded, { provider: 'p', model: 'cheap', reasoningEffort: 'max' })
+  await spawn({ provider: 'p', model: 'strong', effort: 'high' })
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'strong', reasoningEffort: 'high' })
+  assert.equal((await run('thread dot effort=high check it')).kind, 'success')
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'cheap', reasoningEffort: 'high' })
+  const selections = () => Object.values(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads).map((t) => t.selection)
+  await wait(300)
+  assert.deepEqual(selections().slice(0, 1).concat(selections().slice(-3)), [
+    { provider: 'p', model: 'cheap', reasoningEffort: '' },
+    { provider: 'p', model: 'cheap', reasoningEffort: 'max' }, { provider: 'p', model: 'strong', reasoningEffort: 'high' }, { provider: 'p', model: 'cheap', reasoningEffort: 'high' },
+  ], 'each thread keeps what it starts on, the default read at spawn included')
+  await assert.rejects(spawn({ effort: 'huge' }), /^Error: sensencajo_spawn_thread model override rejected: unknown reasoning effort "huge" for p\/cheap; available: high, max$/)
+  await assert.rejects(spawn({ effort: 3 }), /^Error: effort must be a string$/)
+  assert.equal((await spawn({ effort: '' })).includes('started'), true, 'an empty effort is unset')
+  assert.equal(created.at(-1).recorded, undefined, 'and the thread follows the default again')
+  assert.equal(tool().parameters.properties.effort.type, 'string')
+  for (const { sessionId } of created.slice(-4)) assert.equal((await run(`thread resolve ${sessionId}`)).kind, 'success')
+  // Alone on a project that names its model, the effort applies to that model.
+  const other = tmp()
+  assert.equal((await run(`project add Two ${other} provider=p model=strong`)).kind, 'success')
+  assert.equal((await run('thread two effort=max x')).kind, 'success')
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'strong', reasoningEffort: 'max' })
+  // With no default model to fix, effort alone is refused before any session.
+  const defaults = services.agentDefaultModel
+  services.agentDefaultModel = undefined
+  const count = created.length
+  await assert.rejects(spawn({ effort: 'max' }), /^Error: effort needs a model, and DSH's default model is unavailable; name provider and model too$/)
+  assert.equal(created.length, count)
+  services.agentDefaultModel = defaults
+
   // Refusals happen before any session or thread exists.
   const before = created.length
   await assert.rejects(spawn({ provider: 'p' }), /provider and model go together; model is missing/)
@@ -1790,7 +1832,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   await assert.rejects(spawn({ provider: 'p', model: 'strong' }), /^Error: Unknown agent preset: implement$/, 'the project\'s own preset keeps the registry\'s wording')
   presetIds = ['implement']
   assert.equal(created.length, before, 'no session was created')
-  assert.equal((await run(`thread dot again`)).text.match(/sensencajo\/dot-(\d+)/)[1], '5', 'no thread record was reserved: the next branch number follows the four spawned')
+  assert.equal((await run(`thread dot again`)).text.match(/sensencajo\/dot-(\d+)/)[1], '9', 'no thread record was reserved: the next branch number follows the eight spawned')
 
   // A roster that changes by the next load swaps the tool; without a registry there is no preset to name.
   services.agentPresets = undefined

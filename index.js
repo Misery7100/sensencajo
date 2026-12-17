@@ -606,11 +606,19 @@ export function apply(ctx, config) {
     }
   }
 
+  /** A thread's model at an effort: the project's, or DSH's default read now when the project follows it (0020 row 1). */
+  function fixedModel(defaults) {
+    if (defaults.model !== '') return defaults
+    const current = ctx.get('agentDefaultModel')?.currentSelection()
+    if (!current?.model) throw new Error("effort needs a model, and DSH's default model is unavailable; name provider and model too")
+    return { provider: current.provider, model: current.model }
+  }
+
   /**
    * `caller` is the session that asked; a thread started from the panel has none and is a top-level session.
    * `preset`, `provider` and `model` route this one thread (0009); unset, the project's values apply.
    */
-  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, via = 'thread' }) {
+  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, via = 'thread' }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
@@ -620,12 +628,17 @@ export function apply(ctx, config) {
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
     if (!project.dirs.includes(source)) throw new Error(`${dir} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
-    const wanted = provider ? { provider, model, reasoningEffort: '' } : project.threadDefaults
+    const wanted = provider ? { provider, model, reasoningEffort: effort ?? '' }
+      : effort === undefined ? project.threadDefaults
+      : { ...fixedModel(project.threadDefaults), reasoningEffort: effort }
     // compose runs before the thread is reserved, so a refused routing leaves nothing behind (0009 row 7).
     // Only a routed value is refused under the router's name; the project's own values keep their wording.
     const { preset, ...composed } = await compose(project, wanted, routedPreset || project.preset, {
-      ...(provider ? { modelBy: via } : {}), ...(routedPreset ? { presetBy: via } : {}),
+      ...(provider || effort ? { modelBy: via } : {}), ...(routedPreset ? { presetBy: via } : {}),
     })
+    // What the thread starts on, kept for the panel and for escalation (0020 row 3).
+    const start = wanted.model === '' ? ctx.get('agentDefaultModel')?.currentSelection() : wanted
+    const selection = start === undefined ? undefined : { provider: start.provider, model: start.model, reasoningEffort: start.reasoningEffort ?? '' }
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
@@ -657,6 +670,7 @@ export function apply(ctx, config) {
         baseCommit: worktree.baseCommit,
         task,
         createdAt,
+        ...(selection === undefined ? {} : { selection }),
       }
     } catch (error) {
       delete store.data.threads[sessionId]
@@ -778,6 +792,7 @@ export function apply(ctx, config) {
           }),
           provider: { type: 'string', description: "Model provider for this thread, given together with model. Omit both for the project's model." },
           model: { type: 'string', description: 'Model id under provider, given together with provider.' },
+          effort: { type: 'string', description: "Reasoning effort for this thread, as the model's catalog names it. Alone, it applies to the project's thread model; with provider and model, to that model. Omit it for the model's default." },
         },
         required: ['dir', 'task'],
         additionalProperties: false,
@@ -786,14 +801,14 @@ export function apply(ctx, config) {
       async execute(args, exec) {
         if (typeof args?.task !== 'string' || args.task.trim() === '') throw new Error('task must be a non-empty string')
         if (typeof args.dir !== 'string') throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
-        for (const key of ['preset', 'provider', 'model']) {
+        for (const key of ['preset', 'provider', 'model', 'effort']) {
           if (args[key] !== undefined && typeof args[key] !== 'string') throw new Error(`${key} must be a string`)
         }
         // Checked before any session exists (0009 row 1); an empty string is unset.
         if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
         return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, {
           projectId: project.id, dir: args.dir, task: args.task.trim(),
-          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, via: SPAWN_TOOL,
+          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, via: SPAWN_TOOL,
         })
       },
     }
@@ -1454,15 +1469,15 @@ export function apply(ctx, config) {
 
   /** One read of everything the panel shows; live fields come from the agent registry and token meter. */
   function panelState() {
-    const label = (s) => (s?.model ? `${s.provider}/${s.model}` : undefined)
-    /** What the registry and token meter say about one session right now. */
-    const liveFields = (sessionId) => {
+    const label = (s) => (s?.model ? `${s.provider}/${s.model}${s.reasoningEffort ? ` · ${s.reasoningEffort}` : ''}` : undefined)
+    /** What the registry and token meter say about one session right now; `stored` is its model while it is not loaded. */
+    const liveFields = (sessionId, stored) => {
       const agent = ctx.agents.get(sessionId)
       const pressure = agent === undefined ? undefined : ctx.get('tokenMeter')?.contextPressure(agent.session)
       return {
         state: agent?.status === 'running' ? 'working' : 'idle',
         live: agent !== undefined,
-        model: label(agent?.model.current()),
+        model: label(agent?.model.current() ?? stored),
         // Before a session's first turn the meter has no counts yet.
         tokens: Number.isFinite(pressure?.pressureTokens) && Number.isFinite(pressure?.contextWindow)
           ? { used: pressure.pressureTokens, window: pressure.contextWindow } : undefined,
@@ -1483,7 +1498,7 @@ export function apply(ctx, config) {
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
       ...(thread.usage === undefined ? {} : { usage: usageOf(thread.usage) }),
-      ...liveFields(sessionId),
+      ...liveFields(sessionId, thread.selection),
       // Archived is DSH's archive set (0004 row 3); resolved is stored. The disk says whether DSH kept the worktree.
       ...(archived.has(sessionId) ? { state: 'archived', worktreeKept: existsSync(thread.worktree) }
         : thread.state === 'resolved' ? { state: 'resolved' } : {}),

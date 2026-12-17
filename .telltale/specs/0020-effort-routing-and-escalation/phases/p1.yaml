@@ -1,0 +1,59 @@
+# telltale: the log of phase 1 of spec 0020: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 20
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-17T01:54:03Z"
+  plan: |-
+    P1 of 0020, rows 1-3.
+    Files:
+    - store.js: parseCommand reads effort= among the leading routing tokens and passes effort; the usage line gains [effort=<id>] (row 2; escalates= joins it in P3, as §5.1 says).
+    - index.js: spawnTool gains the effort property and its string check (row 1); spawnThread takes effort and builds wanted: with provider+model that triple, effort alone the project's threadDefaults model at that effort, or agentDefaultModel.currentSelection() read once when the project follows the default (row 1); the thread record stores selection (row 3); panelState's label adds ' · effort' and thread rows fall back to selection when the agent is not loaded (row 3).
+    - test/sensencajo.test.js: parse tests, a spawn-routing test for effort alone, with model, following the default, and refused; selection and label.
+    Unsettled, decided in the build: (a) effort alone while DSH's default-model service is missing: refused, since no model can be fixed; (b) the label change applies to every model label the panel shows (project, coordinator, thread), not thread rows only; (c) selection is stored only when known (absent when the default-model service is missing).
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T01:55:47Z"
+  attempt: 1
+  claim: |-
+    Row 1 does not say what effort alone does when the project follows DSH's default model and the default-model service is missing, so no model can be fixed.
+  evidence: index.js:610
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_spawn_thread accepts an optional effort string beside dir, task, preset, provider and model; an empty string is unset and a non-string is refused with "effort must be a string". With provider and model it routes the thread to { provider, model, reasoningEffort: effort }. Alone it applies to the project's threadDefaults model; when threadDefaults.model is empty it reads agentDefaultModel.currentSelection() once at spawn and fixes that provider and model with the given effort, and refuses with "effort needs a model, and DSH's default model is unavailable; name provider and model too" when there is none. Every named selection is checked by compose against the catalog before any session exists, so an unknown effort is refused as "<sensencajo_spawn_thread | thread> model override rejected: unknown reasoning effort \"<e>\" for <p>/<m>; available: <list>".
+  options:
+  - |-
+    send the effort with an empty model and let DSH ignore it: the thread silently runs at the default effort
+  lean: refuse, naming the fix
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T01:55:47Z"
+  attempt: 1
+  claim: |-
+    Row 3 speaks of the thread row only, but the panel builds every model label (project, coordinator, thread) with one helper.
+  evidence: index.js:1472
+  action: departed
+  proposal: |-
+    ASSUMED: Each new thread record stores selection: { provider, model, reasoningEffort }, what it starts on: the named or fixed selection, or agentDefaultModel.currentSelection() read at spawn when it follows the default; absent when that service is missing. Every model label the panel shows (a project's thread model, the coordinator, a thread) reads "provider/model · effort" when an effort is set, else "provider/model"; a thread row reads it from the live agent or else from selection.
+  options:
+  - |-
+    add the effort on thread rows only: a second label helper, and a project set to an effort would not show it
+  lean: one label for all
+- n: 4
+  at: "2026-12-17T01:55:47Z"
+  note: |-
+    Row 2's usage line names [escalates=<branch>] too; P1 adds only [effort=<id>], as §5.1 says escalates lands in P3.
+- n: 5
+  at: "2026-12-17T01:58:45Z"
+  note: |-
+    Review: 6 findings. Fixed with tests: effort alone on a project that names its model (the fixedModel branch was untested), and the refusal when DSH's default model is missing. Already logged: the refusal (p1#2), the shared label (p1#3), selection left off without the default-model service (p1#3), the usage line without escalates (p1#4). Kept as built and covered by p1#2's proposal: an effort-alone spawn is a routed selection, so any catalog refusal of it, a retired project model included, is worded under the router's name (sensencajo_spawn_thread, or thread on the slash command), and it needs the model catalog even when the project follows the default.
+- n: 6
+  at: "2026-12-17T01:58:45Z"
+  review: |-
+    6 findings: 2 fixed with tests (effort on the project's own model, refusal without a default model), 4 already logged (p1#2-4), the router wording noted (p1#5)
