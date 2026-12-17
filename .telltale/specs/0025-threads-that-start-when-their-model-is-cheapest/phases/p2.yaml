@@ -1,0 +1,87 @@
+# telltale: the log of phase 2 of spec 0025: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 25
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T22:09:13Z"
+  plan: |-
+    index.js: startThread and runQueue's re-check write each entry's next start (startsAt ISO, model 'provider/model', factor) onto the entry; panelState carries each project's queued entries as { id, task, startsAt, model, factor } sorted by startsAt (row 9); one cancelQueued(project, id) shared by the close tool and the new owner-only route POST /sensencajo/queued/cancel { id }, which refuses an unknown id with 'unknown queued start <id>' (row 9). client.js: the card lists 'Queued: <task, one line> — starts <HH:MM> UTC, <model> at <factor>×' after the open threads, each with a text Cancel button whose refusal shows on its line (row 9; text labels per the owner's rule). Tests: coordinator.test.js (state shape, the route and its refusal), client.test.js (line text, Cancel posts the id, refusal shown). Unsettled: the entry stores startsAt/model/factor, a departure from row 4's { projectId, args, queuedAt, by }, so the state poll runs no dry spawn per entry; an entry the queue has not re-checked since a price change shows its old start until the next minute.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T22:09:13Z"
+  attempt: 1
+  claim: |-
+    Row 9's state needs each entry's start, model and factor, which only a dry spawn per entry yields; running one per entry on every panel poll repeats compose and a catalog read every few seconds.
+  evidence: index.js:931-946
+  action: departed
+  proposal: |-
+    ASSUMED: a queued entry also holds startsAt (ISO), model ('provider/model') and factor, written when it is queued and rewritten by each queue pass that resolves its model; GET /sensencajo/state reads them as they are.
+  options:
+  - |-
+    dry spawn per entry on each poll: always current, but compose and a catalog read per entry per poll
+  lean: store them on the entry
+- n: 3
+  at: "2026-12-17T22:11:54Z"
+  note: |-
+    The card's reload after a successful Cancel is not observable in the client test harness (as with Resolve): the test passes with or without the reload call.
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T22:15:13Z"
+  attempt: 1
+  claim: |-
+    Row 9's Cancel tells no one, but a coordinator that queued the start (by 'tool') still expects it to start and to tell the owner when it does.
+  evidence: index.js:2416-2422
+  action: decided
+  proposal: |-
+    ASSUMED: cancelling from the card a start the coordinator queued (by 'tool') sends it tellCoordinator(project, 'the owner cancelled queued <id>; it will not start. Its task: <first 200 characters of the task>', 'queued'); a start the owner queued tells no one.
+  options:
+  - "tell no one: the coordinator waits for a start that never comes"
+  lean: tell the coordinator
+- n: 5
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T22:15:13Z"
+  attempt: 1
+  claim: |-
+    An entry that has not yet been given a start (queued by P1 code, or one whose model cannot be resolved yet) has no startsAt, model or factor, and the card would print 'starts  UTC, undefined at undefined×'.
+  evidence: index.js:2264-2266
+  action: departed
+  proposal: |-
+    ASSUMED: a queued entry without a start yet shows on the card as 'Queued: <task> — start not checked yet', with its Cancel button, and sorts after those with a start.
+  options:
+  - "hide it until checked: the owner cannot cancel it meanwhile"
+  lean: show it with Cancel
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T22:15:23Z"
+  attempt: 1
+  claim: |-
+    Row 9's Cancel tells no one, but a coordinator that queued the start (by 'tool') still expects it to start and to tell the owner when it does.
+  evidence: index.js:2416-2422
+  action: decided
+  proposal: |-
+    ASSUMED: cancelling from the card a start the coordinator queued (by 'tool') sends it tellCoordinator(project, 'the owner cancelled queued <id>; it will not start. Its task: <first 200 characters of the task>', 'queued'); a start the owner queued tells no one.
+  options:
+  - "tell no one: the coordinator waits for a start that never comes"
+  lean: tell the coordinator
+- n: 7
+  at: "2026-12-17T22:15:29Z"
+  note: |-
+    p2#6 repeats p2#4, logged twice by mistake: answer p2#4 and decline p2#6 as its duplicate.
+- n: 8
+  at: "2026-12-17T22:15:50Z"
+  note: |-
+    Review findings kept as built: the cancel route cancels any project's entry by id (ids are unique, the route is owner-only); queued lines sit after the Threads list, outside it, and before Resolved and Kept, so collapsing Threads leaves them shown; entries sort by their next start; startsAt is ISO and model one 'provider/model' string, and the card shows only HH:MM, so a start days away shows its time without its day; Cancel acts at once with no confirm, as Resolve does, and like the other row actions it shows on hover or focus; a task is cut to one line with its full text in the tooltip. The stored start lags a price or default-model change by up to a minute (p2#2).
+- n: 9
+  at: "2026-12-17T22:15:55Z"
+  review: |-
+    12 findings: 2 fixed and logged (a card cancel tells the coordinator that queued it, p2#4; a start not checked yet shows with Cancel, p2#5), 3 already logged (p2#2 twice, p2#3), 7 kept as built and noted (p2#8)

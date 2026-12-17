@@ -932,7 +932,7 @@ export function apply(ctx, config) {
     if (at <= now) return spawnThread(caller, args)
     // A random suffix, so a cancelled id is never reused (0025 p1#2).
     const id = `queued-${randomUUID().slice(0, 8)}`
-    ;(store.data.queued ??= {})[id] = { projectId: args.projectId, args, queuedAt: new Date(now).toISOString(), by }
+    ;(store.data.queued ??= {})[id] = { projectId: args.projectId, args, queuedAt: new Date(now).toISOString(), by, ...nextStart(at, price, selection) }
     store.save()
     const when = new Date(at).toISOString().slice(0, 16).replace('T', ' ')
     return `queued ${id}: starts at ${when} UTC, when ${selection.provider}/${selection.model} costs ${priceFactor(price, at)}× (${price.hours}); now ${priceFactor(price, now)}×`
@@ -946,6 +946,15 @@ export function apply(ctx, config) {
   }
 
   /** Each queued entry whose time has come is spawned; one that fails is dropped and its coordinator told (0025 row 5). */
+  /** What the card shows of a queued start, kept on its entry so a poll runs no dry spawn (0025 p2#2). */
+  function nextStart(at, price, selection) {
+    return { startsAt: new Date(at).toISOString(), model: `${selection.provider}/${selection.model}`, factor: priceFactor(price, at) }
+  }
+  function cancelQueued(id) {
+    delete store.data.queued[id]
+    store.save()
+    return `queued ${id} cancelled; it never started`
+  }
   async function runQueue() {
     // At boot DSH mounts its services after this plugin: a pass waits until a spawn and its report can work (0025 p1#6).
     if (ctx.get('worktrees') === undefined || ctx.get('sessionController') === undefined) return
@@ -956,6 +965,11 @@ export function apply(ctx, config) {
         // No model yet (DSH's default model not mounted): the entry waits for a later minute.
         if (next.selection === undefined) continue
         at = next.at
+        const fresh = nextStart(at, next.price, next.selection)
+        if (Object.keys(fresh).some((key) => entry[key] !== fresh[key])) {
+          Object.assign(entry, fresh)
+          store.save()
+        }
       } catch {
         // A check that fails now fails the spawn below, which tells the coordinator at once (0025 p1#7).
         at = Date.now()
@@ -1423,11 +1437,7 @@ export function apply(ctx, config) {
       async execute(args) {
         if (args?.action !== 'resolve' && args?.action !== 'archive') throw new Error('action must be resolve or archive')
         const id = args.thread
-        if (typeof id === 'string' && store.data.queued?.[id]?.projectId === project.id) {
-          delete store.data.queued[id]
-          store.save()
-          return `queued ${id} cancelled; it never started`
-        }
+        if (typeof id === 'string' && store.data.queued?.[id]?.projectId === project.id) return cancelQueued(id)
         const thread = typeof id === 'string' ? store.data.threads[id] : undefined
         if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
         // Accepting work waits for its review; discarding it does not, nor do the owner's own close actions (0022 row 8).
@@ -2251,6 +2261,9 @@ export function apply(ctx, config) {
       usage: usageOf(p.coordinatorUsage, ...Object.values(store.data.threads)
         .filter((t) => t.projectId === p.id && t.removedAt === undefined).map((t) => t.usage)),
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
+      queued: Object.entries(store.data.queued ?? {}).filter(([, e]) => e.projectId === p.id)
+        .map(([id, e]) => ({ id, task: e.args.task, startsAt: e.startsAt, model: e.model, factor: e.factor }))
+        .sort((a, b) => (a.startsAt ?? '~').localeCompare(b.startsAt ?? '~')),
       maxOpenThreads: openThreadCap(cfg),
       budget: p.budget ?? {},
       // Priced only when there is a budget to hold it against (0019 row 4).
@@ -2400,6 +2413,20 @@ export function apply(ctx, config) {
         return { text: await spawnThread(undefined, request), warning: budgetWarning(request.projectId) }
       }),
     }), 'sensencajo: thread route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/queued/cancel', auth: 'required', handler: jsonPost(async (body) => {
+        const id = body?.id
+        const entry = typeof id === 'string' ? store.data.queued?.[id] : undefined
+        if (entry === undefined) throw new Error(`unknown queued start ${id}`)
+        const text = cancelQueued(id)
+        // The coordinator queued it and waits for it to start (0025 p2#4).
+        const project = store.data.projects[entry.projectId]
+        if (entry.by === 'tool' && project !== undefined) {
+          tellCoordinator(project, `the owner cancelled queued ${id}; it will not start. Its task: ${entry.args.task.slice(0, 200)}`, 'queued')
+        }
+        return { text }
+      }),
+    }), 'sensencajo: queued cancel route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/projects', auth: 'required', handler: jsonPost((body) => addProject(projectRequest(body))),
     }), 'sensencajo: projects route')

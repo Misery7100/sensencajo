@@ -43,6 +43,10 @@ window.__ModuleLoader__.load({
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
       resolveFailed: 'Not resolved: {reason}',
+      queuedLine: 'Queued: {task} — starts {time} UTC, {model} at {factor}×',
+      queuedUnchecked: 'Queued: {task} — start not checked yet',
+      cancelQueuedOf: 'Cancel queued {task}',
+      cancelFailed: 'Not cancelled: {reason}',
       archive: 'Archive',
       archiveOf: 'Archive {task}',
       archiveTitle: 'Archive thread',
@@ -207,6 +211,7 @@ window.__ModuleLoader__.load({
 .sensencajo-thread:hover > .sensencajo-button, .sensencajo-thread:focus-within > .sensencajo-button { opacity: 1; }
 @media (hover: none) { .sensencajo-thread > .sensencajo-button { opacity: 1; } }
 .sensencajo-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sensencajo-queued > .sensencajo-task { flex: 1; min-width: 0; padding: 10px 0 10px 16px; color: var(--dsw-alias-label-secondary); font-size: 13px; }
 .sensencajo-state { color: var(--dsw-alias-label-secondary); }
 .sensencajo-state[data-state="working"] { color: var(--dsw-alias-state-business-primary); }
 .sensencajo-check { color: var(--dsw-alias-label-secondary); }
@@ -1109,6 +1114,19 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
     }
 
+    /** A start waiting for its model's cheapest period, and Cancel (0025 row 9). */
+    function Queued({ entry, reload, t }) {
+      const [state, save] = useSave('/sensencajo/queued/cancel')
+      const cancel = async () => { if (await save({ id: entry.id }) !== undefined) reload() }
+      const task = entry.task.replace(/\s+/g, ' ')
+      return h('div', { className: 'sensencajo-thread sensencajo-queued' },
+        h('span', { className: 'sensencajo-task', title: entry.task },
+          entry.startsAt === undefined ? fill(t('queuedUnchecked'), { task })
+            : fill(t('queuedLine'), { task, time: entry.startsAt.slice(11, 16), model: entry.model, factor: entry.factor })),
+        state.error !== undefined && h('span', { className: 'sensencajo-failed', role: 'alert' }, fill(t('cancelFailed'), { reason: state.error })),
+        h(Button, { size: 'sm', 'aria-label': fill(t('cancelQueuedOf'), { task }), disabled: state.saving, onClick: cancel }, t('cancel')))
+    }
+
     /** One session: a button named by its task that opens it in DSH, Copy ID, and on a thread its close actions. */
     function Thread({ thread, openSession, reload, onArchive, t }) {
       const meta = [thread.branch, thread.model,
@@ -1200,6 +1218,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             project.archivedAt === undefined && h(StartCoordinator, { project, reload, t })),
         threads.length > 0 ? h(Collapsible, { label: t('threadList') }, threads.map(row))
           : resolved.length === 0 && h('div', { className: 'sensencajo-empty-threads' }, t('noThreads')),
+        (project.queued ?? []).map((entry) => h(Queued, { key: entry.id, entry, reload, t })),
         resolved.length > 0 && h(Collapsible, { label: fill(t('resolvedList'), { count: resolved.length }) }, resolved.map(row)),
         kept.length > 0 && h(Collapsible, { label: fill(t('keptList'), { count: kept.length }) }, kept.map(row)),
         statsLine(project.stats, t))

@@ -553,3 +553,22 @@ entries:
     0025 adds no thread wake: the 'did not start' message is a coordinator follow-up of kind queued, like the budget alerts; a queued thread reports by turn as any thread.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
   action: decided
+- n: 61
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:11:54Z"
+  attempt: 1
+  claim: |-
+    0025 P2 adds no message path between sessions; the cancel route only removes a store entry.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided
+- n: 62
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:11:54Z"
+  attempt: 1
+  claim: "0025 P2 wakes no thread: cancelling a queued start touches no session."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided

@@ -213,3 +213,13 @@ entries:
     0025 runs no command; start is one of two fixed words and is never passed to a shell.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
   action: decided
+- n: 25
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:11:54Z"
+  attempt: 1
+  claim: |-
+    0025 P2 runs no command; the cancel route takes only an id that must name a stored entry.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided

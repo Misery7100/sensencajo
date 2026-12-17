@@ -1233,7 +1233,7 @@ test('scope: a done report names the files a thread changed outside its scope, t
   ctx.dispose()
 })
 
-test('queued starts: a cheap spawn waits for its model\'s lowest price, starts on its own, survives a restart, and can be cancelled (0025 P1)', async () => {
+test('queued starts: a cheap spawn waits for its model\'s lowest price, starts on its own, survives a restart, and can be cancelled from the tool or the card (0025 P1-P2)', async () => {
   const at = (text) => Date.parse(`${text}Z`)
   mock.timers.enable({ apis: ['Date', 'setInterval'], now: at('2026-12-21T03:00') })
   try {
@@ -1314,8 +1314,35 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
     const close = tools.find(([id, t]) => id === hubId && t.name === 'sensencajo_close_thread')[1]
     assert.equal(await close.execute({ thread: second, action: 'archive' }), `queued ${second} cancelled; it never started`)
 
+    // Row 9: the panel's state lists each queued start with its next start, model and factor (p2#2: kept on the entry,
+    // rewritten by the minute check when the prices move it); the owner's route cancels one.
+    const viaPanel = (await give({ start: 'cheap', task: 'by panel' })).split(' ')[1].slice(0, -1)
+    const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+    const shown = (startsAt) => [[first, 'sweep deps'], [viaPanel, 'by panel']].map(([id, task]) => ({ id, task, startsAt, model: 'p/m', factor: 1 }))
+    assert.deepEqual((await state()).queued, shown('2026-12-21T04:00:00.000Z'))
+    const priced = (hours) => post('/sensencajo/defaults', { changes: { prices: [{ provider: 'p', model: 'm', ...price, hours, peakFactor: 2 }] } })
+    await priced('Mon-Fri 01:00-04:30, 06:00-10:00')
+    mock.timers.tick(60000)
+    for (let i = 0; i < 20; i++) await wait(0)
+    assert.deepEqual((await state()).queued, shown('2026-12-21T04:30:00.000Z'))
+    await priced('Mon-Fri 01:00-04:00, 06:00-10:00')
+    assert.deepEqual(await post('/sensencajo/queued/cancel', { id: viaPanel }), { ok: true, text: `queued ${viaPanel} cancelled; it never started` })
+    await wait(0)
+    assert.deepEqual(live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-queued').map((m) => m.content[0].text),
+      [`the owner cancelled queued ${viaPanel}; it will not start. Its task: by panel`], 'the coordinator that queued it is told (p2#4)')
+    assert.deepEqual(await post('/sensencajo/queued/cancel', { id: viaPanel }), { error: `unknown queued start ${viaPanel}` })
+    assert.deepEqual((await state()).queued.map((q) => q.id), [first])
+    // Another project's queued start stays off this card.
+    const repo2 = realpathSync(tmp())
+    assert.equal((await run(`project add Two ${repo2}`)).kind, 'success')
+    const elsewhere = (await run('thread two start=cheap not here')).text.split(' ')[1].slice(0, -1)
+    assert.deepEqual((await state()).queued.map((q) => q.id), [first])
+    await post('/sensencajo/queued/cancel', { id: elsewhere })
+    await wait(0)
+    assert.equal(live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-queued').length, 1, 'the owner\'s own queued start tells no one')
+
     // Row 5: the minute check starts it at 04:00, as the coordinator's child.
-    mock.timers.tick(59 * 60000)
+    mock.timers.tick(58 * 60000)
     for (let i = 0; i < 5; i++) await wait(0)
     assert.equal(live.size, sessions, 'not before its time')
     mock.timers.tick(60000)
@@ -1362,7 +1389,7 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
     await wait(300)
     assert.deepEqual(queued(), {})
     const told = live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-queued')
-    assert.deepEqual(told.map((m) => m.content[0].text), [`queued ${third} did not start: disk full. Its task: third task`])
+    assert.deepEqual(told.map((m) => m.content[0].text), [`the owner cancelled queued ${viaPanel}; it will not start. Its task: by panel`, `queued ${third} did not start: disk full. Its task: third task`])
     failCreate = undefined
 
     // Removing the project drops what it queued (row 6).

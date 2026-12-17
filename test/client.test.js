@@ -639,6 +639,7 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
       thread('s1', 'busy', 'working'), thread('s2', 'quiet', 'idle'), thread('s3', 'done', 'resolved'),
       thread('s4', 'dirty', 'archived', { worktreeKept: true, worktree: '/w/s4' }), thread('s5', 'clean', 'archived', { worktreeKept: false }),
     ],
+    queued: [{ id: 'queued-0a1b2c3d', task: 'sweep\n  deps', startsAt: '2026-12-21T22:00:00.000Z', model: 'q/flash', factor: 0.5 }, { id: 'queued-9f9f9f9f', task: 'new' }],
   }
   const posted = []
   let refuse = false
@@ -651,12 +652,14 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
     if (refuse) return reply(400, { error: refuse })
     // The archive lands: the next poll shows the thread archived, so its row loses its actions.
     if (url === '/sensencajo/thread/archive') project.threads.find((x) => x.sessionId === JSON.parse(init.body).sessionId).state = 'archived'
+    if (url === '/sensencajo/queued/cancel') project.queued = project.queued.filter((q) => q.id !== JSON.parse(init.body).id)
     return reply(200, { ok: true, text: 'thread archived; worktree kept at /w/x; it has uncommitted changes' })
   }
   try {
     const texts = {
       resolveOf: 'Resolve {task}', archiveOf: 'Archive {task}', resolveFailed: 'Not resolved: {reason}',
       archiveConfirm: 'Archive {task}? branch {branch} kept', resolvedList: 'Resolved ({count})', keptList: 'Kept ({count})',
+      queuedLine: 'Queued: {task} — starts {time} UTC, {model} at {factor}×', queuedUnchecked: 'Queued: {task} — start not checked yet', cancelQueuedOf: 'Cancel queued {task}', cancelFailed: 'Not cancelled: {reason}',
     }
     const t = (key) => texts[key] ?? key
     const props = { ...registered.main.options.inject(), t }
@@ -710,6 +713,24 @@ test('panel: Resolve and Archive on thread rows, a confirm dialog that reports w
     tree = runtime.render(Page, props)
     assert.deepEqual(posted.at(-1), ['/sensencajo/thread/archive', { sessionId: 's2', stop: false }])
     assert.deepEqual(buttons(), ['cancel', 'stopAndArchive', 'archive'], 'a refusal offers the stop')
+    nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'cancel').props.onClick()
+    tree = runtime.render(Page, props)
+
+    // A queued start shows on one line with a Cancel button that posts its id; a refusal shows on the line (0025 row 9).
+    const queuedRow = () => nodes(tree).find((n) => n.props.className === 'sensencajo-thread sensencajo-queued')
+    assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-thread sensencajo-queued')
+      .map((row) => textOf(nodes(row).find((n) => n.props.className === 'sensencajo-task'))),
+    ['Queued: sweep deps — starts 22:00 UTC, q/flash at 0.5×', 'Queued: new — start not checked yet'], 'a start not checked yet still shows, with Cancel (p2#5)')
+    assert.equal(textOf(nodes(queuedRow()).find((n) => n.props['aria-label'] === 'Cancel queued sweep deps')), 'cancel')
+    refuse = 'unknown queued start queued-0a1b2c3d'
+    await click('Cancel queued sweep deps')
+    assert.deepEqual(posted.at(-1), ['/sensencajo/queued/cancel', { id: 'queued-0a1b2c3d' }])
+    assert.equal(textOf(nodes(queuedRow()).find((n) => n.props.role === 'alert')), 'Not cancelled: unknown queued start queued-0a1b2c3d')
+    refuse = false
+    await click('Cancel queued sweep deps')
+    await settle()
+    tree = runtime.render(Page, props)
+    assert.equal(nodes(tree).find((n) => n.props['aria-label'] === 'Cancel queued sweep deps'), undefined, 'the reload drops the cancelled start')
   } finally {
     runtime.unmount()
     globalThis.fetch = saved[0]

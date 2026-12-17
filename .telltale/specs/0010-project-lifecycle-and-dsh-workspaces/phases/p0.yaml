@@ -203,3 +203,13 @@ entries:
     0025 resolves a queued start's model with spawnThread's own rule, in a dry run that creates nothing.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
   action: decided
+- n: 27
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T22:11:54Z"
+  attempt: 1
+  claim: |-
+    0025 P2 reads the queued start's model as the dry spawn resolved it; it resolves no model of its own.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 50 ℹ fail 0"
+  action: decided
