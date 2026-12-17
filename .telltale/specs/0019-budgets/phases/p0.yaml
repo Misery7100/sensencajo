@@ -9,3 +9,7 @@ entries:
   at: "2026-12-17T01:22:30Z"
   note: |-
     Owner's live check of P1 passed (2026-12-17): a tiny daily budget on test-3 turned the card's spend line red; the coordinator's spawn was refused with the daily-budget text; the owner's New thread started with the over-budget warning and the dialog stayed open with Start spent.
+- n: 2
+  at: "2026-12-17T01:40:03Z"
+  note: |-
+    Owner's live check of P2 passed (2026-12-17): with a daily budget just above today's spend, the test-3 coordinator received the 80% budget message after its next turn; with the runaway amount at $0.01, a thread held as working triggered the runaway message and the coordinator checked on it.
