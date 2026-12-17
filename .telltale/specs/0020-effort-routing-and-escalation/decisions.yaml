@@ -42,16 +42,32 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    store.data.defaults.ladder is an ordered list of at most 6 rungs { provider, model, effort }, effort "" meaning the model's default, set as a whole through setDefaults({ ladder }). setDefaults refuses: anything but a list of such objects, "ladder must be a list of { provider, model, effort }"; more than 6, "ladder has at most 6 rungs"; a rung the catalog refuses, "ladder rung <n>: <catalog reason>"; a repeated rung, "ladder rung <n> repeats rung <m>" (rungs counted from 1).
+    store.data.defaults.ladder is an ordered list of at most 6 rungs { provider, model, effort }, effort "" meaning the model's default, set as a whole through setDefaults({ ladder }) and stored with only those three keys. setDefaults refuses: anything but a list of objects with a non-empty provider and model and a string effort, "ladder must be a list of { provider, model, effort }"; more than 6, "ladder has at most 6 rungs"; a repeated rung, "ladder rung <n> repeats rung <m>"; a rung the catalog refuses, "ladder rung <n>: <catalog reason>" (rungs counted from 1, each rung checked for repeats before the catalog). A non-empty ladder with no model catalog to check it is refused, "no model catalog is available to check the ladder"; an empty one is stored.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T02:12:20Z"
+    field: text
+    was: |-
+      store.data.defaults.ladder is an ordered list of at most 6 rungs { provider, model, effort }, effort "" meaning the model's default, set as a whole through setDefaults({ ladder }). setDefaults refuses: anything but a list of such objects, "ladder must be a list of { provider, model, effort }"; more than 6, "ladder has at most 6 rungs"; a rung the catalog refuses, "ladder rung <n>: <catalog reason>"; a repeated rung, "ladder rung <n> repeats rung <m>" (rungs counted from 1).
+    why: |-
+      Owner accepted as built: rungs are always checked against the catalog, and a ladder can be cleared without one.
+    from: p2#2
 - id: 5
   grade: ASSUMED
   text: |-
-    Settings › Sensencajo shows an "Escalation ladder" group after Alerts, hint "When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.", one line per rung "<n>. provider/model · effort" with Up, Down and Remove buttons, and an "Add rung" button opening a dialog with the price dialog's model picker and an Effort select of that model's catalog efforts plus Default. Every change posts the whole list. /sensencajo/models returns [{ provider, model, efforts: [<id>...] }].
+    Settings › Sensencajo shows an "Escalation ladder" group after Alerts and before Prices, hint "When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.", "No rungs" when empty, else one line per rung "<n>. provider/model · effort", the effort reading "default" when empty, with Up, Down and Remove buttons (Up disabled on the first, Down on the last). "Add rung", disabled at 6 rungs, opens the "Add a rung" dialog: a Model select of the catalog (a provider/model text field when the catalog fails) and an Effort select of "Default" then that model's catalog efforts, reset to Default when the model changes; Save is disabled until a model is chosen. Every change posts the whole list; a refusal shows under the group or in the dialog, which stays open. /sensencajo/models returns [{ provider, model, efforts: [<id>...] }], efforts [] for a model without reasoning.
   paths:
   - client.js
   - index.js
+  history:
+  - at: "2026-12-17T02:12:20Z"
+    field: text
+    was: |-
+      Settings › Sensencajo shows an "Escalation ladder" group after Alerts, hint "When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.", one line per rung "<n>. provider/model · effort" with Up, Down and Remove buttons, and an "Add rung" button opening a dialog with the price dialog's model picker and an Effort select of that model's catalog efforts plus Default. Every change posts the whole list. /sensencajo/models returns [{ provider, model, efforts: [<id>...] }].
+    why: |-
+      Owner accepted as built: an empty effort reads default, and the group guards its ends and its six-rung limit.
+    from: p2#3
 - id: 6
   grade: ASSUMED
   text: |-

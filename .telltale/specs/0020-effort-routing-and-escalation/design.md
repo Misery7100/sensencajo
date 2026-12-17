@@ -1,6 +1,6 @@
 # Spec 0020 — Effort routing and escalation
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-17 and checked live by the owner: the spawn tool and the slash thread command take an effort, alone or with a model; each thread keeps the selection it starts on; model labels show the effort. Next: the escalation ladder in Settings (P2), escalation and the protocol (P3).
+- **Status:** 🚧 In progress — phases 1–2 built 2026-12-17 and checked live by the owner: the spawn tool and the slash thread command take an effort, alone or with a model; each thread keeps the selection it starts on; model labels show the effort; Settings holds an escalation ladder of up to six model and effort rungs. Next: escalation and the protocol (P3).
 - **Scope:** A reasoning effort per spawned thread, alone or with a routed model. An
   escalation ladder of model and effort rungs in Settings › Sensencajo. An `escalates`
   argument that restarts a failed thread's task in a fresh thread on the next rung,
