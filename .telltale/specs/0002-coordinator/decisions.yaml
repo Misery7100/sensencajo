@@ -198,8 +198,16 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    thread sessions get agent.ctx.tools.restrict({ deny: ['session_send_message'] }) when created or resumed, so no host tool gives a thread a path to another session.
+    thread sessions and their subagents get agent.ctx.tools.restrict({ deny: ['session_send_message', 'rtk_run'] }) when created or resumed (0023 row 1): no host tool gives a thread a path to another session, and none runs its shell outside its worktree.
   from: p1#16
+  history:
+  - at: "2026-12-17T20:48:51Z"
+    field: text
+    was: |-
+      thread sessions get agent.ctx.tools.restrict({ deny: ['session_send_message'] }) when created or resumed, so no host tool gives a thread a path to another session.
+    why: |-
+      The owner widened the deny in 0023: tersio's rtk_run runs every command in the home folder.
+    from: p0#54
 - id: 13
   grade: ASSUMED
   text: |-

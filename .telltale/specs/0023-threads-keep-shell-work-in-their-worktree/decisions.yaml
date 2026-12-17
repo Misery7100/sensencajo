@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this widens 0002 row 1's deny without changing it. The coordinator is denied nothing.
+    Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this supersedes 0002 row 12's deny list, and keeps 0002 row 1. The coordinator is denied nothing.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T20:48:51Z"
+    field: text
+    was: |-
+      Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this widens 0002 row 1's deny without changing it. The coordinator is denied nothing.
+    why: |-
+      The owner corrected the reference: the deny is 0002 row 12, not the hub-and-spoke row.
+    from: p1#2
 - id: 2
   grade: ASSUMED
   text: |-

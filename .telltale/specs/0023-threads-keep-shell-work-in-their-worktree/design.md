@@ -1,6 +1,6 @@
 # Spec 0023 — Threads keep shell work in their worktree
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-17 and checked live by the owner: threads and their subagents are denied tersio's rtk_run, which runs every command in the home folder, and are told to run shell commands with bash; the README says how to keep bash working under tersio's RTK mode.
 - **Scope:** Keeps a thread's shell commands inside its git worktree when another DSH
   plugin offers a shell tool that runs elsewhere. Thread sessions and their subagents
   lose tersio's `rtk_run`, which always runs in the home folder, and the thread
