@@ -7,10 +7,18 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Every call folded into a root's ledger (0006 row 1) is also folded into project.spend["YYYY-MM-DD"], a ledger of the same shape keyed by the call's local calendar day on this machine: a thread's calls into its project's, a coordinator's into its own project's, subagents into their root's project. Days more than 13 days before today are pruned at each fold. A recount (0006 row 11) clears project.spend with the other ledgers and rebuilds it from the logs.
+    Every call folded into a root's ledger (0006 row 1) is also folded into project.spend["YYYY-MM-DD"], a ledger of the same shape keyed by the call's local calendar day on this machine: a thread's calls into its project's, a coordinator's into its own project's, subagents into their root's project. Days before the 13th day before today are pruned at each fold. A recount (0006 row 11) clears project.spend with the other ledgers and rebuilds it. A store that folded calls before this row (store.data.spendCounted unset and some cursor past -1) is recounted once at start, and spendCounted is set.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T01:23:00Z"
+    field: text
+    was: |-
+      Every call folded into a root's ledger (0006 row 1) is also folded into project.spend["YYYY-MM-DD"], a ledger of the same shape keyed by the call's local calendar day on this machine: a thread's calls into its project's, a coordinator's into its own project's, subagents into their root's project. Days more than 13 days before today are pruned at each fold. A recount (0006 row 11) clears project.spend with the other ledgers and rebuilds it from the logs.
+    why: |-
+      Owner accepted as built: a one-time recount at start, so spend from before the update counts toward budgets.
+    from: p1#4
 - id: 2
   grade: ASSUMED
   text: |-
@@ -21,10 +29,18 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    project.budget = { daily?, weekly? }, each a number above 0 in USD, absent for none; new projects start with none. The project Settings dialog has a Budget group with "Daily budget (USD)" and "Weekly budget (USD)", empty for none, hint "Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.", saved through the owner-only project route as budget: { daily, weekly } (null removes one). editProject refuses with "budget.daily must be a number above 0, or null to remove it" (and the same for weekly).
+    project.budget = { daily?, weekly? }, each a number above 0 in USD, absent for none; new projects start with none. The project Settings dialog has a Budget group with "Daily budget (USD)" and "Weekly budget (USD)", text fields (decimal keyboard, placeholder "None"), empty for none, hint "Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.", saving only a changed field: a number, null when cleared, or the text as typed when it is no number, for the host to refuse. The owner-only project route takes budget: { daily?, weekly? } and refuses another shape with "budget must be { daily?, weekly? }"; editProject refuses "unknown budget <key>; it is daily or weekly" and "budget.daily must be a number above 0, or null to remove it" (the same for weekly); removing both deletes project.budget. This replaces p1#2.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-17T01:23:00Z"
+    field: text
+    was: |-
+      project.budget = { daily?, weekly? }, each a number above 0 in USD, absent for none; new projects start with none. The project Settings dialog has a Budget group with "Daily budget (USD)" and "Weekly budget (USD)", empty for none, hint "Spend of the coordinator and all threads, priced with Settings › Sensencajo › Prices. At the cap the coordinator can start no new threads.", saved through the owner-only project route as budget: { daily, weekly } (null removes one). editProject refuses with "budget.daily must be a number above 0, or null to remove it" (and the same for weekly).
+    why: |-
+      Owner accepted as built: text fields, so a typo is refused by the host instead of silently removing the budget.
+    from: p1#5
 - id: 4
   grade: ASSUMED
   text: |-
@@ -41,9 +57,17 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    The owner's spawns (the /sensencajo thread command, the panel's New thread and POST /sensencajo/thread) go ahead past a budget; their reply carries "over budget: $<today> of $<daily> today" or "over budget: $<week> of $<weekly> this week" (both joined by "; " when both are reached), as the route's warning field and appended to the command's text.
+    The owner's spawns (the /sensencajo thread command, the panel's New thread and POST /sensencajo/thread) go ahead past a budget; each reached budget adds "over budget: $<today> of $<daily> today" or "over budget: $<week> of $<weekly> this week", joined by "; ", with amounts to two decimals, as the route's warning field and appended to the command's text after "; ". The New thread dialog then stays open on the warning with Start disabled, as Add project does, until the owner closes it.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T01:23:00Z"
+    field: text
+    was: |-
+      The owner's spawns (the /sensencajo thread command, the panel's New thread and POST /sensencajo/thread) go ahead past a budget; their reply carries "over budget: $<today> of $<daily> today" or "over budget: $<week> of $<weekly> this week" (both joined by "; " when both are reached), as the route's warning field and appended to the command's text.
+    why: |-
+      Owner accepted as built: the New thread dialog stays open so the over-budget warning is read.
+    from: p1#3
 - id: 7
   grade: ASSUMED
   text: |-
@@ -63,3 +87,8 @@ decisions:
     The coordinator protocol (0015 row 2) gains one rule after the close rule: "A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it."
   paths:
   - index.js
+declined:
+- from: p1#2
+  at: "2026-12-17T01:23:00Z"
+  why: |-
+    Replaced by p1#5, which carries the same refusals plus the text-field fix.
