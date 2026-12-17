@@ -17,3 +17,7 @@ entries:
   at: "2026-12-17T02:25:56Z"
   note: |-
     Owner's live check of P3 passed (2026-12-17): the test-3 coordinator escalated sensencajo/test-3-19 (which committed escalation-smoke.txt as fd50d278, on the default flash model with no effort, so on no rung) with escalates and no model; sensencajo/test-3-20 started from base fd50d278aa69, found the file with 'one', and reported done. store.json shows test-3-20 on rung 0 (flash · high, the first rung differing from what test-3-19 ran on), test-3-19 resolved with escalatedTo and test-3-20 with escalatedFrom, and test-3-19's lastReport kept. The coordinator could not name the new thread's model: neither the spawn reply nor the report states it. Seen: a thread on the model's default effort records effort '', so if the catalog's default effort equals rung 0's, the first escalation changes nothing; DSH's catalog may give reasoning.defaultEffort to resolve it.
+- n: 4
+  at: "2026-12-17T02:46:11Z"
+  note: |-
+    Owner's live check of P4 passed (2026-12-17): with test-3's thread effort set to max in its Settings, a spawn naming no model replied 'on <provider>/<model> · max' and the thread row showed the same label; in Settings › Sensencajo the Effort select beside an inherited model is disabled.
