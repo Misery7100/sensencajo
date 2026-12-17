@@ -13,3 +13,7 @@ entries:
   at: "2026-12-16T22:55:59Z"
   note: |-
     Owner's live check of P2 passed (2026-12-17): four prices saved in Settings › Sensencajo, the panel shows cost. Owner's feedback: the Prices editor wraps badly (truncated model names, fields split over two lines), and peak hours differ by provider: DeepSeek doubles 01:00-04:00 and 06:00-10:00 UTC on weekdays, Qwen's Model Studio discounts 40% from 22:00 to 08:00 daily.
+- n: 3
+  at: "2026-12-17T00:32:51Z"
+  note: |-
+    Owner's live check of P3 passed (2026-12-17): Settings lists one line per price with Edit and Remove; the Edit dialog saves a line's hours and multiplier and shows a refusal for bad hours inside the dialog; the panel's costs show after the recount.
