@@ -46,21 +46,45 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    sensencajo_review_brief({ thread }) is registered on the coordinator and returns, for a thread with a contract, the brief of design §5.2 verbatim: 'Review one change against its contract. You are read-only: change nothing.', the worktree, the base commit, 'Read the change with: git -C <worktree> diff <baseCommit>, and git -C <worktree> status for files not committed.', the spec, the contract's Decisions, Change only and Acceptance criteria parts as in the first message, then the instructions: assume each criterion fails until evidence shows otherwise; one line per criterion 'A1: held | broken | unproven — evidence', a broken line counting only with a failing check, a failing input or the disagreeing spec and code lines; then one line per departure no criterion covers, 'contradicts | omits | adds | settles: what, path:line', each kind defined; finding nothing is valid; skip style. Nothing of the thread's reports enters it. For a thread without a contract it answers 'thread <id> has no contract; review it from its task'.
+    sensencajo_review_brief({ thread }) is registered on the coordinator and returns, for a thread with a contract, the brief of design §5.2 verbatim: 'Review one change against its contract. You are read-only: change nothing.', the worktree, the base commit, 'Read the change with: git -C <worktree> diff <baseCommit>, and git -C <worktree> status for files not committed.', the spec (the line left out when the contract has none), the contract's Decisions, Change only and Acceptance criteria parts as in the first message, then the instructions: assume each criterion fails until evidence shows otherwise; one line per criterion 'A1: held | broken | unproven — evidence', a broken line counting only with a failing check, a failing input or the disagreeing spec and code lines; then one line per departure no criterion covers, 'contradicts | omits | adds | settles: what, path:line', each kind defined; finding nothing is valid; skip style. Nothing of the thread's reports enters it. For a thread without a contract it answers 'thread <id> has no contract; review it from its task'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T19:18:49Z"
+    field: text
+    was: |-
+      sensencajo_review_brief({ thread }) is registered on the coordinator and returns, for a thread with a contract, the brief of design §5.2 verbatim: 'Review one change against its contract. You are read-only: change nothing.', the worktree, the base commit, 'Read the change with: git -C <worktree> diff <baseCommit>, and git -C <worktree> status for files not committed.', the spec, the contract's Decisions, Change only and Acceptance criteria parts as in the first message, then the instructions: assume each criterion fails until evidence shows otherwise; one line per criterion 'A1: held | broken | unproven — evidence', a broken line counting only with a failing check, a failing input or the disagreeing spec and code lines; then one line per departure no criterion covers, 'contradicts | omits | adds | settles: what, path:line', each kind defined; finding nothing is valid; skip style. Nothing of the thread's reports enters it. For a thread without a contract it answers 'thread <id> has no contract; review it from its task'.
+    why: |-
+      The owner kept the built brief: a 'Spec: none' line gives the reviewer nothing to act on.
+    from: p2#7
 - id: 7
   grade: ASSUMED
   text: |-
-    sensencajo_review_record({ thread, reply }) takes the reviewer's reply as it is. A criterion line is one whose first word, stripped of Markdown, is a criterion id followed by ':' and then held, broken or unproven; a departure line is one whose first word is contradicts, omits, adds or settles followed by ':'. With no criterion line it refuses: 'no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is'. Otherwise it stores thread.review = { at, turn, held, broken, unproven, missing, departures } (id lists, missing being the criteria no line names, departures a count; turn the last reported turn) and answers 'review of <branch> recorded: h held, b broken (<ids>), u unproven, d departures; not named: <ids>', leaving out the parts that are empty.
+    sensencajo_review_record({ thread, reply }) takes the reviewer's reply as it is. A criterion line is one whose first word, stripped of Markdown, is one of the contract's criterion ids, matched exactly, followed by ':' (spaces allowed before it) and then held, broken or unproven in any case; a line naming an id outside the contract counts as neither a verdict nor a departure; a departure line is one whose first word is contradicts, omits, adds or settles followed by ':'. With no criterion line it refuses: 'no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is'. Otherwise it stores thread.review = { at, turn, held, broken, unproven, missing, departures } (id lists, missing being the criteria no line names, departures a count; turn the last reported turn) and answers 'review of <branch> recorded: h held, b broken (<ids>), u unproven, d departures; not named: <ids>', leaving out the parts that are empty.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T19:18:00Z"
+    field: text
+    was: |-
+      sensencajo_review_record({ thread, reply }) takes the reviewer's reply as it is. A criterion line is one whose first word, stripped of Markdown, is a criterion id followed by ':' and then held, broken or unproven; a departure line is one whose first word is contradicts, omits, adds or settles followed by ':'. With no criterion line it refuses: 'no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is'. Otherwise it stores thread.review = { at, turn, held, broken, unproven, missing, departures } (id lists, missing being the criteria no line names, departures a count; turn the last reported turn) and answers 'review of <branch> recorded: h held, b broken (<ids>), u unproven, d departures; not named: <ids>', leaving out the parts that are empty.
+    why: |-
+      The owner kept the built reading: exact ids, verdicts in any case, unknown ids ignored.
+    from: p2#5
 - id: 8
   grade: ASSUMED
   text: |-
-    A thread with a contract owes a review from the delivery of a done report whose check passed or did not run until a review record with that report's turn or a later one exists. While it owes one, sensencajo_close_thread with action resolve refuses: 'thread <id> owes a review of its done report (turn N): give sensencajo_review_brief's text to a fresh read-only subagent and record its reply with sensencajo_review_record; archive discards the work without one'. archive is not refused, nor are the owner's own close actions.
+    A thread with a contract owes a review from the moment a done report whose check passed or did not run is recorded, before its delivery succeeds, until a review record with that report's turn or a later one exists. store.json keeps that turn as reviewOwed and never clears it; a resolved or archived thread owes nothing in /sensencajo/state, so its chip goes. While it owes one, sensencajo_close_thread with action resolve refuses: 'thread <id> owes a review of its done report (turn N): give sensencajo_review_brief's text to a fresh read-only subagent and record its reply with sensencajo_review_record; archive discards the work without one'. archive is not refused, nor are the owner's own close actions.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T19:18:00Z"
+    field: text
+    was: |-
+      A thread with a contract owes a review from the delivery of a done report whose check passed or did not run until a review record with that report's turn or a later one exists. While it owes one, sensencajo_close_thread with action resolve refuses: 'thread <id> owes a review of its done report (turn N): give sensencajo_review_brief's text to a fresh read-only subagent and record its reply with sensencajo_review_record; archive discards the work without one'. archive is not refused, nor are the owner's own close actions.
+    why: |-
+      The owner kept the built rule: owed once recorded, so a report waiting for its re-send cannot be resolved unreviewed; nothing owed once closed.
+    from: p2#4
 - id: 9
   grade: ASSUMED
   text: |-
@@ -77,10 +101,18 @@ decisions:
 - id: 11
   grade: ASSUMED
   text: |-
-    Supersedes the output clause of 0016 rows 5 and 6. A failed check's output, in the steer and in the report, is at most 2000 characters built from stdout then stderr: 'Failing lines:' and each line matching /\b(not ok|fail(ed|ure|s)?|error|assert\w*|expected|actual|received)\b|[✗✖×]/i with the line before it and the two after it, in order, without repeats, at most 40 lines cut to 200 characters each; then 'Last lines:' and the stream's last 15 lines. When no line matches, the output is the last 2000 characters as before. The whole is cut to 2000 characters, the failing lines giving way first.
+    Supersedes the output clause of 0016 rows 5 and 6. A failed check's output, in the steer and in the report, is at most 2000 characters built from stdout then stderr: 'Failing lines:' and each line matching /\b(not ok|fail(ed|ure|s)?|error|assert\w*|expected|actual|received)\b|[✗✖×]/i with the line before it and the two after it, in order, without repeats, at most 40 lines cut to 200 characters each; then 'Last lines:' and the stream's last 15 lines. Stdout, a '[stderr]' line and stderr are read as one stream; when no line matches, the output is that stream's last 2000 characters, so a long stderr can push stdout out. The whole is cut to 2000 characters, the failing lines giving way first; when the last 15 lines alone pass the bound, they are cut from their start and no failing line fits.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-17T19:18:00Z"
+    field: text
+    was: |-
+      Supersedes the output clause of 0016 rows 5 and 6. A failed check's output, in the steer and in the report, is at most 2000 characters built from stdout then stderr: 'Failing lines:' and each line matching /\b(not ok|fail(ed|ure|s)?|error|assert\w*|expected|actual|received)\b|[✗✖×]/i with the line before it and the two after it, in order, without repeats, at most 40 lines cut to 200 characters each; then 'Last lines:' and the stream's last 15 lines. When no line matches, the output is the last 2000 characters as before. The whole is cut to 2000 characters, the failing lines giving way first.
+    why: |-
+      The owner kept the built packet: one stream, never more than 2000 characters.
+    from: p2#3
 - id: 12
   grade: ASSUMED
   text: |-
@@ -181,9 +213,17 @@ decisions:
 - id: 23
   grade: ASSUMED
   text: |-
-    Supersedes 0016 row 4's resolve arguments: each gate run also passes env: { SENSENCAJO_BASE_COMMIT: thread.baseCommit } to the shell's resolve (DSH ShellExecRequest.env, merged after its credential scrub). The value is the commit the thread's worktree was made from, set by sensencajo, never model text.
+    Supersedes 0016 row 4's resolve arguments: each gate run also passes env: { SENSENCAJO_BASE_COMMIT: thread.baseCommit } to the shell's resolve (DSH ShellExecRequest.env, merged after its credential scrub). The value is the commit the thread's worktree was made from, set by sensencajo, never model text. A thread without a stored base commit gets no env, so SENSENCAJO_BASE_COMMIT is unset rather than empty.
   paths:
   - index.js
+  history:
+  - at: "2026-12-17T19:18:49Z"
+    field: text
+    was: |-
+      Supersedes 0016 row 4's resolve arguments: each gate run also passes env: { SENSENCAJO_BASE_COMMIT: thread.baseCommit } to the shell's resolve (DSH ShellExecRequest.env, merged after its credential scrub). The value is the commit the thread's worktree was made from, set by sensencajo, never model text.
+    why: |-
+      The owner kept the built rule: an empty value would make git diff fail confusingly.
+    from: p2#6
 - id: 24
   grade: ASSUMED
   text: |-
@@ -205,3 +245,11 @@ decisions:
   paths:
   - index.js
   from: p1#4
+- id: 27
+  grade: ASSUMED
+  text: |-
+    sensencajo_review_brief and sensencajo_review_record take the thread's session id, as the close and message tools do; record refuses a thread without a contract with the brief's text 'thread <id> has no contract; review it from its task'; when several lines name one criterion, the first one counts.
+  paths:
+  - index.js
+  - store.js
+  from: p2#2
