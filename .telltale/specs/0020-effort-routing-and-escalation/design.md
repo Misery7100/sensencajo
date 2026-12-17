@@ -1,6 +1,6 @@
 # Spec 0020 — Effort routing and escalation
 
-- **Status:** 🚧 In progress — phases 1–2 built 2026-12-17 and checked live by the owner: the spawn tool and the slash thread command take an effort, alone or with a model; each thread keeps the selection it starts on; model labels show the effort; Settings holds an escalation ladder of up to six model and effort rungs. Next: escalation and the protocol (P3).
+- **Status:** 🚧 In progress — phases 1–3 built 2026-12-17 and checked live by the owner: an effort per spawn, an escalation ladder in Settings, and escalation of a failed thread to the next rung from its branch with a handoff; the protocol escalates after two rework rounds. Next: the spawn reply names the model, an empty effort resolves to the model's default, and effort defaults in Settings (P4).
 - **Scope:** A reasoning effort per spawned thread, alone or with a routed model. An
   escalation ladder of model and effort rungs in Settings › Sensencajo. An `escalates`
   argument that restarts a failed thread's task in a fresh thread on the next rung,
@@ -215,6 +215,33 @@ a new thread." is replaced by:
 - A thread still failing after two rework rounds is escalated: ${SPAWN_TOOL} with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder. When the spawn says no rung is left or the ladder is empty, ask the owner.
 ```
 
+### 5.6 Effort defaults and the spawn reply (P4)
+
+Added after the P3 live check (2026-12-17). It showed two gaps. The coordinator
+could not tell which model an escalated thread got. A thread on its model's default
+effort recorded `''`, so its first escalation could land on the same effort. The owner
+also asked why threads have no default effort: spec 0007 left effort out of the
+Settings UI (0007 rows 10 and 24), so every thread ran on DSH's default effort or the
+model's.
+
+- **The spawn reply** ends with ` on <provider>/<model> · <effort>`, `default` for an
+  empty effort, when the thread's selection is known.
+- **An empty effort is resolved.** When a thread starts on its model's default effort,
+  `selection.reasoningEffort` stores the catalog's `reasoning.defaultEffort` for that
+  model when it declares one (DSH: "Adapter-configured default materialized into
+  requests when callers omit an effort"). When comparing a selection with a rung, an
+  empty effort on either side stands for that model's declared default.
+- **Default efforts in Settings.** `defaults.defaultThreadModel` and
+  `defaults.defaultCoordinatorModel` gain `effort`. Settings › Sensencajo shows an
+  **Effort** select after each model field: "Default", then the chosen model's catalog
+  efforts. It resets to Default when the model changes, and is disabled while the model
+  is "inherit", because DSH's default model carries its own effort. `setDefaults`
+  checks the pair against the catalog. `project add` copies the effort with the model.
+- **Efforts in a project's Settings.** The project Settings modal shows the same
+  Effort select after its thread model and its coordinator model. Changing a model
+  resets its effort to Default instead of clearing it unseen, and the modal posts
+  `effort` and `coordinatorEffort`, which `/sensencajo/project` already accepts.
+
 ## 6. Tests
 
 - P1: a spawn with effort alone reaches `agents.create` as the project's model at that
@@ -265,3 +292,6 @@ The decision rows are in [decisions.yaml](decisions.yaml).
   rungs on Settings, and see a bad rung refused.
 - **P3 — Escalation and the protocol.** §5.4–5.5, rows 6–11. About 3 hours. Live check
   above.
+- **P4 — Effort defaults and the spawn reply.** §5.6, rows 12–15. About 1.5 hours.
+  Live check: set a default thread effort in Settings, add a scratch project, start a
+  thread there, and see the effort on its row and in the spawn reply.
