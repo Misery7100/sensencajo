@@ -283,3 +283,24 @@ entries:
   at: "2026-12-17T01:47:14Z"
   audit: |-
     rows 2, 5, 7 hold; row 9 holds, its coordinator part built under 0002 and its budget part under 0006 and 0019: no new event types or projections (0019's spend and alerts live in store.json, alerts are user messages); client is one ModuleLoader factory with no build step; no model ids in code, overrides checked against the live catalog; no PR polling, routines, shadowed lists or own fan-out engine
+- n: 35
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:22:50Z"
+  attempt: 1
+  claim: |-
+    0020 adds per-spawn effort and an escalation ladder with no model or provider id in code: efforts and rungs come from the owner and are checked against the live catalog; effort alone fixes DSH's currentSelection() at spawn.
+  evidence: |-
+    `node --test --test-name-pattern="worker routing|escalation:" test/` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 36
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:22:50Z"
+  attempt: 1
+  claim: |-
+    0020 adds no session event type: escalation state (selection, rung, lastReport, escalatedFrom/To) lives in store.json, and the handoff is an ordinary user message.
+  evidence: "`node --test --test-name-pattern=\"escalation:\" test/` ℹ pass 1 ℹ fail 0"
+  action: decided

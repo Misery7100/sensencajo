@@ -1,0 +1,83 @@
+# telltale: the log of phase 3 of spec 0020: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 20
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-17T02:14:46Z"
+  plan: |-
+    P3 of 0020, rows 6-11.
+    Files:
+    - index.js:
+      - spawnTool gains escalates; required becomes [task], and execute refuses a missing dir only without escalates (row 6).
+      - spawnThread takes escalates: finds the failed thread by session id or branch in the project, then the row 6 checks in order (unknown, archived, running, dir); source defaults to its dir; checkOpenThreads(project, except) leaves it out (row 10).
+      - Without provider or effort, an escalation takes its rung from defaults.ladder, with the row 7 refusals.
+      - Every new thread records rung when its selection equals a ladder rung (row 7).
+      - The worktree is created with from: failed.branch (row 8).
+      - The first message gets the handoff (row 9); wake keeps lastReport (row 9).
+      - After the start, the failed thread is resolved and both are linked; panelState gives escalatedTo and escalatedFrom as branches (row 10).
+      - coordinatorProtocol: the failed-twice line is replaced (row 11).
+    - store.js: parseCommand reads escalates=, and the usage line gains [escalates=<branch>] (rows 2, 6).
+    - client.js: the thread row shows 'escalated to <branch>' or 'escalated from <branch>' after its model (row 10).
+    - test: escalation host test (rungs, refusals, from, handoff, resolve, links, failed spawn leaves it open, budget), parse, protocol line, panel row.
+    Unsettled, decided in the build:
+      (a) rung is recorded whenever a thread's starting selection equals a rung, not only when a spawn names it; otherwise a thread that started on the default, equal to a higher rung, would escalate down to rung 1.
+      (b) <p/m · e> in the refusal reads 'its model' when the failed thread has no selection.
+      (c) A thread already escalated (escalatedTo set) can be escalated again; the new link replaces the old.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:17:59Z"
+  attempt: 1
+  claim: |-
+    Recording a rung only when a spawn names it lets a thread that started on the project's default, equal to a higher rung, escalate down to the first differing rung.
+  evidence: index.js:701
+  action: departed
+  proposal: |-
+    ASSUMED: An escalation that names provider and model, or effort, uses them as any spawn does. Otherwise it takes the rung after the failed thread's rung; a failed thread without a rung takes the first rung whose { provider, model, effort } differs from its selection (the first rung when it has no selection). Refusals: empty ladder, "the escalation ladder is empty; name provider and model, or ask the owner to set it in Settings › Sensencajo"; no rung left, "no escalation rung after <p/m · e>; ask the owner", where <p/m · e> is the failed thread's selection with "default" for an empty effort, or "its model" without one. Every new thread whose starting selection equals a ladder rung records rung: <index from 0>, wherever its model came from. A catalog refusal of the rung reads "<sensencajo_spawn_thread | thread> model override rejected: <reason>".
+  options:
+  - |-
+    record the rung only when the spawn named it: a thread already on a high rung by default would escalate downward
+  lean: record it whenever the selection is a rung
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:18:00Z"
+  attempt: 1
+  claim: |-
+    Row 6 lets dir be omitted with escalates, but the tool schema listed dir as required, and it does not say whether a thread already escalated can be escalated again.
+  evidence: index.js:868
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_spawn_thread accepts an optional escalates string, the branch or session id of a thread of the same project, and its schema requires only task; without escalates a missing dir is refused, "dir must be one of: <dirs>". With escalates dir may be omitted and defaults to that thread's dir. Checked before any session exists, in this order: unknown or removed, "no thread <value> in project <id>"; archived, "thread <branch> is archived; only the owner can unarchive it"; running, "thread <branch> is working; escalate it once its turn ends"; another dir, "an escalation works in <dir> of thread <branch>". A thread already escalated may be escalated again; its escalatedTo then names the latest. The slash thread command takes escalates=<branch> with the same checks.
+  options:
+  - |-
+    refuse a second escalation of one thread: the coordinator would need the owner to retry a failed escalation spawn
+  lean: "allow it; the latest link wins"
+- n: 4
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:22:37Z"
+  attempt: 1
+  claim: |-
+    Two escalations of one thread, whether at once or one after the other, would run its task twice and leave one replacement's link one-sided.
+  evidence: index.js:646
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_spawn_thread accepts an optional escalates string, the branch or session id of a thread of the same project, and its schema requires only task; without escalates a missing dir is refused, "dir must be one of: <dirs>". With escalates dir may be omitted and defaults to that thread's dir. Checked before any session exists, in this order: unknown or removed, "no thread <value> in project <id>"; archived, "thread <branch> is archived; only the owner can unarchive it"; running, "thread <branch> is working; escalate it once its turn ends"; already escalated, "thread <branch> was already escalated to <its replacement's branch>; escalate that one"; another dir, "an escalation works in <dir> of thread <branch>". Of two escalations of one thread under way at once, the later is refused, "thread <branch> is already being escalated". The slash thread command takes escalates=<branch> with the same checks. This replaces p3#3.
+  options:
+  - |-
+    allow a second escalation, the latest link winning: the task runs twice and the first replacement keeps a one-sided link
+  lean: refuse, pointing at the replacement
+- n: 5
+  at: "2026-12-17T02:22:37Z"
+  note: |-
+    Review: 13 findings. Fixed with tests: a second or concurrent escalation of one thread is refused (p3#4, replacing p3#3). Fixed without a test: the failed thread is now resolved and linked in the same save as the new record, so a crash cannot leave both open; a failed thread whose dir has left the project is named in the refusal instead of 'undefined'. Already logged: rung recorded whenever the selection is a rung (p3#2), the schema requiring only task (p3#3, now p3#4). Kept as built: the refusal and handoff print 'p/m · default' for an empty effort and 'its model' without a selection, and a thread without a selection escalates to rung 0 (in p3#2); escalation climbs by stored index, so a ladder edited since can repeat or skip a model; the escalated thread runs on the spawn's preset or the project's, not the failed thread's routed preset; catalog refusals of a rung carry the router's name; a dir that does not exist fails with the filesystem's error, as on any spawn; the tool's escalates description adds 'dir may then be omitted'; a thread in a chain shows both links, 'to' first; a failed thread that starts a turn after the running check is resolved anyway.
+- n: 6
+  at: "2026-12-17T02:22:37Z"
+  review: |-
+    13 findings: 1 fixed with tests (second and concurrent escalation, p3#4), 2 fixed without tests (atomic resolve, dir message), 2 already logged (p3#2, p3#3), 8 kept as built and noted (p3#5)

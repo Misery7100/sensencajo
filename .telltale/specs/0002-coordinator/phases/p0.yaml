@@ -208,3 +208,24 @@ entries:
   evidence: |-
     `node --test --test-name-pattern="report discipline" test/` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 25
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:22:50Z"
+  attempt: 1
+  claim: |-
+    0020's handoff goes to the new thread from sensencajo, and reports still go only to the thread's own coordinator; threads never message each other.
+  evidence: "`node --test --test-name-pattern=\"escalation:\" test/` ℹ pass 1 ℹ fail 0"
+  action: decided
+- n: 26
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:22:50Z"
+  attempt: 1
+  claim: |-
+    0020 only keeps the report text as lastReport where wake records the turn; each turn still wakes the coordinator at most once.
+  evidence: |-
+    `node --test --test-name-pattern="report discipline|escalation:" test/` ℹ pass 2 ℹ fail 0
+  action: decided

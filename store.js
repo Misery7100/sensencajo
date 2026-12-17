@@ -271,7 +271,7 @@ const USAGE = [
   '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]',
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo memory set|append <projectId> <text>',
-  '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] <task>',
+  '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] <task>',
   '  /sensencajo thread resolve <sessionId>',
   '  /sensencajo thread archive <sessionId> [stop]',
 ].join('\n')
@@ -339,10 +339,10 @@ export function parseCommand(rawInput) {
     return { action: 'thread-archive', sessionId, stop: flag === 'stop' }
   }
   if (group === 'thread' && verb !== undefined) {
-    // Leading dir=, preset=, provider=, model= and effort= tokens, in any order; the rest is the task.
+    // Leading dir=, preset=, provider=, model=, effort= and escalates= tokens, in any order; the rest is the task.
     const routing = {}
     let args = rest
-    while (/^(dir|preset|provider|model|effort)=/.test(args[0] ?? '')) {
+    while (/^(dir|preset|provider|model|effort|escalates)=/.test(args[0] ?? '')) {
       const at = args[0].indexOf('=')
       routing[args[0].slice(0, at)] = args[0].slice(at + 1)
       args = args.slice(1)
@@ -351,7 +351,7 @@ export function parseCommand(rawInput) {
     const task = args.join(' ')
     if (task === '') return usage('thread needs a task')
     // An empty value is unset, dir= included: an empty dir would resolve to the host's working directory.
-    return { action: 'thread', projectId: verb, dir: routing.dir || undefined, task, preset: routing.preset || undefined, provider: routing.provider || undefined, model: routing.model || undefined, effort: routing.effort || undefined }
+    return { action: 'thread', projectId: verb, dir: routing.dir || undefined, task, preset: routing.preset || undefined, provider: routing.provider || undefined, model: routing.model || undefined, effort: routing.effort || undefined, escalates: routing.escalates || undefined }
   }
   return usage(tokens.length === 0 ? undefined : `unknown command: ${tokens.slice(0, 2).join(' ')}`)
 }

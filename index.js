@@ -76,7 +76,7 @@ Reports
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
 - A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.
-- A task that failed twice goes to the owner, not to a new thread.
+- A thread still failing after two rework rounds is escalated: ${SPAWN_TOOL} with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder. When the spawn says no rung is left or the ladder is empty, ask the owner.
 - A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.
 
 Never
@@ -632,6 +632,43 @@ export function apply(ctx, config) {
     }
   }
 
+  /** Failed threads an escalation spawn is starting a replacement for. */
+  const escalating = new Set()
+
+  /** The failed thread an escalation names, by session id or branch, checked in the order 0020 row 6 gives: [id, thread]. */
+  function escalatedThread(project, value, dir) {
+    const found = Object.entries(store.data.threads)
+      .find(([id, t]) => t.projectId === project.id && t.removedAt === undefined && (id === value || t.branch === value))
+    if (found === undefined) throw new Error(`no thread ${value} in project ${project.id}`)
+    const [id, thread] = found
+    if (archivedIds().has(id)) throw new Error(`thread ${thread.branch} is archived; only the owner can unarchive it`)
+    if (ctx.agents.get(id)?.status === 'running') throw new Error(`thread ${thread.branch} is working; escalate it once its turn ends`)
+    // Its replacement carries the task on: a second escalation would run it twice.
+    if (thread.escalatedTo !== undefined) {
+      throw new Error(`thread ${thread.branch} was already escalated to ${store.data.threads[thread.escalatedTo]?.branch ?? thread.escalatedTo}; escalate that one`)
+    }
+    if (dir !== undefined && realpathSync(dir) !== thread.dir) throw new Error(`an escalation works in ${thread.dir} of thread ${thread.branch}`)
+    return found
+  }
+
+  const onRung = (rung, selection) => rung.provider === selection.provider && rung.model === selection.model && rung.effort === (selection.reasoningEffort ?? '')
+  const ranOn = (thread) => (thread.selection === undefined ? 'its model'
+    : `${thread.selection.provider}/${thread.selection.model} · ${thread.selection.reasoningEffort || 'default'}`)
+
+  /** The rung after the failed thread's, or the first that differs from what it ran on (0020 row 7). */
+  function nextRung(ladder, failed) {
+    if (ladder.length === 0) throw new Error('the escalation ladder is empty; name provider and model, or ask the owner to set it in Settings › Sensencajo')
+    const at = failed.rung !== undefined ? failed.rung + 1
+      : ladder.findIndex((r) => failed.selection === undefined || !onRung(r, failed.selection))
+    const rung = ladder[at]
+    if (at < 0 || rung === undefined) throw new Error(`no escalation rung after ${ranOn(failed)}; ask the owner`)
+    return { provider: rung.provider, model: rung.model, reasoningEffort: rung.effort }
+  }
+
+  /** What an escalated thread is told of the one it replaces (0020 row 9). */
+  const handoff = (failed) => `Escalated from thread ${failed.branch}, which ran on ${ranOn(failed)} and did not finish. `
+    + `Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${failed.lastReport ?? 'It sent no report.'}`
+
   /** A thread's model at an effort: the project's, or DSH's default read now when the project follows it (0020 row 1). */
   function fixedModel(defaults) {
     if (defaults.model !== '') return defaults
@@ -644,33 +681,41 @@ export function apply(ctx, config) {
    * `caller` is the session that asked; a thread started from the panel has none and is a top-level session.
    * `preset`, `provider` and `model` route this one thread (0009); unset, the project's values apply.
    */
-  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, via = 'thread' }) {
+  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, escalates, via = 'thread' }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
-    checkOpenThreads(project)
+    const [failedId, failed] = escalates === undefined ? [] : escalatedThread(project, escalates, dir)
+    checkOpenThreads(project, failedId)
     if (via === SPAWN_TOOL) checkBudgets(project)
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
-    const source = dir === undefined ? project.dirs[0] : realpathSync(dir)
-    if (!project.dirs.includes(source)) throw new Error(`${dir} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
+    const source = failed?.dir ?? (dir === undefined ? project.dirs[0] : realpathSync(dir))
+    if (!project.dirs.includes(source)) throw new Error(`${dir ?? source} is not a dir of project ${project.id}: ${project.dirs.join(', ')}`)
+    const ladder = store.data.defaults.ladder ?? []
     const wanted = provider ? { provider, model, reasoningEffort: effort ?? '' }
-      : effort === undefined ? project.threadDefaults
-      : { ...fixedModel(project.threadDefaults), reasoningEffort: effort }
+      : effort !== undefined ? { ...fixedModel(project.threadDefaults), reasoningEffort: effort }
+      : failed !== undefined ? nextRung(ladder, failed)
+      : project.threadDefaults
     // compose runs before the thread is reserved, so a refused routing leaves nothing behind (0009 row 7).
     // Only a routed value is refused under the router's name; the project's own values keep their wording.
     const { preset, ...composed } = await compose(project, wanted, routedPreset || project.preset, {
-      ...(provider || effort ? { modelBy: via } : {}), ...(routedPreset ? { presetBy: via } : {}),
+      ...(provider || effort || failed ? { modelBy: via } : {}), ...(routedPreset ? { presetBy: via } : {}),
     })
     // What the thread starts on, kept for the panel and for escalation (0020 row 3).
     const start = wanted.model === '' ? ctx.get('agentDefaultModel')?.currentSelection() : wanted
     const selection = start === undefined ? undefined : { provider: start.provider, model: start.model, reasoningEffort: start.reasoningEffort ?? '' }
+    // The rung it starts on, wherever its model came from, so its own escalation climbs from there (0020 row 7).
+    const rung = selection === undefined ? -1 : ladder.findIndex((r) => onRung(r, selection))
 
     // Reserve the name before the first await on creation, so concurrent spawns never pick the same branch.
     const sessionId = `session-${randomUUID()}`
     const home = await ensureHome(project)
     // Again here, with no await before the record is stored: two spawns that passed the first check cannot both fit.
-    checkOpenThreads(project)
+    // Two escalations of one thread that both passed the checks: only the first goes on. No await until the try.
+    if (failed !== undefined && (escalating.has(failedId) || failed.escalatedTo !== undefined)) throw new Error(`thread ${failed.branch} is already being escalated`)
+    checkOpenThreads(project, failedId)
+    if (failedId !== undefined) escalating.add(failedId)
     const name = `sensencajo/${nextThreadName(store.data.threads, project.id)}`
     const createdAt = Date.now()
     store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, task, createdAt }
@@ -685,7 +730,8 @@ export function apply(ctx, config) {
       // worktree is made, which DSH finds from the working directory (0013 row 5). DSH's worktree runtime needs
       // the working-directory service, so wherever worktrees exists, so does this.
       await ctx.get('workingDirectory')?.set(handle.agent, source)
-      const worktree = await worktrees.create(handle.agent, { name })
+      // An escalation starts at the failed branch's last commit; that branch and worktree stay as they are (0020 row 8).
+      const worktree = await worktrees.create(handle.agent, { name, ...(failed === undefined ? {} : { from: failed.branch }) })
       store.data.threads[sessionId] = {
         // A delete that landed while this spawn ran marked the reservation; the record keeps the mark.
         ...(store.data.threads[sessionId]?.removedAt === undefined ? {} : { removedAt: store.data.threads[sessionId].removedAt }),
@@ -697,16 +743,25 @@ export function apply(ctx, config) {
         task,
         createdAt,
         ...(selection === undefined ? {} : { selection }),
+        ...(rung < 0 ? {} : { rung }),
+        ...(failedId === undefined ? {} : { escalatedFrom: failedId }),
+      }
+      if (failed !== undefined) {
+        // Started, so the failed thread gives up its slot, in the same save as the new record (0020 row 10).
+        failed.state = 'resolved'
+        failed.escalatedTo = sessionId
       }
     } catch (error) {
       delete store.data.threads[sessionId]
       await handle?.dispose().catch(() => {})
       throw error
+    } finally {
+      escalating.delete(failedId)
     }
     store.save()
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
     await joinWorkspace(sessionId, home)
-    handle.agent.followup(userMessage(task, 'user'))
+    handle.agent.followup(userMessage(failed === undefined ? task : `${task}\n\n${handoff(failed)}`, 'user'))
     const t = store.data.threads[sessionId]
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})`
   }
@@ -819,22 +874,23 @@ export function apply(ctx, config) {
           provider: { type: 'string', description: "Model provider for this thread, given together with model. Omit both for the project's model." },
           model: { type: 'string', description: 'Model id under provider, given together with provider.' },
           effort: { type: 'string', description: "Reasoning effort for this thread, as the model's catalog names it. Alone, it applies to the project's thread model; with provider and model, to that model. Omit it for the model's default." },
+          escalates: { type: 'string', description: "Branch of a thread of this project that failed: the new thread restarts its task on the next rung of the owner's ladder, from that branch's last commit. dir may then be omitted." },
         },
-        required: ['dir', 'task'],
+        required: ['task'],
         additionalProperties: false,
       },
       output: STRING_OUTPUT,
       async execute(args, exec) {
         if (typeof args?.task !== 'string' || args.task.trim() === '') throw new Error('task must be a non-empty string')
-        if (typeof args.dir !== 'string') throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
-        for (const key of ['preset', 'provider', 'model', 'effort']) {
+        if (typeof args.dir !== 'string' && !args.escalates) throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
+        for (const key of ['dir', 'preset', 'provider', 'model', 'effort', 'escalates']) {
           if (args[key] !== undefined && typeof args[key] !== 'string') throw new Error(`${key} must be a string`)
         }
         // Checked before any session exists (0009 row 1); an empty string is unset.
         if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
         return spawnThread(exec.agent ?? { id: project.coordinatorSessionId }, {
           projectId: project.id, dir: args.dir, task: args.task.trim(),
-          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, via: SPAWN_TOOL,
+          preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, escalates: args.escalates || undefined, via: SPAWN_TOOL,
         })
       },
     }
@@ -1100,6 +1156,8 @@ export function apply(ctx, config) {
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
+    // Kept for an escalation's handoff (0020 row 9).
+    thread.lastReport = text
     // What this report counted is spent: the next counts from where each of the thread's logs stands now.
     delete thread.unreported
     delete thread.runawayAlerted
@@ -1363,9 +1421,10 @@ export function apply(ctx, config) {
   })
 
   /** Refuse a spawn past the project's open-thread cap; the owner's threads count too (0015 row 8). */
-  function checkOpenThreads(project) {
+  /** `except` is a thread an escalation is about to resolve, which does not count (0020 row 10). */
+  function checkOpenThreads(project, except) {
     const archived = archivedIds()
-    const open = Object.entries(store.data.threads).filter(([id, t]) => t.projectId === project.id && t.removedAt === undefined && t.state !== 'resolved' && !archived.has(id)).length
+    const open = Object.entries(store.data.threads).filter(([id, t]) => id !== except && t.projectId === project.id && t.removedAt === undefined && t.state !== 'resolved' && !archived.has(id)).length
     const cap = openThreadCap(cfg)
     if (open >= cap) throw new Error(`project ${project.id} has ${open} open threads, its cap of ${cap}; resolve or archive one first`)
   }
@@ -1524,6 +1583,9 @@ export function apply(ctx, config) {
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
       ...(thread.usage === undefined ? {} : { usage: usageOf(thread.usage) }),
+      // Linked by branch, as the owner reads them (0020 row 10).
+      ...(thread.escalatedFrom === undefined ? {} : { escalatedFrom: store.data.threads[thread.escalatedFrom]?.branch }),
+      ...(thread.escalatedTo === undefined ? {} : { escalatedTo: store.data.threads[thread.escalatedTo]?.branch }),
       ...liveFields(sessionId, thread.selection),
       // Archived is DSH's archive set (0004 row 3); resolved is stored. The disk says whether DSH kept the worktree.
       ...(archived.has(sessionId) ? { state: 'archived', worktreeKept: existsSync(thread.worktree) }

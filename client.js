@@ -99,6 +99,8 @@ window.__ModuleLoader__.load({
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
       alertsTitle: 'Alerts',
+      escalatedTo: 'escalated to {branch}',
+      escalatedFrom: 'escalated from {branch}',
       ladderTitle: 'Escalation ladder',
       ladderHint: 'When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.',
       noRungs: 'No rungs',
@@ -1079,7 +1081,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 
     /** One session: a button named by its task that opens it in DSH, Copy ID, and on a thread its close actions. */
     function Thread({ thread, openSession, reload, onArchive, t }) {
-      const meta = [thread.branch, thread.model]
+      const meta = [thread.branch, thread.model,
+        thread.escalatedTo && fill(t('escalatedTo'), { branch: thread.escalatedTo }), thread.escalatedFrom && fill(t('escalatedFrom'), { branch: thread.escalatedFrom })]
       // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
       if (thread.state === 'archived') meta.unshift(t('worktreeKept'), thread.worktree)
       if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)

@@ -36,12 +36,13 @@ test('parseCommand covers every action and rejects junk', () => {
     { action: 'project-add', name: 'Dot', dirs: ['Dash', '/a', '/b'], options: { model: 'm', provider: 'p' } })
   assert.deepEqual(parseCommand('project list'), { action: 'project-list' })
   assert.deepEqual(parseCommand('project rm dot'), { action: 'project-rm', id: 'dot' })
-  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, effort: undefined, ...fields })
+  const thread = (fields) => ({ action: 'thread', projectId: 'dot', dir: undefined, preset: undefined, provider: undefined, model: undefined, effort: undefined, escalates: undefined, ...fields })
   assert.deepEqual(parseCommand('thread dot dir=/a fix the bug'), thread({ dir: '/a', task: 'fix the bug' }))
   assert.deepEqual(parseCommand('thread dot model=strong preset=review-loop provider=p dir=/a review x=1'),
     thread({ dir: '/a', preset: 'review-loop', provider: 'p', model: 'strong', task: 'review x=1' }), 'leading options in any order; the rest is the task')
   assert.deepEqual(parseCommand('thread dot effort=max fix'), thread({ effort: 'max', task: 'fix' }), 'effort alone (0020 row 2)')
   assert.deepEqual(parseCommand('thread dot effort= fix').effort, undefined, 'an empty effort is unset')
+  assert.deepEqual(parseCommand('thread dot escalates=sensencajo/dot-1 retry'), thread({ escalates: 'sensencajo/dot-1', task: 'retry' }), 'escalates (0020 row 6)')
   assert.equal(parseCommand('thread dot provider=p fix').error, 'thread takes provider= and model= together; model= is missing')
   assert.equal(parseCommand('thread dot model=m fix').error, 'thread takes provider= and model= together; provider= is missing')
   assert.equal(parseCommand('thread dot preset=plan').error, 'thread needs a task')
@@ -502,9 +503,12 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   for (const rule of [/spawn one, never fork/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
     // 0019 row 9: right after the close rule.
-    /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/]) {
+    /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
+    // 0020 row 11: in place of the failed-twice rule.
+    /ask the owner to stop it\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
     assert.match(sections[1][1].text(), rule)
   }
+  assert.doesNotMatch(sections[1][1].text(), /failed twice/)
   // Its first message is the brief, as a user prompt; on the default model it records no selection.
   const briefed = live.get(coordinator.sessionId)
   assert.equal(briefed.followups.length, 1)
@@ -1005,7 +1009,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
     id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
     maxOpenThreads: 5, usage: { total: 12345, cachedShare: 40, unpriced: ['q/x', 'q/y'] },
     threads: [
-      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 }, usage: { total: 2500000, cachedShare: 97, cost: 0.123 } },
+      { ...thread('dot-1', 'busy task', 'working'), model: 'p/m1', escalatedFrom: 'sensencajo/dot-0', tokens: { used: 1234, window: 128000 }, check: { at: 1, passed: false, exitCode: 1 }, usage: { total: 2500000, cachedShare: 97, cost: 0.123 } },
       { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 }, usage: { total: 999600, cachedShare: 0, cost: 0.004 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
     ],
   }
@@ -1047,7 +1051,7 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
 
     toggles()[0].props.onClick()
     tree = runtime.render(Page, { t })
-    for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', '1.2k / 128k tokens', 'sensencajo/dot-1', '2.5M t 97% + $0.12', '1.0M t 0% + <$0.01', 'metaUsage', '12k t 40%']) assert.ok(textOf(tree).includes(shown), shown)
+    for (const shown of ['busy task', 'quiet task', 'working', 'p/m1', 'escalatedFrom', '1.2k / 128k tokens', 'sensencajo/dot-1', '2.5M t 97% + $0.12', '1.0M t 0% + <$0.01', 'metaUsage', '12k t 40%']) assert.ok(textOf(tree).includes(shown), shown)
     assert.equal(nodes(tree).find((n) => textOf(n) === '12k t 40%' && n.props.title !== undefined)?.props.title, 'none for q/x, q/y', 'an unpriced figure names its models')
     assert.deepEqual(nodes(tree).filter((n) => n.props.className === 'sensencajo-check').map((n) => [textOf(n), n.props['data-passed']]),
       [['checkFailed', 'false'], ['checkPassed', 'true']], 'a chip on each checked thread, none on the others')
@@ -1819,7 +1823,8 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   const hub = created.at(-1).sessionId
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread' && !t.gone).at(-1)[1]
   assert.deepEqual(tool().parameters.properties.preset.enum, ['implement', 'review-loop'], 'the enum is the roster, broken presets left out')
-  assert.deepEqual(tool().parameters.required, ['dir', 'task'])
+  assert.deepEqual(tool().parameters.required, ['task'])
+  await assert.rejects(tool().execute({ task: 'x' }, { agent: { id: hub } }), /^Error: dir must be one of: /, 'dir is needed unless escalating')
   assert.match(tool().description, /\nPresets a thread can run on:\n- implement — implement work\n- review-loop — review-loop work$/, 'one line per preset, from the registry')
   const spawn = (args) => tool().execute({ dir: repo, task: 'x', ...args }, { agent: { id: hub } })
 
@@ -2611,6 +2616,141 @@ test('budgets: spend per local day, the coordinator refused at a budget, the own
   const recounted = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual([recounted.spendCounted, Object.keys(recounted.projects.dot.spend).sort()], [true, [localDay(yesterday), localDay(now)]])
   assert.equal(openStore(root).data.spendCounted, true, 'the flag survives a load, so the recount is not repeated')
+})
+
+test('escalation: a failed thread restarts on the next rung from its branch, with a handoff (0020 P3)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const repo2 = tmp()
+  let command
+  const routes = {}
+  const created = []
+  const registered = []
+  const firsts = {}
+  const made = []
+  const archived = []
+  const running = new Set()
+  const told = []
+  let failCreate = false
+  const rung = (model, effort) => ({ provider: 'p', model, effort })
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { ladder: [rung('cheap', 'high'), rung('cheap', 'max'), rung('strong', '')] } }))
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options)
+        const agent = {
+          id: options.sessionId, followup: (m) => { firsts[options.sessionId] ??= m.content[0].text }, session: { id: options.sessionId, header: {} }, model: { select: () => {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([options.sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+        }
+        await options.setup?.({}, agent)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => (running.has(id) ? { status: 'running' } : undefined),
+    },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'cheap' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap', reasoning: { efforts: [{ id: 'high' }, { id: 'max' }] } }, { id: 'strong' }] }] }) },
+    sessionController: { events: async () => ({ records: [], hasMore: false, cursor: 0 }), resolveAgent: async () => ({ agent: { followup: (m) => told.push(m.content[0].text) } }) },
+    workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }) },
+    worktrees: {
+      create: async (_a, request) => {
+        if (failCreate) throw new Error('worktree failed')
+        made.push(request)
+        return { path: `/w/${request.name}`, branch: request.name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }
+      },
+    },
+  })
+  // One open thread at a time: an escalation still fits, since the thread it replaces does not count (row 10).
+  apply(ctx, { root, maxOpenThreads: 1 })
+  await wait(0)
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return res.status
+  }
+  assert.equal((await run(`project add Dot ${repo} ${repo2}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = created.at(-1).sessionId
+  const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread').at(-1)[1]
+  assert.deepEqual(tool().parameters.required, ['task'], 'dir may be left out when escalating')
+  assert.equal(tool().parameters.properties.escalates.type, 'string')
+  const spawn = (args) => tool().execute({ task: 'fix it', ...args }, { agent: { id: hub } })
+  const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
+  const handoff = (branch, ran, report) => `fix it\n\nEscalated from thread ${branch}, which ran on ${ran} and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${report}`
+
+  // A thread on the project's default model, on no rung; its report is kept for the handoff (row 9).
+  await spawn({ dir: repo })
+  const a = created.at(-1).sessionId
+  assert.deepEqual(made.at(-1), { name: 'sensencajo/dot-1' })
+  await assert.rejects(spawn({ dir: repo }), /cap of 1/)
+  const event = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
+  await event(a, 'turn/start', { turn: 1 })
+  await event(a, 'assistant/message', { message: { content: [{ type: 'text', text: 'Tests fail.\nStatus: blocked' }] } })
+  await event(a, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await wait(20)
+  const report = told.at(-1)
+  assert.match(report, /^<thread-report [^]*Tests fail\./)
+
+  // Refusals, in row 6's order, before any session exists.
+  const before = created.length
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-9' }), /^Error: no thread sensencajo\/dot-9 in project dot$/)
+  archived.push(a)
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-1' }), /^Error: thread sensencajo\/dot-1 is archived; only the owner can unarchive it$/)
+  archived.length = 0
+  running.add(a)
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-1', dir: repo2 }), /^Error: thread sensencajo\/dot-1 is working; escalate it once its turn ends$/)
+  running.delete(a)
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-1', dir: repo2 }), new RegExp(`^Error: an escalation works in ${repo} of thread sensencajo/dot-1$`))
+  // A spawn that fails leaves the failed thread open.
+  failCreate = true
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-1' }), /worktree failed/)
+  failCreate = false
+  assert.equal((await threads())[a].state, undefined)
+  assert.equal(created.length, before + 1, 'only the failed spawn made a session, and disposed it')
+
+  // No rung: the first rung that differs from what it ran on, from its branch, told what it reported (rows 7-9).
+  assert.match(await spawn({ escalates: 'sensencajo/dot-1' }), /started on sensencajo\/dot-2/)
+  const b = created.at(-1).sessionId
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'cheap', reasoningEffort: 'high' })
+  assert.deepEqual(made.at(-1), { name: 'sensencajo/dot-2', from: 'sensencajo/dot-1' })
+  assert.equal(firsts[b], handoff('sensencajo/dot-1', 'p/cheap · default', report))
+  let stored = await threads()
+  assert.deepEqual([stored[a].state, stored[a].escalatedTo, stored[b].escalatedFrom, stored[b].rung, stored[b].dir], ['resolved', b, a, 0, repo])
+  assert.equal(stored[b].task, 'fix it', 'the record keeps the task as given')
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-1' }), /^Error: thread sensencajo\/dot-1 was already escalated to sensencajo\/dot-2; escalate that one$/)
+
+  // Then rung after rung, by session id or branch, the slash command too; no report reads as such.
+  assert.equal((await run(`thread dot escalates=${b} fix it`)).kind, 'success')
+  const c = created.at(-1).sessionId
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'cheap', reasoningEffort: 'max' })
+  assert.equal(firsts[c], handoff('sensencajo/dot-2', 'p/cheap · high', 'It sent no report.'))
+  await spawn({ escalates: 'sensencajo/dot-3' })
+  const d = created.at(-1).sessionId
+  assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'strong', reasoningEffort: undefined })
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-4' }), /^Error: no escalation rung after p\/strong · default; ask the owner$/)
+  // A named model wins over the ladder, and a thread started on a rung records it.
+  await spawn({ escalates: 'sensencajo/dot-4', provider: 'p', model: 'cheap', effort: 'max' })
+  const e = created.at(-1).sessionId
+  stored = await threads()
+  assert.deepEqual([stored[d].rung, stored[e].rung, stored[d].state], [2, 1, 'resolved'])
+  // Two escalations of one thread at once: only the first goes on.
+  const twice = await Promise.allSettled([spawn({ escalates: 'sensencajo/dot-5' }), spawn({ escalates: 'sensencajo/dot-5' })])
+  assert.deepEqual(twice.map((r) => r.status).sort(), ['fulfilled', 'rejected'])
+  assert.match(String(twice.find((r) => r.status === 'rejected').reason), /^Error: thread sensencajo\/dot-5 is already being escalated$/)
+  // An empty ladder is refused, naming what to do.
+  assert.equal(await post('/sensencajo/defaults', { changes: { ladder: [] } }), 200)
+  await assert.rejects(spawn({ escalates: 'sensencajo/dot-6' }), /^Error: the escalation ladder is empty; name provider and model, or ask the owner to set it in Settings › Sensencajo$/)
+
+  // The panel links both ends by branch (row 10).
+  const state = await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
+  const byBranch = Object.fromEntries(state.projects[0].threads.map((t) => [t.branch, t]))
+  assert.deepEqual([byBranch['sensencajo/dot-1'].escalatedTo, byBranch['sensencajo/dot-2'].escalatedFrom, byBranch['sensencajo/dot-2'].escalatedTo], ['sensencajo/dot-2', 'sensencajo/dot-1', 'sensencajo/dot-3'])
+  ctx.dispose()
 })
 
 test('budget alerts: the coordinator told once at 80% and at the cap, and once of a runaway thread (0019 P2)', async () => {
