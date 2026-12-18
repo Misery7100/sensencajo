@@ -20,9 +20,24 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    P1: the card's coordinator row shows 'context <n>K', n = coordinatorContext / 1000 rounded, in the caption style, amber (data-level 'soft') when rolloverTokens > 0 and coordinatorContext >= rolloverTokens; nothing before the first call.
+    P1: the card's coordinator row shows one context figure: DSH's meter as '<used> / <window> tokens' while the session is loaded, else '<used> tokens' from coordinatorContext, in the caption style; nothing before the first call. It is amber (data-level 'soft') when rolloverTokens > 0 and coordinatorContext >= rolloverTokens, the figure row 5's automatic rollover tests; DSH's meter decides only while no call has been stored.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T07:30:04Z"
+    field: text
+    was: |-
+      P1: the card's coordinator row shows 'context <n>K', n = coordinatorContext / 1000 rounded, in the caption style, amber (data-level 'soft') when rolloverTokens > 0 and coordinatorContext >= rolloverTokens; nothing before the first call.
+    why: |-
+      Owner approved as built: the row already showed DSH's meter, so a second 'context <n>K' would show the same number twice.
+    from: p1#2
+  - at: "2026-12-18T07:30:04Z"
+    field: text
+    was: |-
+      P1: the card's coordinator row shows one context figure: DSH's meter as '<used> / <window> tokens' while the session is loaded, else '<used> tokens' from coordinatorContext, in the caption style; nothing before the first call.
+    why: |-
+      Owner approved as built: amber follows the stored figure, so it always means a rollover would start once idle.
+    from: p1#3
 - id: 4
   grade: ASSUMED
   text: |-
