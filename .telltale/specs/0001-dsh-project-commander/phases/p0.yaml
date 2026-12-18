@@ -880,3 +880,14 @@ entries:
     0028 P2 rewrote the panel's views inside the same lazy factory: React comes from the loader's require, h is React.createElement, no import, JSX, bundler or DSH UI package
   evidence: client.js:1-6
   action: decided
+- n: 98
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T18:46:35Z"
+  attempt: 1
+  claim: |-
+    The 0028 live-check fixes kept client.js one lazy factory with React.createElement and no JSX, bundler or DSH UI packages; the layout service is injected like slots, locale and uiWorkspace.
+  evidence: |-
+    `timeout 120 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided

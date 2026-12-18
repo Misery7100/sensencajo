@@ -107,6 +107,18 @@ export const nodes = (tree) => (tree === null || typeof tree !== 'object' ? [] :
 export const textOf = (tree) => (tree === null || tree === undefined || tree === false ? '' : typeof tree !== 'object' ? String(tree)
   : Array.isArray(tree) ? tree.map(textOf).join(' ') : tree.type === 'style' ? '' : tree.children.map(textOf).join(' '))
 export const settle = () => new Promise((resolve) => setImmediate(resolve))
+/** ctx.layout as the panel uses it: the selected main panel, its listeners, and every selectPanel call. */
+export function layoutStub() {
+  const listeners = new Set()
+  const layout = {
+    active: 'sensencajo', selected: [],
+    panelInfo: { subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn) }, getSnapshot: () => ({ activePanelId: layout.active }) },
+    selectPanel: (id) => { layout.selected.push(id); layout.active = id },
+    // What DSH does on its own, such as clearing an archived session it last showed.
+    set: (id) => { layout.active = id; for (const fn of listeners) fn() },
+  }
+  return layout
+}
 /** A click on a dropdown pill: the menu opens under the pill's rect. */
 export const pillClick = { currentTarget: { getBoundingClientRect: () => ({ bottom: 40, right: 300 }) } }
 export const pills = (tree) => nodes(tree).filter((n) => n.props['aria-haspopup'] === 'menu')

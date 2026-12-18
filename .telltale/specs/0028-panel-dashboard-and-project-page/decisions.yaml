@@ -7,9 +7,16 @@ decisions:
 - id: 1
   grade: LOCKED
   text: |-
-    The panel has two views inside DSH's one main slot: the dashboard and a project page. Page keeps { view: 'dashboard' } or { view: 'project', projectId } in React state; a project's Open or name sets the project view, the page's 'Sensencajo' back link sets the dashboard, and a project gone from the poll returns to the dashboard. No sidebar, no second panel, no URL routing.
+    The panel has two views inside DSH's one main slot: the dashboard and a project page. Page keeps { view: 'dashboard' } or { view: 'project', projectId } in the panel module, outside React state, so the view outlives DSH unmounting the page; a click anywhere on a project's row outside its buttons sets the project view, the page's 'Sensencajo' back link sets the dashboard, and a project gone from the poll returns to the dashboard. No sidebar, no second panel, no URL routing.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:35Z"
+    field: text
+    was: |-
+      The panel has two views inside DSH's one main slot: the dashboard and a project page. Page keeps { view: 'dashboard' } or { view: 'project', projectId } in React state; a project's Open or name sets the project view, the page's 'Sensencajo' back link sets the dashboard, and a project gone from the poll returns to the dashboard. No sidebar, no second panel, no URL routing.
+    why: |-
+      Owner, after the P2 live check: a project's row and its Open button both opened the project page, so the row click stays and Open goes; and archiving a thread closed the panel (DSH clears an archived session it last showed), which should come back where it was.
 - id: 2
   grade: LOCKED
   text: |-
@@ -37,9 +44,16 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    Needs you is a zone with a faint red tint (rgba(242,90,90,0.05)) and outline (rgba(242,90,90,0.2)) and a red count pill. It holds, in this order: review owed; check failed; asks you (lastStatus question); blocked (lastStatus blocked); rollover due (a coordinator at or past Roll over at); paused (a project paused for any reason). Within one state, oldest first.
+    Needs you is a band across the full width of its card, with no inset: a faint red tint (rgba(242,90,90,0.05)), hairlines above and below (rgba(242,90,90,0.2)), and a red count pill; its rows keep the card's 20px left edge. It holds, in this order: review owed; check failed; asks you (lastStatus question); blocked (lastStatus blocked); rollover due (a coordinator at or past Roll over at); paused (a project paused for any reason). Within one state, oldest first.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:48Z"
+    field: text
+    was: |-
+      Needs you is a zone with a faint red tint (rgba(242,90,90,0.05)) and outline (rgba(242,90,90,0.2)) and a red count pill. It holds, in this order: review owed; check failed; asks you (lastStatus question); blocked (lastStatus blocked); rollover due (a coordinator at or past Roll over at); paused (a project paused for any reason). Within one state, oldest first.
+    why: |-
+      Owner, after the P2 live check: the inset zone pushed its rows off the left edge the other rows share.
 - id: 7
   grade: ASSUMED
   text: |-
@@ -49,15 +63,29 @@ decisions:
 - id: 8
   grade: ASSUMED
   text: |-
-    The Projects table: columns Project (name and its first folder's short name), Threads ('<k> need you · <w> in progress', or the pause reason in amber), Coordinator context (meter toward Roll over at, amber past it), Today (meter toward the daily budget, or 'no budget'), action (Resume when paused, Roll over when due, else Open). Sorted by needs-you count, most first, then name; 4 rows a page with '<a>–<b> of <total>', Previous and Next.
+    The Projects table: columns Project (name and its first folder's short name), Threads ('<k> need you · <w> in progress', or the pause reason in amber), Coordinator context (meter toward Roll over at, amber past it), Today (meter toward the daily budget, or 'no budget'), action (Resume when paused, Roll over when due, else a chevron-right hint that is not a button). A click anywhere on a row outside its buttons opens the project, and a row is highlighted on hover. Sorted by needs-you count, most first, then name; 4 rows a page with '<a>–<b> of <total>', Previous and Next.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:49Z"
+    field: text
+    was: |-
+      The Projects table: columns Project (name and its first folder's short name), Threads ('<k> need you · <w> in progress', or the pause reason in amber), Coordinator context (meter toward Roll over at, amber past it), Today (meter toward the daily budget, or 'no budget'), action (Resume when paused, Roll over when due, else Open). Sorted by needs-you count, most first, then name; 4 rows a page with '<a>–<b> of <total>', Previous and Next.
+    why: |-
+      Owner, after the P2 live check: the row and its Open button both opened the project page; the row click stays.
 - id: 9
   grade: ASSUMED
   text: |-
-    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and the page title, project names and states start at one left edge.
+    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and the page title, project names and states start at one left edge. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:49Z"
+    field: text
+    was: |-
+      A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and the page title, project names and states start at one left edge.
+    why: |-
+      Owner, after the P2 live check: rows in Needs you sat 8px right of the others, and an opened row's first line jumped up.
 - id: 10
   grade: ASSUMED
   text: |-
@@ -73,9 +101,28 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    An opened row has a faint background, a bolder task, and under the task column: the last report's text without its Status line; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session, quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its Status line, without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:49Z"
+    field: text
+    was: |-
+      An opened row has a faint background, a bolder task, and under the task column: the last report's text without its Status line; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session, quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    why: |-
+      Owner, after the P2 live check: the opened row's background read badly (hover highlight instead), Open session showed twice, and the report repeated the criteria and usage shown under it.
+  - at: "2026-12-18T18:37:19Z"
+    field: text
+    was: |-
+      An opened row has no background of its own; every thread and project row is highlighted on hover (--dsw-alias-interactive-bg-hover), and a click anywhere on a thread row outside its buttons opens or closes it. An opened row has a bolder task and, under the task column: the last report's text without its Status line, without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    why: |-
+      A queued, paused or rollover-due row opens nothing, so a hover highlight there would promise a click that does nothing.
+  - at: "2026-12-18T18:46:35Z"
+    field: text
+    was: |-
+      An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover), and a click anywhere on a thread row outside its buttons opens or closes it. An opened row has a bolder task and, under the task column: the last report's text without its Status line, without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    why: |-
+      Fresh review of the live-check fixes: the opened part caught clicks meant for reading and selecting the report, and lit up while being read.
 - id: 13
   grade: LOCKED
   text: |-
@@ -85,9 +132,16 @@ decisions:
 - id: 14
   grade: ASSUMED
   text: |-
-    Buttons come in three weights: primary (filled) for New thread and Review, at most one per row; outline for most actions; quiet (no border) for Copy branch, Copy path, Copy ID, Cancel, Edit in Settings, Archived <n>, Previous and Next. Only six actions carry an icon, before their label, with paths copied from DSH's artwork as CloseIcon is: plus-outline (Add project, New thread), right-up-outline (Open session), refresh-outline (Roll over), play-outline (Resume), pause-outline (Pause), settings-outline (Settings); a project's Open ends in chevron-right-outline.
+    Buttons come in three weights: primary (filled) for New thread and Review, at most one per row; outline for most actions; quiet (no border) for Copy branch, Copy path, Copy ID, Cancel, Edit in Settings, Archived <n>, Previous and Next. Only six actions carry an icon, before their label, with paths copied from DSH's artwork as CloseIcon is: plus-outline (Add project, New thread), right-up-outline (Open session), refresh-outline (Roll over), play-outline (Resume), pause-outline (Pause), settings-outline (Settings); a project row ends in a chevron-right-outline hint.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:49Z"
+    field: text
+    was: |-
+      Buttons come in three weights: primary (filled) for New thread and Review, at most one per row; outline for most actions; quiet (no border) for Copy branch, Copy path, Copy ID, Cancel, Edit in Settings, Archived <n>, Previous and Next. Only six actions carry an icon, before their label, with paths copied from DSH's artwork as CloseIcon is: plus-outline (Add project, New thread), right-up-outline (Open session), refresh-outline (Roll over), play-outline (Resume), pause-outline (Pause), settings-outline (Settings); a project's Open ends in chevron-right-outline.
+    why: |-
+      Owner, after the P2 live check: the Open button is gone; the row opens the project.
 - id: 15
   grade: ASSUMED
   text: |-
@@ -188,9 +242,16 @@ decisions:
 - id: 23
   grade: ASSUMED
   text: |-
-    Charts use one hue: #338ced on dark and #257de0 on light, today's column #7AAAFF on dark and #5b9cf0 on light; the Spend split's second part is #e76624 on dark and #f47230 on light. Columns have 4px rounded tops on a baseline, lines are 2px ending in an 8px dot ringed in the card colour, budget and threshold lines are dashed, axis labels are day initials, no gridlines. Every column, point and segment has a native tooltip with its day or name and value.
+    Charts use one hue: #338ced on dark and #257de0 on light, today's column #7AAAFF on dark and #5b9cf0 on light; the Spend split's second part is #e76624 on dark and #f47230 on light. Columns have 4px rounded tops on a baseline, lines are 2px ending in an 8px dot ringed in the card colour, budget and threshold lines are dashed, axis labels are day initials, no gridlines. Hovering a column or line chart highlights the nearest day's column or point and shows a tooltip above it with the day ('Mon 14 Dec') and its value; Spend by project's bars keep a native tooltip with the name and value.
   paths:
   - client.js
+  history:
+  - at: "2026-12-18T18:33:49Z"
+    field: text
+    was: |-
+      Charts use one hue: #338ced on dark and #257de0 on light, today's column #7AAAFF on dark and #5b9cf0 on light; the Spend split's second part is #e76624 on dark and #f47230 on light. Columns have 4px rounded tops on a baseline, lines are 2px ending in an 8px dot ringed in the card colour, budget and threshold lines are dashed, axis labels are day initials, no gridlines. Every column, point and segment has a native tooltip with its day or name and value.
+    why: |-
+      Owner, after the P2 live check: the charts were not interactive; a hover tooltip shows each value.
 - id: 24
   grade: ASSUMED
   text: |-
@@ -247,6 +308,12 @@ decisions:
   paths:
   - index.js
   from: p1#6
+- id: 29
+  grade: ASSUMED
+  text: |-
+    While an archive the panel started (a thread, or a project with its sessions) is in flight and for 3 s after, the panel selects itself again (ctx.layout.selectPanel('sensencajo')) when DSH's main view falls back to the conversation; the thread Archive dialog, its request and its report live in the panel module, so they survive the page being unmounted and mounted again.
+  paths:
+  - client.js
 declined:
 - from: p1#3
   at: "2026-12-18T10:31:03Z"

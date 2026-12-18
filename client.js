@@ -249,7 +249,6 @@ window.__ModuleLoader__.load({
       contextOfLimit: '{k} of {limit} context',
       ofBudget: '{spent} of {budget}',
       noBudgetLine: '{spent} no budget',
-      open: 'Open',
       openOf: 'Open {name}',
       archivedN: 'Archived {n}',
       activeProjects: 'Active projects',
@@ -296,6 +295,10 @@ body[data-ds-dark-theme] .sensencajo-page { --sensencajo-series: #338ced; --sens
 .sensencajo-budget { stroke: var(--dsw-alias-label-secondary); stroke-width: 1; stroke-dasharray: 4 3; }
 .sensencajo-line { fill: none; stroke: var(--sensencajo-series); stroke-width: 2; stroke-linejoin: round; }
 .sensencajo-hit { fill: transparent; }
+.sensencajo-chart[data-hovering] path:not([data-hover]) { opacity: 0.5; }
+.sensencajo-tip { pointer-events: none; }
+.sensencajo-tip rect { fill: var(--dsw-alias-bg-layer-3); stroke: var(--dsw-alias-border-l1); stroke-width: 0.5; }
+.sensencajo-chart .sensencajo-tip text { fill: var(--dsw-alias-label-primary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .sensencajo-end { fill: var(--sensencajo-series); stroke: var(--dsw-alias-bg-layer-1); stroke-width: 2; }
 .sensencajo-bars { display: flex; flex-direction: column; gap: 6px; }
 .sensencajo-bar-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px; align-items: center; gap: 8px; font-size: 12px; }
@@ -312,15 +315,16 @@ body[data-ds-dark-theme] .sensencajo-page { --sensencajo-series: #338ced; --sens
 .sensencajo-switch { display: inline-flex; padding: 2px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); }
 .sensencajo-switch-item { height: 26px; padding: 0 10px; border: none; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
 .sensencajo-switch-item[aria-pressed="true"] { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
-.sensencajo-zone { margin: 0 8px 8px; padding-bottom: 4px; border-radius: 12px; background: rgba(242, 90, 90, 0.05); box-shadow: inset 0 0 0 1px rgba(242, 90, 90, 0.2); }
-.sensencajo-progress { margin: 12px 8px 8px; }
-.sensencajo-group-label { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+.sensencajo-zone { margin-bottom: 8px; background: rgba(242, 90, 90, 0.05); border-block: 1px solid rgba(242, 90, 90, 0.2); }
+.sensencajo-progress { margin: 12px 0 8px; }
+.sensencajo-group-label { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 20px; font-size: 13px; font-weight: 600; }
 .sensencajo-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 7px; border-radius: 10px; background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .sensencajo-count[data-tone="red"] { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent); color: var(--dsw-alias-state-error-primary); }
-.sensencajo-trow { display: grid; grid-template-columns: 136px minmax(0, 1fr) 160px 64px 112px; column-gap: 12px; align-items: center; min-height: 44px; padding: 0 12px; }
+.sensencajo-trow { display: grid; grid-template-columns: 136px minmax(0, 1fr) 160px 64px 112px; grid-template-rows: minmax(44px, auto); column-gap: 12px; align-items: center; padding: 0 20px; }
 .sensencajo-rows[data-project] .sensencajo-trow { grid-template-columns: 136px minmax(0, 1fr) 112px 160px 64px 112px; }
 .sensencajo-trow + .sensencajo-trow { border-top: 0.5px solid var(--dsw-alias-border-l1); }
-.sensencajo-trow[data-open] { background: var(--dsw-alias-interactive-bg-hover); }
+.sensencajo-page [data-click] { cursor: pointer; }
+.sensencajo-page [data-click]:not([data-open]):hover { background: var(--dsw-alias-interactive-bg-hover); }
 .sensencajo-trow[data-open] > .sensencajo-task { font-weight: 600; }
 .sensencajo-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none; background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: left; }
 button.sensencajo-task { cursor: pointer; }
@@ -336,14 +340,14 @@ button.sensencajo-task { cursor: pointer; }
 .sensencajo-col-project, .sensencajo-signal { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-cost { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary); }
 .sensencajo-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
-.sensencajo-detail { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 12px; }
+.sensencajo-detail { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; cursor: auto; }
 .sensencajo-report { max-height: 240px; overflow: auto; margin: 0; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .sensencajo-criteria { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .sensencajo-criteria li { display: flex; align-items: center; gap: 8px; }
 .sensencajo-criteria li[data-named="true"] > svg { color: var(--dsw-alias-state-success-primary); }
 .sensencajo-dash { width: 14px; text-align: center; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sensencajo-empty-threads { padding: 12px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
+.sensencajo-empty-threads { padding: 12px 20px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 .sensencajo-table { font-size: 13px; }
 .sensencajo-prow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 160px 160px 112px; column-gap: 12px; align-items: center; min-height: 52px; padding: 0 20px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .sensencajo-prow-head { min-height: 32px; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
@@ -351,12 +355,13 @@ button.sensencajo-task { cursor: pointer; }
 .sensencajo-pname > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensencajo-pname > .sensencajo-link { font-weight: 600; }
 .sensencajo-metric { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.sensencajo-chevron { display: inline-flex; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-meter { display: block; height: 4px; border-radius: 2px; background: var(--dsw-alias-bg-layer-3); overflow: hidden; }
 .sensencajo-meter > span { display: block; height: 100%; border-radius: 2px; background: var(--sensencajo-series); }
 .sensencajo-meter[data-level="soft"] > span { background: var(--dsw-alias-state-warn-primary); }
 .sensencajo-meter[data-level="cap"] > span { background: var(--dsw-alias-state-error-primary); }
-.sensencajo-table-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
-.sensencajo-coordinator-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 16px; }
+.sensencajo-table-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.sensencajo-coordinator-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 20px; }
 .sensencajo-coordinator-line > * + * { margin-top: 0; }
 /* The page pads 32px a side: 936px and 656px of content are 1000px and 720px of panel (0028 row 24). */
 @container (max-width: 656px) {
@@ -864,17 +869,34 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return { models, presets }
     }
 
+    /** POST `body` as JSON to `url`: the reply, or an Error with the host's refusal. */
+    async function post(url, body) {
+      const response = await fetch(url, {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      })
+      const reply = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(reply.error ?? `HTTP ${response.status}`)
+      return reply
+    }
+
+    /**
+     * What outlives the page: DSH unmounts it when it clears an archived session it last showed, and the panel then
+     * selects itself again (0028 rows 1, 29). The view, the thread Archive dialog's job, and how long to hold the panel.
+     */
+    const kept = { view: { view: 'dashboard' }, archive: undefined, holdUntil: 0, notify: undefined, reload: undefined }
+    /** Run an archive with the panel held while it is in flight and for 3 s after. */
+    const holding = async (run) => {
+      kept.holdUntil = Infinity
+      try { return await run() } finally { kept.holdUntil = Date.now() + 3000 }
+    }
+
     /** POST `body` as JSON to `url`; resolves to the reply, or undefined after a refusal, which `state.error` holds. */
     function useSave(url) {
       const [state, setState] = React.useState({ saving: false })
       const save = async (body) => {
         setState({ saving: true })
         try {
-          const response = await fetch(url, {
-            method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-          })
-          const reply = await response.json().catch(() => ({}))
-          if (!response.ok) throw new Error(reply.error ?? `HTTP ${response.status}`)
+          const reply = await post(url, body)
           setState({ saving: false, done: true, warning: reply.warning })
           return reply
         } catch (e) {
@@ -1145,24 +1167,31 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     }
 
     /** Confirm an archive: what DSH's cleanup will do, then the host's report of what it did. */
-    function ArchiveModal({ thread, onClose, onSaved, t }) {
-      const [state, save] = useSave('/sensencajo/thread/archive')
-      const [report, setReport] = React.useState(undefined)
-      const archive = (stop) => async () => {
-        const reply = await save({ sessionId: thread.sessionId, stop })
-        if (reply === undefined) return
-        onSaved()
-        // Kept open so the reason a worktree was kept is read.
-        setReport(reply.text)
+    const setArchive = (job) => { kept.archive = job; kept.notify?.() }
+    /** The thread archive, run outside the dialog so a remount mid-request keeps its outcome (0028 row 29). */
+    async function runArchive(stop) {
+      const { thread } = kept.archive
+      setArchive({ thread, saving: true })
+      try {
+        const reply = await holding(() => post('/sensencajo/thread/archive', { sessionId: thread.sessionId, stop }))
+        kept.reload?.()
+        // Kept open so the reason a worktree was kept is read, unless the owner closed it or opened another meanwhile.
+        if (kept.archive?.thread === thread) setArchive({ thread, report: reply.text })
+      } catch (e) {
+        if (kept.archive?.thread === thread) setArchive({ thread, error: String(e?.message ?? e) })
       }
+    }
+
+    function ArchiveModal({ job, onClose, t }) {
+      const { thread, saving = false, error, report } = job
       const footer = report !== undefined
         ? [h(Button, { key: 'done', variant: 'primary', onClick: onClose }, t('done'))]
         : [
-            state.error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
+            error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: error })),
             h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
             // DSH also refuses a busy job or schedule, which the panel cannot see, so a refusal offers the stop too.
-            (thread.state === 'working' || state.error !== undefined) && h(Button, { key: 'stop', variant: 'outline', disabled: state.saving, onClick: archive(true) }, t('stopAndArchive')),
-            h(Button, { key: 'archive', variant: 'primary', disabled: state.saving, onClick: archive(false) }, state.saving ? t('archiving') : t('archive')),
+            (thread.state === 'working' || error !== undefined) && h(Button, { key: 'stop', variant: 'outline', disabled: saving, onClick: () => runArchive(true) }, t('stopAndArchive')),
+            h(Button, { key: 'archive', variant: 'primary', disabled: saving, onClick: () => runArchive(false) }, saving ? t('archiving') : t('archive')),
           ]
       return h(Modal, { title: t('archiveTitle'), onClose, footer, t },
         report !== undefined
@@ -1175,7 +1204,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [state, save] = useSave('/sensencajo/project/archive')
       const open = project.threads.filter((thread) => thread.state !== 'archived')
       const archive = (stop) => async () => {
-        if (await save({ projectId: project.id, archived: true, stop }) === undefined) return
+        // ponytail: a remount mid-request drops this dialog and any refusal; the project page itself comes back.
+        if (await holding(() => save({ projectId: project.id, archived: true, stop })) === undefined) return
         onSaved()
         onClose()
       }
@@ -1380,12 +1410,19 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 
     // store.js STATUS_LINE: every form of the Status line the host reads.
     const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/i
-    /** The last report as the owner reads it: no tag lines, not the header's Task line (the row shows it), no Status line (0028 row 12). */
+    // store.js appends these to a report; the opened row shows the same as its criteria and caption.
+    const APPENDED = /^(Not named under Verified|Usage since the last report): /
+    /**
+     * The last report as the owner reads it: no tag lines, not the header's Task line (the row shows it), no Status line,
+     * no lines sensencajo appended, one blank line at most between paragraphs (0028 row 12).
+     */
     const reportBody = (text) => {
-      const lines = (text ?? '').split('\n').filter((line) => !/^<\/?thread-report\b/.test(line) && !STATUS_LINE.test(line))
+      const lines = (text ?? '').split('\n').filter((line) => !/^<\/?thread-report\b/.test(line) && !STATUS_LINE.test(line) && !APPENDED.test(line))
       const task = lines.findIndex((line) => line.startsWith('Task: '))
-      return lines.filter((_, i) => i !== task).join('\n').trim()
+      return lines.filter((_, i) => i !== task).join('\n').replace(/\n\s*\n(\s*\n)+/g, '\n\n').trim()
     }
+    // The states whose row action already opens the thread's session.
+    const OPENS_SESSION = new Set(['reviewOwed', 'asks', 'blocked'])
 
     /** An opened thread row: its report, criteria, figures and the actions that need no room on the row (0028 rows 12-13). */
     function Detail({ row, openSession, reload, onArchive, t }) {
@@ -1405,7 +1442,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('span', { className: 'sensencajo-sr' }, t(c.named ? 'named' : 'notNamed')), `${c.id} · ${c.text}`))),
         facts.length > 0 && h('div', { className: 'sensencajo-caption' }, facts.join(' · ')),
         h('div', { className: 'sensencajo-detail-actions' },
-          h(OpenSessionButton, { sessionId: thread.sessionId, task: thread.task, openSession, t }),
+          !OPENS_SESSION.has(row.state) && h(OpenSessionButton, { sessionId: thread.sessionId, task: thread.task, openSession, t }),
           h(CopyButton, { text: thread.branch, label: t('copyBranch'), ariaLabel: fill(t('copyBranchOf'), { task: thread.task }), t }),
           h(CopyButton, { text: thread.worktree, label: t('copyPath'), ariaLabel: fill(t('copyPathOf'), { task: thread.task }), t }),
           h(CopyButton, { text: thread.sessionId, label: t('copyId'), ariaLabel: fill(t('copyIdOf'), { task: thread.task }), t }),
@@ -1421,7 +1458,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         : kind === 'queued' ? entry.task.replace(/\s+/g, ' ')
         : kind === 'paused' ? pausedText(project, t)
         : fill(t('rolloverTask'), { k: kilo(contextOf(project.coordinator) ?? 0), limit: kilo(rolloverLimit(defaults)) })
-      return h('div', { className: 'sensencajo-trow', 'data-open': open ? '' : undefined },
+      // A click anywhere on a thread's row outside its buttons and its opened part opens or closes it; the task button is the keyboard's way.
+      const onClick = kind === 'thread' ? (event) => { if (!event.target.closest?.('button, a, input, .sensencajo-detail')) onToggle() } : undefined
+      return h('div', { className: 'sensencajo-trow', 'data-open': open ? '' : undefined, 'data-click': onClick && '', onClick },
         h('span', { className: 'sensencajo-state', 'data-tone': tone },
           h('span', { className: 'sensencajo-dot', 'data-tone': tone, 'data-ring': state === 'queued' ? '' : undefined }), stateLabel(state, t)),
         kind === 'thread'
@@ -1471,24 +1510,50 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const r = Math.min(4, (base - y) / 2, w / 2)
       return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${base}Z`
     }
-    const weekday = (day, style) => new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', { weekday: style })
+    const dateText = (day, options) => new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', options)
       .format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))))
+    const weekday = (day, style) => dateText(day, { weekday: style })
+    /** 'Mon 14 Dec' for 2026-12-14. */
+    const dayLabel = (day) => `${weekday(day, 'short')} ${Number(day.slice(8, 10))} ${dateText(day, { month: 'short' })}`
 
-    /** Seven columns, today's lighter, a dashed line at `line` when given; each column titled with its day and value. */
+    /** A tooltip in the chart's own units above (x, y), kept inside its width; ~6.2 units a character at 11px (0028 row 23). */
+    const tip = (W, x, y, text) => {
+      const w = text.length * 6.2 + 16
+      const left = Math.max(0, Math.min(W - w, x - w / 2))
+      return h('g', { className: 'sensencajo-tip' },
+        h('rect', { x: left, y: y - 26, width: w, height: 20, rx: 4 }),
+        h('text', { x: left + w / 2, y: y - 12, textAnchor: 'middle' }, text))
+    }
+    /** One full-height hover band per day, `width` wide around center(i), over the marks; leaving the chart clears it. */
+    const bands = (count, center, width, height, onHover) => Array.from({ length: count }, (_, i) => h('rect', {
+      key: `h${i}`, className: 'sensencajo-hit', x: center(i) - width / 2, y: 0, width, height, onMouseEnter: () => onHover(i),
+    }))
+
+    /** Seven columns, today's lighter, a dashed line at `line` when given; hovering a day shows its value. */
     function ColumnChart({ days, line, label }) {
+      const [hover, setHover] = React.useState(undefined)
       const [W, H, base] = [298, 100, 82]
       const max = Math.max(...days.map((d) => d.cost), line ?? 0, 0.01) * 1.1
       const y = (v) => base - (v / max) * (base - 4)
       const slot = W / days.length
-      return h('svg', { className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'aria-label': label },
-        days.map((d, i) => h('path', { key: d.day, d: column(i * slot + (slot - 26) / 2, Math.min(y(d.cost), base - 1), 26, base), 'data-today': i === days.length - 1 ? '' : undefined },
-          h('title', null, `${weekday(d.day, 'short')} ${d.day}: ${money(d.cost)}`))),
+      const top = (d) => Math.min(y(d.cost), base - 1)
+      return h('svg', {
+        className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'data-hovering': hover === undefined ? undefined : '',
+        'aria-label': `${label}: ${days.map((d) => `${dayLabel(d.day)} ${money(d.cost)}`).join(', ')}`, onMouseLeave: () => setHover(undefined),
+      },
+        days.map((d, i) => h('path', {
+          key: d.day, d: column(i * slot + (slot - 26) / 2, top(d), 26, base),
+          'data-today': i === days.length - 1 ? '' : undefined, 'data-hover': i === hover ? '' : undefined,
+        })),
         line !== undefined && h('line', { className: 'sensencajo-budget', x1: 0, x2: W, y1: y(line), y2: y(line) }),
-        days.map((d, i) => h('text', { key: `l${d.day}`, x: i * slot + slot / 2, y: H - 2, textAnchor: 'middle', 'data-today': i === days.length - 1 ? '' : undefined }, weekday(d.day, 'narrow'))))
+        days.map((d, i) => h('text', { key: `l${d.day}`, x: i * slot + slot / 2, y: H - 2, textAnchor: 'middle', 'data-today': i === days.length - 1 ? '' : undefined }, weekday(d.day, 'narrow'))),
+        bands(days.length, (i) => i * slot + slot / 2, slot, H, setHover),
+        hover !== undefined && tip(W, hover * slot + slot / 2, top(days[hover]), `${dayLabel(days[hover].day)} · ${money(days[hover].cost)}`))
     }
 
-    /** A 2px line over the days with a value, ending in a ringed dot, day initials under it; each point titled (0028 row 23). */
+    /** A 2px line over the days with a value, ending in a ringed dot, day initials under it; hovering a day shows its value (0028 row 23). */
     function LineChart({ points, label, format }) {
+      const [hover, setHover] = React.useState(undefined)
       const [W, H, plot] = [240, 62, 48]
       const known = points.map((p, i) => ({ ...p, i })).filter((p) => p.value !== null && p.value !== undefined)
       if (known.length === 0) return null
@@ -1497,11 +1562,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const x = (i) => 6 + (i * (W - 12)) / Math.max(1, points.length - 1)
       const y = (v) => (hi === lo ? plot / 2 : plot - 6 - ((v - lo) / (hi - lo)) * (plot - 12))
       const last = known.at(-1)
-      return h('svg', { className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'aria-label': label },
+      const shown = known.find((p) => p.i === hover)
+      return h('svg', {
+        className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img',
+        'aria-label': `${label}: ${known.map((p) => `${dayLabel(p.label)} ${format(p.value)}`).join(', ')}`, onMouseLeave: () => setHover(undefined),
+      },
         h('polyline', { className: 'sensencajo-line', points: known.map((p) => `${x(p.i)},${y(p.value)}`).join(' ') }),
-        known.map((p) => h('circle', { key: p.i, className: 'sensencajo-hit', cx: x(p.i), cy: y(p.value), r: 6 }, h('title', null, `${p.label}: ${format(p.value)}`))),
         h('circle', { className: 'sensencajo-end', cx: x(last.i), cy: y(last.value), r: 4 }),
-        points.map((p, i) => h('text', { key: `l${p.label}`, x: x(i), y: H - 2, textAnchor: 'middle', 'data-today': i === points.length - 1 ? '' : undefined }, weekday(p.label, 'narrow'))))
+        points.map((p, i) => h('text', { key: `l${p.label}`, x: x(i), y: H - 2, textAnchor: 'middle', 'data-today': i === points.length - 1 ? '' : undefined }, weekday(p.label, 'narrow'))),
+        bands(points.length, x, points.length > 1 ? (W - 12) / (points.length - 1) : W, H, setHover),
+        shown !== undefined && h('circle', { className: 'sensencajo-end', cx: x(shown.i), cy: y(shown.value), r: 4 }),
+        shown !== undefined && tip(W, x(shown.i), y(shown.value) - 4, `${dayLabel(shown.label)} · ${format(shown.value)}`))
     }
 
     /** The four stat cards (0028 row 5): spend over 7 days, spend by project today, threads today, cache. */
@@ -1593,7 +1664,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       }
       const action = (p) => (p.pausedAt !== undefined ? h(PauseButton, { project: p, reload, t })
         : p.coordinator?.contextHigh && p.rollover === undefined && p.archivedAt === undefined ? h(RolloverButton, { project: p, reload, t })
-        : h(Button, { size: 'sm', variant: 'outline', 'aria-label': fill(t('openOf'), { name: p.name }), onClick: () => onOpen(p.id) }, t('open'), h(ChevronRightIcon)))
+        : h('span', { className: 'sensencajo-chevron', 'aria-hidden': true }, h(ChevronRightIcon)))
       return h('section', { className: 'sensencajo-panel-card sensencajo-list-card', 'aria-label': t('projectsTitle') },
         h('div', { className: 'sensencajo-card-head' },
           h('h2', { className: 'sensencajo-card-title' }, archived ? t('archivedProjectsTitle') : t('projectsTitle')),
@@ -1603,9 +1674,13 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             ['colProject', 'colThreads', 'colContext', 'colToday'].map((key) => h('span', { key, role: 'columnheader', className: key === 'colContext' ? 'sensencajo-col-context' : undefined }, t(key))),
             h('span', { role: 'columnheader' })),
           shown.length === 0 && h('div', { className: 'sensencajo-empty-threads' }, t(archived ? 'noArchived' : 'empty')),
-          shown.map((entry) => h('div', { key: entry.p.id, className: 'sensencajo-prow', role: 'row' },
+          // A click anywhere on a row outside its buttons opens the project; its name is the keyboard's way (0028 rows 1, 8).
+          shown.map((entry) => h('div', {
+            key: entry.p.id, className: 'sensencajo-prow', role: 'row', 'data-click': '',
+            onClick: (event) => { if (!event.target.closest?.('button')) onOpen(entry.p.id) },
+          },
             h('span', { className: 'sensencajo-pname', role: 'cell' },
-              h('button', { type: 'button', className: 'sensencajo-link', onClick: () => onOpen(entry.p.id) }, entry.p.name),
+              h('button', { type: 'button', className: 'sensencajo-link', 'aria-label': fill(t('openOf'), { name: entry.p.name }), onClick: () => onOpen(entry.p.id) }, entry.p.name),
               h('span', { className: 'sensencajo-caption', title: entry.p.dirs[0] }, shortNames(entry.p.dirs)[0])),
             h('span', { role: 'cell' }, threadsCell(entry)),
             h('span', { role: 'cell', className: 'sensencajo-col-context' }, contextCell(entry.p)),
@@ -1699,14 +1774,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     /** Two views in DSH's one main slot: the dashboard and a project page (0028 row 1). */
     function Page({ t, openSession, renderFactorySlot }) {
       const { data, error, loading, reload } = usePanelState()
-      const [view, setView] = React.useState({ view: 'dashboard' })
+      const [, setTick] = React.useState(0)
       const [adding, setAdding] = React.useState(false)
-      // The thread being archived, held here: its row loses the actions once the archive lands, and the report must outlive that.
-      const [archiving, setArchiving] = React.useState(undefined)
+      // The view and the thread Archive job live in `kept`, so DSH unmounting the page loses neither (0028 rows 1, 29).
+      kept.notify = () => setTick((n) => n + 1)
+      kept.reload = reload
+      const { view, archive } = kept
+      const setView = (next) => { kept.view = next; kept.notify() }
       // A project gone from the poll (removed) shows the dashboard.
       const project = view.view === 'project' ? data?.projects.find((p) => p.id === view.projectId) : undefined
       const now = Date.now()
-      const common = { now, openSession, reload, onArchive: setArchiving, t }
+      const common = { now, openSession, reload, onArchive: (thread) => setArchive({ thread }), t }
       return h(FactoryContext.Provider, { value: renderFactorySlot }, h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
@@ -1715,20 +1793,26 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           ? h(ProjectView, { project, data, onBack: () => setView({ view: 'dashboard' }), ...common })
           : h(Dashboard, { data, onOpen: (projectId) => setView({ view: 'project', projectId }), onAdd: () => setAdding(true), ...common })),
         adding && h(AddProjectModal, { onClose: () => setAdding(false), onSaved: reload, t }),
-        archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t })))
+        archive && h(ArchiveModal, { job: archive, onClose: () => setArchive(undefined), t })))
     }
 
     return {
-      inject: ['slots', 'locale', 'uiWorkspace'],
+      inject: ['slots', 'locale', 'uiWorkspace', 'layout'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en: EN }), 'sensencajo: dictionary')
+        // DSH falls back to the conversation when it clears an archived session it last showed; an archive the panel
+        // started selects the panel again, after DSH's own update has run (0028 row 29).
+        ctx.effect(() => ctx.layout.panelInfo.subscribe(() => {
+          if (ctx.layout.panelInfo.getSnapshot().activePanelId === null && Date.now() < kept.holdUntil) setTimeout(() => ctx.layout.selectPanel(NS))
+        }), 'sensencajo: keep the panel through an archive')
         const t = ctx.locale.bind(NS)
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: NS, order: 20, label: () => t('title'), locale: NS,
         }, Icon))
         ctx.slots.inject('main', () => ctx.slots.register({
           // A row opens its session in the main view; DSH hides blank sessions, so for a new coordinator this is the only way in.
-          name: 'main', key: NS, locale: NS, inject: () => ({ t, openSession: (sessionId) => ctx.uiWorkspace.openSession(sessionId) }),
+          // Opening a session ends any archive hold, so the panel does not pull the owner back (0028 row 29).
+          name: 'main', key: NS, locale: NS, inject: () => ({ t, openSession: (sessionId) => { kept.holdUntil = 0; ctx.uiWorkspace.openSession(sessionId) } }),
         }, Page))
         // After the built-in pages (account -10 to remote-connection 25).
         ctx.slots.inject('settings.section', () => ctx.slots.register({

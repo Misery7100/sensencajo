@@ -1,0 +1,73 @@
+# telltale: the log of spec 0028 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 28
+phase: 0
+entries:
+- n: 1
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T18:46:35Z"
+  attempt: 1
+  claim: |-
+    Row 9 puts the page title on the same left edge as project names and states, but the h1 sits at the page's 32px padding while card content starts 21px further in (card border plus its 20px padding); this predates the live-check fixes, which aligned every row, group label, card head and the coordinator line on the 20px card edge.
+  evidence: client.js:265-268
+  action: departed
+  proposal: |-
+    ASSUMED: inside each card, group labels, card heads, thread rows, project rows and the coordinator line start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards.
+  options:
+  - |-
+    indent the page header 21px to meet the card edge: one more offset to keep in step with the card border
+  - |-
+    keep the title at the page padding and say so in row 9: the layout the owner checked live
+  lean: keep the title at the page padding and say so in row 9
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T18:46:35Z"
+  attempt: 1
+  claim: |-
+    Live-check fixes kept two views in the one main slot, now kept in the panel module so DSH unmounting the page loses neither; a row click (not its buttons) or the name opens a project, the back link returns, a project gone from the poll shows the dashboard.
+  evidence: |-
+    `timeout 120 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 3
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T18:46:35Z"
+  attempt: 1
+  claim: |-
+    Live-check fixes kept one opened thread row at a time: a row click toggles it, opening one closes the other, History stays a filter.
+  evidence: |-
+    `timeout 120 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 4
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T18:46:35Z"
+  attempt: 1
+  claim: |-
+    Live-check fixes added no New thread or project picker to the dashboard; its header keeps Add project only.
+  evidence: |-
+    `timeout 120 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 5
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T18:46:35Z"
+  attempt: 1
+  claim: |-
+    Live-check fixes print no model, effort, session id, branch or path on any row; the opened row still reaches them only through Copy branch, Copy path and Copy ID.
+  evidence: |-
+    `timeout 120 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 6
+  at: "2026-12-18T18:46:35Z"
+  note: |-
+    Owner's live check of P2, item 8: there is no way back from a session to the panel; the owner asked for it as a separate spec on the session UI, not built here.

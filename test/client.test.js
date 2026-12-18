@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { hookRuntime, nodes, textOf, settle, pillClick, pills, menuItems } from './helpers.js'
+import { hookRuntime, nodes, textOf, settle, pillClick, pills, menuItems, layoutStub } from './helpers.js'
 
 test('client module: one lazy factory registering the sidebar entry and the main page', () => {
   let mod
@@ -32,6 +32,7 @@ test('client module: one lazy factory registering the sidebar entry and the main
     effect: (fn) => fn(),
     locale: { register: (_ns, d) => { dictionary = d; return () => {} }, bind: () => (key) => key },
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    layout: layoutStub(),
   })
   assert.equal(registered['sidebar.panellist'].options.id, 'sensencajo')
   assert.equal(registered['sidebar.panellist'].options.label(), 'title')
@@ -75,6 +76,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     effect: (fn) => fn(),
     locale: { register: () => () => {}, bind: () => (key) => key },
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    layout: layoutStub(),
   })
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
@@ -240,6 +242,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     effect: (fn) => fn(),
     locale: { register: () => () => {}, bind: () => (key) => key },
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    layout: layoutStub(),
   })
   const thread = (sessionId, task, state) => ({ sessionId, task, state, branch: `sensencajo/${sessionId}`, live: true })
   const project = {
@@ -460,10 +463,12 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
   new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
   const registered = {}
   const opened = []
+  const layout = layoutStub()
   mod.factory(() => runtime.React).apply({
     effect: (fn) => fn(),
     locale: { register: () => () => {}, bind: () => (key) => key },
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
+    layout,
     uiWorkspace: { openSession: (id) => opened.push(id) },
   })
   const posted = []
@@ -484,7 +489,7 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
   const Page = registered.main.component
   const props = { ...registered.main.options.inject(), t }
   const page = {
-    Page, props, runtime, posted, copied, opened, tree: undefined,
+    Page, props, runtime, posted, copied, opened, layout, tree: undefined,
     render() { page.tree = runtime.render(Page, page.props); return page.tree },
     async refresh() { await settle(); page.render(); await settle(); return page.render() },
     find: (pred) => nodes(page.tree).find(pred),
@@ -567,11 +572,27 @@ test('dashboard: stat cards, then Threads with Needs you in order, then Projects
     assert.equal(cardText(2), `threadsToday ${doneToday} doneCount needYouLabel 7 workingLabel 1 queuedLabel 1`)
     // Cache: today's share over every project's input (800 + 400 of 2000), the line over the days with input.
     assert.ok(cardText(3).startsWith('cacheTitle 60% cached cacheCaption') && cardText(3).endsWith('7 days: 50% to 60%'), cardText(3))
-    assert.equal(nodes(cards[3]).filter((n) => n.props.className === 'sensencajo-hit').length, 4, 'a point per day with input tokens')
     const columns = nodes(cards[0]).filter((n) => n.type === 'path')
     assert.equal(columns.length, 7)
     assert.deepEqual([columns[6].props['data-today'], columns[0].props['data-today']], ['', undefined], 'today is the lighter column')
-    assert.match(textOf(columns[6]), /: \$6\.00$/, 'each column titles its day and cost')
+    // Row 23: hovering a day highlights it and shows its date and value; leaving clears it; a day with no input shows nothing.
+    const chart = (k) => nodes(page.find((n) => n.props.className === 'sensencajo-cards').children[k]).find((n) => n.type === 'svg')
+    const hover = (k, i) => { nodes(chart(k)).filter((n) => n.props.className === 'sensencajo-hit')[i].props.onMouseEnter(); page.render() }
+    const tipText = (k) => textOf(nodes(chart(k)).find((n) => n.props.className === 'sensencajo-tip')).trim()
+    assert.equal(nodes(chart(0)).filter((n) => n.props.className === 'sensencajo-hit').length, 7)
+    hover(0, 6)
+    const dayName = (at, options) => new Intl.DateTimeFormat('en', options).format(new Date(at))
+    const label = (at) => `${dayName(at, { weekday: 'short' })} ${new Date(at).getDate()} ${dayName(at, { month: 'short' })}`
+    assert.equal(tipText(0), `${label(now)} · $6.00`)
+    assert.deepEqual(nodes(chart(0)).filter((n) => n.type === 'path').map((n) => n.props['data-hover']), [undefined, undefined, undefined, undefined, undefined, undefined, ''])
+    chart(0).props.onMouseLeave()
+    page.render()
+    assert.equal(tipText(0), '')
+    hover(3, 0)
+    assert.equal(tipText(3), `${label(now - 6 * 86400000)} · 50%`)
+    hover(3, 2)
+    assert.equal(tipText(3), '', 'no tooltip on a day without input')
+    assert.ok(chart(0).props['aria-label'].endsWith(`${label(now)} $6.00`), 'the values are read out without hovering')
     assert.equal(nodes(cards[0]).filter((n) => n.props.className === 'sensencajo-budget').length, 1, 'a dashed budget line')
 
     // Row 6: Needs you in its zone, in order, oldest first within a state; row 7: In progress after it.
@@ -607,13 +628,29 @@ test('dashboard: stat cards, then Threads with Needs you in order, then Projects
     for (const hidden of ['p/m1', 'r1', 'b/r1', '/w/r1', 'hub-a', 'message']) assert.ok(!all.includes(hidden), hidden)
     // Row 14: icons on the six actions and Open's chevron only, each before (or, for Open, after) a label.
     const iconed = page.all((n) => n.type === 'button' && n.children.some((c) => c?.type === 'svg' || typeof c?.type === 'function'))
-    assert.deepEqual([...new Set(iconed.map((n) => textOf(n).trim()))].sort(), ['addProject', 'open', 'openSession', 'resume', 'rollover'])
+    assert.deepEqual([...new Set(iconed.map((n) => textOf(n).trim()))].sort(), ['addProject', 'openSession', 'resume', 'rollover'])
 
     // Row 2: opening one row closes the other; See failure opens its row.
     const open = (task) => nodes(rowOf(task)).find((n) => n.type === 'button' && n.props.className === 'sensencajo-task')
     open('review me').props.onClick()
     page.render()
     assert.equal(open('review me').props['aria-expanded'], 'true')
+    // Row 12: Review already opens the session, so the opened row does not offer Open session again.
+    const detailOf = () => page.find((n) => n.props.className === 'sensencajo-detail')
+    assert.equal(nodes(detailOf()).some((n) => textOf(n).trim() === 'openSession'), false)
+    // A click anywhere on the row toggles it, but not one on its buttons or inside its opened part.
+    // closest() as the DOM answers it for a click inside `selector`: a match only when the guard lists that selector.
+    const inside = (selector) => ({ target: { closest: (s) => (s.split(',').map((x) => x.trim()).includes(selector) ? {} : null) } })
+    rowOf('review me').props.onClick(inside('button'))
+    rowOf('review me').props.onClick(inside('.sensencajo-detail'))
+    page.render()
+    assert.equal(open('review me').props['aria-expanded'], 'true')
+    rowOf('review me').props.onClick({ target: { closest: () => null } })
+    page.render()
+    assert.equal(open('review me').props['aria-expanded'], 'false')
+    assert.equal(rowOf('later').props.onClick, undefined, 'a queued start opens nothing')
+    open('review me').props.onClick()
+    page.render()
     nodes(rowOf('failed check')).find((n) => n.type === 'button' && textOf(n).trim() === 'seeFailure').props.onClick()
     page.render()
     assert.deepEqual([open('review me').props['aria-expanded'], open('failed check').props['aria-expanded']], ['false', 'true'])
@@ -630,7 +667,8 @@ test('dashboard: stat cards, then Threads with Needs you in order, then Projects
     const prow = (name) => page.all((n) => n.props.className === 'sensencajo-prow').find((r) => textOf(r).includes(name))
     assert.ok(textOf(prow('bravo')).includes('Paused: daily budget reached'), 'a paused project shows why, in amber')
     assert.ok(textOf(prow('alpha')).includes('3 need you · 3 in progress') && textOf(prow('alpha')).includes('152k rollover due') && textOf(prow('alpha')).includes('$4.00 of $5.00'))
-    assert.deepEqual(['bravo', 'alpha', 'charlie'].map((name) => textOf(nodes(prow(name)).find((n) => n.props.className === 'sensencajo-action')).trim()), ['resume', 'rollover', 'open'])
+    assert.deepEqual(['bravo', 'alpha', 'charlie'].map((name) => textOf(nodes(prow(name)).find((n) => n.props.className === 'sensencajo-action')).trim()), ['resume', 'rollover', ''])
+    assert.ok(nodes(prow('charlie')).find((n) => n.props.className === 'sensencajo-chevron'), 'no Open button: a chevron hint')
     assert.ok(page.find((n) => textOf(n) === '1–4 of 5'))
     assert.equal(page.button('previous').props.disabled, true)
     await page.click('next')
@@ -639,8 +677,13 @@ test('dashboard: stat cards, then Threads with Needs you in order, then Projects
     assert.deepEqual(tableNames(), ['old'])
     await page.click('activeProjects')
 
-    // Row 1: Open goes to the project page, its back link returns; a project gone from the poll shows the dashboard.
-    await page.click('Open charlie')
+    // Row 1: a click on the row (not on its buttons) or its name goes to the project page, the back link returns;
+    // a project gone from the poll shows the dashboard.
+    prow('bravo').props.onClick({ target: { closest: (s) => (s.split(',').map((x) => x.trim()).includes('button') ? {} : null) } })
+    page.render()
+    assert.equal(textOf(page.find((n) => n.type === 'h1')), 'title', 'Resume is a button: no navigation')
+    prow('charlie').props.onClick({ target: { closest: () => null } })
+    await page.refresh()
     assert.equal(textOf(page.find((n) => n.type === 'h1')), 'charlie')
     await page.click('title')
     assert.equal(textOf(page.find((n) => n.type === 'h1')), 'title')
@@ -666,7 +709,7 @@ test('project page: no project rows or column; an opened row\'s report, criteria
       thread('s1', 'busy', 'working', { step: 3 }),
       thread('s2', 'quiet', 'idle', {
         turn: 4, lastStatus: 'done', lastReportAt: now - 60000, usage: { total: 117000, cachedShare: 67, cost: 0.01 }, tokens: { used: 40000, window: 128000 },
-        lastReport: '<thread-report session="s2" turn="4">\nTask: quiet\n- **Status:** done\nDid the thing.\nTask: a line of its own\nVerified: A1\n</thread-report>',
+        lastReport: '<thread-report session="s2" turn="4">\nTask: quiet\n- **Status:** done\nDid the thing.\nTask: a line of its own\nVerified: A1\n\n \n\nMore.\n\nNot named under Verified: A2\nUsage since the last report: 1 uncached, 2 cached, 3 out\n</thread-report>',
         criteria: [{ id: 'A1', text: 'it works', named: true }, { id: 'A2', text: 'it is fast', named: false }],
       }),
       thread('s3', 'done', 'resolved', { lastReportAt: now - 120000 }),
@@ -675,6 +718,8 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     queued: [{ id: 'queued-0a1b2c3d', task: 'sweep\n  deps', startsAt: new Date(now + 3600000).toISOString(), model: 'q/flash', factor: 0.5 }, { id: 'queued-9f9f9f9f', task: 'new' }],
   }
   let refuse = false
+  let dropPanel = false
+  let cancelMidway = false
   const texts = {
     resolveOf: 'Resolve {task}', archiveOf: 'Archive {task}', resolveFailed: 'Not resolved: {reason}', archiveConfirm: 'Archive {task}? branch {branch} kept',
     cancelQueuedOf: 'Cancel queued {task}', openSessionOf: 'Open the session of {task}', copyBranchOf: 'Copy the branch of {task}', copyPathOf: 'Copy the path of {task}',
@@ -685,11 +730,19 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     t: (key) => texts[key] ?? key,
     onPost: (url, body) => {
       if (refuse) return refuse
+      // As DSH does when the archived session is the one it last showed: back to the conversation, the page unmounted.
+      if (dropPanel) { page.layout.set(null); page.runtime.unmount() }
+      if (cancelMidway) nodes(nodes(page.tree).find((n) => n.props.role === 'dialog')).find((n) => n.type === 'button' && textOf(n) === 'cancel').props.onClick()
       if (url === '/sensencajo/thread/archive') project.threads.find((x) => x.sessionId === body.sessionId).state = 'archived'
       if (url === '/sensencajo/queued/cancel') project.queued = project.queued.filter((q) => q.id !== body.id)
     },
   })
   try {
+    // Row 29: outside an archive the panel leaves DSH's choice alone.
+    page.layout.set(null)
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(page.layout.selected, [])
+    page.layout.set('sensencajo')
     // The project's name opens its page (its table action is Roll over while due).
     page.find((n) => n.props.className === 'sensencajo-link' && textOf(n) === 'Dot').props.onClick()
     await page.refresh()
@@ -708,7 +761,8 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     toggle('quiet').props.onClick()
     page.render()
     const detail = () => page.find((n) => n.props.className === 'sensencajo-detail')
-    assert.equal(textOf(nodes(detail()).find((n) => n.type === 'pre')), 'Did the thing.\nTask: a line of its own\nVerified: A1', 'any Status form the host reads goes; only the header Task line')
+    assert.equal(textOf(nodes(detail()).find((n) => n.type === 'pre')), 'Did the thing.\nTask: a line of its own\nVerified: A1\n\nMore.',
+      'any Status form the host reads goes; only the header Task line; not the lines sensencajo appends; one blank line at most')
     assert.deepEqual(nodes(detail()).filter((n) => n.type === 'li').map((n) => [n.props['data-named'], textOf(n).trim()]),
       [['true', 'named A1 · it works'], ['false', '– notNamed A2 · it is fast']])
     assert.equal(textOf(nodes(detail()).find((n) => n.props.className === 'sensencajo-caption')), 'Turn 4 · 117k tokens · 67% cached · context 40k · no check command set')
@@ -771,6 +825,56 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     toggle('done').props.onClick()
     page.render()
     assert.equal(detail(), undefined, 'a second click closes the open row')
+
+    // Row 29: DSH unmounting the page mid-archive loses neither the project page nor the dialog and its report,
+    // and the panel selects itself again.
+    toggle('done').props.onClick()
+    page.render()
+    await page.click('Archive done')
+    dropPanel = true
+    await nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'archive').props.onClick()
+    dropPanel = false
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(page.layout.selected, ['sensencajo'])
+    page.runtime.render(page.Page, page.props)
+    await page.refresh()
+    assert.equal(textOf(page.find((n) => n.type === 'h1')), 'Dot')
+    assert.equal(textOf(nodes(dialog()).find((n) => n.props.role === 'status')), 'thread archived; worktree kept at /w/x; it has uncommitted changes')
+    nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'done').props.onClick()
+    page.render()
+    // DSH's update can land after the reply: within 3 s the panel still comes back; past them it stays where DSH put it.
+    page.layout.selected.length = 0
+    page.layout.set(null)
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(page.layout.selected, ['sensencajo'])
+    const realNow = Date.now
+    Date.now = () => realNow() + 3001
+    try {
+      page.layout.set(null)
+      await new Promise((resolve) => setTimeout(resolve))
+    } finally {
+      Date.now = realNow
+    }
+    assert.deepEqual(page.layout.selected, ['sensencajo'], 'the hold ran out')
+    // Within the 3 s, opening a session from the panel ends the hold: DSH showing it is not undone.
+    page.layout.set('sensencajo')
+    await page.click('Open the session of coordinator')
+    page.layout.set(null)
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(page.layout.selected, ['sensencajo'], 'no pull back after Open session')
+    page.layout.set('sensencajo')
+
+    // A dialog closed while its archive runs stays closed when the reply lands.
+    page.all((n) => n.props.className === 'sensencajo-switch-item')[0].props.onClick()
+    page.render()
+    toggle('quiet').props.onClick()
+    page.render()
+    await page.click('Archive quiet')
+    cancelMidway = true
+    await nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'archive').props.onClick()
+    cancelMidway = false
+    await page.refresh()
+    assert.equal(dialog(), undefined)
   } finally {
     page.unmount()
   }
