@@ -115,7 +115,7 @@ decisions:
 - id: 19
   grade: ASSUMED
   text: |-
-    When a thread's report is recorded, in index.js::wake where reportStatus is computed, the thread stores lastStatus (done, blocked, question, working or unknown; working for a step-capped turn) and lastReportAt (ms), saved with the report. Threads reported before this have neither.
+    When a thread's report is recorded, in index.js::wake where reportStatus is computed, the thread stores lastStatus (done, blocked, question, working or unknown; working for a step-capped turn) and lastReportAt (ms), saved with the report. A turn held as mid-task stores lastStatus working and keeps lastReportAt; a turn whose report is skipped because the project has no live coordinator stores lastStatus and lastReportAt as a recorded report would. Threads that ended no turn since this change have neither.
   paths:
   - index.js
   history:
@@ -124,24 +124,67 @@ decisions:
     was: |-
       When a thread's report is recorded, where reportStatus is computed (index.js recordReport path, with stepCap), the thread stores lastStatus (done, blocked, question, working or unknown; working for a step-capped turn) and lastReportAt (ms), saved with the report. Threads reported before this have neither.
     why: Name the function that records a report.
+  - at: "2026-12-18T10:31:03Z"
+    field: text
+    was: |-
+      When a thread's report is recorded, in index.js::wake where reportStatus is computed, the thread stores lastStatus (done, blocked, question, working or unknown; working for a step-capped turn) and lastReportAt (ms), saved with the report. Threads reported before this have neither.
+    why: |-
+      Owner approved as built: no stale Asks you while the thread works, and a project without a coordinator still shows what its threads said.
+    from: p1#7
 - id: 20
   grade: ASSUMED
   text: |-
-    At each turn/end of a project's current coordinator, when coordinatorContext is set, the project appends it to contextHistory, keeping the last 12 values; switchCoordinator empties contextHistory when it sends the new coordinator its brief.
+    After each turn/end of a project's current coordinator, once that turn's calls are folded, the project appends coordinatorContext to contextHistory, keeping the last 12 values, only when a fold since the last append set a new coordinatorContext, so a turn with no model call (one the pause refused) adds nothing. switchCoordinator empties contextHistory when it sends the new coordinator its brief; a rollover that fails keeps it, since the old coordinator stays.
   paths:
   - index.js
+  history:
+  - at: "2026-12-18T10:31:03Z"
+    field: text
+    was: |-
+      At each turn/end of a project's current coordinator, when coordinatorContext is set, the project appends it to contextHistory, keeping the last 12 values; switchCoordinator empties contextHistory when it sends the new coordinator its brief.
+    why: |-
+      Owner approved as built: appended at the turn end the figure would be the previous turn's.
+    from: p1#2
+  - at: "2026-12-18T10:31:03Z"
+    field: text
+    was: |-
+      After each turn/end of a project's current coordinator, once that turn's calls are folded, the project appends coordinatorContext to contextHistory, keeping the last 12 values; switchCoordinator empties contextHistory when it sends the new coordinator its brief.
+    why: |-
+      Owner approved as built: a turn with no call would repeat the last figure.
+    from: p1#9
 - id: 21
   grade: ASSUMED
   text: |-
-    The pre-step listener records payload.step for a thread's own session in an in-memory map, cleared at that session's turn/end; panelState sends it as the thread's step. Nothing about it is stored, so after a restart a working thread has no step until its next one.
+    The pre-step listener records payload.step, only for a step the step cap lets through, for a thread's own session in an in-memory map, cleared at that session's turn/end; panelState sends it as the thread's step. Nothing about it is stored, so after a restart a working thread has no step until its next one.
   paths:
   - index.js
+  history:
+  - at: "2026-12-18T10:31:25Z"
+    field: text
+    was: |-
+      The pre-step listener records payload.step for a thread's own session in an in-memory map, cleared at that session's turn/end; panelState sends it as the thread's step. Nothing about it is stored, so after a restart a working thread has no step until its next one.
+    why: "Owner approved as built: a capped thread shows the cap, not one past it."
+    from: p1#8
 - id: 22
   grade: ASSUMED
   text: |-
-    panelState adds per project: days, the last 7 local days oldest first, each { day, cost, cacheShare } from project.spend (cost via pricedCost, cacheShare = hit / (miss + hit + write), null with no calls); todayCost; contextHistory (or []). Per thread: lastStatus, lastReportAt and step when known. days and todayCost are priced for every project, with or without a budget.
+    panelState adds per project: days, the last 7 local days oldest first, each { day, cost, cacheShare } from project.spend, cost via pricedCost and cacheShare a whole percent, Math.floor(100 * hit / (miss + hit + write)) as usageSummary rounds, null on a day with no input tokens; todayCost; contextHistory (or []). Per thread: lastStatus, lastReportAt and step when known. days and todayCost are priced for every project, with or without a budget. days[].cost and todayCost count a model with no price line as $0, as spend.cost does; the names of unpriced models are read from usage.unpriced.
   paths:
   - index.js
+  history:
+  - at: "2026-12-18T10:31:03Z"
+    field: text
+    was: |-
+      panelState adds per project: days, the last 7 local days oldest first, each { day, cost, cacheShare } from project.spend (cost via pricedCost, cacheShare = hit / (miss + hit + write), null with no calls); todayCost; contextHistory (or []). Per thread: lastStatus, lastReportAt and step when known. days and todayCost are priced for every project, with or without a budget.
+    why: |-
+      Owner approved as built: one percent convention on the route, rounded as cachedShare is.
+    from: p1#11
+  - at: "2026-12-18T10:31:03Z"
+    field: text
+    was: |-
+      panelState adds per project: days, the last 7 local days oldest first, each { day, cost, cacheShare } from project.spend, cost via pricedCost and cacheShare a whole percent, Math.floor(100 * hit / (miss + hit + write)) as usageSummary rounds, null on a day with no input tokens; todayCost; contextHistory (or []). Per thread: lastStatus, lastReportAt and step when known. days and todayCost are priced for every project, with or without a budget.
+    why: "Owner approved as built: the cards already have usage.unpriced."
+    from: p1#10
 - id: 23
   grade: ASSUMED
   text: |-
@@ -183,3 +226,28 @@ decisions:
     field: lean
     was: A
     why: "Owner chose A: open the thread's session."
+- id: 26
+  grade: ASSUMED
+  text: |-
+    when a report is recorded the thread also stores lastNamed, the ids of its contract's criteria its summary named under Verified; panelState sends per thread lastReport (the stored report text), turn (lastReportedTurn) and, with a contract, criteria [{ id, text, named }].
+  paths:
+  - index.js
+  from: p1#4
+- id: 27
+  grade: ASSUMED
+  text: |-
+    panelState sends coordinator.lastTurnAt, when the coordinator's last turn ended since this start (turnEnded), and leaves it out before its first turn end after a restart.
+  paths:
+  - index.js
+  from: p1#5
+- id: 28
+  grade: ASSUMED
+  text: |-
+    the usage fold also counts the current or a previous coordinator's calls in project.coordinatorSpend by local day, pruned and recounted with project.spend; panelState sends coordinatorToday, today's coordinatorSpend priced, and the threads' part is todayCost minus it.
+  paths:
+  - index.js
+  from: p1#6
+declined:
+- from: p1#3
+  at: "2026-12-18T10:31:03Z"
+  why: "Owner chose p1#11, which replaces it: rounded down, as cachedShare is."
