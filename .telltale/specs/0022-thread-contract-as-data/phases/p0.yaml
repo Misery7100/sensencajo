@@ -33,3 +33,19 @@ entries:
   at: "2026-12-17T20:45:47Z"
   note: |-
     Owner's live check of P4, third try, 2026-12-17, after 0023 P1 and rtk installed: thread test-3-29 (scope ["scratch/**"]) reported '<thread-report … status="done" criteria="1/1" scope="1 outside" …>' and 'Changed outside scope: notes-outside-2.txt'. The earlier tries missed it because their files went to the home folder through rtk_run, not because they were uncommitted: the listing includes untracked files (tested with a real repository).
+- n: 8
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:39:48Z"
+  attempt: 1
+  claim: |-
+    Row 17's card line leaves out memoryRewrites and linesRetired, which row 16 counts, so the owner never sees how often memory is rewritten or how much it drops.
+  evidence: client.js:1269-1279
+  action: departed
+  proposal: |-
+    ASSUMED: the card's counters line ends with '<memoryRewrites> memory rewrites: <linesRetired> lines retired', left out while memoryRewrites is 0, in the same plural style as the other parts.
+  options:
+  - "leave them off the card: counted, readable in /sensencajo/state only"
+  - a part of their own at the end of the line
+  lean: a part of their own at the end of the line

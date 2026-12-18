@@ -1,6 +1,6 @@
 # Spec 0002 — Coordinator (hub-and-spoke)
 
-- **Status:** 🚧 In progress — phase 1 (M4a–M4c) built 2026-12-16: per-project coordinator command, one bounded report per thread turn, coordinator-only spawn tool, threads denied session_send_message, coordinator row in the panel; live DSH verification (§7) pending.
+- **Status:** ✅ Implemented — phase 1 (M4a–M4c) built 2026-12-16 and used live by the owner since: per-project coordinator command, one bounded report per thread turn, coordinator-only spawn tool, threads denied session_send_message, coordinator row in the panel.
 - **Scope:** One long-lived coordinator session per project. On a thread's `turn/end`,
   deliver one structured wake envelope to the coordinator at most once per turn; the
   coordinator integrates and may spawn follow-up threads across the project's `dirs[]`.

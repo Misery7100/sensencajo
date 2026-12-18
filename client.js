@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
       statsCriteria: 'criteria named {named}/{total}',
       statsReviews: '{n} reviews: {broken} broken',
       statsEscalations: '{n} escalations',
+      statsMemory: '{n} memory rewrites: {retired} lines retired',
       worktreeKept: 'worktree kept',
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
@@ -1275,6 +1276,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         n('criteriaTotal') > 0 && fill(t('statsCriteria'), { named: n('criteriaNamed'), total: n('criteriaTotal') }),
         n('reviews') > 0 && fill(t('statsReviews'), { n: n('reviews'), broken: n('broken') }),
         n('escalations') > 0 && fill(t('statsEscalations'), { n: n('escalations') }),
+        // Memory rewrites last (0022 p0#8).
+        n('memoryRewrites') > 0 && fill(t('statsMemory'), { n: n('memoryRewrites'), retired: n('linesRetired') }),
       ].filter(Boolean)
       return parts.length > 0 && h('div', { className: 'sensencajo-caption sensencajo-stats' }, parts.join(' · '))
     }

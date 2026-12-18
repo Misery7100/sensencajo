@@ -781,3 +781,13 @@ entries:
   at: "2026-12-18T04:18:59Z"
   note: |-
     The 0026 P2 close-out for row 7 logged just before the one above stated the row wrongly; the one above replaces it.
+- n: 88
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:40:06Z"
+  attempt: 1
+  claim: |-
+    The card's memory part (0022 p0#8) is one more string and fill() call in client.js, built with h() from the injected React: no import, JSX or bundler.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
