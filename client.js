@@ -147,6 +147,10 @@ window.__ModuleLoader__.load({
       budgetDaily: 'Daily budget (USD)',
       budgetWeekly: 'Weekly budget (USD)',
       budgetNone: 'None',
+      threadsPerDay: 'Threads per day',
+      pauseAtBudget: 'Pause when a budget is reached',
+      stepsLabel: 'Steps per turn',
+      stepsHint: 'Stop a thread\'s turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.',
       spendToday: 'Today {spent} of {budget}',
       spendWeek: 'week {spent} of {budget}',
       spendUnpriced: 'No price for {models}: not counted',
@@ -597,6 +601,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         .filter(([period, text]) => text !== String(project.budget?.[period] ?? ''))
         .map(([period, text]) => [period, text === '' ? null : Number.isFinite(Number(text)) ? Number(text) : text]))
       if (Object.keys(budget).length > 0) changes.budget = budget
+      // The same for the threads per day: blank removes the cap (0026 row 11).
+      const cap = (form.maxThreadsPerDay ?? '').trim()
+      if (cap !== String(project.maxThreadsPerDay ?? '')) changes.maxThreadsPerDay = cap === '' ? null : Number.isFinite(Number(cap)) ? Number(cap) : cap
+      if (form.pauseAtBudget !== (project.pauseAtBudget === true)) changes.pauseAtBudget = form.pauseAtBudget
       return changes
     }
 
@@ -830,6 +838,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
         memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
+        maxThreadsPerDay: String(project.maxThreadsPerDay ?? ''), pauseAtBudget: project.pauseAtBudget === true,
       }))
       const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
@@ -880,7 +889,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             h('input', {
               className: 'sensencajo-input', 'aria-label': t(label), inputMode: 'decimal', placeholder: t('budgetNone'),
               value: form.budget[period], onChange: (event) => set({ budget: { ...form.budget, [period]: event.target.value } }),
-            })))),
+            }))),
+          h(Row, { title: t('threadsPerDay') },
+            h('input', {
+              className: 'sensencajo-input', 'aria-label': t('threadsPerDay'), inputMode: 'numeric', placeholder: t('budgetNone'),
+              value: form.maxThreadsPerDay, onChange: (event) => set({ maxThreadsPerDay: event.target.value }),
+            })),
+          h(Row, { title: t('pauseAtBudget') },
+            h('input', { type: 'checkbox', 'aria-label': t('pauseAtBudget'), checked: form.pauseAtBudget, onChange: (event) => set({ pauseAtBudget: event.target.checked }) }))),
         // One check per saved folder; a folder added in this save gets its row once saved.
         h(Group, { title: t('checksLabel'), hint: t('checksHint') },
           project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => h(Row, { key: dir, title: dir },
@@ -962,8 +978,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           (data) => {
             // The Prices group saves on its own (0006 row 7): the page's form leaves the list out. The runaway amount
             // edits as text (0019 row 8).
-            const { prices, ladder, runawayUsd, ...rest } = data.defaults
-            const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1) }
+            const { prices, ladder, runawayUsd, maxStepsPerTurn, ...rest } = data.defaults
+            const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100) }
             setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [] })
             setForm(defaults)
           },
@@ -975,8 +991,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const onSave = async () => {
         const saved = form
         // A number goes as one; text that is no number goes as typed, for the host to refuse.
-        const runaway = changes.runawayUsd?.trim()
-        const body = runaway === undefined ? changes : { ...changes, runawayUsd: runaway !== '' && Number.isFinite(Number(runaway)) ? Number(runaway) : runaway }
+        const number = (text) => text !== '' && Number.isFinite(Number(text)) ? Number(text) : text
+        const body = { ...changes }
+        for (const key of ['runawayUsd', 'maxStepsPerTurn']) if (changes[key] !== undefined) body[key] = number(changes[key].trim())
         if (await save({ changes: body }) !== undefined) setLoaded((previous) => ({ ...previous, defaults: saved }))
       }
       return h('div', { className: 'sensencajo-section' },
@@ -994,7 +1011,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           })),
         form !== undefined && h(Group, { title: t('alertsTitle') },
           h(Row, { title: t('runawayLabel'), hint: t('runawayHint') },
-            h('input', { className: 'sensencajo-input', 'aria-label': t('runawayLabel'), inputMode: 'decimal', value: form.runawayUsd, onChange: (event) => set({ runawayUsd: event.target.value }) }))),
+            h('input', { className: 'sensencajo-input', 'aria-label': t('runawayLabel'), inputMode: 'decimal', value: form.runawayUsd, onChange: (event) => set({ runawayUsd: event.target.value }) })),
+          h(Row, { title: t('stepsLabel'), hint: t('stepsHint') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('stepsLabel'), inputMode: 'numeric', value: form.maxStepsPerTurn, onChange: (event) => set({ maxStepsPerTurn: event.target.value }) }))),
         form !== undefined && h(LadderGroup, { initial: loaded.ladder, models, t }),
         form !== undefined && h(PricesGroup, { initial: loaded.prices, models, t }),
         form !== undefined && h('div', { className: 'sensencajo-footer' },

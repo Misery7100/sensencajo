@@ -115,6 +115,7 @@ Reports
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
 - A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.
+- A report stopped at the step cap: ask the thread where it stands with ${MESSAGE_TOOL} before anything else; it goes on from your message with a fresh count.
 - A thread still failing after two rework rounds is escalated: ${SPAWN_TOOL} with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder. When the spawn says no rung is left or the ladder is empty, ask the owner.
 - A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.
 
@@ -367,6 +368,8 @@ export function apply(ctx, config) {
       prices: storedPrices(),
       // Tell a thread's coordinator once past this much spend without a report; 0 is off (0019 row 8).
       runawayUsd: stored.runawayUsd ?? 1,
+      // A thread's turn stops after this many model calls; 0 is off (0026 row 9).
+      maxStepsPerTurn: stored.maxStepsPerTurn ?? 100,
       // The rungs an escalation climbs, in order (0020 row 4).
       ladder: stored.ladder ?? [],
     }
@@ -422,6 +425,11 @@ export function apply(ctx, config) {
       if (key === 'runawayUsd') {
         if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('runawayUsd must be a number >= 0, 0 for off')
         next.runawayUsd = value
+        continue
+      }
+      if (key === 'maxStepsPerTurn') {
+        if (!Number.isInteger(value) || value < 0) throw new Error('maxStepsPerTurn must be a whole number >= 0, 0 for off')
+        next.maxStepsPerTurn = value
         continue
       }
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
@@ -505,6 +513,11 @@ export function apply(ctx, config) {
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
     const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
     const budget = options.budget === undefined ? undefined : nextBudget(project, options.budget)
+    const threadCap = options.maxThreadsPerDay
+    if (threadCap !== undefined && threadCap !== null && !(Number.isInteger(threadCap) && threadCap >= 1)) {
+      throw new Error('maxThreadsPerDay must be a whole number >= 1, or null to remove it')
+    }
+    if (options.pauseAtBudget !== undefined && typeof options.pauseAtBudget !== 'boolean') throw new Error('pauseAtBudget must be true or false')
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
     if (options.coordinatorPreset) await ctx.get('agentPresets')?.resolve(options.coordinatorPreset)
@@ -537,6 +550,11 @@ export function apply(ctx, config) {
       if (Object.keys(budget).length === 0) delete project.budget
       else project.budget = budget
     }
+    // Absent means no cap and off (0026 rows 11-12).
+    if (threadCap === null) delete project.maxThreadsPerDay
+    else if (threadCap !== undefined) project.maxThreadsPerDay = threadCap
+    if (options.pauseAtBudget === false) delete project.pauseAtBudget
+    else if (options.pauseAtBudget) project.pauseAtBudget = true
     if (options.name !== undefined) project.name = options.name
     if (options.preset !== undefined) project.preset = options.preset
     if (options.memory !== undefined) project.memory = options.memory
@@ -1061,7 +1079,10 @@ export function apply(ctx, config) {
       : { ...(merged.spec === undefined ? {} : { spec: merged.spec }), decisions: merged.decisions ?? [], scope: merged.scope ?? [], criteria: merged.criteria }
     // A dry run checks what does not depend on when the thread starts: the cap and budget wait for its start (0025 row 3).
     if (!dryRun) checkOpenThreads(project, failedId)
-    if (via === SPAWN_TOOL && !dryRun) checkBudgets(project)
+    if (via === SPAWN_TOOL && !dryRun) {
+      checkBudgets(project)
+      checkThreadCap(project)
+    }
     const worktrees = ctx.get('worktrees')
     if (worktrees === undefined) throw new Error('ctx.worktrees is unavailable; mount @deepseek-ai/dsh-experimental-worktree')
     const source = failed?.dir ?? (dir === undefined ? project.dirs[0] : realpathSync(dir))
@@ -1699,14 +1720,29 @@ export function apply(ctx, config) {
   // While a project is paused no step of its sessions runs, whatever woke them; the messages that would have entered
   // the step are held for Resume, since DSH ends a rejected step's messages there (0026 row 3).
   ctx.on('agent/pre-step', async (payload, next) => {
-    if (!Object.values(store.data.projects).some((p) => p.pausedAt !== undefined)) return next()
-    const project = projectOfAgent(payload.agent)
-    if (project?.pausedAt === undefined) return next()
-    for (const message of payload.messages ?? []) (project.held ??= []).push({ sessionId: payload.agent.id, message })
-    store.save()
-    store.flush()
+    if (Object.values(store.data.projects).some((p) => p.pausedAt !== undefined)) {
+      const project = projectOfAgent(payload.agent)
+      if (project?.pausedAt !== undefined) {
+        for (const message of payload.messages ?? []) (project.held ??= []).push({ sessionId: payload.agent.id, message })
+        store.save()
+        store.flush()
+        return { kind: 'reject' }
+      }
+    }
+    // DSH numbers a turn's steps from 1 and asks again only when the turn goes on, so a turn that ends at the cap is
+    // never stopped. A thread and each of its subagents count their own turns; the coordinator's side is not capped (0026 row 9).
+    const cap = store.data.defaults.maxStepsPerTurn ?? 100
+    if (!(cap > 0) || !(payload.step > cap)) return next()
+    const { agent } = payload
+    const own = store.data.threads[agent.id]
+    const root = own === undefined ? subagentRootOf(agent) : undefined
+    const thread = own ?? (root?.kind === 'thread' ? store.data.threads[root.id] : undefined)
+    if (thread === undefined || thread.removedAt !== undefined) return next()
+    if (own !== undefined) stepCapped.set(agent.id, { turn: payload.turn, cap })
     return { kind: 'reject' }
   })
+  /** Per thread: the turn the step cap stopped and the cap, for its report (0026 row 10). */
+  const stepCapped = new Map()
 
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()
@@ -1731,9 +1767,17 @@ export function apply(ctx, config) {
       lastText.delete(session.id)
       const gate = gates.get(session.id)
       gates.delete(session.id)
-      // A turn the pause gate refused made no call; its messages are held for Resume, so there is nothing to report (0026 p1#3).
+      const capped = stepCapped.get(session.id)
+      stepCapped.delete(session.id)
+      const stepCap = event.data.reason?.kind === 'blocked' && capped?.turn === event.data.turn ? capped.cap : undefined
+      // Counted when the turn ends, so a project with no coordinator to report to counts it too (0026 row 10).
+      if (stepCap !== undefined) {
+        count(store.data.projects[thread.projectId], 'stepCaps')
+        store.save()
+      }
+      // A turn the pause gate refused made no call; its messages are held for Resume, so there is nothing to report (0026 row 3).
       if (event.data.reason?.kind === 'blocked' && store.data.projects[thread.projectId]?.pausedAt !== undefined) return
-      wake(session.id, thread, event.data, summary, gate?.turn === event.data.turn && gate.result !== undefined ? { ...gate.result, runs: gate.runs } : undefined).catch((error) => {
+      wake(session.id, thread, { ...event.data, stepCap }, summary, gate?.turn === event.data.turn && gate.result !== undefined ? { ...gate.result, runs: gate.runs } : undefined).catch((error) => {
         ctx.logger?.warn?.(`sensencajo: report of ${session.id} turn ${event.data.turn} not delivered: ${error?.message ?? error}`)
       })
     }
@@ -1802,7 +1846,7 @@ export function apply(ctx, config) {
   }
 
   /** Report one finished thread turn to its project's coordinator, at most once per turn. */
-  async function wake(sessionId, thread, { turn, reason }, summary, check) {
+  async function wake(sessionId, thread, { turn, reason, stepCap }, summary, check) {
     const project = store.data.projects[thread.projectId]
     // DSH's archived-session gate would block a follow-up to an archived coordinator without a sound.
     const archived = project?.coordinatorSessionId !== undefined && archivedIds().has(project.coordinatorSessionId)
@@ -1816,7 +1860,8 @@ export function apply(ctx, config) {
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
     const said = reportStatus(summary)
-    if (said === 'working' || (said === 'unknown' && runningChildren(sessionId) > 0)) {
+    // A turn the step cap stopped reports whatever it last said: only its coordinator's message starts it again (0026 row 10).
+    if (stepCap === undefined && (said === 'working' || (said === 'unknown' && runningChildren(sessionId) > 0))) {
       // Held, so not reported: what it spent so far may be a runaway (0019 row 8).
       catchUp(sessionId).then(() => alertRunaway(sessionId, thread))
       return
@@ -1827,12 +1872,13 @@ export function apply(ctx, config) {
       const subagents = Object.entries(store.data.usageCursors).filter(([id, cursor]) => cursor.root === sessionId && id !== sessionId)
       await Promise.all([catchUp(sessionId), recounting, ...subagents.map(([id]) => catching.get(id))])
     }
-    const status = reportStatus(summary)
+    // A turn the step cap stopped is mid-task, whatever its last text said: its Status line came before more calls.
+    const status = stepCap === undefined ? reportStatus(summary) : 'working'
     const outside = status === 'done' && thread.contract?.scope?.length > 0 ? await outsideScope(sessionId, thread) : undefined
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     const text = reportText({
       sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check, contract: thread.contract,
-      outside, usage: thread.unreported, prices: storedPrices(),
+      outside, usage: thread.unreported, prices: storedPrices(), stepCap,
     }, summary, cfg.wakeSummaryChars)
     // Counted once, when the report is recorded, as a review is owed (0022 rows 8, 16): a re-send never counts again.
     if (status === 'done') {
@@ -2024,7 +2070,11 @@ export function apply(ctx, config) {
     for (const day of Object.keys(spend ?? {})) if (day < oldest) delete spend[day]
     cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
     store.save()
-    if (project !== undefined) alertBudgets(project)
+    if (project === undefined) return
+    alertBudgets(project)
+    // Whether or not the coordinator is live; it stays paused until the owner resumes it (0026 row 12).
+    const [reached] = project.pauseAtBudget && project.archivedAt === undefined && project.pausedAt === undefined ? budgetsReached(project) : []
+    if (reached !== undefined) pauseProject(project.id, `${reached.period} budget`)
   }
 
   /**
@@ -2063,7 +2113,9 @@ export function apply(ctx, config) {
       // On disk before it is sent, so a crash never sends it twice.
       store.save()
       store.flush()
-      tellCoordinator(project, level === 'cap'
+      tellCoordinator(project, level === 'cap' && project.pauseAtBudget
+        ? `Budget: project ${project.name} has reached its ${usd(limit)} ${period} budget (${usd(spent)}). The project is paused until the owner resumes it. Tell the owner.`
+        : level === 'cap'
         ? `Budget: project ${project.name} has reached its ${usd(limit)} ${period} budget (${usd(spent)}). New threads are refused until ${period === 'daily' ? 'tomorrow' : 'Monday'}; running threads go on. Tell the owner.`
         : `Budget: project ${project.name} has spent ${usd(spent)} of its ${usd(limit)} ${period} budget (${Math.floor((100 * spent) / limit)}%). Finish what is running and start nothing new without asking the owner.`)
     }
@@ -2171,10 +2223,30 @@ export function apply(ctx, config) {
       : `project ${project.id} has spent ${usd(reached.spent)} of its ${usd(reached.budget)} weekly budget; new threads wait until Monday or until the owner raises it`)
   }
 
-  /** The owner's spawn goes ahead past a budget, with this warning (0019 row 6). */
+  /** The project's threads created on today's local day, removed ones included (0026 row 11). */
+  function threadsToday(project) {
+    const today = localDay(Date.now())
+    return Object.values(store.data.threads).filter((t) => t.projectId === project.id && localDay(t.createdAt) === today).length
+  }
+
+  /** The coordinator starts no thread past the project's threads per day (0026 row 11). */
+  function checkThreadCap(project) {
+    const cap = project.maxThreadsPerDay
+    const n = cap === undefined ? 0 : threadsToday(project)
+    if (cap !== undefined && n >= cap) {
+      throw new Error(`project ${project.id} has started ${n} threads today, its cap of ${cap}; new threads wait until tomorrow or until the owner raises it`)
+    }
+  }
+
+  /**
+   * The owner's spawn goes ahead past a budget or the threads per day, with this warning (0019 row 6, 0026 row 11). It is
+   * read after the spawn, so the thread it started counts: over the cap means more than the cap.
+   */
   function budgetWarning(projectId) {
     const project = store.data.projects[projectId]
     const notes = project === undefined ? [] : budgetsReached(project).map((r) => `over budget: ${usd(r.spent)} of ${usd(r.budget)} ${r.period === 'daily' ? 'today' : 'this week'}`)
+    const n = project?.maxThreadsPerDay === undefined ? 0 : threadsToday(project)
+    if (n > project?.maxThreadsPerDay) notes.push(`over the daily thread cap: ${n} of ${project.maxThreadsPerDay}`)
     return notes.length === 0 ? undefined : notes.join('; ')
   }
 
@@ -2349,6 +2421,8 @@ export function apply(ctx, config) {
         .sort((a, b) => (a.startsAt ?? '~').localeCompare(b.startsAt ?? '~')),
       maxOpenThreads: openThreadCap(cfg),
       budget: p.budget ?? {},
+      ...(p.maxThreadsPerDay === undefined ? {} : { maxThreadsPerDay: p.maxThreadsPerDay }),
+      pauseAtBudget: p.pauseAtBudget === true,
       // Priced only when there is a budget to hold it against (0019 row 4).
       ...(p.budget === undefined ? {} : { spend: projectSpend(p) }),
     }))
@@ -2382,6 +2456,8 @@ export function apply(ctx, config) {
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
     checks: 'object', budget: 'budget', rules: 'string',
+    // Checked by editProject, which names the values each takes.
+    maxThreadsPerDay: 'any', pauseAtBudget: 'any',
   }
 
   /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
@@ -2391,7 +2467,7 @@ export function apply(ctx, config) {
       const type = EDITABLE[key]
       if (type === undefined) throw new Error(`unknown change ${key}`)
       const record = typeof value === 'object' && value !== null && !Array.isArray(value)
-      const ok = type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string')
+      const ok = type === 'any' ? true : type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string')
         : type === 'object' ? record && Object.values(value).every((v) => typeof v === 'string')
           : type === 'budget' ? record
             : typeof value === type

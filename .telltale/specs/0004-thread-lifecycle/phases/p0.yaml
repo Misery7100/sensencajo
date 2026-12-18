@@ -251,3 +251,25 @@ entries:
   claim: "0026 P1 creates no worktree and refuses spawns while paused."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
   action: decided
+- n: 32
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:39Z"
+  attempt: 1
+  claim: "0026 P2 changed index.js; the slash command surface stays as decided."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 33
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:19:00Z"
+  attempt: 1
+  claim: "0026 P2 runs no Git command and removes no worktree or branch."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 34
+  at: "2026-12-18T04:19:00Z"
+  note: |-
+    The 0026 P2 close-out for row 1 logged just before the one above stated the row wrongly; the one above replaces it.

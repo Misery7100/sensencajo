@@ -1,0 +1,147 @@
+# telltale: the log of phase 2 of spec 0026: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 26
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-18T04:12:12Z"
+  plan: |-
+    Files: index.js, client.js, test/coordinator.test.js, test/client.test.js.
+    - index.js globalDefaults/setDefaults: maxStepsPerTurn, default 100, whole number >= 0 (row 9).
+    - index.js pre-step listener: after the pause gate, when maxStepsPerTurn > 0 and payload.step > it, and the agent is a thread not removed or a subagent whose root is one, remember { turn, cap } for a thread and reject (row 9). DSH numbers steps from 1 in each turn and calls pre-step again only when the turn goes on (dsh-agent-loop agent.ts 332-381), so a turn that ends naturally at the cap is never rejected.
+    - index.js turn/end and wake: a blocked turn the cap stopped passes stepCap to wake; reportText puts 'Stopped: the step cap of <N> model calls in one turn' after the opening tag; count(project,'stepCaps') when the report is recorded (row 10, as 0022 row 16). Protocol line after the runaway rule (row 10).
+    - index.js: project.maxThreadsPerDay (whole >= 1, null removes) and pauseAtBudget (boolean, false removes) through editProject and EDITABLE; panel state carries both. threadsToday(project) counts store.data.threads of the project with localDay(createdAt) = today. checkThreadCap in spawnThread for via SPAWN_TOOL, beside checkBudgets (not on a dry run, so a queued start is checked when it starts); budgetWarning adds 'over the daily thread cap: <n> of <cap>' (row 11).
+    - index.js foldNew: after a fold, a project with pauseAtBudget, not archived or paused, whose budgetsReached is non-empty is paused with pauseReason 'daily budget' or 'weekly budget' (row 12).
+    - client.js: Alerts group gains 'Steps per turn'; the project Settings Budget group gains 'Threads per day' (text, blank none) and the 'Pause when a budget is reached' checkbox.
+    Unsettled, decided here: (1) a turn the cap stopped reports even when its text says working or its subagents run; (2) the cap marker is in memory, so a restart between reject and turn/end reports without the Stopped line; (3) the owner's warning is computed after the spawn, shown when today's count is above the cap, its n counting the new thread; (4) stepCaps counts when the report is recorded.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:18:28Z"
+  attempt: 1
+  claim: |-
+    A turn the step cap stops often last said 'Status: working', and 0015 row 10 holds such a turn unreported, so the coordinator would never learn the thread stopped.
+  evidence: index.js:1857-1863
+  action: decided
+  proposal: |-
+    ASSUMED: a thread turn the step cap stopped reports whatever its last text said, even working or with subagents running; only its coordinator's message starts it again.
+  options:
+  - |-
+    hold it like any working turn: the coordinator never hears of the stop, and the thread sits idle
+  - "report it: one report per capped turn"
+  lean: report it
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:18:28Z"
+  attempt: 1
+  claim: |-
+    Which turn the cap stopped is known only at the rejected step; row 10 does not say where that is kept until the turn ends.
+  evidence: index.js:1739-1745
+  action: decided
+  proposal: |-
+    ASSUMED: the turn the step cap stopped is kept in memory until its turn/end; a restart between the two reports the turn without the Stopped line and does not count it in stepCaps.
+  options:
+  - |-
+    keep it in store.json: a save on every capped step, and a restart still reports the line
+  - "keep it in memory: nothing written, a rare restart loses the line"
+  lean: keep it in memory
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:18:28Z"
+  attempt: 1
+  claim: |-
+    Row 11 gives the owner's warning text but not whether <n> counts the thread just started; the warning is read after the spawn, like the budget's.
+  evidence: index.js:2233-2244
+  action: decided
+  proposal: |-
+    ASSUMED: the owner's warning is read after the spawn, so <n> counts the thread it started, and it shows only when <n> is above the cap: the owner's fourth thread under a cap of 4 gets none, the fifth reads 'over the daily thread cap: 5 of 4'.
+  options:
+  - |-
+    count before the spawn: the warning reads 4 of 4 for the thread that went past
+  - "count after: n includes the new thread, warn above the cap"
+  lean: count after
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:18:28Z"
+  attempt: 1
+  claim: |-
+    Row 11 refuses the coordinator's queued start when it starts, but says nothing of the owner's: its warning has no one to go to.
+  evidence: index.js:1052-1057
+  action: decided
+  proposal: |-
+    ASSUMED: a start the owner queued goes ahead past the threads per day when it starts, and its warning is not shown anywhere.
+  options:
+  - "tell the coordinator: the owner's start was not its doing"
+  - "refuse it: the owner asked for it, and 0019 row 6 lets the owner go past"
+  - go ahead silently
+  lean: go ahead silently
+- n: 6
+  at: "2026-12-18T04:18:28Z"
+  note: |-
+    stats.stepCaps grows when the capped turn's report is recorded, as 0022 row 16 counts the other reports, so a re-sent report never counts twice. The coordinator check in the gate was dropped: subagentRootOf never leads a coordinator to a thread, so the coordinator and its subagents fall through to next() without it.
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:25:55Z"
+  attempt: 1
+  claim: |-
+    A capped turn whose last text said 'Status: done' was reported and counted as done, with reviewOwed set and no check attribute, though the done gate never ran and the thread made more calls after that text.
+  evidence: index.js:1874-1876
+  action: decided
+  proposal: |-
+    ASSUMED: a thread turn the step cap stopped reports status="working" whatever its last text said, and counts as no done, blocked or question report.
+  options:
+  - |-
+    report the status its text gave: a done the check never saw counts as done and owes a review
+  - "always working: the thread was stopped mid-task"
+  lean: always working
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:25:55Z"
+  attempt: 1
+  claim: |-
+    Row 9 caps a thread or its subagent; a thread of a removed project reports to no one (0010 row 8), so a Stopped report has nowhere to go.
+  evidence: index.js:1740
+  action: decided
+  proposal: |-
+    ASSUMED: threads of a removed project, and their subagents, are not capped.
+  options:
+  - "cap them too: the turn stops and nobody hears of it"
+  - leave them uncapped, as the pause leaves them
+  lean: leave them uncapped
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:25:55Z"
+  attempt: 1
+  claim: |-
+    With pauseAtBudget on, 0019 row 7's cap message told the coordinator 'running threads go on' in the same fold that paused the project and stopped them.
+  evidence: index.js:2116-2121
+  action: decided
+  proposal: |-
+    ASSUMED: with pauseAtBudget on, the coordinator's cap message reads 'Budget: project <name> has reached its <budget> <period> budget (<spent>). The project is paused until the owner resumes it. Tell the owner.'; it arrives after the resume note.
+  options:
+  - "keep 0019's text: it says what is no longer true"
+  - "send no cap message: the resume note already names the reason"
+  - a paused text
+  lean: a paused text
+- n: 10
+  at: "2026-12-18T04:25:55Z"
+  note: |-
+    Review fixes beyond the entries above: stats.stepCaps now grows when the capped turn ends, not when its report is recorded, so a project with no coordinator counts it (replaces that part of p2#6); a blocked turn while the project is paused sends no report even when the step cap stopped it, as row 3 says. Kept as built: an archived project is not paused at budget, a project already paused keeps its reason, both budgets reached reads 'daily budget'; the state carries maxThreadsPerDay when set and pauseAtBudget on every project; the refusals read 'maxStepsPerTurn must be a whole number >= 0, 0 for off', 'maxThreadsPerDay must be a whole number >= 1, or null to remove it' and 'pauseAtBudget must be true or false'; the thread cap is checked after the budget, so a coordinator over both hears the budget; the tests sit in routes.test.js and usage.test.js beside the 0019 budget tests, not in store.test.js and coordinator.test.js as §6 names.
+- n: 11
+  at: "2026-12-18T04:25:59Z"
+  review: |-
+    13 findings: 4 fixed (a capped done counts as working, p2#7; stepCaps counted at turn end; no report while paused, row 3; the cap message says paused, p2#9), 3 already logged (p2#2, p2#4, p2#5), 1 logged (removed threads uncapped, p2#8), 5 kept as built and noted (p2#10)

@@ -386,3 +386,107 @@ test('usage cost reaches the panel state from the stored prices (0006 rows 8-9)'
   assert.deepEqual([project.usage.cost, project.usage.unpriced], [undefined, ['qw/max']], 'one unpriced model hides the project cost')
   ctx.dispose()
 })
+
+test('caps: pause at budget pauses without a live coordinator, threads per day refuse the coordinator and warn the owner (0026 P2)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const routes = {}
+  const created = []
+  const tools = []
+  const logs = {}
+  const told = []
+  const now = Date.now()
+  const call = (seq, tokens) => ({ type: 'event', event: { type: 'assistant/message', seq, time: now, data: { message: { source: { provider: 'ds', model: 'pro' } }, usage: { inputTokens: tokens, outputTokens: 0 } } } })
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        created.push(options.sessionId)
+        const agent = {
+          id: options.sessionId, followup: () => {}, session: { header: {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push(tool); return () => {} }, restrict: () => () => {} } },
+        }
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+      list: () => [],
+    },
+    sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }), resolveAgent: async () => ({ agent: { followup: (m) => told.push(m.content[0].text) } }) },
+    workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
+  })
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+    return [res.status, res.body]
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  const edit = (changes) => post('/sensencajo/project', { id: 'dot', changes })
+  await run(`project add Dot ${repo}`)
+  assert.equal((await post('/sensencajo/defaults', { changes: { prices: [{ provider: 'ds', model: 'pro', hit: 0, miss: 1000, output: 0, hours: '' }] } }))[0], 200)
+  assert.equal((await edit({ budget: { daily: 2 } }))[0], 200)
+  // The owner's thread, with no coordinator to report to: its $3 call folds into the project's day (0019 row 1).
+  await post('/sensencajo/thread', { projectId: 'dot', task: 'one' })
+  const thread = created.at(-1)
+  const fold = async (records) => {
+    logs[thread] = records
+    await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn: records.length } })
+    await wait(20)
+  }
+
+  // Row 12: a boolean, off by default; off, a reached budget pauses nothing.
+  assert.deepEqual(await edit({ pauseAtBudget: 'yes' }), [400, { error: 'pauseAtBudget must be true or false' }])
+  await fold([call(1, 3000)])
+  assert.deepEqual([(await state()).pauseAtBudget, (await state()).pausedAt], [false, undefined])
+  // On, the next fold past the budget pauses the project, though it has no coordinator.
+  assert.equal((await edit({ pauseAtBudget: true }))[0], 200)
+  await fold([call(1, 3000), call(2, 0)])
+  assert.deepEqual([(await state()).pauseAtBudget, (await state()).pauseReason], [true, 'daily budget'])
+  // It stays paused until the owner resumes it, and a resume still over budget is paused again at the next fold.
+  assert.match((await run('project resume dot')).text, /^project dot resumed/)
+  assert.equal((await state()).pausedAt, undefined)
+  await fold([call(1, 3000), call(2, 0), call(3, 0)])
+  assert.equal((await state()).pauseReason, 'daily budget')
+  assert.equal((await edit({ pauseAtBudget: false }))[0], 200)
+  await run('project resume dot')
+  await fold([call(1, 3000), call(2, 0), call(3, 0), call(4, 0)])
+  assert.deepEqual([(await state()).pauseAtBudget, (await state()).pausedAt], [false, undefined], 'false turns it off')
+  assert.equal((await edit({ budget: { daily: null } }))[0], 200)
+
+  // Row 11: a whole number >= 1, null removes it; the coordinator is refused at it, the owner warned past it.
+  for (const value of [0, 1.5, '2']) {
+    assert.deepEqual(await edit({ maxThreadsPerDay: value }), [400, { error: 'maxThreadsPerDay must be a whole number >= 1, or null to remove it' }], JSON.stringify(value))
+  }
+  assert.equal((await edit({ maxThreadsPerDay: 1 }))[0], 200)
+  assert.equal((await state()).maxThreadsPerDay, 1)
+  await run('project coordinator dot')
+  const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
+  const before = created.length
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'two', criteria: CRITERIA }, {}),
+    /^Error: project dot has started 1 threads today, its cap of 1; new threads wait until tomorrow or until the owner raises it$/)
+  assert.equal(created.length, before)
+  const [status, reply] = await post('/sensencajo/thread', { projectId: 'dot', task: 'two' })
+  assert.deepEqual([status, reply.warning], [200, 'over the daily thread cap: 2 of 1'])
+  assert.match((await run('thread dot three')).text, /; over the daily thread cap: 3 of 1$/)
+  // At the cap is not past it: the owner's fourth thread under a cap of 4 gets no warning.
+  assert.equal((await edit({ maxThreadsPerDay: 4 }))[0], 200)
+  assert.equal((await post('/sensencajo/thread', { projectId: 'dot', task: 'four' }))[1].warning, undefined)
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'five', criteria: CRITERIA }, {}), /has started 4 threads today, its cap of 4;/)
+  assert.equal((await edit({ maxThreadsPerDay: null }))[0], 200)
+  assert.equal((await state()).maxThreadsPerDay, undefined, 'null removes it')
+  await spawn.execute({ dir: realpathSync(repo), task: 'five', criteria: CRITERIA }, {})
+  // With a coordinator, the budget message at the cap says the project is paused, not that running threads go on (p2#9).
+  told.length = 0
+  assert.equal((await edit({ budget: { daily: 2 }, pauseAtBudget: true }))[0], 200)
+  await fold([call(1, 3000), call(2, 0), call(3, 0), call(4, 0), call(5, 0)])
+  assert.equal((await state()).pauseReason, 'daily budget')
+  assert.deepEqual(told.filter((text) => text.startsWith('Budget')), ['Budget: project Dot has reached its $2.00 daily budget ($3.00). The project is paused until the owner resumes it. Tell the owner.'])
+  ctx.dispose()
+})

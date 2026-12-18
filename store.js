@@ -466,7 +466,7 @@ export function reportText(report, summary, max) {
   const named = criteriaNamed(criteria, summary)
   // Files changed outside the contract's scope are told, never refused (0022 row 19).
   const outside = report.outside ?? []
-  const fields = { ...report, status: reportStatus(summary), criteria: `${named.length}/${criteria.length}`, scope: `${outside.length} outside` }
+  const fields = { ...report, status: report.stepCap === undefined ? reportStatus(summary) : 'working', criteria: `${named.length}/${criteria.length}`, scope: `${outside.length} outside` }
   const check = report.check
   const head = ['session', 'project', 'turn', 'reason', 'status', ...(check === undefined ? [] : ['check']), ...(criteria.length === 0 ? [] : ['criteria']), ...(outside.length === 0 ? [] : ['scope']), 'dir', 'branch']
     .map((key) => `${key}="${attr(key === 'check' ? check.status : fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
@@ -479,7 +479,9 @@ export function reportText(report, summary, max) {
   // The done gate's verdict follows the summary (0016 row 6).
   const verdict = check?.status === 'failed' ? `\n\nCheck failed: ${check.command}\n${check.exit}\n${check.output}`
     : check?.status === 'not-run' ? `\n\nCheck not run: ${check.reason}` : ''
-  return `<thread-report ${head}>\nTask: ${cut(report.task, max, 'task')}\n\n${body}${unnamed}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
+  // Right after the opening tag, so the coordinator reads why the turn ended first (0026 row 10).
+  const stopped = report.stepCap === undefined ? '' : `Stopped: the step cap of ${report.stepCap} model calls in one turn\n`
+  return `<thread-report ${head}>\n${stopped}Task: ${cut(report.task, max, 'task')}\n\n${body}${unnamed}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
 }
 
 /**

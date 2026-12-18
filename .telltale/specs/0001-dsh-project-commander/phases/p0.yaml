@@ -709,3 +709,75 @@ entries:
   claim: "0026 P1 names no model."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
   action: decided
+- n: 79
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:39Z"
+  attempt: 1
+  claim: |-
+    0026 P2 added the step cap, threads per day and pause at budget; the plugin still registers through apply(ctx) alone, as decided.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 80
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:39Z"
+  attempt: 1
+  claim: |-
+    0026 P2 added three settings fields to client.js; the panel still talks to the host only through its routes, as decided.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 81
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:39Z"
+  attempt: 1
+  claim: |-
+    0026 P2 changed index.js; store.json stays the one store, written through openStore, as decided.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 82
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:59Z"
+  attempt: 1
+  claim: |-
+    0026 P2 added no session event type: which turn the step cap stopped is kept in memory, and its count in store.json.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 83
+  at: "2026-12-18T04:18:59Z"
+  note: |-
+    The 0026 P2 close-out for row 2 logged just before the one above stated the row wrongly; the one above replaces it.
+- n: 84
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:59Z"
+  attempt: 1
+  claim: |-
+    0026 P2's new client.js fields are built with h() from the injected React: no import, JSX or bundler.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 85
+  at: "2026-12-18T04:18:59Z"
+  note: |-
+    The 0026 P2 close-out for row 5 logged just before the one above stated the row wrongly; the one above replaces it.
+- n: 86
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:59Z"
+  attempt: 1
+  claim: |-
+    0026 P2 names no model or provider: the step cap and the threads per day are counts.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 87
+  at: "2026-12-18T04:18:59Z"
+  note: |-
+    The 0026 P2 close-out for row 7 logged just before the one above stated the row wrongly; the one above replaces it.

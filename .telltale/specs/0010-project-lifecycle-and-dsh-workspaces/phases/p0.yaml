@@ -222,3 +222,26 @@ entries:
   claim: "0026 P1 resolves no model."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 51 ℹ fail 0"
   action: decided
+- n: 29
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:18:39Z"
+  attempt: 1
+  claim: |-
+    0026 P2's checks run before any session is created; a refused spawn leaves nothing behind, as decided.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 30
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:19:00Z"
+  attempt: 1
+  claim: "0026 P2 touches no DSH workspace."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 31
+  at: "2026-12-18T04:19:00Z"
+  note: |-
+    The 0026 P2 close-out for row 1 logged just before the one above stated the row wrongly; the one above replaces it.

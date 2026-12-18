@@ -132,7 +132,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     // 0019 row 9: right after the close rule.
     /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
     // 0020 row 11: in place of the failed-twice rule.
-    /ask the owner to stop it\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
+    /ask the owner to stop it\.\n- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
     assert.match(sections[1][1].text(), rule)
   }
   // 0021 rows 1-7, p1#3 and rows 18-23, each passage whole and in order: a settled spec (a .telltale one when it covers the work), the readiness gate, the ordered brief, a review that never sees the report.
@@ -1523,6 +1523,31 @@ test('pause: stops the project\'s running turns, holds every message that would 
   assert.deepEqual(['pausedAt', 'pauseReason', 'pauseStopped', 'held'].filter((key) => key in stored().projects.dot), [])
   assert.equal(await run('project resume dot'), 'sensencajo: project dot is not paused')
 
+  // 0026 P2, row 9: step 101 of a thread, or of its subagent in its own turn, is refused; the coordinator's side is not capped.
+  const step = (agent, n) => ctx.handlers['agent/pre-step'][0]({ agent, messages: [], turn: 3, step: n }, async () => 'next')
+  assert.deepEqual(await Promise.all([step(live.get(busy), 100), step(live.get(busy), 101), step(sub, 101), step(live.get(hubId), 500), step(stranger, 500)]),
+    ['next', { kind: 'reject' }, { kind: 'reject' }, 'next', 'next'])
+  // Row 10: the turn it stopped reports with the Stopped line first, as working whatever its text said (p2#7), and counts.
+  const event = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
+  await event(busy, 'turn/start', { turn: 3 })
+  await event(busy, 'assistant/message', { message: { content: [{ type: 'text', text: 'All set.\nStatus: done' }] } })
+  await event(busy, 'turn/end', { turn: 3, reason: { kind: 'blocked' } })
+  await wait(50)
+  const reports = () => live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-report').map((m) => m.content[0].text)
+  assert.match(reports().at(-1), /^<thread-report [^>]*turn="3" reason="blocked" status="working"[^>]*>\nStopped: the step cap of 100 model calls in one turn\nTask: busy/)
+  // A later turn that says working is held as before; 0 turns the cap off, and a lower cap applies at once.
+  const count = reports().length
+  await event(busy, 'assistant/message', { message: { content: [{ type: 'text', text: 'Status: working' }] } })
+  await event(busy, 'turn/end', { turn: 4, reason: { kind: 'completed' } })
+  await wait(50)
+  assert.equal(reports().length, count)
+  assert.equal((await post('/sensencajo/defaults', { changes: { maxStepsPerTurn: 0 } })).ok, true)
+  assert.equal(await step(live.get(busy), 1000), 'next')
+  assert.equal((await post('/sensencajo/defaults', { changes: { maxStepsPerTurn: 3 } })).ok, true)
+  assert.deepEqual([await step(live.get(quiet), 3), await step(live.get(quiet), 4)], ['next', { kind: 'reject' }])
+  await wait(300)
+  assert.deepEqual([stored().projects.dot.stats.stepCaps, stored().projects.dot.stats.doneReports], [1, undefined])
+
   // Row 7: the owner's route; row 8: archiving a paused project clears its pause and what it held.
   assert.deepEqual(await post('/sensencajo/project/pause', { projectId: 'dot', paused: 'yes' }), { error: 'body must be { projectId, paused }' })
   assert.deepEqual(await post('/sensencajo/project/pause', { projectId: 'dot', paused: true }), { ok: true, text: 'project dot paused; 0 turns stopped' })
@@ -1537,4 +1562,7 @@ test('pause: stops the project\'s running turns, holds every message that would 
   await run('project rm two')
   await wait(300)
   assert.equal(stored().projects.two, undefined)
+  // A removed project's threads are not capped (0026 row 9).
+  await run('project rm dot')
+  assert.equal(await step(live.get(busy), 4), 'next')
 })

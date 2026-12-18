@@ -193,6 +193,13 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     budgetInput('budgetWeekly').props.onChange({ target: { value: '' } })
     tree = runtime.render(Page, { t })
     assert.equal(budgetInput('budgetDaily').props.type, undefined, 'a text field: the browser never blanks a typo')
+    // Threads per day and pause at budget (0026 rows 11-12): blank and unticked for a project without them.
+    const pauseBox = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'pauseAtBudget')
+    assert.deepEqual([budgetInput('threadsPerDay').props.value, pauseBox().props.type, pauseBox().props.checked], ['', 'checkbox', false])
+    budgetInput('threadsPerDay').props.onChange({ target: { value: ' 2 ' } })
+    tree = runtime.render(Page, { t })
+    pauseBox().props.onChange({ target: { checked: true } })
+    tree = runtime.render(Page, { t })
     // Standing rules (0011 row 5): a prefilled multi-line field, sent trimmed when changed.
     const rulesField = () => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === 'rulesLabel')
     assert.equal(rulesField().props.value, 'Never push.')
@@ -209,7 +216,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(tree).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, rules: 'Never push.\nRun tests first.' } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, rules: 'Never push.\nRun tests first.' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -358,6 +365,17 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
       posted.length = 0
       await save().props.onClick()
       assert.deepEqual(posted, [{ changes: { runawayUsd: sent } }])
+      tree = runtime.render(Section, { t })
+    }
+    // Steps per turn (0026 row 9): in the Alerts group, prefilled with the default, sent the same way.
+    const steps = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'stepsLabel')
+    assert.equal(steps().props.value, '100')
+    for (const [typed, sent] of [[' 3 ', 3], ['', '']]) {
+      steps().props.onChange({ target: { value: typed } })
+      tree = runtime.render(Section, { t })
+      posted.length = 0
+      await save().props.onClick()
+      assert.deepEqual(posted, [{ changes: { maxStepsPerTurn: sent } }])
       tree = runtime.render(Section, { t })
     }
 
