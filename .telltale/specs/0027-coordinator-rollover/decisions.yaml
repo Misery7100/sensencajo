@@ -1,0 +1,112 @@
+# telltale: the graded decision rows of spec 0027. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 27
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    P1: foldNew sets project.coordinatorContext to inputTokens + cacheReadTokens + cacheWriteTokens of the coordinator's newest assistant/message that carries usage; /sensencajo/state carries it as the coordinator's context.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    P1: a global setting rolloverTokens in Settings › Sensencajo, Alerts group, label 'Roll over at (tokens)', hint 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 30 minutes. 0 for never.', a whole number, default 150000, 0 for off; setDefaults refuses anything else with 'rolloverTokens must be a whole number >= 0, 0 for off'.
+  paths:
+  - index.js
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    P1: the card's coordinator row shows 'context <n>K', n = coordinatorContext / 1000 rounded, in the caption style, amber (data-level 'soft') when rolloverTokens > 0 and coordinatorContext >= rolloverTokens; nothing before the first call.
+  paths:
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    P2: the owner starts a rollover with a 'Roll over' button on the coordinator row, '/sensencajo project rollover <projectId>' or POST /sensencajo/project/rollover { projectId } (owner-only); each replies 'project <id> is rolling over to a fresh coordinator' and is refused for an unknown or archived project, a project with no coordinator ('project <id> has no coordinator'), a paused one ('project <id> is paused; resume it first') and one already rolling over ('project <id> is already rolling over').
+  paths:
+  - index.js
+  - client.js
+  - store.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    P2: the minute check starts a rollover (by 'auto') for a project with rolloverTokens > 0, coordinatorContext >= rolloverTokens, no coordinator turn for 30 minutes (the last turn/end time, kept in memory and counted from start-up after a restart), no running subagents of the coordinator (runningChildren), and not paused, archived or already rolling over.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    P2: a rollover first saves project.rollover = { from: <old coordinator id>, startedAt: <ISO>, by: 'owner' | 'auto' }, then sends the old coordinator, kind 'sensencajo-rollover': 'sensencajo is moving project <name> to a fresh coordinator session: this one has grown to <n>K tokens. Write a handoff for your successor and end your turn; call no tools.\nIn under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next.\nLeave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    P2: the handoff is the last non-empty assistant text of the old coordinator's turn that took the request, cut at 4000 characters; when that turn ends with no text or an error, or has not ended 10 minutes after the request, the rollover goes on with the handoff '(the previous coordinator wrote no handoff)'.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    P2: from the request until the switch, the pre-step gate lets the sensencajo-rollover message into the old coordinator's step and appends every other message entering a step of the old coordinator to project.held as { sessionId, message }, the step going on with the rest; a step left with no message is rejected.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    P2: the successor is created as createCoordinator creates one (stored coordinatorDefaults, the project's home, workspace and pin); project.coordinatorSessionId becomes its id, the old id is appended to project.previousCoordinators, rootOwner maps every previous id to project.coordinatorUsage, and coordinatorContext is cleared until the successor's first call.
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    P2: the successor's first message, in place of coordinatorBrief, is 'You take over as coordinator of the sensencajo project <name> (id <id>) from session <old id>, which grew to <n>K tokens and was archived; the owner can still read it.\n\nIts handoff:\n<handoff>\n\nProject state now:\n<state>\n\nReply in one line that you are ready, then wait for the owner or a report.'
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    P2: <state> in the successor's brief holds one line per thread of the project not removed or archived, '- <branch> (<session id>): <state>, last report <status> on turn <n>[, review owed][, check failed]', then one line per queued start as the card words it (0025 row 9), then the card's budget lines (0019 row 4) when the project has a budget; it is '(no open threads)' when there are none.
+  paths:
+  - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    P2: after the successor's brief, the messages project.held holds for the old coordinator are delivered to the successor in order and removed from held; held messages of other sessions stay.
+  paths:
+  - index.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    P2: after the switch the old session is archived with workspaceRegistry.archiveSession(<old id>) without stopActivity; a refusal as active is retried by each minute check until it succeeds or the session is gone; without the workspace registry it is left as it is. Only that one session is archived (0010 row 1).
+  paths:
+  - index.js
+- id: 14
+  grade: ASSUMED
+  text: |-
+    P2: once the held messages are delivered, project.rollover is deleted and project.stats.rollovers grows by 1.
+  paths:
+  - index.js
+- id: 15
+  grade: ASSUMED
+  text: |-
+    P2: when the successor cannot be created, the project keeps its old coordinator, the messages held for it are delivered back to it in order, project.rollover is cleared, the owner's request replies with the error, and an automatic attempt is logged and not retried until the coordinator has taken another turn; after a restart a rollover in project.rollover goes on, without a handoff when its turn is gone or past 10 minutes, and never creates a second successor once coordinatorSessionId names one.
+  paths:
+  - index.js
+- id: 16
+  grade: ASSUMED
+  text: |-
+    P2: no rollover starts while a project is paused, and pausing a project during a rollover is refused with 'project <id> is rolling over; pause it when that is done'.
+  paths:
+  - index.js
+- id: 17
+  grade: ASSUMED
+  text: |-
+    P2: while project.rollover is set, the card's coordinator row shows 'Rolling over…' and hides Roll over; /sensencajo/state carries the project's rollover as { from, startedAt, by }.
+  paths:
+  - index.js
+  - client.js
