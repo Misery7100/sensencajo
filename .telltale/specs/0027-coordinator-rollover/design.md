@@ -1,6 +1,6 @@
 # Spec 0027 — Coordinator rollover
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-18 and checked live by the owner: the card's coordinator row shows its context (DSH's meter while loaded, else its own newest call's), amber once the stored figure reaches Roll over at (tokens), a new Alerts setting defaulting to 150000. Next: the rollover itself, by button, command or after 30 idle minutes past the threshold (P2).
+- **Status:** ✅ Implemented — phases 1–2 built 2026-12-18 and checked live by the owner: the card's coordinator row shows its context, amber at Roll over at (tokens); Roll over, /sensencajo project rollover or 30 idle minutes past the threshold asks the old coordinator for a handoff while its messages are held, starts a fresh coordinator from the handoff and the project's state, hands it the held messages and archives the old session.
 - **Scope:** Keeps a project's coordinator session from growing without end.
   - **Phase 1** measures it: each coordinator's context size reaches the project
     card, and a new global setting says at what size a coordinator should roll over.
