@@ -1,6 +1,6 @@
 # Spec 0026 — Caps and a project pause
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-18 and checked live by the owner: Pause on a project card (or /sensencajo project pause) stops the project's running turns, holds every message to its coordinator, threads and their subagents, and refuses new threads and queued starts; Resume tells the coordinator which turns the pause stopped, then delivers the held messages. Next: caps on steps per turn and threads per day, and pause at budget (P2).
 - **Scope:** Adds a way to stop a project's spending, plus limits that stop a
   thread's spending without the owner being there. Phase 1 adds a per-project
   **Pause** and **Resume**:

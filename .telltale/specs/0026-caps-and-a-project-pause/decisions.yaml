@@ -32,9 +32,17 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    One ctx.on('agent/pre-step') listener at plugin scope finds each step's project (the agent is a coordinator or a thread, or subagentRootOf leads to one); while that project is paused it appends each of the step's messages to project.held as { sessionId, message }, saves the store, and returns { kind: 'reject' }; an agent of no project, or of a running one, goes to next().
+    One ctx.on('agent/pre-step') listener at plugin scope finds each step's project (the agent is a coordinator or a thread, or subagentRootOf leads to one); while that project is paused it appends each of the step's messages to project.held as { sessionId, message }, saves the store, and returns { kind: 'reject' }; an agent of no project, or of a running one, goes to next(). A thread turn that ends as blocked while its project is paused sends no report; the messages the gate held carry what happened.
   paths:
   - index.js
+  history:
+  - at: "2026-12-18T04:09:25Z"
+    field: text
+    was: |-
+      One ctx.on('agent/pre-step') listener at plugin scope finds each step's project (the agent is a coordinator or a thread, or subagentRootOf leads to one); while that project is paused it appends each of the step's messages to project.held as { sessionId, message }, saves the store, and returns { kind: 'reject' }; an agent of no project, or of a running one, goes to next().
+    why: |-
+      Owner approved as built: an empty blocked report per held message would reach the coordinator at Resume and say nothing the held messages don't.
+    from: p1#3
 - id: 4
   grade: ASSUMED
   text: |-
@@ -92,3 +100,17 @@ decisions:
   paths:
   - index.js
   - client.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    pausing a paused project changes nothing and replies 'project <id> is already paused'; its pausedAt, pauseReason and held stay as they are.
+  paths:
+  - index.js
+  from: p1#2
+- id: 14
+  grade: ASSUMED
+  text: |-
+    pausing an archived project is refused with 'project <id> is archived; unarchive it first', as a spawn is.
+  paths:
+  - index.js
+  from: p1#4
