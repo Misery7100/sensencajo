@@ -1,0 +1,323 @@
+# telltale: the log of phase 2 of spec 0028: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 28
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-18T10:36:18Z"
+  plan: |-
+    Files: client.js (Page keeps { view } state, row 1; a Dashboard with header, row 4, four StatCards with SVG/HTML charts, rows 5 and 23, a ThreadsCard with Open|History switch, Needs you zone and In progress, rows 2, 6, 7, a ThreadRow on one grid with state, signal, cost and one action, rows 9-12 and 25, an opened detail block with Copy branch/path/ID, row 13, and a ProjectsCard table paged 4 at a time with an Archived switch, row 8; button weights and the six host icons, row 14; container-query breakpoints at 1000px and 720px, row 24. The old Project card, Thread row, Collapsible, statsLine, Queued line and spendNode go). index.js: each day in days also carries hit and input token counts, so the dashboard can sum cache share across projects; each thread carries its dir, for 'no check command set'. test/client.test.js: rewrite the card tests for the two views; test/routes.test.js: the day fields. Unsettled, each logged: (a) the project view before P3: P2 builds row 15's header and the project's Threads card, with an interim coordinator strip (Open session, Roll over or Rolling over, Start coordinator); P3 adds the Coordinator, Spend, Quality and Setup cards; (b) times read local HH:MM; (c) the wording of the rollover-due and paused rows; (d) dialogs keep their host controls (close, dropdown chevron, Browse folder icon) outside the six-icon rule; (e) the card rows of 0007, 0010, 0018, 0019, 0022, 0025, 0026 and 0027 this replaces.
+- n: 2
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:36:27Z"
+  attempt: 1
+  claim: |-
+    P2 replaces the card, yet the project page is P3's: without one, Open would lead nowhere and Settings, New thread, Pause, Start coordinator and the coordinator's session could not be reached
+  evidence: client.js:1242-1297
+  action: departed
+  proposal: |-
+    ASSUMED: P2 builds the project page's header (row 15) and its Threads card, with an interim coordinator line: its state and context, Open session, Roll over when due or 'Rolling over…', or 'No coordinator' with Start coordinator; P3 replaces that line with the Coordinator card and adds the Spend, Quality and Setup cards.
+  options:
+  - |-
+    keep the old card as the project view until P3: breaks LOCKED row 13 (model, branch, path, Message on rows)
+  - "no project view until P3: Settings and New thread unreachable"
+  lean: the header and Threads card now, the cards in P3
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:36:27Z"
+  attempt: 1
+  claim: |-
+    the Cache card sums today's cache share over projects, but each day sends only its own percent, which cannot be weighted across projects
+  evidence: index.js:2511-2522
+  action: decided
+  proposal: |-
+    ASSUMED: each entry of a project's days also carries hit and input, its cache-read and total input token counts, so the dashboard's share is Math.floor(100 * sum of hit / sum of input).
+  options:
+  - |-
+    average the projects' percents: a small project weighs as much as a large one
+  lean: send hit and input
+- n: 4
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:36:27Z"
+  attempt: 1
+  claim: |-
+    row 12's 'no check command set' depends on the thread's folder, which the state route does not send
+  evidence: index.js:2713-2720
+  action: departed
+  proposal: |-
+    ASSUMED: the state route sends each thread's dir; the opened row says 'no check command set' when project.checks has no command for it.
+  options:
+  - |-
+    say it when the project has no check at all: wrong for a project with several folders
+  lean: send dir
+- n: 5
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:36:27Z"
+  attempt: 1
+  claim: |-
+    row 10 writes 'Starts <HH:MM>' and 'Since <HH:MM>' without a zone, while the old card printed UTC
+  evidence: client.js:1183
+  action: departed
+  proposal: |-
+    ASSUMED: every HH:MM the views show is the browser's local time, the zone the 7-day charts and 'today' already use.
+  options:
+  - "UTC as the old card did: a second zone beside the local days"
+  lean: local time
+- n: 6
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:43:33Z"
+  attempt: 1
+  claim: |-
+    the dialogs the views open keep host controls that carry artwork without being one of the six actions: the close cross, the dropdown chevron and Browse…'s folder icon
+  evidence: client.js:398-420
+  action: departed
+  proposal: |-
+    ASSUMED: row 14's six-icon rule covers the dashboard and project page; dialogs keep the host's own controls (close cross, dropdown chevron, Browse… folder icon) as their DSH primitives draw them.
+  options:
+  - "strip them: dialogs stop matching DSH's primitives (0008 row 1)"
+  lean: keep the host controls in dialogs
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:43:33Z"
+  attempt: 1
+  claim: |-
+    rows 6 and 10 give the rollover-due and paused rows a state and a signal but no task text
+  evidence: client.js:1302-1306
+  action: decided
+  proposal: |-
+    ASSUMED: the rollover-due row's task reads 'Coordinator context <k>, past Roll over at <limit>' (both in k); the paused row's reads 'Paused by you', or 'Paused: <reason> reached' for a pause the project set itself; both rows show a dash for cost.
+  options:
+  - "the project's name as the task: the project column already shows it"
+  lean: say why the row needs the owner
+- n: 8
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:43:33Z"
+  attempt: 1
+  claim: |-
+    row 15 lists New thread in the project header, while 0026 row 7 hides New thread while the project is paused
+  evidence: client.js:1676-1680
+  action: departed
+  proposal: |-
+    ASSUMED: the project page hides New thread while the project is paused, as 0026 row 7 did on the card; Resume takes its place in the Pause slot.
+  options:
+  - "show New thread while paused: it starts nothing until Resume"
+  lean: hide it while paused
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:43:33Z"
+  attempt: 1
+  claim: |-
+    History must list closed threads, but 0018 row 2 kept only archived threads whose worktree was kept, saying so with the path, which row 13 now forbids
+  evidence: client.js:1287-1300
+  action: decided
+  proposal: |-
+    ASSUMED: History lists every resolved and archived thread of the view, newest report first; an archived row says nothing about its worktree, and Copy path in its opened row is how the owner reaches a kept one.
+  options:
+  - |-
+    keep 0018 row 2's filter: an archived thread whose worktree is gone disappears from the panel
+  lean: list them all
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:43:33Z"
+  attempt: 1
+  claim: |-
+    0028 replaces the project card, so the card rows of older specs no longer describe the panel, yet each still stands as written
+  evidence: client.js:1696-1717
+  action: decided
+  proposal: |-
+    ASSUMED: 0028 supersedes the card rows 0001 rows 16 and 18 (model and tokens on rows), 0006 row 9 (cost after tokens: now the cost column), 0007 rows 1, 29, 30, 0008 rows 6, 7, 9, 10, 12, 0010 rows 5, 12, 14, 0015 row 9, 0018 rows 1-3, 0019 row 4, 0022 rows 9 and 17, 0025 row 9, 0026 row 7 and 0027 rows 3, 4 and 17, where they place things on a card; what they decide about data and routes stands.
+  options:
+  - "amend each old row: 25 amendments across 12 specs"
+  lean: one superseding row in 0028
+- n: 11
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:46:53Z"
+  attempt: 1
+  claim: |-
+    Page keeps { view } in React state and shows the dashboard or one project's page in DSH's one main slot; Open and the name set the project view, the back link the dashboard, and a project gone from the poll returns to the dashboard; no sidebar or URL routing
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 12
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:46:53Z"
+  attempt: 1
+  claim: |-
+    only a thread row opens in place, one at a time (a test opens one and checks the other closed, and a second click closes it); History and Archived are switches, and no project folds
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 13
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:46:53Z"
+  attempt: 1
+  claim: |-
+    the dashboard header holds the title, the caption and Add project only (a test lists its buttons); New thread lives on the project page
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 14
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:46:53Z"
+  attempt: 1
+  claim: |-
+    no row prints a model, effort, session id, branch or path, and there is no Message button; a test checks the dashboard's text for each, and branch, path and id come only from an opened row's Copy buttons
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
+  action: decided
+- n: 15
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    a thread can match several states at once (working with a review owed, a failed check then a question), and the rows do not say which wins
+  evidence: client.js:1271-1278
+  action: departed
+  proposal: |-
+    ASSUMED: a thread's state is the first that holds of: archived, resolved, working, review owed, check failed (only while the check is newer than the last report), asks you, blocked, idle; so a working thread shows Working until its turn ends, and a question after a failed check shows Asks you.
+  options:
+  - |-
+    Needs you states before Working: a thread mid-turn would show Review owed and offer Review while it still changes
+  lean: working first, a check only until a newer report
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    row 13 keeps branch and path to the opened row's Copy buttons, while the Scope keeps the dialogs as they are, and the archive dialog names the branch it keeps and shows the host's reply, which can name the kept worktree
+  evidence: client.js:45
+  action: decided
+  proposal: |-
+    ASSUMED: row 13 governs the dashboard and project page; the archive dialog keeps 0004's confirmation, which names the branch it keeps, and shows the host's reply as written.
+  options:
+  - |-
+    drop the branch from the confirmation: the owner archives without seeing what is kept
+  lean: keep the dialog as 0004 has it
+- n: 17
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    rows and table cells sit inside bordered cards, so states and project names share one left edge 20px inside the cards, not the page title's edge
+  evidence: client.js:316-318
+  action: departed
+  proposal: |-
+    ASSUMED: within a card, card titles, states and project names share one left edge 20px in from the card's border; the page title and caption sit at the page's edge.
+  options:
+  - "pull rows out to the title's edge: the cards lose their inner padding"
+  lean: one edge inside the cards
+- n: 18
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    card 1's '$<week> this week' could mean the 7 columns it sits over or the budget week that starts on Monday
+  evidence: client.js:1508
+  action: departed
+  proposal: |-
+    ASSUMED: card 1's '$<week> this week' is the sum of the 7 days its chart shows, so the figure and the columns agree; the weekly budget's Monday week is shown nowhere on the dashboard.
+  options:
+  - |-
+    the Monday week, as the weekly budget counts it: a figure the chart above it does not show
+  lean: the 7 charted days
+- n: 19
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    the stored report text carries its tag lines and a header 'Task:' line the row already shows, besides the Status line row 12 drops
+  evidence: client.js:1386-1393
+  action: departed
+  proposal: |-
+    ASSUMED: an opened row shows the last report without its thread-report tag lines, its first 'Task: ' line, and any Status line in a form the host reads (store.js STATUS_LINE).
+  options:
+  - "drop only 'Status:' lines: the tag and the repeated task show"
+  lean: drop the envelope and the Status line
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    the rows leave open what the Threads card counts and what closed and queued rows say
+  evidence: client.js:1449-1460
+  action: decided
+  proposal: |-
+    ASSUMED: 'Open <n>' counts every row under Open, queued starts and project rows included; Needs you or In progress is left out while empty; History rows read Resolved or Archived with a grey dot and '<ago>' from the last report; a queued start not checked yet reads 'Start not checked yet'; a rollover-due row is left out while its rollover runs.
+  options:
+  - |-
+    count threads only in Open <n>: the number disagrees with the rows under it
+  lean: count what is listed
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    row 5 sums spend and the daily budgets over projects but does not say whether archived projects count
+  evidence: client.js:1501-1515
+  action: decided
+  proposal: |-
+    ASSUMED: the dashboard's spend columns, Spend by project and the done count include archived projects' last 7 days; the dashed budget line sums only unarchived projects' daily budgets.
+  options:
+  - |-
+    leave archived projects out: spend made this week disappears when a project is archived
+  lean: spend counts, budgets only while active
+- n: 22
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:55:17Z"
+  attempt: 1
+  claim: |-
+    row 8 names the columns but not their text in each case, nor what the Archived switch shows
+  evidence: client.js:1570-1612
+  action: departed
+  proposal: |-
+    ASSUMED: in the Projects table Threads reads 'no open threads' at 0; Coordinator context reads '<k> of <limit>', '<k> rollover due' (amber) or 'no coordinator'; Today reads '$x of $y' (amber from 80%, red at the budget) or '$x no budget'; Archived <n> retitles the card 'Archived projects' and turns into 'Active projects'.
+  options:
+  - "'—' in empty cells: the owner cannot tell no coordinator from no figure"
+  lean: say what is missing
+- n: 23
+  at: "2026-12-18T10:55:36Z"
+  review: |-
+    25 findings: 10 fixed (1, 3, 4, 7, 12, 18, 21-24; 1, 7 and 18 also logged p2#15, p2#17, p2#19), 6 logged (p2#16, p2#18, p2#20-22), 8 already logged (p2#2-9), 1 not the build's (the owner's untracked notes, kept out of the commit)

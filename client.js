@@ -6,11 +6,8 @@ window.__ModuleLoader__.load({
     const NS = 'sensencajo'
     const EN = {
       title: 'Sensencajo',
-      summary: '{projects} · {threads} · {working} working',
       projects: '{n} projects',
       projectsOne: '{n} project',
-      threads: '{n} threads',
-      threadsOne: '{n} thread',
       empty: 'No projects yet. Add one with Add project.',
       noThreads: 'No open threads. Start one with New thread.',
       coordinator: 'Coordinator',
@@ -22,25 +19,12 @@ window.__ModuleLoader__.load({
       loading: 'Loading…',
       working: 'working',
       idle: 'idle',
-      notLoaded: 'Not loaded',
       copyId: 'Copy ID',
       copyIdOf: 'Copy the session ID of {task}',
       copied: 'Copied',
       copyFailed: 'Copy failed',
       resolved: 'resolved',
       archived: 'archived',
-      checkPassed: 'Check passed',
-      checkFailed: 'Check failed',
-      reviewOwed: 'review owed',
-      reviewedBroken: 'reviewed: {broken} broken',
-      reviewedAllHeld: 'reviewed: all held',
-      statsThreads: '{n} threads',
-      statsFirstTry: '{passed} of {done} done passed first try',
-      statsCriteria: 'criteria named {named}/{total}',
-      statsReviews: '{n} reviews: {broken} broken',
-      statsEscalations: '{n} escalations',
-      statsMemory: '{n} memory rewrites: {retired} lines retired',
-      worktreeKept: 'worktree kept',
       resolve: 'Resolve',
       resolveOf: 'Resolve {task}',
       resolveFailed: 'Not resolved: {reason}',
@@ -54,12 +38,7 @@ window.__ModuleLoader__.load({
       rolloverOf: 'Roll over the coordinator of {name}',
       rollingOver: 'Rolling over…',
       rolloverFailed: 'Not rolled over: {reason}',
-      pausedSince: 'Paused since {time} UTC',
-      pausedSinceWhy: 'Paused since {time} UTC ({reason})',
-      queuedLine: 'Queued: {task} — starts {time} UTC, {model} at {factor}×',
-      queuedUnchecked: 'Queued: {task} — start not checked yet',
       cancelQueuedOf: 'Cancel queued {task}',
-      cancelFailed: 'Not cancelled: {reason}',
       archive: 'Archive',
       archiveOf: 'Archive {task}',
       archiveTitle: 'Archive thread',
@@ -79,12 +58,6 @@ window.__ModuleLoader__.load({
       nameLabel: 'Name',
       add: 'Add',
       adding: 'Adding…',
-      metaFolders: 'Folders',
-      metaPreset: 'Preset',
-      metaModel: 'Model',
-      metaUsage: 'Used',
-      usageFigure: '{total} tokens · {share}% cached',
-      usageWithCost: '{figure} · {cost}',
       unpriced: 'No price for {models}',
       pricesTitle: 'Prices',
       pricesHint: 'USD per 1M tokens, for the usage figures in the panel. A cache write costs a cache miss; the multiplier applies inside the hours.',
@@ -126,8 +99,6 @@ window.__ModuleLoader__.load({
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
       alertsTitle: 'Alerts',
-      escalatedTo: 'escalated to {branch}',
-      escalatedFrom: 'escalated from {branch}',
       ladderTitle: 'Escalation ladder',
       ladderHint: 'When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.',
       noRungs: 'No rungs',
@@ -159,9 +130,6 @@ window.__ModuleLoader__.load({
       rolloverLabel: 'Roll over at (tokens)',
       rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 30 minutes. 0 for never.',
       contextHigh: 'Past the Roll over at threshold in Settings › Sensencajo',
-      spendToday: 'Today {spent} of {budget}',
-      spendWeek: 'week {spent} of {budget}',
-      spendUnpriced: 'No price for {models}: not counted',
       checksLabel: 'Checks',
       checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
       checkPlaceholder: 'npm test',
@@ -183,11 +151,7 @@ window.__ModuleLoader__.load({
       savedWithWarning: 'Saved, but {warning}.',
       defaults: 'Defaults for new projects',
       defaultsHint: 'New projects copy these values; existing projects keep their own.',
-      threadSummary: 'open {open}/{cap} · {working} working · {idle} idle',
       threadList: 'Threads',
-      resolvedList: 'Resolved ({count})',
-      keptList: 'Kept worktrees ({count})',
-      archivedProjects: 'Archived projects ({count})',
       archiveProject: 'Archive project',
       unarchiveProject: 'Unarchive project',
       unarchive: 'Unarchive',
@@ -202,56 +166,204 @@ window.__ModuleLoader__.load({
       deleteProjectConfirm: 'Delete {name}? Its sessions, worktrees, branches, memory file and DSH workspaces are kept; only sensencajo forgets the project.',
       delete: 'Delete',
       deleting: 'Deleting…',
+      needYou: '{n} need you',
+      workingCount: '{n} working',
+      spend7: 'Spend, last 7 days',
+      today: 'today',
+      weekLine: '{week} this week',
+      budgetLine: 'dashed: {sum} budget',
+      spendByProject: 'Spend by project, today',
+      noSpendToday: 'Nothing spent today.',
+      splitLine: 'Coordinators {c} · threads {t}',
+      threadsToday: 'Threads today',
+      doneCount: 'done',
+      needYouLabel: 'Need you',
+      workingLabel: 'Working',
+      queuedLabel: 'Queued',
+      cacheTitle: 'Cache',
+      cached: 'cached',
+      cacheCaption: 'of input tokens, today',
+      cacheRange: '7 days: {first}% to {today}%',
+      filterOpen: 'Open {n}',
+      filterHistory: 'History {n}',
+      allProjects: 'All projects',
+      needsYou: 'Needs you',
+      inProgress: 'In progress',
+      noOpen: 'No open threads.',
+      noHistory: 'No resolved or archived threads.',
+      stateReviewOwed: 'Review owed',
+      stateCheckFailed: 'Check failed',
+      stateAsks: 'Asks you',
+      stateBlocked: 'Blocked',
+      stateRolloverDue: 'Rollover due',
+      statePaused: 'Paused',
+      stateWorking: 'Working',
+      stateIdle: 'Idle',
+      stateQueued: 'Queued',
+      stateResolved: 'Resolved',
+      stateArchived: 'Archived',
+      agoNow: '<1 min ago',
+      agoMin: '{n} min ago',
+      agoHour: '{n} h ago',
+      agoDay: '{n} d ago',
+      doneAgo: 'Done {ago}',
+      exitAgo: 'Exit {code} · {ago}',
+      stepN: 'Step {n}',
+      startsAt: 'Starts {time} · {factor}×',
+      startsUnchecked: 'Start not checked yet',
+      idleAgo: 'Idle {ago}',
+      since: 'Since {time}',
+      rolloverTask: 'Coordinator context {k}, past Roll over at {limit}',
+      pausedByYou: 'Paused by you',
+      pausedFor: 'Paused: {reason} reached',
+      review: 'Review',
+      reviewOf: 'Review {task}',
+      seeFailure: 'See failure',
+      openSession: 'Open session',
+      openSessionOf: 'Open the session of {task}',
+      copyBranch: 'Copy branch',
+      copyBranchOf: 'Copy the branch of {task}',
+      copyPath: 'Copy path',
+      copyPathOf: 'Copy the worktree path of {task}',
+      cancelFailedShort: 'Not cancelled',
+      noReport: 'No report yet.',
+      named: 'named',
+      notNamed: 'not named',
+      turnN: 'Turn {n}',
+      tokensLine: '{total} tokens · {share}% cached',
+      contextK: 'context {k}',
+      noCheck: 'no check command set',
+      projectsTitle: 'Projects',
+      archivedProjectsTitle: 'Archived projects',
+      needsYouFirst: 'needs you first',
+      colProject: 'Project',
+      colThreads: 'Threads',
+      colContext: 'Coordinator context',
+      colToday: 'Today',
+      projNeed: '{n} need you',
+      projProgress: '{n} in progress',
+      projNone: 'no open threads',
+      noCoordinatorShort: 'no coordinator',
+      contextOf: '{k} of {limit}',
+      contextDue: '{k} rollover due',
+      contextOfLimit: '{k} of {limit} context',
+      ofBudget: '{spent} of {budget}',
+      noBudgetLine: '{spent} no budget',
+      open: 'Open',
+      openOf: 'Open {name}',
+      archivedN: 'Archived {n}',
+      activeProjects: 'Active projects',
+      noArchived: 'No archived projects.',
+      pageRange: '{a}–{b} of {total}',
+      previous: 'Previous',
+      next: 'Next',
+      projectCaption: '{folder} · {preset} preset · {n} threads so far',
     }
 
     // Controls copy their host primitive (@deepseek-ai/dsh-client-ui-primitives/src/client), named under sensencajo-
     // and reading only --dsw-* tokens; no Harness Client package is loaded (0001 row 5).
     const CSS = `
 .sensencajo-page { height: 100%; overflow: auto; padding: 24px 32px; box-sizing: border-box; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font-size: 14px; }
-.sensencajo-page h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.sensencajo-page { container-type: inline-size; --sensencajo-series: #257de0; --sensencajo-today: #5b9cf0; --sensencajo-series-2: #f47230; }
+body[data-ds-dark-theme] .sensencajo-page { --sensencajo-series: #338ced; --sensencajo-today: #7AAAFF; --sensencajo-series-2: #e76624; }
+.sensencajo-page h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 2px; }
+.sensencajo-page h1[data-size="lg"] { font-size: 30px; line-height: 38px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensencajo-caption { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.sensencajo-attention, .sensencajo-caption .sensencajo-attention { color: var(--dsw-alias-state-error-primary); }
+[data-level="soft"], .sensencajo-paused-text { color: var(--dsw-alias-state-warn-primary); }
+[data-level="cap"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-note { color: var(--dsw-alias-label-secondary); margin: 16px 0; }
 .sensencajo-error { color: var(--dsw-alias-state-error-primary); margin: 16px 0; }
-.sensencajo-project { margin-top: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); overflow: hidden; }
-.sensencajo-header { display: flex; align-items: center; gap: 8px; }
-.sensencajo-header > .sensencajo-button { margin-left: auto; }
-.sensencajo-project-head { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.sensencajo-head-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.sensencajo-head-line > .sensencajo-caption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sensencajo-project-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.sensencajo-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
-.sensencajo-meta-label { margin-right: 4px; color: var(--dsw-alias-label-tertiary); }
-.sensencajo-thread { display: flex; align-items: center; gap: 4px; padding-right: 12px; }
-.sensencajo-thread + .sensencajo-thread { border-top: 0.5px solid var(--dsw-alias-border-l1); }
-@media (hover: hover) { .sensencajo-thread:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-.sensencajo-thread-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 10px 0 10px 16px; border: none; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: left; cursor: pointer; }
-.sensencajo-thread-open:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
-.sensencajo-thread-open > .sensencajo-meta { grid-column: 2; color: var(--dsw-alias-label-tertiary); }
-.sensencajo-thread > .sensencajo-button { opacity: 0; }
-.sensencajo-thread:hover > .sensencajo-button, .sensencajo-thread:focus-within > .sensencajo-button { opacity: 1; }
-@media (hover: none) { .sensencajo-thread > .sensencajo-button { opacity: 1; } }
-.sensencajo-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sensencajo-queued > .sensencajo-task { flex: 1; min-width: 0; padding: 10px 0 10px 16px; color: var(--dsw-alias-label-secondary); font-size: 13px; }
-.sensencajo-state { color: var(--dsw-alias-label-secondary); }
-.sensencajo-state[data-state="working"] { color: var(--dsw-alias-state-business-primary); }
-.sensencajo-check { color: var(--dsw-alias-label-secondary); }
-.sensencajo-check[data-passed="false"] { color: var(--dsw-alias-state-error-primary); }
-.sensencajo-review { color: var(--dsw-alias-label-secondary); }
-.sensencajo-review[data-attention="true"], .sensencajo-paused[data-attention="true"] { color: var(--dsw-alias-state-error-primary); }
-.sensencajo-dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
-.sensencajo-dot[data-state="working"] { background: var(--dsw-alias-state-business-primary); animation: sensencajo-pulse 1.6s ease-in-out infinite; }
-.sensencajo-dot[data-live="false"] { background: transparent; border: 1.5px solid var(--dsw-alias-label-tertiary); }
+.sensencajo-header { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sensencajo-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.sensencajo-spacer { flex: 1; }
+.sensencajo-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sensencajo-link { padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sensencajo-link:hover { text-decoration: underline; }
+.sensencajo-back { margin-bottom: 8px; color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.sensencajo-link:focus-visible, .sensencajo-task:focus-visible, .sensencajo-switch-item:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.sensencajo-panel-card { min-width: 0; box-sizing: border-box; padding: 16px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
+.sensencajo-panel-card > * + * { margin-top: 6px; }
+.sensencajo-card-title { margin: 0; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.sensencajo-hero { font-size: 28px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sensencajo-cards { display: grid; grid-template-columns: 346px 296px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 20px; }
+@container (max-width: 936px) { .sensencajo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sensencajo-chart { display: block; overflow: visible; }
+.sensencajo-chart path { fill: var(--sensencajo-series); }
+.sensencajo-chart path[data-today] { fill: var(--sensencajo-today); }
+.sensencajo-chart text { fill: var(--dsw-alias-label-tertiary); font-size: 10px; }
+.sensencajo-chart text[data-today] { fill: var(--dsw-alias-label-primary); }
+.sensencajo-budget { stroke: var(--dsw-alias-label-secondary); stroke-width: 1; stroke-dasharray: 4 3; }
+.sensencajo-line { fill: none; stroke: var(--sensencajo-series); stroke-width: 2; stroke-linejoin: round; }
+.sensencajo-hit { fill: transparent; }
+.sensencajo-end { fill: var(--sensencajo-series); stroke: var(--dsw-alias-bg-layer-1); stroke-width: 2; }
+.sensencajo-bars { display: flex; flex-direction: column; gap: 6px; }
+.sensencajo-bar-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px; align-items: center; gap: 8px; font-size: 12px; }
+.sensencajo-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); }
+.sensencajo-bar-track { height: 8px; }
+.sensencajo-bar { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--sensencajo-series); }
+.sensencajo-counts { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 8px 0 0; font-size: 13px; }
+.sensencajo-counts dt { color: var(--dsw-alias-label-secondary); }
+.sensencajo-counts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.sensencajo-list-card { margin-top: 16px; padding: 0; overflow: hidden; }
+.sensencajo-list-card > * + * { margin-top: 0; }
+.sensencajo-card-head { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.sensencajo-filter { padding: 0 20px 8px; }
+.sensencajo-switch { display: inline-flex; padding: 2px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); }
+.sensencajo-switch-item { height: 26px; padding: 0 10px; border: none; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.sensencajo-switch-item[aria-pressed="true"] { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.sensencajo-zone { margin: 0 8px 8px; padding-bottom: 4px; border-radius: 12px; background: rgba(242, 90, 90, 0.05); box-shadow: inset 0 0 0 1px rgba(242, 90, 90, 0.2); }
+.sensencajo-progress { margin: 12px 8px 8px; }
+.sensencajo-group-label { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+.sensencajo-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 7px; border-radius: 10px; background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.sensencajo-count[data-tone="red"] { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent); color: var(--dsw-alias-state-error-primary); }
+.sensencajo-trow { display: grid; grid-template-columns: 136px minmax(0, 1fr) 160px 64px 112px; column-gap: 12px; align-items: center; min-height: 44px; padding: 0 12px; }
+.sensencajo-rows[data-project] .sensencajo-trow { grid-template-columns: 136px minmax(0, 1fr) 112px 160px 64px 112px; }
+.sensencajo-trow + .sensencajo-trow { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.sensencajo-trow[data-open] { background: var(--dsw-alias-interactive-bg-hover); }
+.sensencajo-trow[data-open] > .sensencajo-task { font-weight: 600; }
+.sensencajo-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none; background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: left; }
+button.sensencajo-task { cursor: pointer; }
+.sensencajo-state { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; color: var(--dsw-alias-label-secondary); }
+[data-tone="red"] { color: var(--dsw-alias-state-error-primary); }
+[data-tone="amber"] { color: var(--dsw-alias-state-warn-primary); }
+[data-tone="blue"] { color: var(--dsw-alias-state-business-primary); }
+.sensencajo-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.sensencajo-dot[data-ring] { background: transparent; border: 1.5px solid currentColor; }
+.sensencajo-dot[data-tone="blue"] { animation: sensencajo-pulse 1.6s ease-in-out infinite; }
 @keyframes sensencajo-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .sensencajo-dot[data-state="working"] { animation: none; } }
-.sensencajo-thread > .sensencajo-failed { margin: 0 8px; font-size: 12px; }
-.sensencajo-empty-threads { padding: 10px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
-.sensencajo-stats { padding: 8px 16px; }
-.sensencajo-no-coordinator { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.sensencajo-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 16px; border: 0; border-top: 1px solid var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.sensencajo-toggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.sensencajo-toggle::before { content: '▸'; display: inline-block; transition: transform 0.15s; }
-.sensencajo-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .sensencajo-toggle::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sensencajo-dot[data-tone="blue"] { animation: none; } }
+.sensencajo-col-project, .sensencajo-signal { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.sensencajo-cost { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary); }
+.sensencajo-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+.sensencajo-detail { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 12px; }
+.sensencajo-report { max-height: 240px; overflow: auto; margin: 0; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.sensencajo-criteria { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.sensencajo-criteria li { display: flex; align-items: center; gap: 8px; }
+.sensencajo-criteria li[data-named="true"] > svg { color: var(--dsw-alias-state-success-primary); }
+.sensencajo-dash { width: 14px; text-align: center; color: var(--dsw-alias-label-tertiary); }
+.sensencajo-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sensencajo-empty-threads { padding: 12px 16px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
+.sensencajo-table { font-size: 13px; }
+.sensencajo-prow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 160px 160px 112px; column-gap: 12px; align-items: center; min-height: 52px; padding: 0 20px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.sensencajo-prow-head { min-height: 32px; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.sensencajo-pname { display: flex; flex-direction: column; min-width: 0; }
+.sensencajo-pname > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sensencajo-pname > .sensencajo-link { font-weight: 600; }
+.sensencajo-metric { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.sensencajo-meter { display: block; height: 4px; border-radius: 2px; background: var(--dsw-alias-bg-layer-3); overflow: hidden; }
+.sensencajo-meter > span { display: block; height: 100%; border-radius: 2px; background: var(--sensencajo-series); }
+.sensencajo-meter[data-level="soft"] > span { background: var(--dsw-alias-state-warn-primary); }
+.sensencajo-meter[data-level="cap"] > span { background: var(--dsw-alias-state-error-primary); }
+.sensencajo-table-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.sensencajo-coordinator-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 16px; }
+.sensencajo-coordinator-line > * + * { margin-top: 0; }
+/* The page pads 32px a side: 936px and 656px of content are 1000px and 720px of panel (0028 row 24). */
+@container (max-width: 656px) {
+  .sensencajo-rows[data-project] .sensencajo-trow { grid-template-columns: 136px minmax(0, 1fr) 160px 64px 112px; }
+  .sensencajo-col-project, .sensencajo-col-context { display: none; }
+  .sensencajo-prow { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 140px 112px; }
+}
 
 /* Button.module.css */
 .sensencajo-button { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; height: 36px; padding: 0 14px; border: none; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px; white-space: nowrap; cursor: pointer; }
@@ -265,7 +377,6 @@ window.__ModuleLoader__.load({
 }
 .sensencajo-button[data-variant="ghost"]:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
 .sensencajo-button:focus-visible, .sensencajo-selector:focus-visible, .sensencajo-modal-close:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
-.sensencajo-toggle:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
 
 /* settings-form/fields.module.css .input */
 .sensencajo-input { box-sizing: border-box; width: 240px; min-width: 0; height: 34px; padding: 0 12px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 1.5; }
@@ -308,8 +419,6 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-srow-title { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .sensencajo-srow-desc, .sensencajo-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-footer { display: flex; align-items: center; gap: 8px; }
-.sensencajo-spend[data-level="soft"], .sensencajo-context[data-level="soft"] { color: var(--dsw-alias-state-warn-primary); }
-.sensencajo-spend[data-level="cap"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-failed { margin: 0; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }
 
 /* PermissionRow.module.css .selector, opening Menu.module.css .list and .item */
@@ -328,20 +437,6 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     const plural = (t, key, n) => {
       const one = new Intl.PluralRules(globalThis.document?.documentElement?.lang || 'en').select(n) === 'one'
       return fill(t(one ? `${key}One` : key), { n })
-    }
-    const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
-    /**
-     * What a session or project has spent so far: tokens in k or M and the cached share, then the cost once every model
-     * is priced, else a title naming the unpriced ones (0006 rows 6, 9). Undefined until it spent anything.
-     */
-    const usageNode = (usage, t) => {
-      if (usage === undefined) return undefined
-      // From 999,500 on, k would round to '1000k'.
-      const total = usage.total >= 999500 ? `${(usage.total / 1e6).toFixed(usage.total >= 1e7 ? 0 : 1)}M` : compact(usage.total)
-      const figure = fill(t('usageFigure'), { total, share: usage.cachedShare })
-      const cost = usage.cost === undefined ? undefined : usage.cost > 0 && usage.cost < 0.01 ? '<$0.01' : `$${usage.cost.toFixed(2)}`
-      return h('span', { key: 'usage', title: usage.unpriced === undefined ? undefined : fill(t('unpriced'), { models: usage.unpriced.join(', ') }) },
-        cost === undefined ? figure : fill(t('usageWithCost'), { figure, cost }))
     }
     /** A component's children as separate arguments, so React checks no keys it would not check in JSX. */
     const kids = (children) => [].concat(children ?? [])
@@ -368,6 +463,20 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     const GearIcon = () => outline('.5 .5 15 15', 16,
       'M8 9.75C8.97 9.75 9.75 8.97 9.75 8C9.75 7.03 8.97 6.25 8 6.25C7.03 6.25 6.25 7.03 6.25 8C6.25 8.97 7.03 9.75 8 9.75Z',
       'M13.01 7.79C12.95 7.89 12.92 7.94 12.92 8C12.92 8.05 12.95 8.1 13.01 8.21L13.98 9.83C14.05 9.93 14.08 9.98 14.08 10.04C14.08 10.09 14.05 10.14 13.98 10.24L13 11.88C12.95 11.97 12.92 12.02 12.87 12.05C12.83 12.07 12.77 12.07 12.66 12.07H10.67C10.56 12.07 10.5 12.07 10.46 12.1C10.41 12.12 10.38 12.17 10.33 12.27L9.34 13.91C9.28 14.01 9.25 14.06 9.21 14.08C9.16 14.11 9.11 14.11 9 14.11H7C6.89 14.11 6.84 14.11 6.79 14.08C6.75 14.06 6.72 14.01 6.66 13.91L5.67 12.27C5.62 12.17 5.59 12.12 5.54 12.1C5.5 12.07 5.44 12.07 5.33 12.07H3.34C3.23 12.07 3.17 12.07 3.13 12.05C3.08 12.02 3.05 11.97 3 11.88L2.02 10.24C1.96 10.14 1.93 10.09 1.93 10.04C1.93 9.98 1.96 9.93 2.02 9.83L2.99 8.21C3.05 8.1 3.08 8.05 3.08 8C3.08 7.94 3.05 7.89 2.99 7.79L2.02 6.17C1.96 6.07 1.93 6.02 1.93 5.96C1.93 5.91 1.96 5.86 2.02 5.76L3 4.12C3.05 4.03 3.08 3.98 3.13 3.95C3.17 3.93 3.23 3.93 3.34 3.93H5.33C5.44 3.93 5.5 3.93 5.54 3.9C5.59 3.88 5.62 3.83 5.67 3.73L6.66 2.09C6.72 1.99 6.75 1.94 6.79 1.92C6.84 1.89 6.89 1.89 7 1.89H9C9.11 1.89 9.16 1.89 9.21 1.92C9.25 1.94 9.28 1.99 9.34 2.09L10.33 3.73C10.38 3.83 10.41 3.88 10.46 3.9C10.5 3.93 10.56 3.93 10.67 3.93H12.66C12.77 3.93 12.83 3.93 12.87 3.95C12.92 3.98 12.95 4.03 13 4.12L13.98 5.76C14.05 5.86 14.08 5.91 14.08 5.96C14.08 6.02 14.05 6.07 13.98 6.17L13.01 7.79Z')
+
+    // The six actions' icons (0028 row 14), from the same artwork.
+    const PlusIcon = () => outline('0 0 16 16', 14, 'M8 2V14', 'M2 8H14')
+    const OpenIcon = () => h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 },
+      h('path', { stroke: 'none', fill: 'currentColor', d: 'M11.7256 2.77441C12.5538 2.77469 13.2256 3.44616 13.2256 4.27441V10.1416H12.2256V4.27441C12.2256 3.99844 12.0015 3.77469 11.7256 3.77441H5.7207V2.77441H11.7256Z' }),
+      h('path', { vectorEffect: 'non-scaling-stroke', d: 'M2.77441 13.2255L12.3756 3.62427' }))
+    const RefreshIcon = () => outline('0 0 16 16', 14,
+      'M14.5001 8C14.5 9.28552 14.1188 10.5422 13.4045 11.611C12.6903 12.6799 11.6752 13.5129 10.4875 14.0049C9.29982 14.4968 7.99295 14.6255 6.73212 14.3747C5.4713 14.124 4.31314 13.505 3.4041 12.596C2.49514 11.687 1.87614 10.5288 1.62537 9.26798C1.37459 8.00716 1.50331 6.70028 1.99525 5.51261C2.48719 4.32494 3.32025 3.30981 4.3891 2.59557C5.45795 1.88134 6.71458 1.50008 8.0001 1.5C9.9001 1.5 11.7001 2.3 13.0001 3.6L14.5001 5.1',
+      'M14.4999 1.5V5.1H10.8999')
+    const CIRCLE = 'M8 14.5C11.5899 14.5 14.5 11.5899 14.5 8C14.5 4.41015 11.5899 1.5 8 1.5C4.41015 1.5 1.5 4.41015 1.5 8C1.5 11.5899 4.41015 14.5 8 14.5Z'
+    const PlayIcon = () => outline('0 0 16 16', 14, CIRCLE,
+      'M10.3329 7.91346C10.3996 7.95195 10.3996 8.04818 10.3329 8.08667L6.78304 10.1362C6.71638 10.1747 6.63304 10.1266 6.63304 10.0496L6.63304 5.95055C6.63304 5.87357 6.71638 5.82546 6.78304 5.86395L10.3329 7.91346Z')
+    const PauseIcon = () => outline('0 0 16 16', 14, CIRCLE, 'M6.5 5V11', 'M9.5 5V11')
+    const ChevronRightIcon = () => outline('1 1 14 14', 14, 'M6 12L9.29289 8.70711C9.68342 8.31658 9.68342 7.68342 9.29289 7.29289L6 4')
 
     /** Button.tsx: variant primary, outline or ghost; size md or sm. */
     const Button = ({ variant = 'ghost', size, children, ...rest }) =>
@@ -914,23 +1023,6 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             })))))
     }
 
-    /**
-     * The card's spend against its budgets: 'Today $4.10 of $5.00 · week $12.30 of $30.00', a part amber from 80% and
-     * red at its cap, the title naming models not counted (0019 row 4). Nothing without a budget.
-     */
-    function spendNode(project, t) {
-      const parts = [['daily', 'today', 'spendToday'], ['weekly', 'week', 'spendWeek']].filter(([period]) => project.budget?.[period] !== undefined && project.spend !== undefined)
-      if (parts.length === 0) return null
-      const unpriced = [...new Set(parts.flatMap(([, key]) => project.spend[key].unpriced))].sort()
-      return h('span', { key: 'spend', title: unpriced.length === 0 ? undefined : fill(t('spendUnpriced'), { models: unpriced.join(', ') }) },
-        parts.flatMap(([period, key, label], i) => {
-          const spent = project.spend[key].cost
-          const budget = project.budget[period]
-          const level = spent >= budget ? 'cap' : spent >= 0.8 * budget ? 'soft' : undefined
-          return [i > 0 && ' · ', h('span', { key, className: 'sensencajo-spend', 'data-level': level }, fill(t(label), { spent: `$${spent.toFixed(2)}`, budget: `$${budget.toFixed(2)}` }))]
-        }))
-    }
-
     /** Start a thread from the panel: a directory when the project has several, and the task. */
     function NewThreadModal({ project, onClose, onSaved, t }) {
       const [dir, setDir] = React.useState(project.dirs[0])
@@ -1032,8 +1124,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           state.done && !dirty && h('p', { className: 'sensencajo-hint', role: 'status' }, t('saved'))))
     }
 
-    /** Copies a session id, which the row no longer prints; says so for 1.5 s, or that the browser refused. */
-    function CopyId({ sessionId, task, t }) {
+    /** Copies a text the views no longer print (a session id, branch or path); says so for 1.5 s, or that the browser refused (0028 row 13). */
+    function CopyButton({ text, label, ariaLabel, t }) {
       const [outcome, setOutcome] = React.useState(undefined)
       React.useEffect(() => {
         if (outcome === undefined) return undefined
@@ -1043,13 +1135,13 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const copy = async () => {
         try {
           // No clipboard outside a secure context: the TypeError lands here too.
-          await navigator.clipboard.writeText(sessionId)
+          await navigator.clipboard.writeText(text)
           setOutcome('copied')
         } catch {
           setOutcome('copyFailed')
         }
       }
-      return h(Button, { size: 'sm', 'aria-label': fill(t('copyIdOf'), { task }), onClick: copy }, t(outcome ?? 'copyId'))
+      return h(Button, { size: 'sm', 'aria-label': ariaLabel, onClick: copy }, outcome === undefined ? label : t(outcome))
     }
 
     /** Confirm an archive: what DSH's cleanup will do, then the host's report of what it did. */
@@ -1123,28 +1215,29 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const onUnarchive = async () => { if (await save({ projectId: project.id, archived: false }) !== undefined) reload() }
       return [
         state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('unarchiveFailed'), { reason: state.error })),
-        h(Button, { key: 'unarchive', size: 'sm', 'aria-label': fill(t('unarchiveOf'), { name: project.name }), disabled: state.saving, onClick: onUnarchive }, t('unarchive')),
+        h(Button, { key: 'unarchive', size: 'sm', variant: 'outline', 'aria-label': fill(t('unarchiveOf'), { name: project.name }), disabled: state.saving, onClick: onUnarchive }, t('unarchive')),
       ]
     }
 
-    /** Pause, or Resume while paused (0026 row 7); a refusal shows beside it. */
+    /** Pause, or Resume while paused (0026 row 7), each with its host icon (0028 row 14); a refusal shows beside it. */
     function PauseButton({ project, reload, t }) {
       const [state, save] = useSave('/sensencajo/project/pause')
       const paused = project.pausedAt !== undefined
       const onClick = async () => { if (await save({ projectId: project.id, paused: !paused }) !== undefined) reload() }
       return [
         state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t(paused ? 'resumeFailed' : 'pauseFailed'), { reason: state.error })),
-        h(Button, { key: 'pause', size: 'sm', 'aria-label': fill(t(paused ? 'resumeOf' : 'pauseOf'), { name: project.name }), disabled: state.saving, onClick }, t(paused ? 'resume' : 'pause')),
+        h(Button, { key: 'pause', size: 'sm', variant: 'outline', 'aria-label': fill(t(paused ? 'resumeOf' : 'pauseOf'), { name: project.name }), disabled: state.saving, onClick },
+          h(paused ? PlayIcon : PauseIcon), t(paused ? 'resume' : 'pause')),
       ]
     }
 
-    /** Roll over on the coordinator row: a fresh coordinator from the old one's handoff (0027 row 4). */
+    /** Roll over: a fresh coordinator from the old one's handoff (0027 row 4). */
     function RolloverButton({ project, reload, t }) {
       const [state, save] = useSave('/sensencajo/project/rollover')
       const onClick = async () => { if (await save({ projectId: project.id }) !== undefined) reload() }
       return [
         state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('rolloverFailed'), { reason: state.error })),
-        h(Button, { key: 'rollover', size: 'sm', 'aria-label': fill(t('rolloverOf'), { name: project.name }), disabled: state.saving, onClick }, t('rollover')),
+        h(Button, { key: 'rollover', size: 'sm', variant: 'outline', 'aria-label': fill(t('rolloverOf'), { name: project.name }), disabled: state.saving, onClick }, h(RefreshIcon), t('rollover')),
       ]
     }
 
@@ -1153,77 +1246,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [state, save] = useSave('/sensencajo/project/coordinator')
       const onStart = async () => { if (await save({ projectId: project.id }) !== undefined) reload() }
       return [
-        h(Button, { key: 'start', size: 'sm', 'aria-label': fill(t('startCoordinatorOf'), { name: project.name }), disabled: state.saving, onClick: onStart },
+        h(Button, { key: 'start', size: 'sm', variant: 'outline', 'aria-label': fill(t('startCoordinatorOf'), { name: project.name }), disabled: state.saving, onClick: onStart },
           state.saving ? t('starting') : t('startCoordinator')),
         state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('startFailed'), { reason: state.error })),
-      ]
-    }
-
-    /** Resolve and Archive for a thread that is not archived; Resolve only while it is open and not working. */
-    function CloseActions({ thread, reload, onArchive, t }) {
-      const [state, save] = useSave('/sensencajo/thread/resolve')
-      const resolve = async () => { if (await save({ sessionId: thread.sessionId }) !== undefined) reload() }
-      return [
-        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('resolveFailed'), { reason: state.error })),
-        thread.state !== 'resolved' && thread.state !== 'working' && h(Button, {
-          key: 'resolve', size: 'sm', 'aria-label': fill(t('resolveOf'), { task: thread.task }), disabled: state.saving, onClick: resolve,
-        }, t('resolve')),
-        h(Button, { key: 'archive', size: 'sm', 'aria-label': fill(t('archiveOf'), { task: thread.task }), 'aria-haspopup': 'dialog', onClick: () => onArchive(thread) }, t('archive')),
-      ]
-    }
-
-    /** A start waiting for its model's cheapest period, and Cancel (0025 row 9). */
-    function Queued({ entry, reload, t }) {
-      const [state, save] = useSave('/sensencajo/queued/cancel')
-      const cancel = async () => { if (await save({ id: entry.id }) !== undefined) reload() }
-      const task = entry.task.replace(/\s+/g, ' ')
-      return h('div', { className: 'sensencajo-thread sensencajo-queued' },
-        h('span', { className: 'sensencajo-task', title: entry.task },
-          entry.startsAt === undefined ? fill(t('queuedUnchecked'), { task })
-            : fill(t('queuedLine'), { task, time: entry.startsAt.slice(11, 16), model: entry.model, factor: entry.factor })),
-        state.error !== undefined && h('span', { className: 'sensencajo-failed', role: 'alert' }, fill(t('cancelFailed'), { reason: state.error })),
-        h(Button, { size: 'sm', 'aria-label': fill(t('cancelQueuedOf'), { task }), disabled: state.saving, onClick: cancel }, t('cancel')))
-    }
-
-    /** One session: a button named by its task that opens it in DSH, Copy ID, and on a thread its close actions. */
-    function Thread({ thread, openSession, reload, onArchive, actions, t }) {
-      const meta = [thread.branch, thread.model,
-        thread.escalatedTo && fill(t('escalatedTo'), { branch: thread.escalatedTo }), thread.escalatedFrom && fill(t('escalatedFrom'), { branch: thread.escalatedFrom })]
-      // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
-      if (thread.state === 'archived') meta.unshift(t('worktreeKept'), thread.worktree)
-      // Without a window the figure is a coordinator's last call; amber once it is due a rollover (0027 p1#2).
-      if (thread.tokens) {
-        const text = thread.tokens.window === undefined ? `${compact(thread.tokens.used)} tokens` : `${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`
-        meta.push(thread.contextHigh ? h('span', { key: 'tokens', className: 'sensencajo-context', 'data-level': 'soft', title: t('contextHigh') }, text) : text)
-      }
-      meta.push(usageNode(thread.usage, t))
-      return h('div', { className: 'sensencajo-thread' },
-        h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },
-          h('span', { className: 'sensencajo-dot', 'data-state': thread.state, 'data-live': String(thread.live), title: thread.live ? undefined : t('notLoaded') }),
-          h('span', { className: 'sensencajo-task', title: thread.task }, thread.task),
-          h('span', { className: 'sensencajo-meta' },
-            h('span', { className: 'sensencajo-state', 'data-state': thread.state }, t(thread.state)),
-            ...(thread.check === undefined ? [] : [h('span', { key: 'check', className: 'sensencajo-check', 'data-passed': String(thread.check.passed) },
-              t(thread.check.passed ? 'checkPassed' : 'checkFailed'))]),
-            // A review owed, or the last one's broken count (0022 row 9).
-            ...(thread.reviewOwed ? [h('span', { key: 'review', className: 'sensencajo-review', 'data-attention': 'true' }, t('reviewOwed'))]
-              : thread.review === undefined ? []
-              : [h('span', { key: 'review', className: 'sensencajo-review', 'data-attention': String(thread.review.broken.length > 0) },
-                thread.review.broken.length === 0 ? t('reviewedAllHeld') : fill(t('reviewedBroken'), { broken: thread.review.broken.length }))]),
-            meta.filter(Boolean).map((m) => (typeof m === 'string' ? h('span', { key: m }, m) : m)))),
-        h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }),
-        actions,
-        onArchive !== undefined && thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t }))
-    }
-
-    const ARCHIVED = new Set(['resolved', 'archived'])
-
-    /** A button that shows or hides the list after it; collapsed until clicked. */
-    function Collapsible({ label, children }) {
-      const [open, setOpen] = React.useState(false)
-      return [
-        h('button', { key: 'toggle', type: 'button', className: 'sensencajo-toggle', 'aria-expanded': String(open), onClick: () => setOpen(!open) }, label),
-        open && h('div', { key: 'list' }, ...kids(children)),
       ]
     }
 
@@ -1239,101 +1264,458 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       })
     }
 
-    function Project({ project, reload, openSession, t }) {
-      const [dialog, setDialog] = React.useState(undefined)
-      // The thread being archived, held here: its row loses the actions once the archive lands, and the report must outlive that.
-      const [archiving, setArchiving] = React.useState(undefined)
-      // Resolved and archived threads (spec 0004 sets these states) stay out of the counts and the main list; an archived
-      // thread shows only while DSH kept its worktree, and DSH's sidebar lists the rest (0018 rows 1-2).
-      const resolved = project.threads.filter((thread) => thread.state === 'resolved')
-      const kept = project.threads.filter((thread) => thread.state === 'archived' && thread.worktreeKept)
-      const threads = project.threads.filter((thread) => !ARCHIVED.has(thread.state))
-      const working = threads.filter((thread) => thread.state === 'working').length
-      const close = () => setDialog(undefined)
-      const row = (thread) => h(Thread, { key: thread.sessionId, thread, openSession, reload, onArchive: setArchiving, t })
-      return h('section', { className: 'sensencajo-project' },
-        h('div', { className: 'sensencajo-project-head' },
-          h('div', { className: 'sensencajo-head-line' },
-            h('span', { className: 'sensencajo-project-name', title: project.name }, project.name),
-            h('span', { className: 'sensencajo-caption' }, fill(t('threadSummary'), { open: threads.length, cap: project.maxOpenThreads, working, idle: threads.length - working })),
-            project.pausedAt !== undefined && h('span', { className: 'sensencajo-caption sensencajo-paused', 'data-attention': 'true' },
-              fill(t(project.pauseReason === 'owner' ? 'pausedSince' : 'pausedSinceWhy'), { time: project.pausedAt.slice(11, 16), reason: project.pauseReason })),
-            // An archived project starts nothing new (0010 row 5): Unarchive takes New thread's place. A paused one
-            // starts nothing either until Resume (0026 row 7).
-            project.archivedAt === undefined
-              ? project.pausedAt === undefined && h(Button, { size: 'sm', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') }, t('newThread'))
-              : h(UnarchiveButton, { project, reload, t }),
-            project.archivedAt === undefined && h(PauseButton, { project, reload, t }),
-            h(Button, {
-              size: 'sm', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setDialog('settings'),
-            }, h(GearIcon), t('settings'))),
-          h('div', { className: 'sensencajo-meta' },
-            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaFolders')),
-              shortNames(project.dirs).flatMap((name, i) => [i > 0 && ', ', h('span', { key: project.dirs[i], title: project.dirs[i] }, name)])),
-            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaPreset')), project.preset || t('metaDefault')),
-            h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaModel')), project.model ?? t('metaDefault')),
-            project.usage && h('span', null, h('span', { className: 'sensencajo-meta-label' }, t('metaUsage')), usageNode(project.usage, t)),
-            spendNode(project, t))),
-        dialog === 'settings' && h(SettingsModal, { project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
-        dialog === 'archive' && h(ProjectArchiveModal, { project, onClose: close, onSaved: reload, t }),
-        dialog === 'delete' && h(DeleteProjectModal, { project, onClose: close, onSaved: reload, t }),
-        dialog === 'thread' && h(NewThreadModal, { project, onClose: close, onSaved: reload, t }),
-        archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t }),
-        project.coordinator
-          ? h(Thread, {
-            thread: { ...project.coordinator, task: t('coordinator') }, openSession, t,
-            // While a rollover runs it shows so, with no second Roll over (0027 row 17).
-            actions: project.rollover !== undefined ? h('span', { className: 'sensencajo-caption', 'data-attention': 'true' }, t('rollingOver'))
-              : project.archivedAt === undefined && h(RolloverButton, { project, reload, t }),
-          })
-          : h('div', { className: 'sensencajo-empty-threads sensencajo-no-coordinator' }, t('noCoordinator'),
-            project.archivedAt === undefined && h(StartCoordinator, { project, reload, t })),
-        threads.length > 0 ? h(Collapsible, { label: t('threadList') }, threads.map(row))
-          : resolved.length === 0 && h('div', { className: 'sensencajo-empty-threads' }, t('noThreads')),
-        (project.queued ?? []).map((entry) => h(Queued, { key: entry.id, entry, reload, t })),
-        resolved.length > 0 && h(Collapsible, { label: fill(t('resolvedList'), { count: resolved.length }) }, resolved.map(row)),
-        kept.length > 0 && h(Collapsible, { label: fill(t('keptList'), { count: kept.length }) }, kept.map(row)),
-        statsLine(project.stats, t))
+    // The Needs you states in their order, then In progress (0028 rows 6-7); each state's colour (row 10).
+    const NEEDS = ['reviewOwed', 'checkFailed', 'asks', 'blocked', 'rolloverDue', 'paused']
+    const PROGRESS = ['working', 'idle', 'queued']
+    const TONE = { reviewOwed: 'red', asks: 'red', blocked: 'red', checkFailed: 'amber', rolloverDue: 'amber', paused: 'amber', working: 'blue' }
+    const stateLabel = (state, t) => t(`state${state[0].toUpperCase()}${state.slice(1)}`)
+    /** A thread's state on the views: closed, working, or what it owes the owner, in Needs you order. */
+    const threadState = (thread) => (thread.state === 'archived' || thread.state === 'resolved' ? thread.state
+      : thread.state === 'working' ? 'working'
+      : thread.reviewOwed ? 'reviewOwed'
+      // A failed check counts until a newer report (a question, say) supersedes it.
+      : thread.check?.passed === false && thread.check.at >= (thread.lastReportAt ?? 0) ? 'checkFailed'
+      : thread.lastStatus === 'question' ? 'asks'
+      : thread.lastStatus === 'blocked' ? 'blocked' : 'idle')
+    const ago = (at, now, t) => {
+      const minutes = Math.floor((now - at) / 60000)
+      return minutes < 1 ? t('agoNow') : minutes < 60 ? fill(t('agoMin'), { n: minutes })
+        : minutes < 1440 ? fill(t('agoHour'), { n: Math.floor(minutes / 60) }) : fill(t('agoDay'), { n: Math.floor(minutes / 1440) })
+    }
+    // Local time, as the charts' days are (0028 p2#5).
+    const clock = (at) => { const d = new Date(at); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+    const money = (n) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`)
+    const kilo = (n) => `${Math.round(n / 1000)}k`
+    const rolloverLimit = (defaults) => defaults?.rolloverTokens ?? 150000
+    const contextOf = (coordinator) => coordinator?.context ?? coordinator?.tokens?.used
+    const pausedText = (project, t) => (project.pauseReason === 'owner' ? t('pausedByYou') : fill(t('pausedFor'), { reason: project.pauseReason }))
+
+    /** The rows of a Threads card: open ones (with the project rows on the dashboard) or the closed ones (0028 rows 6-7). */
+    function threadRows(projects, { history, projectRows }) {
+      const rows = []
+      for (const project of projects) {
+        for (const thread of project.threads) {
+          const state = threadState(thread)
+          if ((state === 'resolved' || state === 'archived') !== history) continue
+          rows.push({ key: thread.sessionId, kind: 'thread', state, project, thread, at: (state === 'checkFailed' ? thread.check.at : thread.lastReportAt) ?? thread.createdAt ?? 0 })
+        }
+        if (history || project.archivedAt !== undefined) continue
+        for (const entry of project.queued ?? []) {
+          rows.push({ key: `queued:${entry.id}`, kind: 'queued', state: 'queued', project, entry, at: entry.startsAt ? Date.parse(entry.startsAt) : Infinity })
+        }
+        if (!projectRows) continue
+        if (project.coordinator?.contextHigh && project.rollover === undefined) {
+          rows.push({ key: `rollover:${project.id}`, kind: 'coordinator', state: 'rolloverDue', project, at: project.coordinator.lastTurnAt ?? 0 })
+        }
+        if (project.pausedAt !== undefined) rows.push({ key: `paused:${project.id}`, kind: 'paused', state: 'paused', project, at: Date.parse(project.pausedAt) })
+      }
+      if (history) return { history: rows.sort((a, b) => b.at - a.at) }
+      const order = (row, list) => list.indexOf(row.state)
+      return {
+        needs: rows.filter((row) => NEEDS.includes(row.state)).sort((a, b) => order(a, NEEDS) - order(b, NEEDS) || a.at - b.at),
+        progress: rows.filter((row) => PROGRESS.includes(row.state)).sort((a, b) => order(a, PROGRESS) - order(b, PROGRESS) || a.at - b.at),
+      }
     }
 
-    /** The project's counters in one line, each part left out while its first count is 0 (0022 row 17). */
-    function statsLine(stats = {}, t) {
-      const n = (name) => stats[name] ?? 0
-      const parts = [
-        n('threads') > 0 && fill(t('statsThreads'), { n: n('threads') }),
-        n('doneReports') > 0 && fill(t('statsFirstTry'), { passed: n('firstTryPasses'), done: n('doneReports') }),
-        n('criteriaTotal') > 0 && fill(t('statsCriteria'), { named: n('criteriaNamed'), total: n('criteriaTotal') }),
-        n('reviews') > 0 && fill(t('statsReviews'), { n: n('reviews'), broken: n('broken') }),
-        n('escalations') > 0 && fill(t('statsEscalations'), { n: n('escalations') }),
-        // Memory rewrites last (0022 p0#8).
-        n('memoryRewrites') > 0 && fill(t('statsMemory'), { n: n('memoryRewrites'), retired: n('linesRetired') }),
+    /** What a row's signal column says (0028 row 10). */
+    function signalOf(row, now, t) {
+      const { state, thread, project, entry } = row
+      if (state === 'reviewOwed') return thread.lastReportAt === undefined ? '' : fill(t('doneAgo'), { ago: ago(thread.lastReportAt, now, t) })
+      if (state === 'checkFailed') return fill(t('exitAgo'), { code: thread.check.exitCode, ago: ago(thread.check.at, now, t) })
+      if (state === 'working') return thread.step === undefined ? '' : fill(t('stepN'), { n: thread.step })
+      if (state === 'queued') return entry.startsAt === undefined ? t('startsUnchecked') : fill(t('startsAt'), { time: clock(entry.startsAt), factor: entry.factor })
+      if (state === 'rolloverDue') return project.coordinator.lastTurnAt === undefined ? '' : fill(t('idleAgo'), { ago: ago(project.coordinator.lastTurnAt, now, t) })
+      if (state === 'paused') return fill(t('since'), { time: clock(project.pausedAt) })
+      return thread?.lastReportAt === undefined || state === 'idle' ? '' : ago(thread.lastReportAt, now, t)
+    }
+
+    /** A thread's cost so far, or a dash with the unpriced models named (0006 row 9). */
+    function costCell(thread, t) {
+      const usage = thread?.usage
+      if (usage?.cost !== undefined) return h('span', { className: 'sensencajo-cost' }, money(usage.cost))
+      return h('span', { className: 'sensencajo-cost', title: usage?.unpriced === undefined ? undefined : fill(t('unpriced'), { models: usage.unpriced.join(', ') }) }, '—')
+    }
+
+    /** Resolve and Archive for a thread that is not archived; Resolve only while it is open and not working. */
+    function CloseActions({ thread, reload, onArchive, t }) {
+      const [state, save] = useSave('/sensencajo/thread/resolve')
+      const resolve = async () => { if (await save({ sessionId: thread.sessionId }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('resolveFailed'), { reason: state.error })),
+        thread.state !== 'resolved' && thread.state !== 'working' && h(Button, {
+          key: 'resolve', size: 'sm', variant: 'outline', 'aria-label': fill(t('resolveOf'), { task: thread.task }), disabled: state.saving, onClick: resolve,
+        }, t('resolve')),
+        h(Button, { key: 'archive', size: 'sm', variant: 'outline', 'aria-label': fill(t('archiveOf'), { task: thread.task }), 'aria-haspopup': 'dialog', onClick: () => onArchive(thread) }, t('archive')),
+      ]
+    }
+
+    /** Cancel a start waiting for its model's cheapest period (0025 row 9). */
+    function CancelQueued({ entry, reload, t }) {
+      const [state, save] = useSave('/sensencajo/queued/cancel')
+      const cancel = async () => { if (await save({ id: entry.id }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert', title: state.error }, t('cancelFailedShort')),
+        h(Button, { key: 'cancel', size: 'sm', 'aria-label': fill(t('cancelQueuedOf'), { task: entry.task.replace(/\s+/g, ' ') }), disabled: state.saving, onClick: cancel }, t('cancel')),
+      ]
+    }
+
+    const OpenSessionButton = ({ sessionId, task, openSession, t }) => h(Button, {
+      size: 'sm', variant: 'outline', 'aria-label': fill(t('openSessionOf'), { task }), onClick: () => openSession(sessionId),
+    }, h(OpenIcon), t('openSession'))
+
+    /** A row's one action (0028 row 11). */
+    function actionOf(row, ctx) {
+      const { state, thread, project, entry } = row
+      const { openSession, reload, onToggle, t } = ctx
+      if (state === 'reviewOwed') {
+        return h(Button, { size: 'sm', variant: 'primary', 'aria-label': fill(t('reviewOf'), { task: thread.task }), onClick: () => openSession(thread.sessionId) }, t('review'))
+      }
+      if (state === 'checkFailed') return h(Button, { size: 'sm', variant: 'outline', onClick: onToggle }, t('seeFailure'))
+      if (state === 'asks' || state === 'blocked') return h(OpenSessionButton, { sessionId: thread.sessionId, task: thread.task, openSession, t })
+      if (state === 'rolloverDue') return h(RolloverButton, { project, reload, t })
+      if (state === 'paused') return h(PauseButton, { project, reload, t })
+      if (state === 'queued') return h(CancelQueued, { entry, reload, t })
+      return null
+    }
+
+    // store.js STATUS_LINE: every form of the Status line the host reads.
+    const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/i
+    /** The last report as the owner reads it: no tag lines, not the header's Task line (the row shows it), no Status line (0028 row 12). */
+    const reportBody = (text) => {
+      const lines = (text ?? '').split('\n').filter((line) => !/^<\/?thread-report\b/.test(line) && !STATUS_LINE.test(line))
+      const task = lines.findIndex((line) => line.startsWith('Task: '))
+      return lines.filter((_, i) => i !== task).join('\n').trim()
+    }
+
+    /** An opened thread row: its report, criteria, figures and the actions that need no room on the row (0028 rows 12-13). */
+    function Detail({ row, openSession, reload, onArchive, t }) {
+      const { thread, project } = row
+      const usage = thread.usage
+      const facts = [
+        thread.turn !== undefined && fill(t('turnN'), { n: thread.turn }),
+        usage !== undefined && fill(t('tokensLine'), { total: kilo(usage.total), share: usage.cachedShare }),
+        thread.tokens?.used !== undefined && fill(t('contextK'), { k: kilo(thread.tokens.used) }),
+        !(project.checks?.[thread.dir] ?? '').trim() && t('noCheck'),
       ].filter(Boolean)
-      return parts.length > 0 && h('div', { className: 'sensencajo-caption sensencajo-stats' }, parts.join(' · '))
+      return h('div', { className: 'sensencajo-detail' },
+        h('pre', { className: 'sensencajo-report' }, reportBody(thread.lastReport) || t('noReport')),
+        (thread.criteria ?? []).length > 0 && h('ul', { className: 'sensencajo-criteria' },
+          thread.criteria.map((c) => h('li', { key: c.id, 'data-named': String(c.named) },
+            c.named ? h(CheckIcon) : h('span', { className: 'sensencajo-dash', 'aria-hidden': true }, '–'),
+            h('span', { className: 'sensencajo-sr' }, t(c.named ? 'named' : 'notNamed')), `${c.id} · ${c.text}`))),
+        facts.length > 0 && h('div', { className: 'sensencajo-caption' }, facts.join(' · ')),
+        h('div', { className: 'sensencajo-detail-actions' },
+          h(OpenSessionButton, { sessionId: thread.sessionId, task: thread.task, openSession, t }),
+          h(CopyButton, { text: thread.branch, label: t('copyBranch'), ariaLabel: fill(t('copyBranchOf'), { task: thread.task }), t }),
+          h(CopyButton, { text: thread.worktree, label: t('copyPath'), ariaLabel: fill(t('copyPathOf'), { task: thread.task }), t }),
+          h(CopyButton, { text: thread.sessionId, label: t('copyId'), ariaLabel: fill(t('copyIdOf'), { task: thread.task }), t }),
+          h('span', { className: 'sensencajo-spacer' }),
+          thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t })))
     }
 
+    /** One row of a Threads card on the shared grid: state, task, (project), signal, cost, action (0028 rows 9-11). */
+    function ThreadRow({ row, showProject, open, onToggle, now, defaults, openSession, reload, onArchive, t }) {
+      const { state, kind, thread, project, entry } = row
+      const tone = TONE[state] ?? 'grey'
+      const task = kind === 'thread' ? thread.task
+        : kind === 'queued' ? entry.task.replace(/\s+/g, ' ')
+        : kind === 'paused' ? pausedText(project, t)
+        : fill(t('rolloverTask'), { k: kilo(contextOf(project.coordinator) ?? 0), limit: kilo(rolloverLimit(defaults)) })
+      return h('div', { className: 'sensencajo-trow', 'data-open': open ? '' : undefined },
+        h('span', { className: 'sensencajo-state', 'data-tone': tone },
+          h('span', { className: 'sensencajo-dot', 'data-tone': tone, 'data-ring': state === 'queued' ? '' : undefined }), stateLabel(state, t)),
+        kind === 'thread'
+          ? h('button', { type: 'button', className: 'sensencajo-task', 'aria-expanded': String(open), title: thread.task, onClick: onToggle }, task)
+          : h('span', { className: 'sensencajo-task', title: task }, task),
+        showProject && h('span', { className: 'sensencajo-col-project', title: project.name }, project.name),
+        h('span', { className: 'sensencajo-signal' }, signalOf(row, now, t)),
+        kind === 'thread' ? costCell(thread, t) : h('span', { className: 'sensencajo-cost' }, '—'),
+        h('span', { className: 'sensencajo-action' }, actionOf(row, { openSession, reload, onToggle, t })),
+        open && h(Detail, { row, openSession, reload, onArchive, t }))
+    }
+
+    /**
+     * The Threads card: Open | History, then Needs you in its tinted zone and In progress, or the closed threads; one row
+     * open at a time (0028 rows 2, 6, 7). On the dashboard rows name their project and the project rows join in.
+     */
+    function ThreadsCard({ projects, dashboard, now, defaults, openSession, reload, onArchive, t }) {
+      const [history, setHistory] = React.useState(false)
+      const [opened, setOpened] = React.useState(undefined)
+      const open = threadRows(projects, { history: false, projectRows: dashboard })
+      const closed = threadRows(projects, { history: true })
+      const row = (r) => h(ThreadRow, {
+        key: r.key, row: r, showProject: dashboard, open: opened === r.key, onToggle: () => setOpened(opened === r.key ? undefined : r.key),
+        now, defaults, openSession, reload, onArchive, t,
+      })
+      const switchButton = (pressed, label, onClick) => h('button', { type: 'button', className: 'sensencajo-switch-item', 'aria-pressed': String(pressed), onClick }, label)
+      const group = (label, rows, tone) => h('div', { className: 'sensencajo-group-label' }, label, h('span', { className: 'sensencajo-count', 'data-tone': tone }, rows.length))
+      return h('section', { className: 'sensencajo-panel-card sensencajo-list-card', 'aria-label': t('threadList') },
+        h('div', { className: 'sensencajo-card-head' },
+          h('h2', { className: 'sensencajo-card-title' }, t('threadList')),
+          h('div', { className: 'sensencajo-switch', role: 'group' },
+            switchButton(!history, fill(t('filterOpen'), { n: open.needs.length + open.progress.length }), () => setHistory(false)),
+            switchButton(history, fill(t('filterHistory'), { n: closed.history.length }), () => setHistory(true)))),
+        dashboard && h('div', { className: 'sensencajo-caption sensencajo-filter' }, t('allProjects')),
+        h('div', { className: 'sensencajo-rows', 'data-project': dashboard ? '' : undefined },
+          history
+            ? (closed.history.length === 0 ? h('div', { className: 'sensencajo-empty-threads' }, t('noHistory')) : closed.history.map(row))
+            : [
+                open.needs.length > 0 && h('div', { key: 'needs', className: 'sensencajo-zone' }, group(t('needsYou'), open.needs, 'red'), open.needs.map(row)),
+                open.progress.length > 0 && h('div', { key: 'progress', className: 'sensencajo-progress' }, group(t('inProgress'), open.progress, 'grey'), open.progress.map(row)),
+                open.needs.length + open.progress.length === 0 && h('div', { key: 'empty', className: 'sensencajo-empty-threads' }, t(dashboard ? 'noOpen' : 'noThreads')),
+              ]))
+    }
+
+    /** A rounded-top column path on a baseline (0028 row 23). */
+    const column = (x, y, w, base) => {
+      const r = Math.min(4, (base - y) / 2, w / 2)
+      return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${base}Z`
+    }
+    const weekday = (day, style) => new Intl.DateTimeFormat(globalThis.document?.documentElement?.lang || 'en', { weekday: style })
+      .format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))))
+
+    /** Seven columns, today's lighter, a dashed line at `line` when given; each column titled with its day and value. */
+    function ColumnChart({ days, line, label }) {
+      const [W, H, base] = [298, 100, 82]
+      const max = Math.max(...days.map((d) => d.cost), line ?? 0, 0.01) * 1.1
+      const y = (v) => base - (v / max) * (base - 4)
+      const slot = W / days.length
+      return h('svg', { className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'aria-label': label },
+        days.map((d, i) => h('path', { key: d.day, d: column(i * slot + (slot - 26) / 2, Math.min(y(d.cost), base - 1), 26, base), 'data-today': i === days.length - 1 ? '' : undefined },
+          h('title', null, `${weekday(d.day, 'short')} ${d.day}: ${money(d.cost)}`))),
+        line !== undefined && h('line', { className: 'sensencajo-budget', x1: 0, x2: W, y1: y(line), y2: y(line) }),
+        days.map((d, i) => h('text', { key: `l${d.day}`, x: i * slot + slot / 2, y: H - 2, textAnchor: 'middle', 'data-today': i === days.length - 1 ? '' : undefined }, weekday(d.day, 'narrow'))))
+    }
+
+    /** A 2px line over the days with a value, ending in a ringed dot, day initials under it; each point titled (0028 row 23). */
+    function LineChart({ points, label, format }) {
+      const [W, H, plot] = [240, 62, 48]
+      const known = points.map((p, i) => ({ ...p, i })).filter((p) => p.value !== null && p.value !== undefined)
+      if (known.length === 0) return null
+      const values = known.map((p) => p.value)
+      const [lo, hi] = [Math.min(...values), Math.max(...values)]
+      const x = (i) => 6 + (i * (W - 12)) / Math.max(1, points.length - 1)
+      const y = (v) => (hi === lo ? plot / 2 : plot - 6 - ((v - lo) / (hi - lo)) * (plot - 12))
+      const last = known.at(-1)
+      return h('svg', { className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'aria-label': label },
+        h('polyline', { className: 'sensencajo-line', points: known.map((p) => `${x(p.i)},${y(p.value)}`).join(' ') }),
+        known.map((p) => h('circle', { key: p.i, className: 'sensencajo-hit', cx: x(p.i), cy: y(p.value), r: 6 }, h('title', null, `${p.label}: ${format(p.value)}`))),
+        h('circle', { className: 'sensencajo-end', cx: x(last.i), cy: y(last.value), r: 4 }),
+        points.map((p, i) => h('text', { key: `l${p.label}`, x: x(i), y: H - 2, textAnchor: 'middle', 'data-today': i === points.length - 1 ? '' : undefined }, weekday(p.label, 'narrow'))))
+    }
+
+    /** The four stat cards (0028 row 5): spend over 7 days, spend by project today, threads today, cache. */
+    function StatCards({ projects, open, t }) {
+      const days = (projects[0]?.days ?? []).map((d, i) => ({
+        day: d.day,
+        cost: projects.reduce((sum, p) => sum + (p.days?.[i]?.cost ?? 0), 0),
+        hit: projects.reduce((sum, p) => sum + (p.days?.[i]?.hit ?? 0), 0),
+        input: projects.reduce((sum, p) => sum + (p.days?.[i]?.input ?? 0), 0),
+      }))
+      const today = days.at(-1)
+      const week = days.reduce((sum, d) => sum + d.cost, 0)
+      const budgets = projects.filter((p) => p.archivedAt === undefined && p.budget?.daily !== undefined)
+      const budget = budgets.length === 0 ? undefined : budgets.reduce((sum, p) => sum + p.budget.daily, 0)
+      const spenders = projects.filter((p) => (p.todayCost ?? 0) > 0).sort((a, b) => b.todayCost - a.todayCost)
+      const coordinators = projects.reduce((sum, p) => sum + (p.coordinatorToday ?? 0), 0)
+      const total = projects.reduce((sum, p) => sum + (p.todayCost ?? 0), 0)
+      const todayKey = today?.day
+      const done = projects.flatMap((p) => p.threads).filter((th) => th.lastStatus === 'done' && th.lastReportAt !== undefined
+        && localDayOf(th.lastReportAt) === todayKey).length
+      const shares = days.map((d) => ({ label: d.day, value: d.input > 0 ? Math.floor((100 * d.hit) / d.input) : null }))
+      const firstShare = shares.find((s) => s.value !== null)?.value
+      const share = shares.at(-1)?.value
+      const counts = [['needYouLabel', open.needs.length], ['workingLabel', open.progress.filter((r) => r.state === 'working').length],
+        ['queuedLabel', open.progress.filter((r) => r.state === 'queued').length]]
+      const max = spenders[0]?.todayCost ?? 0
+      return h('div', { className: 'sensencajo-cards' },
+        h('section', { className: 'sensencajo-panel-card' },
+          h('h2', { className: 'sensencajo-card-title' }, t('spend7')),
+          h('div', null, h('span', { className: 'sensencajo-hero' }, money(today?.cost ?? 0)), ' ', h('span', { className: 'sensencajo-caption' }, t('today'))),
+          h('div', { className: 'sensencajo-caption' }, [fill(t('weekLine'), { week: money(week) }), budget !== undefined && fill(t('budgetLine'), { sum: money(budget) })].filter(Boolean).join(' · ')),
+          days.length > 0 && h(ColumnChart, { days, line: budget, label: t('spend7') })),
+        h('section', { className: 'sensencajo-panel-card' },
+          h('h2', { className: 'sensencajo-card-title' }, t('spendByProject')),
+          spenders.length === 0 ? h('div', { className: 'sensencajo-caption' }, t('noSpendToday'))
+            : h('div', { className: 'sensencajo-bars' }, spenders.map((p) => h('div', { key: p.id, className: 'sensencajo-bar-row', title: `${p.name}: ${money(p.todayCost)}` },
+              h('span', { className: 'sensencajo-bar-name' }, p.name),
+              h('span', { className: 'sensencajo-bar-track' }, h('span', { className: 'sensencajo-bar', style: { width: `${(100 * p.todayCost) / max}%` } })),
+              h('span', { className: 'sensencajo-cost' }, money(p.todayCost))))),
+          h('div', { className: 'sensencajo-caption' }, fill(t('splitLine'), { c: money(coordinators), t: money(Math.max(0, total - coordinators)) }))),
+        h('section', { className: 'sensencajo-panel-card' },
+          h('h2', { className: 'sensencajo-card-title' }, t('threadsToday')),
+          h('div', null, h('span', { className: 'sensencajo-hero' }, done), ' ', h('span', { className: 'sensencajo-caption' }, t('doneCount'))),
+          h('dl', { className: 'sensencajo-counts' }, counts.map(([key, n]) => [h('dt', { key: `t${key}` }, t(key)), h('dd', { key: `d${key}` }, n)]))),
+        h('section', { className: 'sensencajo-panel-card' },
+          h('h2', { className: 'sensencajo-card-title' }, t('cacheTitle')),
+          h('div', null, h('span', { className: 'sensencajo-hero' }, share === null || share === undefined ? '—' : `${share}%`), ' ', h('span', { className: 'sensencajo-caption' }, t('cached'))),
+          h('div', { className: 'sensencajo-caption' }, t('cacheCaption')),
+          h(LineChart, { points: shares, label: t('cacheTitle'), format: (v) => `${v}%` }),
+          firstShare !== undefined && share !== null && share !== undefined && h('div', { className: 'sensencajo-caption' }, fill(t('cacheRange'), { first: firstShare, today: share }))))
+    }
+    /** YYYY-MM-DD of an instant in local time, as the host's days are. */
+    const localDayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+    /** A thin meter toward a limit, amber from `soft`, red at the limit. */
+    const meter = (value, limit, level) => h('span', { className: 'sensencajo-meter', 'data-level': level },
+      h('span', { style: { width: `${Math.min(100, (100 * value) / limit)}%` } }))
+
+    /** The Projects table: needs you first, 4 a page, archived ones behind their own switch (0028 row 8). */
+    function ProjectsCard({ projects, defaults, onOpen, reload, t }) {
+      const [archived, setArchived] = React.useState(false)
+      const [page, setPage] = React.useState(0)
+      const counted = projects.filter((p) => (p.archivedAt !== undefined) === archived).map((p) => {
+        const { needs, progress } = threadRows([p], { history: false, projectRows: true })
+        return { p, needs: needs.length, progress: progress.length }
+      }).sort((a, b) => b.needs - a.needs || a.p.name.localeCompare(b.p.name))
+      const pages = Math.max(1, Math.ceil(counted.length / 4))
+      const at = Math.min(page, pages - 1)
+      const shown = counted.slice(at * 4, at * 4 + 4)
+      const archivedCount = projects.filter((p) => p.archivedAt !== undefined).length
+      const limit = rolloverLimit(defaults)
+      const threadsCell = ({ p, needs, progress }) => (p.pausedAt !== undefined
+        ? h('span', { className: 'sensencajo-paused-text' }, pausedText(p, t))
+        : h('span', null, [needs > 0 && fill(t('projNeed'), { n: needs }), progress > 0 && fill(t('projProgress'), { n: progress })].filter(Boolean).join(' · ') || t('projNone')))
+      const contextCell = (p) => {
+        const used = contextOf(p.coordinator)
+        if (p.coordinator === undefined) return h('span', { className: 'sensencajo-caption' }, t('noCoordinatorShort'))
+        if (used === undefined) return h('span', { className: 'sensencajo-caption' }, '—')
+        const text = p.coordinator.contextHigh ? fill(t('contextDue'), { k: kilo(used) }) : limit > 0 ? fill(t('contextOf'), { k: kilo(used), limit: kilo(limit) }) : kilo(used)
+        return h('span', { className: 'sensencajo-metric' }, h('span', { 'data-level': p.coordinator.contextHigh ? 'soft' : undefined }, text),
+          limit > 0 && meter(used, limit, p.coordinator.contextHigh ? 'soft' : undefined))
+      }
+      const todayCell = (p) => {
+        const spent = p.todayCost ?? 0
+        const daily = p.budget?.daily
+        if (daily === undefined) return h('span', { className: 'sensencajo-metric' }, fill(t('noBudgetLine'), { spent: money(spent) }))
+        const level = spent >= daily ? 'cap' : spent >= 0.8 * daily ? 'soft' : undefined
+        return h('span', { className: 'sensencajo-metric' }, h('span', { 'data-level': level }, fill(t('ofBudget'), { spent: money(spent), budget: money(daily) })), meter(spent, daily, level))
+      }
+      const action = (p) => (p.pausedAt !== undefined ? h(PauseButton, { project: p, reload, t })
+        : p.coordinator?.contextHigh && p.rollover === undefined && p.archivedAt === undefined ? h(RolloverButton, { project: p, reload, t })
+        : h(Button, { size: 'sm', variant: 'outline', 'aria-label': fill(t('openOf'), { name: p.name }), onClick: () => onOpen(p.id) }, t('open'), h(ChevronRightIcon)))
+      return h('section', { className: 'sensencajo-panel-card sensencajo-list-card', 'aria-label': t('projectsTitle') },
+        h('div', { className: 'sensencajo-card-head' },
+          h('h2', { className: 'sensencajo-card-title' }, archived ? t('archivedProjectsTitle') : t('projectsTitle')),
+          h('span', { className: 'sensencajo-caption' }, t('needsYouFirst'))),
+        h('div', { className: 'sensencajo-table', role: 'table' },
+          h('div', { className: 'sensencajo-prow sensencajo-prow-head', role: 'row' },
+            ['colProject', 'colThreads', 'colContext', 'colToday'].map((key) => h('span', { key, role: 'columnheader', className: key === 'colContext' ? 'sensencajo-col-context' : undefined }, t(key))),
+            h('span', { role: 'columnheader' })),
+          shown.length === 0 && h('div', { className: 'sensencajo-empty-threads' }, t(archived ? 'noArchived' : 'empty')),
+          shown.map((entry) => h('div', { key: entry.p.id, className: 'sensencajo-prow', role: 'row' },
+            h('span', { className: 'sensencajo-pname', role: 'cell' },
+              h('button', { type: 'button', className: 'sensencajo-link', onClick: () => onOpen(entry.p.id) }, entry.p.name),
+              h('span', { className: 'sensencajo-caption', title: entry.p.dirs[0] }, shortNames(entry.p.dirs)[0])),
+            h('span', { role: 'cell' }, threadsCell(entry)),
+            h('span', { role: 'cell', className: 'sensencajo-col-context' }, contextCell(entry.p)),
+            h('span', { role: 'cell' }, todayCell(entry.p)),
+            h('span', { role: 'cell', className: 'sensencajo-action' }, action(entry.p))))),
+        h('div', { className: 'sensencajo-table-foot' },
+          (archivedCount > 0 || archived) && h(Button, { size: 'sm', onClick: () => { setArchived(!archived); setPage(0) } },
+            archived ? t('activeProjects') : fill(t('archivedN'), { n: archivedCount })),
+          h('span', { className: 'sensencajo-spacer' }),
+          counted.length > 0 && h('span', { className: 'sensencajo-caption' }, fill(t('pageRange'), { a: at * 4 + 1, b: at * 4 + shown.length, total: counted.length })),
+          h(Button, { size: 'sm', disabled: at === 0, onClick: () => setPage(at - 1) }, t('previous')),
+          h(Button, { size: 'sm', disabled: at >= pages - 1, onClick: () => setPage(at + 1) }, t('next'))))
+    }
+
+    /** The dashboard: header, stat cards, Threads, then Projects (0028 rows 3-8). */
+    function Dashboard({ data, now, onOpen, onAdd, openSession, reload, onArchive, t }) {
+      const projects = data.projects
+      const live = projects.filter((p) => p.archivedAt === undefined)
+      const open = threadRows(live, { history: false, projectRows: true })
+      const working = open.progress.filter((r) => r.state === 'working').length
+      return [
+        h('div', { key: 'header', className: 'sensencajo-header' },
+          h('div', null,
+            h('h1', null, t('title')),
+            h('div', { className: 'sensencajo-caption' },
+              plural(t, 'projects', live.length),
+              open.needs.length > 0 && [' · ', h('span', { key: 'need', className: 'sensencajo-attention' }, fill(t('needYou'), { n: open.needs.length }))],
+              ' · ', fill(t('workingCount'), { n: working }))),
+          h('div', { className: 'sensencajo-header-actions' },
+            h(Button, { size: 'sm', variant: 'outline', 'aria-haspopup': 'dialog', onClick: onAdd }, h(PlusIcon), t('addProject')))),
+        projects.length === 0 ? h('div', { key: 'empty', className: 'sensencajo-note' }, t('empty')) : [
+          h(StatCards, { key: 'cards', projects, open, t }),
+          h(ThreadsCard, { key: 'threads', projects, dashboard: true, now, defaults: data.defaults, openSession, reload, onArchive, t }),
+          h(ProjectsCard, { key: 'projects', projects, defaults: data.defaults, onOpen, reload, t }),
+        ],
+      ]
+    }
+
+    /**
+     * The project page as P2 leaves it (0028 p2#2): the back link, row 15's header, a coordinator line, and the
+     * project's Threads card; P3 adds its charts and cards.
+     */
+    function ProjectView({ project, data, now, onBack, openSession, reload, onArchive, t }) {
+      const [dialog, setDialog] = React.useState(undefined)
+      const close = () => setDialog(undefined)
+      const { needs, progress } = threadRows([project], { history: false, projectRows: true })
+      const archived = project.archivedAt !== undefined
+      const coordinator = project.coordinator
+      const limit = rolloverLimit(data.defaults)
+      const used = contextOf(coordinator)
+      return [
+        h('button', { key: 'back', type: 'button', className: 'sensencajo-link sensencajo-back', onClick: onBack }, t('title')),
+        h('div', { key: 'header', className: 'sensencajo-header' },
+          h('h1', { 'data-size': 'lg' }, project.name),
+          needs.length > 0 && h('span', { className: 'sensencajo-count', 'data-tone': 'red' }, fill(t('needYou'), { n: needs.length })),
+          progress.length > 0 && h('span', { className: 'sensencajo-count' }, fill(t('projProgress'), { n: progress.length })),
+          h('div', { className: 'sensencajo-header-actions' },
+            archived ? h(UnarchiveButton, { project, reload, t }) : [
+              h(PauseButton, { key: 'pause', project, reload, t }),
+              h(Button, { key: 'settings', size: 'sm', variant: 'outline', 'aria-label': fill(t('settingsOf'), { name: project.name }), 'aria-haspopup': 'dialog', onClick: () => setDialog('settings') },
+                h(GearIcon), t('settings')),
+              // A paused project starts nothing until Resume (0026 row 7).
+              project.pausedAt === undefined && h(Button, { key: 'thread', size: 'sm', variant: 'primary', 'aria-haspopup': 'dialog', onClick: () => setDialog('thread') },
+                h(PlusIcon), t('newThread')),
+            ])),
+        h('div', { key: 'caption', className: 'sensencajo-caption' }, fill(t('projectCaption'), {
+          folder: shortNames(project.dirs).join(', '), preset: project.preset || t('metaDefault'), n: project.threads.length,
+        })),
+        h('div', { key: 'coordinator', className: 'sensencajo-panel-card sensencajo-coordinator-line' },
+          h('span', { className: 'sensencajo-card-title' }, t('coordinator')),
+          coordinator === undefined
+            ? [h('span', { key: 'none', className: 'sensencajo-caption' }, t('noCoordinator')), !archived && h(StartCoordinator, { key: 'start', project, reload, t })]
+            : [
+                h('span', { key: 'state', className: 'sensencajo-caption' }, t(coordinator.state)),
+                used !== undefined && h('span', { key: 'context', className: 'sensencajo-caption', 'data-level': coordinator.contextHigh ? 'soft' : undefined, title: coordinator.contextHigh ? t('contextHigh') : undefined },
+                  limit > 0 ? fill(t('contextOfLimit'), { k: kilo(used), limit: kilo(limit) }) : kilo(used)),
+                h('span', { key: 'spacer', className: 'sensencajo-spacer' }),
+                h(OpenSessionButton, { key: 'open', sessionId: coordinator.sessionId, task: t('coordinator'), openSession, t }),
+                // While a rollover runs it shows so, with no second Roll over (0027 row 17).
+                project.rollover !== undefined ? h('span', { key: 'rolling', className: 'sensencajo-caption' }, t('rollingOver'))
+                  : coordinator.contextHigh && !archived && h(RolloverButton, { key: 'rollover', project, reload, t }),
+              ]),
+        h(ThreadsCard, { key: 'threads', projects: [project], dashboard: false, now, defaults: data.defaults, openSession, reload, onArchive, t }),
+        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
+        dialog === 'archive' && h(ProjectArchiveModal, { key: 'archive', project, onClose: close, onSaved: reload, t }),
+        dialog === 'delete' && h(DeleteProjectModal, { key: 'delete', project, onClose: close, onSaved: reload, t }),
+        dialog === 'thread' && h(NewThreadModal, { key: 'thread', project, onClose: close, onSaved: reload, t }),
+      ]
+    }
+
+    /** Two views in DSH's one main slot: the dashboard and a project page (0028 row 1). */
     function Page({ t, openSession, renderFactorySlot }) {
       const { data, error, loading, reload } = usePanelState()
+      const [view, setView] = React.useState({ view: 'dashboard' })
       const [adding, setAdding] = React.useState(false)
-      const all = data?.projects ?? []
-      // Archived projects sit in their own collapsed section and stay out of the counts, as archived threads do.
-      const projects = all.filter((p) => p.archivedAt === undefined)
-      const archivedProjects = all.filter((p) => p.archivedAt !== undefined)
-      const threads = projects.flatMap((p) => p.threads).filter((thread) => !ARCHIVED.has(thread.state))
+      // The thread being archived, held here: its row loses the actions once the archive lands, and the report must outlive that.
+      const [archiving, setArchiving] = React.useState(undefined)
+      // A project gone from the poll (removed) shows the dashboard.
+      const project = view.view === 'project' ? data?.projects.find((p) => p.id === view.projectId) : undefined
+      const now = Date.now()
+      const common = { now, openSession, reload, onArchive: setArchiving, t }
       return h(FactoryContext.Provider, { value: renderFactorySlot }, h('div', { className: 'sensencajo-page' },
         h('style', null, CSS),
-        h('div', { className: 'sensencajo-header' },
-          h('h1', null, t('title')),
-          h(Button, { size: 'sm', variant: 'outline', 'aria-haspopup': 'dialog', onClick: () => setAdding(true) }, t('addProject'))),
-        adding && h(AddProjectModal, { onClose: () => setAdding(false), onSaved: reload, t }),
-        data && h('div', { className: 'sensencajo-caption' }, fill(t('summary'), {
-          projects: plural(t, 'projects', projects.length), threads: plural(t, 'threads', threads.length), working: threads.filter((x) => x.state === 'working').length,
-        })),
         error && h('div', { className: 'sensencajo-error', role: 'alert' }, fill(t('loadFailed'), { reason: error })),
         loading && !data && !error && h('div', { className: 'sensencajo-note' }, t('loading')),
-        data && all.length === 0 && h('div', { className: 'sensencajo-note' }, t('empty')),
-        projects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })),
-        archivedProjects.length > 0 && h(Collapsible, { label: fill(t('archivedProjects'), { count: archivedProjects.length }) },
-          archivedProjects.map((project) => h(Project, { key: project.id, project, reload, openSession, t })))))
+        data && (project !== undefined
+          ? h(ProjectView, { project, data, onBack: () => setView({ view: 'dashboard' }), ...common })
+          : h(Dashboard, { data, onOpen: (projectId) => setView({ view: 'project', projectId }), onAdd: () => setAdding(true), ...common })),
+        adding && h(AddProjectModal, { onClose: () => setAdding(false), onSaved: reload, t }),
+        archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t })))
     }
 
     return {

@@ -2501,7 +2501,7 @@ export function apply(ctx, config) {
   }
 
   /**
-   * The last 7 local days, oldest first, each { day, cost, cacheShare }: cacheShare a whole percent of input tokens
+   * The last 7 local days, oldest first, each { day, cost, cacheShare, hit, input }: cacheShare a whole percent of input tokens
    * read from cache, null on a day with none (0028 row 22).
    */
   function lastDays(project, now = Date.now()) {
@@ -2512,7 +2512,7 @@ export function apply(ctx, config) {
       const buckets = Object.values(project.spend?.[day] ?? {}).flatMap((periods) => Object.values(periods))
       const input = buckets.reduce((n, b) => n + b.miss + b.hit + b.write, 0)
       const hit = buckets.reduce((n, b) => n + b.hit, 0)
-      return { day, cost: pricedCost(prices, project.spend?.[day]).cost, cacheShare: input > 0 ? Math.floor((100 * hit) / input) : null }
+      return { day, cost: pricedCost(prices, project.spend?.[day]).cost, cacheShare: input > 0 ? Math.floor((100 * hit) / input) : null, hit, input }
     })
   }
 
@@ -2712,6 +2712,8 @@ export function apply(ctx, config) {
     const threads = Object.entries(store.data.threads).filter(([, thread]) => thread.removedAt === undefined).map(([sessionId, thread]) => ({
       sessionId,
       projectId: thread.projectId,
+      // For the opened row's 'no check command set' (0028 p2#4).
+      dir: thread.dir,
       branch: thread.branch,
       worktree: thread.worktree,
       task: thread.task,

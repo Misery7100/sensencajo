@@ -870,3 +870,13 @@ entries:
     0028 P1 names no model or provider: days and todayCost are priced from the stored price lines by each ledger's own model key.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
   action: decided
+- n: 97
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:46:53Z"
+  attempt: 1
+  claim: |-
+    0028 P2 rewrote the panel's views inside the same lazy factory: React comes from the loader's require, h is React.createElement, no import, JSX, bundler or DSH UI package
+  evidence: client.js:1-6
+  action: decided
