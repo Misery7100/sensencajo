@@ -320,9 +320,8 @@ The Threads card comes before the Projects card.
   | Queued | Cancel, quiet |
   | Working, Idle | none |
 
-  - **Review**: what it does is row 25, left OPEN; the lean is to open the
-    thread's session, where its change can be read. The review itself stays the
-    coordinator's (0022).
+  - **Review** opens the thread's session, where its change can be read. It sends
+    and records nothing; the review itself stays the coordinator's (0022).
   - **See failure** opens the row with the check's exit code and the end of its
     output, as the report has it.
 - **The task** is a button that opens the row. An opened row gets a faint

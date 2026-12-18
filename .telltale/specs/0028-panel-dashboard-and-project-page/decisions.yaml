@@ -155,15 +155,31 @@ decisions:
   paths:
   - client.js
 - id: 25
-  grade: OPEN
-  text: What the Review button on a review-owed row does.
+  grade: ASSUMED
+  text: |-
+    The Review button on a review-owed row opens the thread's session in DSH's main view (openSession), where its change can be read; it sends nothing and records nothing, and the review itself stays the coordinator's (0022).
   paths:
   - client.js
-  options:
-  - |-
-    A: open the thread's session, where its change can be read: one click, the review itself stays the coordinator's (0022)
-  - |-
-    B: open the row (report and criteria): no session switch, but the same as clicking the task
-  - |-
-    C: send the coordinator 'review <branch> now': starts the owed review, but a message the owner did not write
-  lean: A
+  history:
+  - at: "2026-12-18T10:07:47Z"
+    field: text
+    was: What the Review button on a review-owed row does.
+    why: "Owner chose A: open the thread's session."
+  - at: "2026-12-18T10:07:47Z"
+    field: grade
+    was: OPEN
+    why: "Owner chose A: open the thread's session."
+  - at: "2026-12-18T10:07:47Z"
+    field: options
+    was:
+    - |-
+      A: open the thread's session, where its change can be read: one click, the review itself stays the coordinator's (0022)
+    - |-
+      B: open the row (report and criteria): no session switch, but the same as clicking the task
+    - |-
+      C: send the coordinator 'review <branch> now': starts the owed review, but a message the owner did not write
+    why: "Owner chose A: open the thread's session."
+  - at: "2026-12-18T10:07:47Z"
+    field: lean
+    was: A
+    why: "Owner chose A: open the thread's session."
