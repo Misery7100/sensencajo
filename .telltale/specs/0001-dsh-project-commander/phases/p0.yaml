@@ -891,3 +891,14 @@ entries:
   evidence: |-
     `timeout 120 node --test --test-timeout=8000 test/client.test.js` ℹ pass 6 ℹ fail 0
   action: decided
+- n: 99
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T19:47:40Z"
+  attempt: 1
+  claim: |-
+    0028 P3 kept client.js one lazy factory with React.createElement and no JSX, bundler or DSH UI packages; ResizeObserver is the browser's own.
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 7 ℹ fail 0
+  action: decided

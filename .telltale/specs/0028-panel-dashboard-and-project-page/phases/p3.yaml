@@ -1,0 +1,225 @@
+# telltale: the log of phase 3 of spec 0028: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 28
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-18T19:34:40Z"
+  plan: |-
+    Files: client.js (ProjectView: the coordinator line becomes a Coordinator card beside a Spend card above Threads, then Quality and Setup cards; ColumnChart and LineChart take their box's width; LineChart gains a threshold line and per-chart labels; CSS and EN keys), test/client.test.js (one P3 test over the four cards; the actions test keeps Open session, Roll over, Rolling over and Start coordinator now on the card). No index.js change: stats, contextHistory, coordinatorToday, coordinator.usage, project.usage, days, budget, pauseAtBudget, maxOpenThreads and checks are already sent. Rows: 15 (layout), 16 (Coordinator, Spend), 17 (Quality), 18 (Setup), 23 (chart colours, dashed lines, hover), 24 (stack below 720px), 30 (replace the interim line), 37 (New thread hidden while paused), 13 (Setup is not a row; models only there). Decisions the spec leaves open, none load-bearing: (1) row 16's 'of <limit>k context · rolls over at <limit>k' names the limit twice; the dashed line's label already says Roll over at, so the caption reads 'of <limit>k context'; (2) the context chart has no day axis, a point's tooltip reads 'Turn <i> · <k>'; (3) charts follow their box's width with ResizeObserver instead of a fixed viewBox centred in a wider card; (4) Check command with several folders lists '<folder>: <command>' per folder, 'none' grey where unset; (5) Models read 'DSH default' for an empty model and leave out an empty effort; (6) the split bar uses coordinator.usage (current and past coordinators) against project.usage, and is left out while either is unpriced.
+- n: 2
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:36:12Z"
+  attempt: 1
+  claim: |-
+    Row 16's caption 'of <limit>k context · rolls over at <limit>k' names the same threshold twice, and the chart's dashed line is already labelled 'Roll over at <limit>k'.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:247-249"
+  action: departed
+  proposal: |-
+    ASSUMED: the Coordinator card's figure is '<n>k' with the caption 'of <limit>k context' (just 'context' when Roll over at is 0); the dashed line's label 'Roll over at <limit>k' is the only place the threshold is named again.
+  options:
+  - "both parts as row 16 writes them: the limit read twice in one line"
+  - "'of <window> context' from DSH's meter: only while the session is loaded"
+  lean: "'of <limit>k context' and the dashed line's label"
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T19:36:12Z"
+  attempt: 1
+  claim: |-
+    contextHistory holds the coordinator's last turns, not days, so the line chart's day initials and 'Mon 14 Dec' tooltips do not fit it.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:247-250"
+  action: decided
+  proposal: |-
+    ASSUMED: the Coordinator card's chart has no axis labels; a point's tooltip reads 'Turn <i> · <k>', turns numbered 1 to <n> oldest first; the chart is 80px tall with the dashed Roll over at line and the scale starting at 0.
+  options:
+  - |-
+    turns counted back from now ('3 turns ago'): longer, and the caption already says 'Last <n> turns'
+  lean: "'Turn <i> · <k>', oldest first"
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-18T19:36:12Z"
+  attempt: 1
+  claim: |-
+    A chart drawn in a fixed viewBox (298 or 240 wide) sits centred with empty sides in the project page's half-width cards and in the dashboard's wider Cache card.
+  evidence: client.js:1533-1560
+  action: decided
+  proposal: |-
+    ASSUMED: charts draw at their box's width, measured with ResizeObserver (298 and 240 until measured); columns are at most 26px wide, 60% of a day's slot when narrower.
+  options:
+  - "a larger fixed viewBox: text shrinks with the card below its width"
+  - "keep the fixed sizes centred: empty space either side in wide cards"
+  lean: draw at the measured width
+- n: 5
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:36:12Z"
+  attempt: 1
+  claim: |-
+    Row 18 gives Check command one value, but a project with several folders has a command per folder; it also leaves open what Models reads when a model or effort is the default.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:274-278"
+  action: departed
+  proposal: |-
+    ASSUMED: the Setup card's Check command lists '<folder short name>: <command>' per folder when the project has several, 'none' in grey for a folder without one; Models reads 'DSH default' for an empty model and leaves out ', <effort> effort' when the effort is the default.
+  options:
+  - "the first folder's command only: hides the others"
+  - "'default effort' spelled out: a word that says nothing was chosen"
+  lean: |-
+    one entry per folder; empty model reads 'DSH default', empty effort left out
+- n: 6
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:36:13Z"
+  attempt: 1
+  claim: |-
+    Row 16 splits the project's usage since it began into Coordinator and Threads, but either part can be unpriced, and a project may have no coordinator.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:252-255"
+  action: departed
+  proposal: |-
+    ASSUMED: the split bar is coordinator.usage.cost (current and previous coordinators) against project.usage.cost, threads the difference; a project without a coordinator counts /usr/bin/zsh for it; the bar and legend are left out while either cost is unpriced or nothing was spent.
+  options:
+  - |-
+    split tokens instead of cost: priced or not, but not what the legend's dollars say
+  lean: split cost, left out while unpriced
+- n: 7
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:44:26Z"
+  attempt: 1
+  claim: |-
+    Row 16's Spend card shows '$<week> this week' without saying which week; row 34 settles it only for the dashboard, and the Setup card's Weekly budget on the same page counts the Monday week.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:250-255"
+  action: departed
+  proposal: |-
+    ASSUMED: the project page's Spend card's '$<week> this week' is the sum of the 7 days its chart shows, as row 34 has the dashboard's card 1; the Monday week the weekly budget counts appears only as the budget itself in Setup.
+  options:
+  - |-
+    the Monday week from project.spend.week while a budget is set: matches the weekly budget, not the columns, and absent without a budget
+  lean: the 7 charted days, as the dashboard
+- n: 8
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:44:26Z"
+  attempt: 1
+  claim: |-
+    Row 16 gives the Coordinator card's state as 'Idle 12 min' or 'Working', but says nothing of a coordinator whose last turn end this DSH start has not seen, of an unknown context, of the figure's colour, or of a project with no turns recorded yet.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:245-250"
+  action: departed
+  proposal: |-
+    ASSUMED: the Coordinator card's state reads 'Working', 'Idle <ago>' with the rows' own '12 min ago' wording, or a bare 'Idle' before its first turn end since DSH started; the '<n>k' figure turns amber at Roll over at, as the dashboard's context cell does, and is left out with its caption while no context is known; the caption leaves out 'Last <n> turns' while contextHistory is empty, and the chart is left out too.
+  options:
+  - "'Idle 12 min' without 'ago': a second wording beside the rows' signal"
+  - "'Last 0 turns' shown: a count of nothing"
+  lean: |-
+    the rows' wording; amber at the threshold; parts with nothing to say left out
+- n: 9
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:44:26Z"
+  attempt: 1
+  claim: |-
+    Rows 16 and 18 assume a daily budget, a preset and a Roll over at threshold; they do not say what the Spend and Setup cards read when one is unset, nor how Folders is written.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:270-278"
+  action: departed
+  proposal: |-
+    ASSUMED: with no daily budget the Spend card reads '$<today> today · no daily budget' with no dashed line; in Setup an unset Daily or Weekly budget reads 'none' in grey ('pause when reached' shown only with a daily budget), an empty preset reads 'default', Roll over at 0 reads 'never', and Folders lists each folder's short name with every full path in its hover title.
+  options:
+  - "a dash for each unset value: cannot tell unset from unknown"
+  - |-
+    full paths under Folders: long paths the rest of the panel keeps off screen
+  lean: "say what is unset; short names with the paths on hover"
+- n: 10
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:44:26Z"
+  attempt: 1
+  claim: |-
+    Row 17 picks the newest 8 done reports but not the order of the squares, and asks each tooltip for which colour and the turn only.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:262-266"
+  action: departed
+  proposal: |-
+    ASSUMED: the Quality card's squares run oldest to newest, left to right, as the charts' days do; each tooltip reads '<task>: check passed|check failed|no check · turn <n>', with '?' for a turn not recorded.
+  options:
+  - "newest first: the reverse of every chart on the page"
+  - "no task in the tooltip: the owner cannot tell which thread a square is"
+  lean: oldest to newest, with the task named
+- n: 11
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T19:44:26Z"
+  attempt: 1
+  claim: |-
+    Row 9 lists 'the coordinator line' among what starts at the card's 20px edge, but row 30 has P3 replace that line with the Coordinator card.
+  evidence: ".telltale/specs/0028-panel-dashboard-and-project-page/design.md:243-250"
+  action: departed
+  proposal: |-
+    ASSUMED: inside each card, group labels, card heads, thread rows, project rows and the project page's card contents start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards.
+  options:
+  - |-
+    leave row 9 naming the coordinator line: names a thing the page no longer has
+  lean: "name the project page's cards in its place"
+- n: 12
+  at: "2026-12-18T19:44:26Z"
+  note: |-
+    p3#6 also undercounts after a removal: project.usage leaves out threads removed from the store, so the split's 'since the project began' covers the threads still stored, as the dashboard's project spend does.
+- n: 13
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T19:47:40Z"
+  attempt: 1
+  claim: |-
+    P3 kept the two views in the one main slot: the project page gained its cards in place; the view still lives in the panel module and the back link returns to the dashboard.
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 7 ℹ fail 0
+  action: decided
+- n: 14
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T19:47:40Z"
+  attempt: 1
+  claim: |-
+    P3 added no fold: the project page's cards are always open, and only a thread row opens in place, one at a time.
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 7 ℹ fail 0
+  action: decided
+- n: 15
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T19:47:40Z"
+  attempt: 1
+  claim: |-
+    P3 left the dashboard's header alone: New thread lives on the project page only.
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 7 ℹ fail 0
+  action: decided
+- n: 16
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T19:47:40Z"
+  attempt: 1
+  claim: |-
+    P3's cards print no session id, branch or path; models appear only in the Setup card's Models line, which row 18 asks for and which is not a row.
+  evidence: |-
+    `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 7 ℹ fail 0
+  action: decided
+- n: 17
+  at: "2026-12-18T19:47:40Z"
+  review: |-
+    17 findings: 5 fixed (split segments' native tooltips, Reviews owed counts the route's reviewOwed flag, charts measure once their svg first appears, no 'Last 0 turns', the project page's icon sweep; the re-measure itself is untested, the test runtime runs an effect once), 7 logged (p3#7-11), 5 already logged (p3#2-6, with p3#12 noting removed threads)

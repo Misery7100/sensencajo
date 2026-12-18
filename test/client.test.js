@@ -464,9 +464,10 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
   const registered = {}
   const opened = []
   const layout = layoutStub()
+  let dictionary
   mod.factory(() => runtime.React).apply({
     effect: (fn) => fn(),
-    locale: { register: () => () => {}, bind: () => (key) => key },
+    locale: { register: (_ns, d) => { dictionary = d; return () => {} }, bind: () => (key) => key },
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
     layout,
     uiWorkspace: { openSession: (id) => opened.push(id) },
@@ -487,7 +488,8 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
     return typeof answer === 'string' ? reply(400, { error: answer }) : reply(200, { ok: true, text: 'thread archived; worktree kept at /w/x; it has uncommitted changes', ...answer })
   }
   const Page = registered.main.component
-  const props = { ...registered.main.options.inject(), t }
+  // t: 'en' reads the module's own English dictionary.
+  const props = { ...registered.main.options.inject(), t: t === 'en' ? (key) => dictionary.en[key] ?? key : t }
   const page = {
     Page, props, runtime, posted, copied, opened, layout, tree: undefined,
     render() { page.tree = runtime.render(Page, page.props); return page.tree },
@@ -1058,6 +1060,114 @@ test('project page: Pause and Resume, New thread, Settings with Archive and Dele
     await page.click('Settings for Dot')
     const presetRow = nodes(dialog()).find((n) => n.props.className === 'sensencajo-srow' && textOf(n).includes('coordinatorPresetLabel'))
     assert.ok(textOf(presetRow).includes('coordinatorPresetLocked'))
+  } finally {
+    page.unmount()
+  }
+})
+
+test('project page cards: Coordinator, Spend, then Threads, then Quality and Setup (0028 P3)', async () => {
+  const now = Date.now()
+  const min = 60000
+  const done = (i, check) => ({
+    sessionId: `d${i}`, task: `job ${i}`, state: 'resolved', live: false, branch: `b/d${i}`, worktree: `/w/d${i}`, createdAt: now - 500 * min,
+    lastStatus: 'done', lastReportAt: now - (100 - i) * min, turn: i, ...(check === undefined ? {} : { check: { at: now - (99 - i) * min, passed: check, exitCode: check ? 0 : 1 } }),
+  })
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/app', '/w/lib'], checks: { '/w/app': 'npm test' }, preset: 'implement', budget: { daily: 5, weekly: 20 }, pauseAtBudget: true,
+    maxOpenThreads: 8, threadModel: { provider: 'p', model: 'm1', effort: 'high' }, coordinatorModel: { provider: '', model: '', effort: '' },
+    days: weekOf(now, [1, 1, 1, 1, 1, 1, 4.5]), todayCost: 4.5, coordinatorToday: 1.25, contextHistory: [40000, 90000, 152000],
+    stats: { rollovers: 1, firstTryPasses: 3, doneReports: 5, criteriaNamed: 7, criteriaTotal: 9, reviews: 2, broken: 1, unproven: 3 },
+    coordinator: { sessionId: 'c1', state: 'idle', live: true, context: 152000, contextHigh: true, lastTurnAt: now - 12 * min, usage: { cost: 2 } },
+    usage: { cost: 10 },
+    // Ten done reports: the card shows the newest 8, oldest first; d9 passed, d8 failed, d7 had no check.
+    threads: [...Array.from({ length: 10 }, (_, i) => done(i, i === 7 ? undefined : i !== 8)),
+      // Working, though it owes its review: counted under Reviews owed all the same.
+      { sessionId: 'r1', task: 'review me', state: 'working', live: true, branch: 'b/r1', worktree: '/w/r1', createdAt: now - 50 * min, reviewOwed: true }],
+  }
+  const page = await mountPage({ projects: [project] }, { t: 'en' })
+  try {
+    await page.click('Open Dot')
+    const text = (node) => textOf(node).replace(/\s+/g, ' ').trim()
+    const pairs = () => page.all((n) => n.props.className === 'sensencajo-pair')
+    const card = (title) => page.all((n) => n.type === 'section').find((n) => textOf(nodes(n).find((c) => c.props.className === 'sensencajo-card-title')) === title)
+    // Row 15: Coordinator and Spend side by side, the Threads card, then Quality and Setup side by side.
+    const titles = (box) => nodes(box).filter((n) => n.props.className === 'sensencajo-card-title').map(textOf)
+    assert.deepEqual(pairs().map(titles), [['Coordinator', 'Spend'], ['Quality', 'Setup']])
+    assert.deepEqual(titles(page.tree), ['Coordinator', 'Spend', 'Threads', 'Quality', 'Setup'])
+
+    // Row 16, Coordinator: state, Open session, Roll over while due; the figure against Roll over at; the last turns; the caption.
+    const coordinator = card('Coordinator')
+    assert.ok(text(coordinator).startsWith('Coordinator Idle 12 min ago'), text(coordinator))
+    assert.ok(nodes(coordinator).some((n) => n.props['aria-label'] === 'Roll over the coordinator of Dot'))
+    const value = (box) => nodes(box).find((n) => n.props.className === 'sensencajo-figure-value')
+    assert.deepEqual([textOf(value(coordinator)), value(coordinator).props['data-level']], ['152k', 'soft'])
+    assert.ok(text(coordinator).includes('152k of 150k context'), 'the threshold named once beside the figure')
+    const svg = nodes(coordinator).find((n) => n.props.className === 'sensencajo-chart')
+    assert.equal(nodes(svg).filter((n) => n.props.className === 'sensencajo-hit').length, 3, 'a point per turn')
+    assert.equal(textOf(nodes(svg).find((n) => n.props.className === 'sensencajo-line-label')), 'Roll over at 150k')
+    assert.ok(nodes(svg).find((n) => n.props.className === 'sensencajo-budget'), 'a dashed line at Roll over at')
+    assert.equal(nodes(svg).filter((n) => n.type === 'text' && n.props.className === undefined).length, 0, 'no day axis')
+    nodes(svg).filter((n) => n.props.className === 'sensencajo-hit')[2].props.onMouseEnter()
+    page.render()
+    assert.equal(textOf(nodes(nodes(card('Coordinator')).find((n) => n.props.className === 'sensencajo-chart')).find((n) => n.props.className === 'sensencajo-tip')).trim(), 'Turn 3 · 152k')
+    assert.ok(text(card('Coordinator')).endsWith('Last 3 turns · rolled over 1 time · $1.25 today'), text(card('Coordinator')))
+
+    // Row 16, Spend: today amber from 80% of the daily budget, the week, the 7 days with the budget line, the split since it began.
+    const spend = card('Spend')
+    assert.deepEqual([textOf(value(spend)), value(spend).props['data-level']], ['$4.50', 'soft'])
+    assert.ok(text(spend).startsWith('Spend $10.50 this week $4.50 of $5.00 today · dashed line: daily budget'), text(spend))
+    assert.equal(nodes(spend).filter((n) => n.type === 'path').length, 7)
+    assert.ok(nodes(spend).find((n) => n.props.className === 'sensencajo-budget'))
+    const split = nodes(spend).find((n) => n.props.className === 'sensencajo-split')
+    assert.deepEqual(split.children.map((c) => [c.props['data-part'], c.props.style.flexGrow, c.props.title]), [['1', 2, 'Coordinator $2.00'], ['2', 8, 'Threads $8.00']])
+    assert.ok(text(spend).endsWith('Coordinator $2.00 Threads $8.00 since the project began'), text(spend))
+
+    // Row 17, Quality: the newest 8 done reports oldest first, coloured by their check; first-try passes; criteria and reviews.
+    const quality = card('Quality')
+    const squares = nodes(quality).filter((n) => n.props.className === 'sensencajo-square')
+    assert.equal(squares.length, 8)
+    assert.deepEqual(squares.map((n) => n.props.title.split(':')[0]), ['job 2', 'job 3', 'job 4', 'job 5', 'job 6', 'job 7', 'job 8', 'job 9'])
+    assert.deepEqual(squares.slice(-3).map((n) => [n.props['data-check'], n.props.title]),
+      [['none', 'job 7: no check · turn 7'], ['failed', 'job 8: check failed · turn 8'], ['passed', 'job 9: check passed · turn 9']])
+    assert.equal(textOf(nodes(quality).find((n) => n.type === 'p')).trim(), 'First-try pass 3 of 5.', 'a check is set: no note')
+    const facts = (box) => {
+      const list = nodes(box).find((n) => n.type === 'dl')
+      const dds = nodes(list).filter((n) => n.type === 'dd')
+      return nodes(list).filter((n) => n.type === 'dt').map((dt, i) => [textOf(dt), text(dds[i])])
+    }
+    assert.deepEqual(facts(quality), [['Criteria named', '7 of 9 criteria'], ['Reviews owed', '1'], ['Reviews', '2 recorded · 1 broken lines · 3 unproven']])
+    assert.equal(nodes(quality).find((n) => n.type === 'dd' && textOf(n) === '1').props['data-tone'], 'red', 'reviews owed in red')
+
+    // Row 18, Setup: what the project is set to; Edit in Settings opens the Settings dialog.
+    const setup = card('Setup')
+    assert.deepEqual(facts(setup), [
+      ['Folders', 'app, lib'], ['Preset', 'implement'], ['Check command', 'app: npm test lib: none'], ['Daily budget', '$5.00 · pause when reached: on'],
+      ['Weekly budget', '$20.00'], ['Open threads', 'up to 8'], ['Roll over at', '150k'], ['Models', 'm1, high effort · coordinator DSH default'],
+    ])
+    assert.ok(nodes(setup).find((n) => n.props.className === 'sensencajo-muted' && textOf(n) === 'none'), "'none' in grey")
+    const edit = nodes(setup).find((n) => n.type === 'button' && textOf(n).trim() === 'Edit in Settings')
+    assert.equal(edit.props['data-variant'], 'ghost', 'a quiet button')
+    // Row 14 on this page: icons on Settings, New thread, Pause, Open session and Roll over only, each before its label.
+    const iconed = page.all((n) => n.type === 'button' && n.children.some((c) => c?.type === 'svg' || typeof c?.type === 'function'))
+    assert.deepEqual([...new Set(iconed.map((n) => textOf(n).trim()))].sort(), ['New thread', 'Open session', 'Pause', 'Roll over', 'Settings'])
+    await edit.props.onClick()
+    await page.refresh()
+    assert.ok(page.find((n) => n.props.role === 'dialog'), 'the Settings dialog opens')
+    // A coordinator with no turns recorded yet: no chart, and no 'Last 0 turns'.
+    project.contextHistory = []
+    await page.refresh()
+    assert.equal(nodes(card('Coordinator')).find((n) => n.props.className === 'sensencajo-chart'), undefined)
+    assert.ok(text(card('Coordinator')).endsWith('152k of 150k context rolled over 1 time · $1.25 today'), text(card('Coordinator')))
+
+    // Red at the daily budget; the note without a check; no split while unpriced; no coordinator: its note and Start coordinator.
+    Object.assign(project, { todayCost: 5, checks: {}, usage: { unpriced: ['p/m1'] } })
+    project.coordinator = undefined
+    await page.refresh()
+    assert.equal(value(card('Spend')).props['data-level'], 'cap')
+    assert.equal(nodes(card('Spend')).find((n) => n.props.className === 'sensencajo-split'), undefined)
+    assert.ok(textOf(nodes(card('Quality')).find((n) => n.type === 'p')).endsWith('Set one in Settings to measure it.'))
+    assert.ok(text(card('Coordinator')).includes('No coordinator: thread results are not reported.'))
+    assert.ok(nodes(card('Coordinator')).some((n) => n.type === 'button' && textOf(n).trim() === 'Start coordinator'))
   } finally {
     page.unmount()
   }

@@ -129,7 +129,6 @@ window.__ModuleLoader__.load({
       stepsHint: 'Stop a thread\'s turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.',
       rolloverLabel: 'Roll over at (tokens)',
       rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 30 minutes. 0 for never.',
-      contextHigh: 'Past the Roll over at threshold in Settings › Sensencajo',
       checksLabel: 'Checks',
       checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
       checkPlaceholder: 'npm test',
@@ -246,7 +245,6 @@ window.__ModuleLoader__.load({
       noCoordinatorShort: 'no coordinator',
       contextOf: '{k} of {limit}',
       contextDue: '{k} rollover due',
-      contextOfLimit: '{k} of {limit} context',
       ofBudget: '{spent} of {budget}',
       noBudgetLine: '{spent} no budget',
       openOf: 'Open {name}',
@@ -257,6 +255,51 @@ window.__ModuleLoader__.load({
       previous: 'Previous',
       next: 'Next',
       projectCaption: '{folder} · {preset} preset · {n} threads so far',
+      ofContext: 'of {limit} context',
+      contextWord: 'context',
+      contextChart: 'Coordinator context, last turns',
+      rollsOverAt: 'Roll over at {limit}',
+      lastTurns: 'Last {n} turns',
+      rolledOver: 'rolled over {n} times',
+      rolledOverOne: 'rolled over {n} time',
+      costToday: '{cost} today',
+      spendTitle: 'Spend',
+      todayNoBudget: 'today · no daily budget',
+      ofDaily: 'of {budget} today · dashed line: daily budget',
+      splitSince: 'Since the project began: coordinator {c}, threads {t}',
+      legendCoordinator: 'Coordinator {cost}',
+      legendThreads: 'Threads {cost}',
+      sinceBegan: 'since the project began',
+      qualityTitle: 'Quality',
+      qualityCaption: 'last 8 done reports',
+      square_passed: '{task}: check passed · turn {turn}',
+      square_failed: '{task}: check failed · turn {turn}',
+      square_none: '{task}: no check · turn {turn}',
+      firstTry: 'First-try pass {p} of {done}.',
+      firstTryNoCheck: 'No check command is set, so no report could pass one. Set one in Settings to measure it.',
+      criteriaNamedLabel: 'Criteria named',
+      criteriaOf: '{named} of {total} criteria',
+      reviewsOwedLabel: 'Reviews owed',
+      reviewsLabel: 'Reviews',
+      reviewsLine: '{reviews} recorded · {broken} broken lines · {unproven} unproven',
+      setupTitle: 'Setup',
+      editInSettings: 'Edit in Settings',
+      none: 'none',
+      folders: 'Folders',
+      presetWord: 'Preset',
+      checkCommand: 'Check command',
+      setupDaily: 'Daily budget',
+      setupWeekly: 'Weekly budget',
+      pauseOn: 'pause when reached: on',
+      pauseOff: 'pause when reached: off',
+      openThreads: 'Open threads',
+      upTo: 'up to {n}',
+      rolloverAt: 'Roll over at',
+      never: 'never',
+      modelsWord: 'Models',
+      modelsLine: '{thread}{effort} · coordinator {coordinator}',
+      effortPart: ', {effort} effort',
+      dshDefault: 'DSH default',
     }
 
     // Controls copy their host primitive (@deepseek-ai/dsh-client-ui-primitives/src/client), named under sensencajo-
@@ -361,13 +404,34 @@ button.sensencajo-task { cursor: pointer; }
 .sensencajo-meter[data-level="soft"] > span { background: var(--dsw-alias-state-warn-primary); }
 .sensencajo-meter[data-level="cap"] > span { background: var(--dsw-alias-state-error-primary); }
 .sensencajo-table-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
-.sensencajo-coordinator-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 20px; }
-.sensencajo-coordinator-line > * + * { margin-top: 0; }
+.sensencajo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.sensencajo-pair > .sensencajo-panel-card { padding: 16px 20px; }
+.sensencajo-pair > .sensencajo-panel-card > * + * { margin-top: 10px; }
+.sensencajo-card-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+.sensencajo-figure-value { font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sensencajo-chart .sensencajo-line-label { fill: var(--dsw-alias-label-secondary); }
+.sensencajo-split { display: flex; gap: 2px; height: 8px; }
+.sensencajo-split > span { min-width: 2px; border-radius: 2px; }
+.sensencajo-page [data-part="1"] { background: var(--sensencajo-series); }
+.sensencajo-page [data-part="2"] { background: var(--sensencajo-series-2); }
+.sensencajo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sensencajo-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.sensencajo-key { width: 8px; height: 8px; border-radius: 2px; }
+.sensencajo-squares { display: flex; gap: 4px; }
+.sensencajo-square { width: 20px; height: 20px; border-radius: 4px; background: var(--dsw-alias-bg-layer-3); }
+.sensencajo-square[data-check="passed"] { background: var(--dsw-alias-state-success-primary); }
+.sensencajo-square[data-check="failed"] { background: var(--dsw-alias-state-warn-primary); }
+.sensencajo-sentence { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.sensencajo-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; line-height: 20px; }
+.sensencajo-facts dt { color: var(--dsw-alias-label-secondary); }
+.sensencajo-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sensencajo-muted { color: var(--dsw-alias-label-tertiary); }
 /* The page pads 32px a side: 936px and 656px of content are 1000px and 720px of panel (0028 row 24). */
 @container (max-width: 656px) {
   .sensencajo-rows[data-project] .sensencajo-trow { grid-template-columns: 136px minmax(0, 1fr) 160px 64px 112px; }
   .sensencajo-col-project, .sensencajo-col-context { display: none; }
   .sensencajo-prow { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 140px 112px; }
+  .sensencajo-pair { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Button.module.css */
@@ -1529,20 +1593,40 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       key: `h${i}`, className: 'sensencajo-hit', x: center(i) - width / 2, y: 0, width, height, onMouseEnter: () => onHover(i),
     }))
 
+    /** The box's width in px as it changes; `fallback` until measured, or where ResizeObserver is missing. Charts draw at it. */
+    function useWidth(fallback) {
+      const ref = React.useRef(null)
+      const watch = React.useRef({ node: null, observer: undefined })
+      const [width, setWidth] = React.useState(fallback)
+      // After every render, so a chart that first drew nothing is measured once its svg appears.
+      React.useEffect(() => {
+        const node = ref.current
+        if (node === watch.current.node || typeof ResizeObserver === 'undefined') return
+        watch.current.observer?.disconnect()
+        const observer = node ? new ResizeObserver(([entry]) => setWidth(Math.max(120, Math.round(entry.contentRect.width)))) : undefined
+        observer?.observe(node)
+        watch.current = { node, observer }
+      })
+      React.useEffect(() => () => watch.current.observer?.disconnect(), [])
+      return [ref, width]
+    }
+
     /** Seven columns, today's lighter, a dashed line at `line` when given; hovering a day shows its value. */
     function ColumnChart({ days, line, label }) {
       const [hover, setHover] = React.useState(undefined)
-      const [W, H, base] = [298, 100, 82]
+      const [ref, W] = useWidth(298)
+      const [H, base] = [100, 82]
       const max = Math.max(...days.map((d) => d.cost), line ?? 0, 0.01) * 1.1
       const y = (v) => base - (v / max) * (base - 4)
       const slot = W / days.length
+      const width = Math.min(26, slot * 0.6)
       const top = (d) => Math.min(y(d.cost), base - 1)
       return h('svg', {
-        className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'data-hovering': hover === undefined ? undefined : '',
+        ref, className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'data-hovering': hover === undefined ? undefined : '',
         'aria-label': `${label}: ${days.map((d) => `${dayLabel(d.day)} ${money(d.cost)}`).join(', ')}`, onMouseLeave: () => setHover(undefined),
       },
         days.map((d, i) => h('path', {
-          key: d.day, d: column(i * slot + (slot - 26) / 2, top(d), 26, base),
+          key: d.day, d: column(i * slot + (slot - width) / 2, top(d), width, base),
           'data-today': i === days.length - 1 ? '' : undefined, 'data-hover': i === hover ? '' : undefined,
         })),
         line !== undefined && h('line', { className: 'sensencajo-budget', x1: 0, x2: W, y1: y(line), y2: y(line) }),
@@ -1551,28 +1635,36 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         hover !== undefined && tip(W, hover * slot + slot / 2, top(days[hover]), `${dayLabel(days[hover].day)} · ${money(days[hover].cost)}`))
     }
 
-    /** A 2px line over the days with a value, ending in a ringed dot, day initials under it; hovering a day shows its value (0028 row 23). */
-    function LineChart({ points, label, format }) {
+    /**
+     * A 2px line over the points with a value, ending in a ringed dot; hovering a point shows its value (0028 row 23).
+     * By default the points are days with their initials under them; `line` adds a dashed threshold labelled `lineLabel`,
+     * and the scale then starts at 0.
+     */
+    function LineChart({ points, label, format, line, lineLabel, nameOf = (p) => dayLabel(p.label), axis = true, height = 62 }) {
       const [hover, setHover] = React.useState(undefined)
-      const [W, H, plot] = [240, 62, 48]
+      const [ref, W] = useWidth(240)
+      const H = height
+      const plot = axis ? H - 14 : H - 4
       const known = points.map((p, i) => ({ ...p, i })).filter((p) => p.value !== null && p.value !== undefined)
       if (known.length === 0) return null
       const values = known.map((p) => p.value)
-      const [lo, hi] = [Math.min(...values), Math.max(...values)]
+      const [lo, hi] = line === undefined ? [Math.min(...values), Math.max(...values)] : [0, Math.max(...values, line) * 1.2]
       const x = (i) => 6 + (i * (W - 12)) / Math.max(1, points.length - 1)
       const y = (v) => (hi === lo ? plot / 2 : plot - 6 - ((v - lo) / (hi - lo)) * (plot - 12))
       const last = known.at(-1)
       const shown = known.find((p) => p.i === hover)
       return h('svg', {
-        className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img',
-        'aria-label': `${label}: ${known.map((p) => `${dayLabel(p.label)} ${format(p.value)}`).join(', ')}`, onMouseLeave: () => setHover(undefined),
+        ref, className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img',
+        'aria-label': `${label}: ${known.map((p) => `${nameOf(p)} ${format(p.value)}`).join(', ')}`, onMouseLeave: () => setHover(undefined),
       },
+        line !== undefined && h('line', { className: 'sensencajo-budget', x1: 0, x2: W, y1: y(line), y2: y(line) }),
+        line !== undefined && lineLabel && h('text', { className: 'sensencajo-line-label', x: W, y: y(line) - 4, textAnchor: 'end' }, lineLabel),
         h('polyline', { className: 'sensencajo-line', points: known.map((p) => `${x(p.i)},${y(p.value)}`).join(' ') }),
         h('circle', { className: 'sensencajo-end', cx: x(last.i), cy: y(last.value), r: 4 }),
-        points.map((p, i) => h('text', { key: `l${p.label}`, x: x(i), y: H - 2, textAnchor: 'middle', 'data-today': i === points.length - 1 ? '' : undefined }, weekday(p.label, 'narrow'))),
+        axis && points.map((p, i) => h('text', { key: `l${i}`, x: x(i), y: H - 2, textAnchor: 'middle', 'data-today': i === points.length - 1 ? '' : undefined }, weekday(p.label, 'narrow'))),
         bands(points.length, x, points.length > 1 ? (W - 12) / (points.length - 1) : W, H, setHover),
         shown !== undefined && h('circle', { className: 'sensencajo-end', cx: x(shown.i), cy: y(shown.value), r: 4 }),
-        shown !== undefined && tip(W, x(shown.i), y(shown.value) - 4, `${dayLabel(shown.label)} · ${format(shown.value)}`))
+        shown !== undefined && tip(W, x(shown.i), y(shown.value) - 4, `${nameOf(shown)} · ${format(shown.value)}`))
     }
 
     /** The four stat cards (0028 row 5): spend over 7 days, spend by project today, threads today, cache. */
@@ -1719,18 +1811,123 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
     }
 
-    /**
-     * The project page as P2 leaves it (0028 p2#2): the back link, row 15's header, a coordinator line, and the
-     * project's Threads card; P3 adds its charts and cards.
-     */
+    /** A card's 22px figure and its caption; `level` turns the figure amber (soft) or red (cap). */
+    const figure = (value, caption, level) => h('div', { className: 'sensencajo-figure' },
+      h('span', { className: 'sensencajo-figure-value', 'data-level': level }, value), ' ', h('span', { className: 'sensencajo-caption' }, caption))
+    /** A card's title row: the title, then whatever follows it on one line. */
+    const cardHead = (title, ...rest) => h('div', { className: 'sensencajo-card-row' }, h('h2', { className: 'sensencajo-card-title' }, title), ...rest)
+
+    /** The project's coordinator: state and actions, its context against Roll over at, its last turns (0028 row 16). */
+    function CoordinatorCard({ project, data, now, openSession, reload, t }) {
+      const coordinator = project.coordinator
+      const archived = project.archivedAt !== undefined
+      if (coordinator === undefined) {
+        return h('section', { className: 'sensencajo-panel-card' }, cardHead(t('coordinator')),
+          h('div', { className: 'sensencajo-caption' }, t('noCoordinator')),
+          !archived && h('div', null, h(StartCoordinator, { project, reload, t })))
+      }
+      const limit = rolloverLimit(data.defaults)
+      const used = contextOf(coordinator)
+      const history = project.contextHistory ?? []
+      const state = coordinator.state === 'working' ? t('stateWorking')
+        : coordinator.lastTurnAt === undefined ? t('stateIdle') : fill(t('idleAgo'), { ago: ago(coordinator.lastTurnAt, now, t) })
+      return h('section', { className: 'sensencajo-panel-card' },
+        cardHead(t('coordinator'), h('span', { className: 'sensencajo-caption' }, state), h('span', { className: 'sensencajo-spacer' }),
+          h(OpenSessionButton, { sessionId: coordinator.sessionId, task: t('coordinator'), openSession, t }),
+          // While a rollover runs it shows so, with no second Roll over (0027 row 17).
+          project.rollover !== undefined ? h('span', { className: 'sensencajo-caption' }, t('rollingOver'))
+            : coordinator.contextHigh && !archived && h(RolloverButton, { project, reload, t })),
+        used !== undefined && figure(kilo(used), limit > 0 ? fill(t('ofContext'), { limit: kilo(limit) }) : t('contextWord'), coordinator.contextHigh ? 'soft' : undefined),
+        history.length > 0 && h(LineChart, {
+          points: history.map((value, i) => ({ label: i, value })), label: t('contextChart'), format: kilo, axis: false, height: 80,
+          line: limit > 0 ? limit : undefined, lineLabel: fill(t('rollsOverAt'), { limit: kilo(limit) }), nameOf: (p) => fill(t('turnN'), { n: p.i + 1 }),
+        }),
+        h('div', { className: 'sensencajo-caption' }, [history.length > 0 && fill(t('lastTurns'), { n: history.length }), plural(t, 'rolledOver', project.stats?.rollovers ?? 0),
+          fill(t('costToday'), { cost: money(project.coordinatorToday ?? 0) })].filter(Boolean).join(' · ')))
+    }
+
+    /** The project's spend: today against its daily budget, the 7 days, and since it began, coordinator against threads (0028 row 16). */
+    function SpendCard({ project, t }) {
+      const days = project.days ?? []
+      const today = project.todayCost ?? 0
+      const daily = project.budget?.daily
+      const level = daily === undefined ? undefined : today >= daily ? 'cap' : today >= 0.8 * daily ? 'soft' : undefined
+      const week = days.reduce((sum, d) => sum + d.cost, 0)
+      // Nothing spent yet is $0; an unpriced model leaves a cost undefined and the split out (0028 p3#6).
+      const coordinator = project.coordinator?.usage === undefined ? 0 : project.coordinator.usage.cost
+      const total = project.usage === undefined ? 0 : project.usage.cost
+      const split = coordinator !== undefined && total !== undefined && total > 0
+      return h('section', { className: 'sensencajo-panel-card' },
+        cardHead(t('spendTitle'), h('span', { className: 'sensencajo-spacer' }), h('span', { className: 'sensencajo-caption' }, fill(t('weekLine'), { week: money(week) }))),
+        figure(money(today), daily === undefined ? t('todayNoBudget') : fill(t('ofDaily'), { budget: money(daily) }), level),
+        days.length > 0 && h(ColumnChart, { days, line: daily, label: t('spend7') }),
+        split && h('div', { className: 'sensencajo-split', role: 'img', 'aria-label': fill(t('splitSince'), { c: money(coordinator), t: money(total - coordinator) }) },
+          h('span', { 'data-part': '1', style: { flexGrow: coordinator }, title: fill(t('legendCoordinator'), { cost: money(coordinator) }) }),
+          h('span', { 'data-part': '2', style: { flexGrow: total - coordinator }, title: fill(t('legendThreads'), { cost: money(total - coordinator) }) })),
+        split && h('div', { className: 'sensencajo-legend' },
+          h('span', null, h('span', { className: 'sensencajo-key', 'data-part': '1' }), fill(t('legendCoordinator'), { cost: money(coordinator) })),
+          h('span', null, h('span', { className: 'sensencajo-key', 'data-part': '2' }), fill(t('legendThreads'), { cost: money(total - coordinator) })),
+          h('span', { className: 'sensencajo-caption' }, t('sinceBegan'))))
+    }
+
+    /** The project's last 8 done reports, first-try passes, criteria and reviews (0028 row 17). */
+    function QualityCard({ project, t }) {
+      const stats = project.stats ?? {}
+      const done = project.threads.filter((th) => th.lastStatus === 'done' && th.lastReportAt !== undefined)
+        .sort((a, b) => b.lastReportAt - a.lastReportAt).slice(0, 8).reverse()
+      const noCheck = !Object.values(project.checks ?? {}).some((command) => command.trim())
+      // The route's own flag: a working thread can owe its review too, though its row shows Working (0028 row 32).
+      const owed = project.threads.filter((th) => th.reviewOwed).length
+      const checkOf = (th) => (th.check === undefined ? 'none' : th.check.passed ? 'passed' : 'failed')
+      return h('section', { className: 'sensencajo-panel-card' },
+        cardHead(t('qualityTitle'), h('span', { className: 'sensencajo-caption' }, t('qualityCaption'))),
+        done.length > 0 && h('div', { className: 'sensencajo-squares' }, done.map((th) => h('span', {
+          key: th.sessionId, className: 'sensencajo-square', 'data-check': checkOf(th),
+          title: fill(t(`square_${checkOf(th)}`), { task: th.task, turn: th.turn ?? '?' }),
+        }))),
+        h('p', { className: 'sensencajo-sentence' }, fill(t('firstTry'), { p: stats.firstTryPasses ?? 0, done: stats.doneReports ?? 0 }),
+          noCheck && ` ${t('firstTryNoCheck')}`),
+        h('dl', { className: 'sensencajo-facts' },
+          h('dt', null, t('criteriaNamedLabel')), h('dd', null, fill(t('criteriaOf'), { named: stats.criteriaNamed ?? 0, total: stats.criteriaTotal ?? 0 })),
+          h('dt', null, t('reviewsOwedLabel')), h('dd', { 'data-tone': owed > 0 ? 'red' : undefined }, owed),
+          h('dt', null, t('reviewsLabel')), h('dd', null, fill(t('reviewsLine'), { reviews: stats.reviews ?? 0, broken: stats.broken ?? 0, unproven: stats.unproven ?? 0 }))))
+    }
+
+    /** What the project is set to, read-only, with Edit in Settings (0028 row 18). */
+    function SetupCard({ project, data, onEdit, t }) {
+      const none = () => h('span', { className: 'sensencajo-muted' }, t('none'))
+      const names = shortNames(project.dirs)
+      const checks = project.dirs.map((dir, i) => {
+        const command = (project.checks?.[dir] ?? '').trim()
+        return h('div', { key: dir }, project.dirs.length > 1 && `${names[i]}: `, command || none())
+      })
+      const daily = project.budget?.daily
+      const weekly = project.budget?.weekly
+      const limit = rolloverLimit(data.defaults)
+      const model = (m) => m?.model || t('dshDefault')
+      const effort = project.threadModel?.effort ? fill(t('effortPart'), { effort: project.threadModel.effort }) : ''
+      const facts = [
+        ['folders', h('span', { title: project.dirs.join('\n') }, names.join(', '))],
+        ['presetWord', project.preset || t('metaDefault')],
+        ['checkCommand', checks],
+        ['setupDaily', daily === undefined ? none() : `${money(daily)} · ${t(project.pauseAtBudget ? 'pauseOn' : 'pauseOff')}`],
+        ['setupWeekly', weekly === undefined ? none() : money(weekly)],
+        ['openThreads', project.maxOpenThreads === undefined ? none() : fill(t('upTo'), { n: project.maxOpenThreads })],
+        ['rolloverAt', limit > 0 ? kilo(limit) : t('never')],
+        ['modelsWord', fill(t('modelsLine'), { thread: model(project.threadModel), effort, coordinator: model(project.coordinatorModel) })],
+      ]
+      return h('section', { className: 'sensencajo-panel-card' },
+        cardHead(t('setupTitle'), h('span', { className: 'sensencajo-spacer' }),
+          h(Button, { size: 'sm', 'aria-haspopup': 'dialog', 'aria-label': fill(t('settingsOf'), { name: project.name }), onClick: onEdit }, t('editInSettings'))),
+        h('dl', { className: 'sensencajo-facts' }, facts.map(([key, value]) => [h('dt', { key: `t${key}` }, t(key)), h('dd', { key: `d${key}` }, value)])))
+    }
+
+    /** The project page: header, Coordinator and Spend, Threads, then Quality and Setup (0028 rows 15-18). */
     function ProjectView({ project, data, now, onBack, openSession, reload, onArchive, t }) {
       const [dialog, setDialog] = React.useState(undefined)
       const close = () => setDialog(undefined)
       const { needs, progress } = threadRows([project], { history: false, projectRows: true })
       const archived = project.archivedAt !== undefined
-      const coordinator = project.coordinator
-      const limit = rolloverLimit(data.defaults)
-      const used = contextOf(coordinator)
       return [
         h('button', { key: 'back', type: 'button', className: 'sensencajo-link sensencajo-back', onClick: onBack }, t('title')),
         h('div', { key: 'header', className: 'sensencajo-header' },
@@ -1749,21 +1946,13 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         h('div', { key: 'caption', className: 'sensencajo-caption' }, fill(t('projectCaption'), {
           folder: shortNames(project.dirs).join(', '), preset: project.preset || t('metaDefault'), n: project.threads.length,
         })),
-        h('div', { key: 'coordinator', className: 'sensencajo-panel-card sensencajo-coordinator-line' },
-          h('span', { className: 'sensencajo-card-title' }, t('coordinator')),
-          coordinator === undefined
-            ? [h('span', { key: 'none', className: 'sensencajo-caption' }, t('noCoordinator')), !archived && h(StartCoordinator, { key: 'start', project, reload, t })]
-            : [
-                h('span', { key: 'state', className: 'sensencajo-caption' }, t(coordinator.state)),
-                used !== undefined && h('span', { key: 'context', className: 'sensencajo-caption', 'data-level': coordinator.contextHigh ? 'soft' : undefined, title: coordinator.contextHigh ? t('contextHigh') : undefined },
-                  limit > 0 ? fill(t('contextOfLimit'), { k: kilo(used), limit: kilo(limit) }) : kilo(used)),
-                h('span', { key: 'spacer', className: 'sensencajo-spacer' }),
-                h(OpenSessionButton, { key: 'open', sessionId: coordinator.sessionId, task: t('coordinator'), openSession, t }),
-                // While a rollover runs it shows so, with no second Roll over (0027 row 17).
-                project.rollover !== undefined ? h('span', { key: 'rolling', className: 'sensencajo-caption' }, t('rollingOver'))
-                  : coordinator.contextHigh && !archived && h(RolloverButton, { key: 'rollover', project, reload, t }),
-              ]),
+        h('div', { key: 'top', className: 'sensencajo-pair' },
+          h(CoordinatorCard, { project, data, now, openSession, reload, t }),
+          h(SpendCard, { project, t })),
         h(ThreadsCard, { key: 'threads', projects: [project], dashboard: false, now, defaults: data.defaults, openSession, reload, onArchive, t }),
+        h('div', { key: 'bottom', className: 'sensencajo-pair' },
+          h(QualityCard, { project, t }),
+          h(SetupCard, { project, data, onEdit: () => setDialog('settings'), t })),
         dialog === 'settings' && h(SettingsModal, { key: 'settings', project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
         dialog === 'archive' && h(ProjectArchiveModal, { key: 'archive', project, onClose: close, onSaved: reload, t }),
         dialog === 'delete' && h(DeleteProjectModal, { key: 'delete', project, onClose: close, onSaved: reload, t }),

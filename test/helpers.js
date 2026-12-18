@@ -59,7 +59,7 @@ export function hookRuntime() {
         if (typeof cleanup === 'function') cleanups.set(`${id}#${k}`, cleanup)
       }
     },
-    useRef: () => current.slots[slot(() => ({ current: null }))],
+    useRef: (initial = null) => current.slots[slot(() => ({ current: initial }))],
     // A context holds the last Provider value: the tree has one Provider, expanded depth first.
     createContext: (value) => {
       const context = { value }
