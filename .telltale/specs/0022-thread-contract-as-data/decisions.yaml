@@ -178,7 +178,7 @@ decisions:
 - id: 17
   grade: ASSUMED
   text: |-
-    GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out a part while its first count (threads, doneReports, criteriaTotal, reviews, escalations) is 0, so '0 of 10 done passed first try' shows; every word stays plural ('1 escalations'); the line uses the card's caption style and shows nothing when every part is left out.
+    GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out a part while its first count (threads, doneReports, criteriaTotal, reviews, escalations) is 0, so '0 of 10 done passed first try' shows; every word stays plural ('1 escalations'); the line uses the card's caption style and shows nothing when every part is left out. The line ends with '<memoryRewrites> memory rewrites: <linesRetired> lines retired', left out while memoryRewrites is 0.
   paths:
   - client.js
   - index.js
@@ -190,6 +190,13 @@ decisions:
     why: |-
       The owner kept the built line: the first count decides, words always plural.
     from: p4#3
+  - at: "2026-12-18T04:40:55Z"
+    field: text
+    was: |-
+      GET /sensencajo/state carries each project's stats; the project card shows one text line under its threads: '<threads> threads · <firstTryPasses> of <doneReports> done passed first try · criteria named <criteriaNamed>/<criteriaTotal> · <reviews> reviews: <broken> broken · <escalations> escalations', leaving out a part while its first count (threads, doneReports, criteriaTotal, reviews, escalations) is 0, so '0 of 10 done passed first try' shows; every word stays plural ('1 escalations'); the line uses the card's caption style and shows nothing when every part is left out.
+    why: |-
+      Owner approved as built: row 16 counts memory rewrites, and the card should show them.
+    from: p0#8
 - id: 18
   grade: ASSUMED
   text: |-
