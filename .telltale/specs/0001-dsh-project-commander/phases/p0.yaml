@@ -791,3 +791,32 @@ entries:
     The card's memory part (0022 p0#8) is one more string and fill() call in client.js, built with h() from the injected React: no import, JSX or bundler.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
   action: decided
+- n: 89
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T05:33:59Z"
+  attempt: 1
+  claim: |-
+    0027 P1 added no session event type: the coordinator's context is read from assistant/message usage the fold already reads, and kept in store.json.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 90
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T05:33:59Z"
+  attempt: 1
+  claim: |-
+    0027 P1's client.js parts are built with h() from the injected React: no import, JSX or bundler.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 91
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T05:33:59Z"
+  attempt: 1
+  claim: "0027 P1 names no model or provider: the threshold is a token count."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided

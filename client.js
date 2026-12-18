@@ -152,6 +152,9 @@ window.__ModuleLoader__.load({
       pauseAtBudget: 'Pause when a budget is reached',
       stepsLabel: 'Steps per turn',
       stepsHint: 'Stop a thread\'s turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.',
+      rolloverLabel: 'Roll over at (tokens)',
+      rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 30 minutes. 0 for never.',
+      contextHigh: 'Past the Roll over at threshold in Settings › Sensencajo',
       spendToday: 'Today {spent} of {budget}',
       spendWeek: 'week {spent} of {budget}',
       spendUnpriced: 'No price for {models}: not counted',
@@ -301,7 +304,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-srow-title { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .sensencajo-srow-desc, .sensencajo-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-footer { display: flex; align-items: center; gap: 8px; }
-.sensencajo-spend[data-level="soft"] { color: var(--dsw-alias-state-warn-primary); }
+.sensencajo-spend[data-level="soft"], .sensencajo-context[data-level="soft"] { color: var(--dsw-alias-state-warn-primary); }
 .sensencajo-spend[data-level="cap"] { color: var(--dsw-alias-state-error-primary); }
 .sensencajo-failed { margin: 0; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }
 
@@ -979,8 +982,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           (data) => {
             // The Prices group saves on its own (0006 row 7): the page's form leaves the list out. The runaway amount
             // edits as text (0019 row 8).
-            const { prices, ladder, runawayUsd, maxStepsPerTurn, ...rest } = data.defaults
-            const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100) }
+            const { prices, ladder, runawayUsd, maxStepsPerTurn, rolloverTokens, ...rest } = data.defaults
+            const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100), rolloverTokens: String(rolloverTokens ?? 150000) }
             setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [] })
             setForm(defaults)
           },
@@ -994,7 +997,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         // A number goes as one; text that is no number goes as typed, for the host to refuse.
         const number = (text) => text !== '' && Number.isFinite(Number(text)) ? Number(text) : text
         const body = { ...changes }
-        for (const key of ['runawayUsd', 'maxStepsPerTurn']) if (changes[key] !== undefined) body[key] = number(changes[key].trim())
+        for (const key of ['runawayUsd', 'maxStepsPerTurn', 'rolloverTokens']) if (changes[key] !== undefined) body[key] = number(changes[key].trim())
         if (await save({ changes: body }) !== undefined) setLoaded((previous) => ({ ...previous, defaults: saved }))
       }
       return h('div', { className: 'sensencajo-section' },
@@ -1014,7 +1017,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(Row, { title: t('runawayLabel'), hint: t('runawayHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('runawayLabel'), inputMode: 'decimal', value: form.runawayUsd, onChange: (event) => set({ runawayUsd: event.target.value }) })),
           h(Row, { title: t('stepsLabel'), hint: t('stepsHint') },
-            h('input', { className: 'sensencajo-input', 'aria-label': t('stepsLabel'), inputMode: 'numeric', value: form.maxStepsPerTurn, onChange: (event) => set({ maxStepsPerTurn: event.target.value }) }))),
+            h('input', { className: 'sensencajo-input', 'aria-label': t('stepsLabel'), inputMode: 'numeric', value: form.maxStepsPerTurn, onChange: (event) => set({ maxStepsPerTurn: event.target.value }) })),
+          h(Row, { title: t('rolloverLabel'), hint: t('rolloverHint') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('rolloverLabel'), inputMode: 'numeric', value: form.rolloverTokens, onChange: (event) => set({ rolloverTokens: event.target.value }) }))),
         form !== undefined && h(LadderGroup, { initial: loaded.ladder, models, t }),
         form !== undefined && h(PricesGroup, { initial: loaded.prices, models, t }),
         form !== undefined && h('div', { className: 'sensencajo-footer' },
@@ -1172,7 +1177,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         thread.escalatedTo && fill(t('escalatedTo'), { branch: thread.escalatedTo }), thread.escalatedFrom && fill(t('escalatedFrom'), { branch: thread.escalatedFrom })]
       // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
       if (thread.state === 'archived') meta.unshift(t('worktreeKept'), thread.worktree)
-      if (thread.tokens) meta.push(`${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`)
+      // Without a window the figure is a coordinator's last call; amber once it is due a rollover (0027 p1#2).
+      if (thread.tokens) {
+        const text = thread.tokens.window === undefined ? `${compact(thread.tokens.used)} tokens` : `${compact(thread.tokens.used)} / ${compact(thread.tokens.window)} tokens`
+        meta.push(thread.contextHigh ? h('span', { key: 'tokens', className: 'sensencajo-context', 'data-level': 'soft', title: t('contextHigh') }, text) : text)
+      }
       meta.push(usageNode(thread.usage, t))
       return h('div', { className: 'sensencajo-thread' },
         h('button', { type: 'button', className: 'sensencajo-thread-open', 'aria-label': thread.task, onClick: () => openSession(thread.sessionId) },

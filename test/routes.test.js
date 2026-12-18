@@ -197,7 +197,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
   assert.deepEqual((await state()).defaults,
-    { defaultThreadModel: { provider: '', model: '', effort: '' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1, maxStepsPerTurn: 100, ladder: [] })
+    { defaultThreadModel: { provider: '', model: '', effort: '' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1, maxStepsPerTurn: 100, rolloverTokens: 150000, ladder: [] })
   // Prices and peak hours (0006 row 7): each refusal names what is wrong, and leaves the store alone.
   const price = { provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6 }
   for (const [changes, message] of [
@@ -213,6 +213,8 @@ test('global defaults: checked like a project, copied into new projects only, ne
     [{ runawayUsd: '2' }, /^runawayUsd must be a number >= 0, 0 for off$/],
     [{ maxStepsPerTurn: 2.5 }, /^maxStepsPerTurn must be a whole number >= 0, 0 for off$/],
     [{ maxStepsPerTurn: -1 }, /^maxStepsPerTurn must be a whole number >= 0, 0 for off$/],
+    [{ rolloverTokens: 1.5 }, /^rolloverTokens must be a whole number >= 0, 0 for off$/],
+    [{ rolloverTokens: '150000' }, /^rolloverTokens must be a whole number >= 0, 0 for off$/],
   ]) assert.match((await post(changes))[1].error, message, JSON.stringify(changes))
   assert.equal((await post({ runawayUsd: 0.5 }))[0], 200, 'the runaway alert amount (0019 row 8)')
   // The escalation ladder (0020 row 4): a whole list, each rung checked against the catalog.
@@ -266,7 +268,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash', effort: 'high' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5, maxStepsPerTurn: 100, ladder: [{ provider: 'p', model: 'flash', effort: 'high' }, { provider: 'p', model: 'flash', effort: 'max' }, { provider: 'p', model: 'm1', effort: '' }] })
+  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash', effort: 'high' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5, maxStepsPerTurn: 100, rolloverTokens: 150000, ladder: [{ provider: 'p', model: 'flash', effort: 'high' }, { provider: 'p', model: 'flash', effort: 'max' }, { provider: 'p', model: 'm1', effort: '' }] })
   const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],

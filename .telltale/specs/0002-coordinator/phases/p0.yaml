@@ -636,3 +636,22 @@ entries:
   at: "2026-12-18T04:19:00Z"
   note: |-
     The 0026 P2 close-out for row 2 logged just before the one above stated the row wrongly; the one above replaces it.
+- n: 70
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T05:33:59Z"
+  attempt: 1
+  claim: |-
+    0027 P1 adds no message path: threads still report only to their project's coordinator.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
+- n: 71
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T05:33:59Z"
+  attempt: 1
+  claim: "0027 P1 changed no report path: wake and lastReportedTurn are untouched."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided

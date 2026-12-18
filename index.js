@@ -370,6 +370,8 @@ export function apply(ctx, config) {
       runawayUsd: stored.runawayUsd ?? 1,
       // A thread's turn stops after this many model calls; 0 is off (0026 row 9).
       maxStepsPerTurn: stored.maxStepsPerTurn ?? 100,
+      // A coordinator past this many tokens of context is due a rollover; 0 is never (0027 row 2).
+      rolloverTokens: stored.rolloverTokens ?? 150000,
       // The rungs an escalation climbs, in order (0020 row 4).
       ladder: stored.ladder ?? [],
     }
@@ -427,9 +429,9 @@ export function apply(ctx, config) {
         next.runawayUsd = value
         continue
       }
-      if (key === 'maxStepsPerTurn') {
-        if (!Number.isInteger(value) || value < 0) throw new Error('maxStepsPerTurn must be a whole number >= 0, 0 for off')
-        next.maxStepsPerTurn = value
+      if (key === 'maxStepsPerTurn' || key === 'rolloverTokens') {
+        if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a whole number >= 0, 0 for off`)
+        next[key] = value
         continue
       }
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
@@ -2065,6 +2067,11 @@ export function apply(ctx, config) {
       foldUsage(ledger, model, period, event.data.usage)
       if (unreported !== undefined && event.seq > (cursor.reported ?? -1)) foldUsage(unreported, model, period, event.data.usage)
       if (spend !== undefined) foldUsage(spend[localDay(event.time)] ??= {}, model, period, event.data.usage)
+      // The coordinator's context is its own newest call's whole prompt, never a subagent's (0027 row 1).
+      if (owner[1] === 'coordinatorUsage' && sessionId === cursor.root) {
+        const usage = event.data.usage
+        owner[0].coordinatorContext = (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+      }
     }
     const { oldest } = periodDays(Date.now())
     for (const day of Object.keys(spend ?? {})) if (day < oldest) delete spend[day]
@@ -2366,6 +2373,20 @@ export function apply(ctx, config) {
           ? { used: pressure.pressureTokens, window: pressure.contextWindow } : undefined,
       }
     }
+    /**
+     * The coordinator's tokens: DSH's meter while it is loaded, else its newest call's (0027 row 1); amber at the
+     * rollover threshold (0027 p1#2).
+     */
+    const coordinatorRow = (p, row) => {
+      const tokens = row.tokens ?? (p.coordinatorContext === undefined ? undefined : { used: p.coordinatorContext })
+      const limit = store.data.defaults.rolloverTokens ?? 150000
+      return {
+        ...row, tokens,
+        ...(p.coordinatorContext === undefined ? {} : { context: p.coordinatorContext }),
+        // The stored figure first, as the automatic rollover reads it (0027 row 5).
+        contextHigh: limit > 0 && (p.coordinatorContext ?? tokens?.used ?? 0) >= limit,
+      }
+    }
     /** { total, cachedShare } and { cost } or { unpriced } over ledgers; undefined while nothing was spent (0006 rows 6, 8). */
     const usageOf = (...ledgers) => {
       const summary = usageSummary(...ledgers)
@@ -2410,7 +2431,7 @@ export function apply(ctx, config) {
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '', effort: p.coordinatorDefaults?.reasoningEffort ?? '' },
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
       coordinator: p.coordinatorSessionId === undefined ? undefined
-        : { sessionId: p.coordinatorSessionId, usage: usageOf(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) },
+        : coordinatorRow(p, { sessionId: p.coordinatorSessionId, usage: usageOf(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) }),
       // The coordinator and every thread not removed, archived ones included even where the card hides them (0018),
       // so archiving never lowers a project's spend (0006 row 6).
       usage: usageOf(p.coordinatorUsage, ...Object.values(store.data.threads)

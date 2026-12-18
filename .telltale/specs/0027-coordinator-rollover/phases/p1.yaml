@@ -1,0 +1,57 @@
+# telltale: the log of phase 1 of spec 0027: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 27
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-18T05:31:34Z"
+  plan: |-
+    Files: index.js, client.js, test/usage.test.js (folds), test/routes.test.js (defaults), test/client.test.js.
+    - index.js foldNew: when the ledger is coordinatorUsage, the newest folded assistant/message with usage sets project.coordinatorContext = inputTokens + cacheReadTokens + cacheWriteTokens (row 1).
+    - index.js globalDefaults/setDefaults: rolloverTokens, default 150000, whole number >= 0 (row 2).
+    - index.js panelState: the coordinator carries context (row 1); its tokens fall back to { used: coordinatorContext } when DSH's meter has none (the agent is not loaded), and contextHigh is true when rolloverTokens > 0 and the shown used >= rolloverTokens (row 3).
+    - client.js: Alerts gains 'Roll over at (tokens)' (row 2); the Thread row's tokens part shows '<used> tokens' without a window, and carries data-level 'soft' when contextHigh (row 3).
+    Unsettled: row 3's 'context <n>K' would sit beside the '<used> / <window> tokens' the coordinator row already shows from DSH's token meter; logged as a departure: one figure, amber.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:31:34Z"
+  attempt: 1
+  claim: |-
+    The coordinator row already shows '<used> / <window> tokens' from DSH's tokenMeter whenever the session is loaded, so a separate 'context <n>K' would show the same figure twice.
+  evidence: client.js:1175
+  action: departed
+  proposal: |-
+    ASSUMED: the coordinator row's existing tokens figure ('<used> / <window> tokens' from DSH's meter, or '<used> tokens' from coordinatorContext when the session is not loaded) is the context figure; it turns amber (data-level 'soft') when rolloverTokens > 0 and the shown figure is at or above it.
+  options:
+  - |-
+    a second 'context <n>K' part as row 3 says: the same number twice when loaded
+  - "one figure, the meter's or the stored one, amber at the threshold"
+  lean: "one figure, the meter's or the stored one, amber at the threshold"
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T05:39:30Z"
+  attempt: 1
+  claim: |-
+    With the session loaded, the card's figure is DSH's meter, which counts differently from the stored figure the automatic rollover (row 5) will test, so amber by the meter could disagree with when a rollover starts.
+  evidence: index.js:2386-2396
+  action: departed
+  proposal: |-
+    ASSUMED: the amber follows coordinatorContext, the figure row 5's automatic rollover tests, and DSH's meter only while no call has been stored; the shown figure stays the meter's while the session is loaded.
+  options:
+  - |-
+    amber by the figure shown: it can turn amber where no rollover would start, or stay plain where one would
+  - "amber by the stored figure: one rule for amber and rollover"
+  lean: "amber by the stored figure: one rule for amber and rollover"
+- n: 4
+  at: "2026-12-18T05:39:30Z"
+  note: |-
+    Review fixes: the context figure now comes only from the coordinator's own calls, not its subagents' (sessionId === cursor.root in foldNew), tested with a scout subagent and a recount; the amber follows the stored figure (p1#3), tested with DSH's meter loaded. Kept as built: the state carries coordinator.contextHigh and a { used } tokens fallback beside context; the amber span has the title 'Past the Roll over at threshold in Settings › Sensencajo'; the tests sit in usage.test.js and routes.test.js beside the other ledger and defaults tests. rootOwner mapping previous coordinators is P2's (row 9).
+- n: 5
+  at: "2026-12-18T05:39:30Z"
+  review: |-
+    8 findings: 2 fixed (context from the coordinator's own calls only; amber by the stored figure, p1#3), 2 already logged (p1#2), 3 kept as built and noted (p1#4), 1 not this phase's (research files carried in, untracked)

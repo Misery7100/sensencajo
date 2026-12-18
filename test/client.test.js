@@ -367,7 +367,15 @@ test('panel: thread summary per card, collapsed lists, archived threads apart; t
       assert.deepEqual(posted, [{ changes: { runawayUsd: sent } }])
       tree = runtime.render(Section, { t })
     }
-    // Steps per turn (0026 row 9): in the Alerts group, prefilled with the default, sent the same way.
+    // Roll over at (0027 row 2) and steps per turn (0026 row 9): in the Alerts group, prefilled with the default, sent the same way.
+    const rollover = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'rolloverLabel')
+    assert.equal(rollover().props.value, '150000')
+    rollover().props.onChange({ target: { value: ' 200000 ' } })
+    tree = runtime.render(Section, { t })
+    posted.length = 0
+    await save().props.onClick()
+    assert.deepEqual(posted, [{ changes: { rolloverTokens: 200000 } }])
+    tree = runtime.render(Section, { t })
     const steps = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'stepsLabel')
     assert.equal(steps().props.value, '100')
     for (const [typed, sent] of [[' 3 ', 3], ['', '']]) {
@@ -489,7 +497,7 @@ test('panel: two-line card, rows that open their session and copy its id, New th
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/w/a/app', '/w/b/app'], preset: 'plan', memory: 'MEMORY.md', model: 'p/m1',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' },
-    coordinator: { sessionId: 'c1', state: 'idle', live: false },
+    coordinator: { sessionId: 'c1', state: 'idle', live: false, tokens: { used: 152000 }, contextHigh: true },
     threads: [{ sessionId: 's1', task: 'busy task', state: 'working', live: true, branch: 'sensencajo/dot-1', model: 'p/m1', tokens: { used: 1234, window: 128000 } }],
   }
   const posted = []
@@ -514,6 +522,9 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     runtime.render(Page, props)
     await settle()
     let tree = runtime.render(Page, props)
+    // 0027 row 1, p1#2: a coordinator not loaded shows its last call's context, amber past the rollover threshold.
+    const context = nodes(tree).filter((n) => n.props.className === 'sensencajo-context')
+    assert.deepEqual(context.map((n) => [textOf(n), n.props['data-level']]), [['152k tokens', 'soft']], 'the thread under it, not past any threshold, stays plain')
     const head = nodes(tree).find((n) => n.props.className === 'sensencajo-project-head')
     const [line1, line2] = head.children
     for (const expected of ['Dot', 'threadSummary', 'newThread', 'settings']) assert.ok(textOf(line1).includes(expected), expected)

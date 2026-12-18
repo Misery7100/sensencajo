@@ -320,6 +320,15 @@ test('usage ledger: each call counted once per model and period, subagents into 
   assert.deepEqual(project.threads.find((t) => t.sessionId === 'th').usage, { total: 1267, cachedShare: 86, unpriced: ['ds/flash', 'ds/pro'] })
   assert.deepEqual(project.coordinator.usage, { total: 101, cachedShare: 90, unpriced: ['ds/pro'] })
   assert.deepEqual(project.usage, { total: 1368, cachedShare: 86, unpriced: ['ds/flash', 'ds/pro'] }, 'the project sums its coordinator and listed threads')
+  // 0027 row 1: the coordinator's context is its newest call's prompt, shown while DSH's meter has none; not yet due.
+  assert.deepEqual([data.projects.dot.coordinatorContext, project.coordinator.context, project.coordinator.tokens, project.coordinator.contextHigh], [100, 100, { used: 100 }, false])
+  // A coordinator subagent's call counts in its ledger but is not the coordinator's context.
+  logs.scout = [call(1, sat, 'ds', 'flash', { inputTokens: 5, outputTokens: 1 })]
+  await ctx.listeners['subagent/start']({ id: 'scout', parentSessionId: 'hub' })
+  await ctx.listeners['subagent/end']({ id: 'scout' })
+  await wait(20)
+  const scouted = (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects[0].coordinator
+  assert.deepEqual([scouted.context, scouted.usage.total], [100, 107])
 
   // New hours for ds/pro recount every log from the start (0006 row 11): the Monday call moves to peak, none doubles.
   const post = async (changes) => {
@@ -347,13 +356,20 @@ test('usage ledger: each call counted once per model and period, subagents into 
   await ctx.listeners['session/event']({ id: 'th' }, { type: 'turn/end', data: { turn: 2 } })
   await wait(50)
   assert.equal(reports[1], 'Usage since the last report: 7000 uncached, 0 cached, 3000 out, $0.0100')
+  // Amber at the rollover threshold (0027 p1#2), never at 0.
+  const high = async () => (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects[0].coordinator.contextHigh
+  assert.equal(await post({ rolloverTokens: 100 }), 200)
+  assert.equal(await high(), true)
+  assert.equal(await post({ rolloverTokens: 0 }), 200)
+  assert.equal(await high(), false)
   assert.equal(project.threads.find((t) => t.sessionId === 'gone'), undefined)
   ctx.dispose()
   await wait(300)
   data = stored()
   assert.equal(data.threads.th.usage['ds/flash'].offPeak.calls, 1, 'the subagent call is counted once, read again through its parent')
   assert.deepEqual(data.threads.th.usage['ds/pro'], { offPeak: { miss: 100, hit: 900, write: 0, out: 10, calls: 1 } }, 'the Saturday call stays off-peak')
-  assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { peak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } } }, 'the Monday call is peak now')
+  assert.deepEqual(data.projects.dot.coordinatorUsage, { 'ds/pro': { peak: { miss: 10, hit: 90, write: 0, out: 1, calls: 1 } }, 'ds/flash': { offPeak: { miss: 5, hit: 0, write: 0, out: 1, calls: 1 } } }, 'the Monday call is peak now; the scout\'s call counted once')
+  assert.equal(data.projects.dot.coordinatorContext, 100, 'a recount keeps the coordinator\'s own figure')
   assert.deepEqual(data.threads.th.usage['qw/max'], { offPeak: { miss: 7050, hit: 0, write: 0, out: 3005, calls: 2 } }, 'no hours now: both calls off-peak')
   assert.equal(data.threads.th.unreported, undefined, 'a report spends what it counted')
 })
@@ -488,5 +504,24 @@ test('caps: pause at budget pauses without a live coordinator, threads per day r
   await fold([call(1, 3000), call(2, 0), call(3, 0), call(4, 0), call(5, 0)])
   assert.equal((await state()).pauseReason, 'daily budget')
   assert.deepEqual(told.filter((text) => text.startsWith('Budget')), ['Budget: project Dot has reached its $2.00 daily budget ($3.00). The project is paused until the owner resumes it. Tell the owner.'])
+  ctx.dispose()
+})
+
+test('coordinator context: DSH\'s meter shown while loaded, the stored figure deciding the amber (0027 P1)', async () => {
+  const root = tmp()
+  let route
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: {},
+    projects: { dot: { id: 'dot', name: 'Dot', dirs: ['/r'], preset: '', threadDefaults: { provider: '', model: '' }, coordinatorSessionId: 'hub', coordinatorContext: 160000 } },
+    threads: {} }))
+  const hub = { id: 'hub', status: 'idle', session: { header: {} }, model: { current: () => undefined } }
+  const ctx = fakeCtx({
+    commands: { register: () => () => {} },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
+    agents: { get: (id) => (id === 'hub' ? hub : undefined) },
+    tokenMeter: { contextPressure: () => ({ pressureTokens: 40000, contextWindow: 1000000 }) },
+  })
+  apply(ctx, { root })
+  const { coordinator } = (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  assert.deepEqual([coordinator.tokens, coordinator.context, coordinator.contextHigh], [{ used: 40000, window: 1000000 }, 160000, true])
   ctx.dispose()
 })

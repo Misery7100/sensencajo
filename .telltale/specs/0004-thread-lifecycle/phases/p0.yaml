@@ -273,3 +273,12 @@ entries:
   at: "2026-12-18T04:19:00Z"
   note: |-
     The 0026 P2 close-out for row 1 logged just before the one above stated the row wrongly; the one above replaces it.
+- n: 35
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T05:33:59Z"
+  attempt: 1
+  claim: "0027 P1 runs no Git command and removes no worktree or branch."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
+  action: decided
