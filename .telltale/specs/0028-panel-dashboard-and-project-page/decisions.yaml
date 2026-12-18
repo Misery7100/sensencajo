@@ -76,7 +76,7 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and the page title, project names and states start at one left edge. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
+    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the coordinator line start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
   paths:
   - client.js
   history:
@@ -86,6 +86,13 @@ decisions:
       A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and the page title, project names and states start at one left edge.
     why: |-
       Owner, after the P2 live check: rows in Needs you sat 8px right of the others, and an opened row's first line jumped up.
+  - at: "2026-12-18T19:23:58Z"
+    field: text
+    was: |-
+      A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and the page title, project names and states start at one left edge. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
+    why: |-
+      Owner approved as built: the layout checked live keeps the title at the page padding and one edge inside the cards.
+    from: p0#1
 - id: 10
   grade: ASSUMED
   text: |-
@@ -101,7 +108,7 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its Status line, without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its <thread-report> tag lines, its first 'Task: ' line (the row shows the task), and its Status line in any form the host reads (store.js STATUS_LINE), without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
   paths:
   - client.js
   history:
@@ -123,6 +130,13 @@ decisions:
       An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover), and a click anywhere on a thread row outside its buttons opens or closes it. An opened row has a bolder task and, under the task column: the last report's text without its Status line, without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
     why: |-
       Fresh review of the live-check fixes: the opened part caught clicks meant for reading and selecting the report, and lit up while being read.
+  - at: "2026-12-18T19:32:44Z"
+    field: text
+    was: |-
+      An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its Status line, without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    why: |-
+      Owner approved as built: the envelope and the repeated task add nothing to the opened row.
+    from: p2#19
 - id: 13
   grade: LOCKED
   text: |-
@@ -314,7 +328,115 @@ decisions:
     While an archive the panel started (a thread, or a project with its sessions) is in flight and for 3 s after, the panel selects itself again (ctx.layout.selectPanel('sensencajo')) when DSH's main view falls back to the conversation; the thread Archive dialog, its request and its report live in the panel module, so they survive the page being unmounted and mounted again.
   paths:
   - client.js
+- id: 30
+  grade: ASSUMED
+  text: |-
+    P2 builds the project page's header (row 15) and its Threads card, with an interim coordinator line: its state and context, Open session, Roll over when due or 'Rolling over…', or 'No coordinator' with Start coordinator; P3 replaces that line with the Coordinator card and adds the Spend, Quality and Setup cards.
+  paths:
+  - client.js
+  from: p2#2
+- id: 31
+  grade: ASSUMED
+  text: |-
+    0028 supersedes the card rows 0001 rows 16 and 18 (model and tokens on rows), 0006 row 9 (cost after tokens: now the cost column), 0007 rows 1, 29, 30, 0008 rows 6, 7, 9, 10, 12, 0010 rows 5, 12, 14, 0015 row 9, 0018 rows 1-3, 0019 row 4, 0022 rows 9 and 17, 0025 row 9, 0026 row 7 and 0027 rows 3, 4 and 17, where they place things on a card; what they decide about data and routes stands.
+  from: p2#10
+- id: 32
+  grade: ASSUMED
+  text: |-
+    a thread's state is the first that holds of: archived, resolved, working, review owed, check failed (only while the check is newer than the last report), asks you, blocked, idle; so a working thread shows Working until its turn ends, and a question after a failed check shows Asks you.
+  paths:
+  - client.js
+  from: p2#15
+- id: 33
+  grade: ASSUMED
+  text: |-
+    row 13 governs the dashboard and project page; the archive dialog keeps 0004's confirmation, which names the branch it keeps, and shows the host's reply as written.
+  paths:
+  - client.js
+  from: p2#16
+- id: 34
+  grade: ASSUMED
+  text: |-
+    card 1's '$<week> this week' is the sum of the 7 days its chart shows, so the figure and the columns agree; the weekly budget's Monday week is shown nowhere on the dashboard.
+  paths:
+  - client.js
+  from: p2#18
+- id: 35
+  grade: ASSUMED
+  text: |-
+    the dashboard's spend columns, Spend by project and the done count include archived projects' last 7 days; the dashed budget line sums only unarchived projects' daily budgets.
+  paths:
+  - client.js
+  from: p2#21
+- id: 36
+  grade: ASSUMED
+  text: |-
+    History lists every resolved and archived thread of the view, newest report first; an archived row says nothing about its worktree, and Copy path in its opened row is how the owner reaches a kept one.
+  paths:
+  - client.js
+  from: p2#9
+- id: 37
+  grade: ASSUMED
+  text: |-
+    the project page hides New thread while the project is paused, as 0026 row 7 did on the card; Resume takes its place in the Pause slot.
+  paths:
+  - client.js
+  from: p2#8
+- id: 38
+  grade: ASSUMED
+  text: |-
+    every HH:MM the views show is the browser's local time, the zone the 7-day charts and 'today' already use.
+  paths:
+  - client.js
+  from: p2#5
+- id: 39
+  grade: ASSUMED
+  text: |-
+    'Open <n>' counts every row under Open, queued starts and project rows included; Needs you or In progress is left out while empty; History rows read Resolved or Archived with a grey dot and '<ago>' from the last report; a queued start not checked yet reads 'Start not checked yet'; a rollover-due row is left out while its rollover runs.
+  paths:
+  - client.js
+  from: p2#20
+- id: 40
+  grade: ASSUMED
+  text: |-
+    in the Projects table Threads reads 'no open threads' at 0; Coordinator context reads '<k> of <limit>', '<k> rollover due' (amber) or 'no coordinator'; Today reads '$x of $y' (amber from 80%, red at the budget) or '$x no budget'; Archived <n> retitles the card 'Archived projects' and turns into 'Active projects'.
+  paths:
+  - client.js
+  from: p2#22
+- id: 41
+  grade: ASSUMED
+  text: |-
+    each entry of a project's days also carries hit and input, its cache-read and total input token counts, so the dashboard's share is Math.floor(100 * sum of hit / sum of input).
+  paths:
+  - index.js
+  - client.js
+  from: p2#3
+- id: 42
+  grade: ASSUMED
+  text: |-
+    the state route sends each thread's dir; the opened row says 'no check command set' when project.checks has no command for it.
+  paths:
+  - index.js
+  - client.js
+  from: p2#4
+- id: 43
+  grade: ASSUMED
+  text: |-
+    row 14's six-icon rule covers the dashboard and project page; dialogs keep the host's own controls (close cross, dropdown chevron, Browse… folder icon) as their DSH primitives draw them.
+  paths:
+  - client.js
+  from: p2#6
+- id: 44
+  grade: ASSUMED
+  text: |-
+    the rollover-due row's task reads 'Coordinator context <k>, past Roll over at <limit>' (both in k); the paused row's reads 'Paused by you', or 'Paused: <reason> reached' for a pause the project set itself; both rows show a dash for cost.
+  paths:
+  - client.js
+  from: p2#7
 declined:
 - from: p1#3
   at: "2026-12-18T10:31:03Z"
   why: "Owner chose p1#11, which replaces it: rounded down, as cachedShare is."
+- from: p2#17
+  at: "2026-12-18T19:23:58Z"
+  why: Replaced by p0#1, which the owner approved into row 9.

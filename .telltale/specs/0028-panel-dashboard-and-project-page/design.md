@@ -1,6 +1,6 @@
 # Spec 0028 — Panel dashboard and project page
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-18 and checked live by the owner: each thread keeps its last report's status, time and named criteria, a coordinator its last 12 context sizes and its own spend by day, and the state route sends these with 7 days of cost and cache share per project and a working thread's step. Next: the dashboard (P2).
+- **Status:** 🚧 In progress — phases 1–2 built 2026-12-18 and checked live by the owner: a dashboard of spend, thread and cache cards with hover values, a Threads card (Needs you, In progress, History) whose rows open in place, and a Projects table; a project page with its header, a coordinator line and its Threads card. Next: the project page's Coordinator, Spend, Quality and Setup cards (P3).
 - **Scope:** Replaces the sensencajo panel's stack of project cards with two views
   inside the same DSH main panel:
   - **The dashboard:** stat cards across every project, then one Threads list
