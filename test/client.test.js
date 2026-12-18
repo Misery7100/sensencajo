@@ -542,6 +542,20 @@ test('panel: two-line card, rows that open their session and copy its id, New th
     rows()[0].props.onClick()
     assert.deepEqual(opened, ['c1'])
 
+    // 0027 rows 4, 17: Roll over on the coordinator row posts at once; while it runs the row says so and offers no second one.
+    const rollover = () => nodes(tree).find((n) => n.type === 'button' && n.props['aria-label'] === 'rolloverOf')
+    await rollover().props.onClick()
+    await settle()
+    assert.deepEqual(posted.at(-1), ['/sensencajo/project/rollover', { projectId: 'dot' }])
+    project.rollover = { from: 'c1', startedAt: '2026-12-18T10:00:00.000Z', by: 'owner' }
+    tree = runtime.render(Page, props)
+    await settle()
+    tree = runtime.render(Page, props)
+    assert.equal(rollover(), undefined)
+    assert.ok(nodes(tree).some((n) => n.props.className === 'sensencajo-caption' && textOf(n) === 'rollingOver'))
+    delete project.rollover
+    posted.length = 0
+
     nodes(tree).find((n) => n.props.className === 'sensencajo-toggle').props.onClick()
     tree = runtime.render(Page, props)
     const busy = rows().find((n) => n.props['aria-label'] === 'busy task')

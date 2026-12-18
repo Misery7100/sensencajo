@@ -820,3 +820,33 @@ entries:
   claim: "0027 P1 names no model or provider: the threshold is a token count."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
   action: decided
+- n: 92
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    0027 P2 added no session event type: a rollover reads the turn/end and assistant/message events DSH already writes, and keeps rollover, held, previousCoordinators and archiveOwed in store.json.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided
+- n: 93
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    0027 P2's Roll over button and Rolling over caption are built with h() from the injected React: no import, JSX or bundler.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided
+- n: 94
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    0027 P2 names no model or provider: the successor is made from the project's stored coordinatorDefaults.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided

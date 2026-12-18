@@ -655,3 +655,23 @@ entries:
   claim: "0027 P1 changed no report path: wake and lastReportedTurn are untouched."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
   action: decided
+- n: 72
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    After a rollover threads report to the project's new coordinatorSessionId; a report held during the rollover, or one that reaches a previous coordinator, goes to the current coordinator and to nothing else.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided
+- n: 73
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    0027 P2 left wake and lastReportedTurn alone; a report the rollover gate holds is moved once from project.held to the successor, so no report is sent twice.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided

@@ -1566,3 +1566,268 @@ test('pause: stops the project\'s running turns, holds every message that would 
   await run('project rm dot')
   assert.equal(await step(live.get(busy), 4), 'next')
 })
+
+test('rollover: the old coordinator writes a handoff while its messages are held, a fresh one starts from it and the state, the old one is archived; automatic, failed and restarted rollovers (0027 P2)', async () => {
+  const at = (text) => Date.parse(`${text}Z`)
+  mock.timers.enable({ apis: ['Date', 'setInterval'], now: at('2026-12-21T10:00') })
+  try {
+    const root = tmp()
+    const repo = realpathSync(tmp())
+    let command
+    const routes = {}
+    const live = new Map()
+    const tools = []
+    const logs = {}
+    let failCreate
+    let refuse = 0
+    const newAgent = (sessionId, header = {}) => {
+      const agent = {
+        id: sessionId, status: 'idle', children: 0, session: { id: sessionId, header }, followups: [], model: { current: () => undefined, select: () => {} },
+        followup(m) { this.followups.push(m) },
+        ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+      }
+      live.set(sessionId, agent)
+      return agent
+    }
+    const archived = []
+    const services = {
+      commands: { register: (def) => { command = def; return () => {} } },
+      webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+      agents: {
+        create: async (options) => {
+          if (failCreate !== undefined) throw new Error(failCreate)
+          const agent = newAgent(options.sessionId)
+          await ctx.listeners['agent/created']({ agent, source: 'startup' })
+          return { agent, dispose: async () => {} }
+        },
+        get: (id) => live.get(id),
+        list: () => [...live.values()],
+      },
+      sessionController: {
+        resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }),
+        events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }),
+      },
+      subagents: { capacityOf: (agent) => ({ running: agent.children }) },
+      tools: {},
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm', reasoningEffort: '' }) },
+      worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: repo }) },
+      workspaceRegistry: {
+        archivedSessionIds: archived, pinnedSessionIds: [],
+        create: async () => ({ attachSession: async () => {} }), pinSession: async () => {},
+        archiveSession: async (id) => {
+          if (refuse > 0) { refuse--; throw Object.assign(new Error('active'), { activity: [{ kind: 'turn' }] }) }
+          archived.push(id)
+        },
+      },
+    }
+    let ctx = fakeCtx(services)
+    apply(ctx, { root })
+    const run = async (rawInput) => (await command.handler({ agent: { id: 'user' }, rawInput })).text
+    const post = async (path, body) => {
+      const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+      const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+      await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+      return res.body
+    }
+    const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+    const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+    const event = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
+    const said = (text) => ({ message: { content: [{ type: 'text', text }] } })
+    const gate = (id, messages, turn, step = 1) => ctx.handlers['agent/pre-step'][0]({ agent: live.get(id), messages, turn, step }, async () => ({ kind: 'enter', messages }))
+    const message = (id, kind = 'sensencajo-report') => ({ id, role: 'user', content: [{ type: 'text', text: id }], source: { kind } })
+    const call = (seq, inputTokens) => ({ type: 'event', event: { type: 'assistant/message', seq, time: Date.now(), data: { message: { source: { kind: 'model', provider: 'p', model: 'm' } }, usage: { inputTokens, outputTokens: 1 } } } })
+    const minutes = async (n) => { for (let i = 0; i < n; i++) { mock.timers.tick(60000); await wait(5) } await wait(30) }
+
+    await run(`project add Dot ${repo}`)
+    await run(`project add Two ${realpathSync(tmp())}`)
+    await run('project coordinator dot')
+    const hub = [...live.keys()][0]
+    assert.equal((await post('/sensencajo/project', { id: 'dot', changes: { budget: { daily: 5 } } })).ok, true)
+    const spawn = tools.find(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread')[1]
+    const busy = (await spawn.execute({ dir: repo, task: 'busy', criteria: CRITERIA }, { agent: live.get(hub) })).split(' ')[1]
+    await event(busy, 'assistant/message', said('Did it.\nStatus: done'))
+    await event(busy, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+    logs[hub] = [call(1, 139400)]
+    await event(hub, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await wait(50)
+
+    // Row 4: the owner's refusals, in order.
+    assert.equal(await run('project rollover nope'), 'sensencajo: unknown project nope')
+    assert.equal(await run('project rollover two'), 'sensencajo: project two has no coordinator')
+    await run('project archive two')
+    assert.equal(await run('project rollover two'), 'sensencajo: project two is archived; unarchive it first')
+    await run('project pause dot')
+    assert.equal(await run('project rollover dot'), 'sensencajo: project dot is paused; resume it first')
+    await run('project resume dot')
+    assert.equal(await run('project rollover'), 'sensencajo: project rollover takes one project id\n' + (await run('help')).replace(/^sensencajo: [^\n]*\n/, ''))
+
+    // Rows 4, 6, 16-17: the route starts it, the record is kept and shown, the request goes out; no second one, no pause.
+    live.get(hub).followups.length = 0
+    assert.deepEqual(await post('/sensencajo/project/rollover', { projectId: 'dot' }), { ok: true, text: 'project dot is rolling over to a fresh coordinator' })
+    const record = { from: hub, startedAt: '2026-12-21T10:00:00.000Z', by: 'owner' }
+    assert.deepEqual((await state()).rollover, record)
+    const [request] = live.get(hub).followups
+    assert.equal(request.source.kind, 'sensencajo-rollover')
+    assert.equal(request.content[0].text, 'sensencajo is moving project Dot to a fresh coordinator session: this one has grown to 139K tokens. Write a handoff for your successor and end your turn; call no tools.\n'
+      + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next.\n'
+      + 'Leave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.')
+    assert.equal(await run('project rollover dot'), 'sensencajo: project dot is already rolling over')
+    assert.equal(await run('project pause dot'), 'sensencajo: project dot is rolling over; pause it when that is done')
+    assert.equal(await run('project archive dot'), 'sensencajo: project dot is rolling over; archive it when that is done', 'p2#14')
+    assert.equal(await run('project rm dot'), 'sensencajo: project dot is rolling over; remove it when that is done', 'p2#14')
+
+    // Row 8: the request enters; a report in the same step is held, a first step left empty is refused, a later one goes on.
+    const report = message('a report')
+    assert.deepEqual(await gate(hub, [request, report], 2), { kind: 'enter', messages: [request] })
+    const owner = message('from the owner', 'user')
+    assert.deepEqual(await gate(hub, [owner], 3), { kind: 'reject' })
+    const mid = message('mid-turn')
+    assert.deepEqual(await gate(hub, [mid], 2, 2), { kind: 'enter', messages: [] }, 'p2#10')
+    await wait(300)
+    assert.deepEqual(stored().projects.dot.held, [{ sessionId: hub, message: report }, { sessionId: hub, message: owner }, { sessionId: hub, message: mid }])
+
+    // Rows 7, 9-14: the request turn's last text is the handoff; the successor is briefed, then gets what was held.
+    refuse = 1
+    await event(hub, 'assistant/message', said('Owner wants X.'))
+    await event(hub, 'assistant/message', said(''))
+    await event(hub, 'turn/end', { turn: 2, reason: { kind: 'completed' } })
+    await wait(50)
+    const next = [...live.keys()].find((id) => ![hub, busy].includes(id))
+    assert.deepEqual(live.get(next).followups.map((m) => m.content[0].text), [
+      `You take over as coordinator of the sensencajo project Dot (id dot) from session ${hub}, which grew to 139K tokens and was archived; the owner can still read it.\n\n`
+      + 'Its handoff:\nOwner wants X.\n\n'
+      + `Project state now:\n- sensencajo/dot-1 (${busy}): idle, last report done on turn 1, review owed\n- Today $0.00 of $5.00\n\n`
+      + 'Reply in one line that you are ready, then wait for the owner or a report.',
+      'a report', 'from the owner', 'mid-turn',
+    ])
+    await wait(300)
+    let dot = stored().projects.dot
+    assert.deepEqual([dot.coordinatorSessionId, dot.previousCoordinators, dot.coordinatorContext, dot.rollover, dot.held, dot.stats.rollovers, dot.archiveOwed],
+      [next, [hub], undefined, undefined, undefined, 1, [hub]], 'DSH refused the archive as active: owed')
+    assert.equal((await state()).coordinator.sessionId, next)
+    // p2#15: while DSH has not archived the old session, a message that reaches it goes on to the new coordinator.
+    assert.deepEqual(await gate(hub, [message('late')], 4), { kind: 'reject' })
+    await wait(20)
+    assert.equal(live.get(next).followups.at(-1).content[0].text, 'late')
+    await minutes(1)
+    await wait(300)
+    assert.deepEqual([archived.includes(hub), stored().projects.dot.archiveOwed], [true, undefined], 'row 13: the minute check archives it')
+    const after = message('to the archived one', 'user')
+    assert.deepEqual(await gate(hub, [after], 5), { kind: 'enter', messages: [after] }, 'once archived, it is left to DSH')
+
+    // Row 9: the old one's calls still count.
+    logs[hub].push(call(2, 10))
+    await event(hub, 'turn/end', { turn: 4, reason: { kind: 'blocked' } })
+    await wait(50)
+    assert.deepEqual([(await state()).coordinator.usage.total, (await state()).coordinator.context], [139400 + 1 + 10 + 1, undefined])
+
+    // Row 5: automatic once past Roll over at and idle 30 minutes, with no running turn (p2#5) or subagents.
+    assert.equal((await post('/sensencajo/defaults', { changes: { rolloverTokens: 1000 } })).ok, true)
+    logs[next] = [call(1, 5000)]
+    await event(next, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await minutes(29)
+    live.get(next).children = 1
+    await minutes(2)
+    live.get(next).children = 0
+    live.get(next).status = 'running'
+    await minutes(1)
+    assert.equal((await state()).rollover, undefined, 'not before 30 idle minutes, nor with a subagent or a turn running')
+    live.get(next).status = 'idle'
+    await minutes(1)
+    assert.equal((await state()).rollover?.by, 'auto')
+    assert.match(live.get(next).followups.at(-1).content[0].text, /^sensencajo is moving project Dot to a fresh coordinator session: this one has grown to 5K tokens\./)
+
+    // Row 7: a request turn that ends in an error leaves no handoff, though it wrote text.
+    const auto = live.get(next).followups.at(-1)
+    await gate(next, [auto], 2)
+    await event(next, 'assistant/message', said('half a handoff'))
+    await event(next, 'turn/end', { turn: 2, reason: { kind: 'error' } })
+    await wait(50)
+    const third = [...live.keys()].at(-1)
+    archived.push(busy)
+    assert.match(live.get(third).followups[0].content[0].text, /\n\nIts handoff:\n\(the previous coordinator wrote no handoff\)\n\nProject state now:\n- sensencajo\/dot-1/)
+
+    // Rows 7, 15: no handoff within 10 minutes and no successor made: the coordinator stays, is told, gets its messages back.
+    logs[third] = [call(1, 7000)]
+    await event(third, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+    failCreate = 'no model'
+    await minutes(31)
+    assert.equal((await state()).rollover?.from, third)
+    await gate(third, [message('meanwhile')], 2)
+    await minutes(10)
+    await wait(300)
+    assert.deepEqual(live.get(third).followups.slice(-2).map((m) => m.content[0].text), [
+      'sensencajo could not start a fresh coordinator for project Dot: no model. You stay its coordinator; tell the owner. Held messages follow.', 'meanwhile'])
+    dot = stored().projects.dot
+    assert.deepEqual([dot.coordinatorSessionId, dot.previousCoordinators, dot.rollover, dot.held], [third, [hub, next], undefined, undefined])
+    // p2#13: the turn the failure's own messages start does not count as another turn; the owner's does.
+    await gate(third, live.get(third).followups.slice(-2), 3)
+    await event(third, 'turn/end', { turn: 3, reason: { kind: 'completed' } })
+    const told = live.get(third).followups.length
+    await minutes(40)
+    assert.equal(live.get(third).followups.length, told, 'a failed automatic one waits for another turn: no new request')
+    failCreate = undefined
+    await gate(third, [message('the owner asks', 'user')], 4)
+    await event(third, 'turn/end', { turn: 4, reason: { kind: 'completed' } })
+    await minutes(31)
+    assert.equal((await state()).rollover?.by, 'auto', 'after that turn it starts again')
+    // Row 7: no handoff within 10 minutes; the successor starts without one.
+    await minutes(10)
+    const fourth = [...live.keys()].at(-1)
+    assert.match(live.get(fourth).followups[0].content[0].text, new RegExp(`from session ${third}, which grew to 7K tokens and was archived; the owner can still read it\\.\\n\\nIts handoff:\\n\\(the previous coordinator wrote no handoff\\)`))
+
+    // Row 15: a restart mid-rollover goes on without a handoff at its first minute, with the state as it is now.
+    archived.splice(archived.indexOf(busy), 1)
+    await run('project rollover dot')
+    ctx.dispose()
+    await wait(300)
+    const disk = stored()
+    Object.assign(disk.threads[busy], { state: 'resolved', check: { at: 1, passed: false, exitCode: 1 } })
+    disk.queued = {
+      'queued-1': { projectId: 'dot', args: { task: 'later\n  job' }, by: 'command', startsAt: '2026-12-21T22:00:00.000Z', model: 'p/m', factor: 0.5 },
+      'queued-2': { projectId: 'dot', args: { task: 'unchecked' }, by: 'command' },
+    }
+    writeFileSync(join(root, 'store.json'), JSON.stringify(disk))
+    ctx = fakeCtx({ ...services, worktrees: undefined })
+    apply(ctx, { root })
+    await minutes(1)
+    const fifth = [...live.keys()].at(-1)
+    assert.equal(live.get(fifth).followups[0].content[0].text.split('\n\n').slice(1, 3).join('\n\n'),
+      `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}): resolved, last report done on turn 1, check failed\n`
+      + '- Queued: later job — starts 22:00 UTC, p/m at 0.5×\n- Queued: unchecked — start not checked yet\n- Today $0.00 of $5.00')
+    await wait(300)
+    dot = stored().projects.dot
+    assert.deepEqual([dot.coordinatorSessionId, dot.previousCoordinators, dot.rollover, dot.stats.rollovers], [fifth, [hub, next, third, fourth], undefined, 4])
+    assert.ok(archived.includes(fourth))
+
+    // p2#8: a request that cannot be sent goes on at once, without a handoff; '(no open threads)' when none is open.
+    archived.push(busy)
+    const resolveAgent = services.sessionController.resolveAgent
+    services.sessionController.resolveAgent = async (id) => (id === fifth ? { error: new Error('gone') } : resolveAgent(id))
+    assert.equal(await run('project rollover dot'), 'project dot is rolling over to a fresh coordinator')
+    await wait(50)
+    const sixth = [...live.keys()].at(-1)
+    assert.match(live.get(sixth).followups[0].content[0].text, /\(the previous coordinator wrote no handoff\)\n\nProject state now:\n\(no open threads\)\n- Queued: later job/)
+    services.sessionController.resolveAgent = resolveAgent
+
+    // Row 15: a record whose successor is already made gets none again: what was held goes to it, and without the
+    // workspace registry the old session is left as it is (row 13).
+    ctx.dispose()
+    await wait(300)
+    const again = stored()
+    const leftover = message('left over')
+    Object.assign(again.projects.dot, { rollover: { from: 'stray', startedAt: '2026-12-21T09:00:00.000Z', by: 'owner' }, held: [{ sessionId: 'stray', message: leftover }] })
+    writeFileSync(join(root, 'store.json'), JSON.stringify(again))
+    const sessions = live.size
+    ctx = fakeCtx({ ...services, worktrees: undefined, workspaceRegistry: undefined })
+    apply(ctx, { root })
+    await minutes(1)
+    await wait(300)
+    dot = stored().projects.dot
+    assert.deepEqual([live.size, live.get(sixth).followups.at(-1), dot.coordinatorSessionId, dot.rollover, dot.held, dot.archiveOwed, archived.includes('stray')],
+      [sessions, leftover, sixth, undefined, undefined, undefined, false])
+    ctx.dispose()
+  } finally {
+    mock.timers.reset()
+  }
+})

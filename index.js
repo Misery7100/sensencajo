@@ -772,6 +772,7 @@ export function apply(ctx, config) {
    */
   function removeProject(id) {
     if (store.data.projects[id] === undefined) throw new Error(`unknown project ${id}`)
+    if (store.data.projects[id].rollover !== undefined) throw new Error(`project ${id} is rolling over; remove it when that is done`)
     delete store.data.projects[id]
     dropQueued(id)
     const removedAt = new Date().toISOString()
@@ -788,11 +789,12 @@ export function apply(ctx, config) {
     if (project === undefined) throw new Error(`unknown project ${id}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${id} is archived; unarchive it first`)
     if (project.pausedAt !== undefined) return `project ${id} is already paused`
+    if (project.rollover !== undefined) throw new Error(`project ${id} is rolling over; pause it when that is done`)
     project.pausedAt = new Date().toISOString()
     project.pauseReason = reason
     project.pauseStopped = []
     for (const agent of ctx.agents?.list?.() ?? []) {
-      if (agent.status !== 'running' || projectOfAgent(agent) !== project) continue
+      if (agent.status !== 'running' || (projectOfAgent(agent) !== project && !project.archiveOwed?.includes(agent.id))) continue
       try {
         agent.cancel({ kind: 'hook', reason: `sensencajo: project ${id} paused` }, { keepInbox: true })
         project.pauseStopped.push(agent.id)
@@ -821,16 +823,195 @@ export function apply(ctx, config) {
     await tellCoordinator(project, `The owner resumed project ${project.name}, paused ${hhmm(pausedAt)} to ${hhmm(Date.now())} UTC (${pauseReason}). Turns the pause stopped: ${stopped.join(', ') || 'none'}. Held messages follow; a stopped thread continues only when you message it.`, 'pause')
     let delivered = 0
     for (const { sessionId, message } of held) {
-      try {
-        const resolved = await ctx.get('sessionController')?.resolveAgent(sessionId)
-        if (resolved?.agent === undefined) throw resolved?.error ?? new Error('it could not be resolved')
-        resolved.agent.followup(message)
-        delivered++
-      } catch (error) {
+      if (await followupTo(sessionId, message).then(() => true, (error) => {
         ctx.logger?.warn?.(`sensencajo: held message to ${sessionId} not sent: ${error?.message ?? error}`)
-      }
+      })) delivered++
     }
     return `project ${id} resumed; ${delivered} held messages delivered`
+  }
+  async function followupTo(sessionId, message) {
+    const resolved = await ctx.get('sessionController')?.resolveAgent(sessionId)
+    if (resolved?.agent === undefined) throw resolved?.error ?? new Error('it could not be resolved')
+    resolved.agent.followup(message)
+  }
+
+  // Rollover (0027 P2): the old coordinator writes a handoff, a fresh one starts from it and the project's state.
+  const ROLLOVER_IDLE_MS = 30 * 60000
+  const HANDOFF_WAIT_MS = 10 * 60000
+  const bootAt = Date.now()
+  /** Per project rolling over since this start: { turn, text } of the turn that took the request (0027 rows 7-8). */
+  const rollovers = new Map()
+  /** Projects whose switch is under way, so none runs twice. */
+  const switching = new Set()
+  /** Per coordinator session, when its last turn ended (0027 row 5). */
+  const turnEnded = new Map()
+  /** Per project whose automatic rollover failed, the ids of what the failure sent; cleared by any other message (0027 p2#13). */
+  const autoFailed = new Map()
+  /** The coordinator's context: its newest stored call, else DSH's meter, else 0 (0027 p2#16). */
+  const contextOf = (project) => {
+    if (project.coordinatorContext !== undefined) return project.coordinatorContext
+    const agent = ctx.agents.get(project.coordinatorSessionId)
+    try {
+      return (agent && ctx.get('tokenMeter')?.contextPressure(agent.session)?.pressureTokens) || 0
+    } catch {
+      return 0
+    }
+  }
+  const kTokens = (n) => `${Math.round(n / 1000)}K`
+
+  /** Refused as row 4 lists; otherwise the request goes to the old coordinator (0027 rows 4, 6, 16). */
+  async function startRollover(id, by) {
+    const project = store.data.projects[id]
+    if (project === undefined) throw new Error(`unknown project ${id}`)
+    if (project.archivedAt !== undefined) throw new Error(`project ${id} is archived; unarchive it first`)
+    if (project.coordinatorSessionId === undefined) throw new Error(`project ${id} has no coordinator`)
+    if (project.pausedAt !== undefined) throw new Error(`project ${id} is paused; resume it first`)
+    if (project.rollover !== undefined) throw new Error(`project ${id} is already rolling over`)
+    const from = project.coordinatorSessionId
+    project.rollover = { from, startedAt: new Date().toISOString(), by }
+    rollovers.set(id, {})
+    store.save()
+    store.flush()
+    const request = `sensencajo is moving project ${project.name} to a fresh coordinator session: this one has grown to ${kTokens(contextOf(project))} tokens. Write a handoff for your successor and end your turn; call no tools.\n`
+      + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next.\n'
+      + 'Leave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.'
+    try {
+      await followupTo(from, userMessage(request, 'sensencajo-rollover'))
+    } catch (error) {
+      // No turn will take it: on at once, without a handoff (0027 p2#8).
+      ctx.logger?.warn?.(`sensencajo: rollover request to ${from} not sent: ${error?.message ?? error}; going on without a handoff`)
+      switchCoordinator(project)
+    }
+    return `project ${id} is rolling over to a fresh coordinator`
+  }
+
+  /** What the successor reads of the project now (0027 row 11, p2#7). */
+  function rolloverState(project) {
+    const archived = archivedIds()
+    const threads = Object.entries(store.data.threads)
+      .filter(([id, t]) => t.projectId === project.id && t.removedAt === undefined && !archived.has(id))
+      .sort(([, a], [, b]) => a.createdAt - b.createdAt)
+      .map(([id, t]) => {
+        const state = t.state === 'resolved' ? 'resolved' : ctx.agents.get(id)?.status === 'running' ? 'working' : 'idle'
+        const status = /\bstatus="([^"]*)"/.exec(t.lastReport ?? '')?.[1]
+        const report = status === undefined ? 'no report yet' : `last report ${status} on turn ${t.lastReportedTurn}`
+        return `- ${t.branch} (${id}): ${state}, ${report}${state !== 'resolved' && reviewOwed(t) ? ', review owed' : ''}${t.check?.passed === false ? ', check failed' : ''}`
+      })
+    // As the card words them (0025 row 9, 0019 row 4).
+    const queued = Object.values(store.data.queued ?? {}).filter((e) => e.projectId === project.id).map((e) => {
+      const task = e.args.task.replace(/\s+/g, ' ')
+      return e.startsAt === undefined ? `- Queued: ${task} — start not checked yet` : `- Queued: ${task} — starts ${e.startsAt.slice(11, 16)} UTC, ${e.model} at ${e.factor}×`
+    })
+    const spend = project.budget === undefined ? undefined : projectSpend(project)
+    const budget = [['daily', 'Today', 'today'], ['weekly', 'week', 'week']].filter(([period]) => project.budget?.[period] !== undefined)
+      .map(([period, label, key]) => `${label} ${usd(spend[key].cost)} of ${usd(project.budget[period])}`)
+    return [...(threads.length === 0 ? ['(no open threads)'] : threads), ...queued, ...(budget.length === 0 ? [] : [`- ${budget.join(' · ')}`])].join('\n')
+  }
+
+  /**
+   * Make the successor, brief it, hand it what was held, archive the old session and clear the record (0027 rows 9-14).
+   * A successor already recorded is never made twice (row 15).
+   */
+  async function switchCoordinator(project, handoff) {
+    if (project.rollover === undefined || switching.has(project.id)) return
+    switching.add(project.id)
+    const { from } = project.rollover
+    try {
+      if (project.coordinatorSessionId === from) {
+        const brief = `You take over as coordinator of the sensencajo project ${project.name} (id ${project.id}) from session ${from}, which grew to ${kTokens(contextOf(project))} tokens and was archived; the owner can still read it.\n\n`
+          + `Its handoff:\n${handoff?.trim() ? handoff.trim().slice(0, 4000) : '(the previous coordinator wrote no handoff)'}\n\n`
+          + `Project state now:\n${rolloverState(project)}\n\n`
+          + 'Reply in one line that you are ready, then wait for the owner or a report.'
+        // Before the switch, so the old session's late calls are counted as the coordinator's (row 9).
+        const previous = (project.previousCoordinators ??= [])
+        previous.push(from)
+        try {
+          await openCoordinator(project, undefined, project.coordinatorDefaults ?? { preset: '', provider: '', model: '', reasoningEffort: '' }, brief)
+        } catch (error) {
+          previous.splice(previous.lastIndexOf(from), 1)
+          if (previous.length === 0) delete project.previousCoordinators
+          await failRollover(project, error)
+          return
+        }
+        delete project.coordinatorContext
+        store.save()
+      }
+      // In order, each removed as it goes; what the gate holds meanwhile is delivered too (row 12).
+      for (let i; (i = (project.held ?? []).findIndex((h) => h.sessionId === from)) >= 0;) {
+        const [{ message }] = project.held.splice(i, 1)
+        if (project.held.length === 0) delete project.held
+        store.save()
+        await followupTo(project.coordinatorSessionId, message)
+          .catch((error) => ctx.logger?.warn?.(`sensencajo: held message for ${from} not sent to ${project.coordinatorSessionId}: ${error?.message ?? error}`))
+      }
+      await archiveOld(project, from)
+      delete project.rollover
+      count(project, 'rollovers')
+      store.save()
+      store.flush()
+    } finally {
+      switching.delete(project.id)
+      rollovers.delete(project.id)
+    }
+  }
+
+  /** The old coordinator stays: it hears why, then gets back what was held for it (0027 row 15, p2#2). */
+  async function failRollover(project, error) {
+    const { from, by } = project.rollover
+    const reason = error?.message ?? String(error)
+    const held = (project.held ?? []).filter((h) => h.sessionId === from)
+    project.held = (project.held ?? []).filter((h) => h.sessionId !== from)
+    if (project.held.length === 0) delete project.held
+    delete project.rollover
+    store.save()
+    store.flush()
+    ctx.logger?.warn?.(`sensencajo: project ${project.id} did not roll over: ${reason}`)
+    const note = userMessage(`sensencajo could not start a fresh coordinator for project ${project.name}: ${reason}. You stay its coordinator; tell the owner. Held messages follow.`, 'sensencajo-rollover')
+    const sent = [note, ...held.map((h) => h.message)]
+    if (by === 'auto') autoFailed.set(project.id, new Set(sent.map((m) => m.id)))
+    for (const message of sent) {
+      await followupTo(from, message).catch((e) => ctx.logger?.warn?.(`sensencajo: message to ${from} not sent: ${e?.message ?? e}`))
+    }
+  }
+
+  /** Archive one old coordinator; refused as active, it is tried again each minute (0027 row 13, p2#6). */
+  async function archiveOld(project, sessionId) {
+    const registry = ctx.get('workspaceRegistry')
+    if (registry === undefined) return
+    const owe = (owed) => {
+      project.archiveOwed = [...new Set([...(project.archiveOwed ?? []).filter((s) => s !== sessionId), ...(owed ? [sessionId] : [])])]
+      if (project.archiveOwed.length === 0) delete project.archiveOwed
+      store.save()
+    }
+    try {
+      await registry.archiveSession(sessionId)
+      owe(false)
+    } catch (error) {
+      owe(Array.isArray(error?.activity))
+      if (!Array.isArray(error?.activity) && error?.name !== 'WorkspaceUnknownSessionError') {
+        ctx.logger?.warn?.(`sensencajo: old coordinator ${sessionId} not archived: ${error?.message ?? error}`)
+      }
+    }
+  }
+
+  /** The minute check's rollover part: archives owed, handoffs overdue or lost to a restart, and the automatic start. */
+  async function runRollovers() {
+    if (ctx.get('sessionController') === undefined) return
+    const limit = store.data.defaults.rolloverTokens ?? 150000
+    for (const project of Object.values(store.data.projects)) {
+      for (const sessionId of project.archiveOwed ?? []) await archiveOld(project, sessionId)
+      if (project.rollover !== undefined) {
+        // Begun before this start, or 10 minutes without its handoff: on without one (0027 rows 7, 15, p2#3).
+        if (!rollovers.has(project.id) || Date.now() - Date.parse(project.rollover.startedAt) >= HANDOFF_WAIT_MS) await switchCoordinator(project)
+        continue
+      }
+      const hub = project.coordinatorSessionId
+      if (!(limit > 0) || hub === undefined || !(project.coordinatorContext >= limit) || project.pausedAt !== undefined
+        || project.archivedAt !== undefined || autoFailed.has(project.id)) continue
+      // Idle: no turn end for 30 minutes, not running now (p2#5), no running subagents (row 5).
+      if (Date.now() - (turnEnded.get(hub) ?? bootAt) < ROLLOVER_IDLE_MS || ctx.agents.get(hub)?.status === 'running' || runningChildren(hub) > 0) continue
+      await startRollover(project.id, 'auto').catch((error) => ctx.logger?.warn?.(`sensencajo: ${project.id} did not start a rollover: ${error?.message ?? error}`))
+    }
   }
 
   /**
@@ -859,6 +1040,8 @@ export function apply(ctx, config) {
       return withHub ? `project ${id} unarchived, and its coordinator with it` : `project ${id} unarchived`
     }
     if (project.archivedAt !== undefined) return `project ${id} was already archived`
+    // Held messages wait for the successor (0027 p2#14).
+    if (project.rollover !== undefined) throw new Error(`project ${id} is rolling over; archive it when that is done`)
     const done = archivedIds()
     const sessions = [...Object.keys(store.data.threads).filter((s) => store.data.threads[s].projectId === id && store.data.threads[s].removedAt === undefined), hub]
       .filter((s) => s !== undefined && !done.has(s))
@@ -1194,9 +1377,19 @@ export function apply(ctx, config) {
       model: options.model ?? stored?.model ?? '',
       reasoningEffort: options.effort ?? stored?.reasoningEffort ?? '',
     }
+    const { sessionId, home } = await openCoordinator(project, caller, defaults, coordinatorBrief(project))
+    return `coordinator ${sessionId} created for project ${id} in ${home}; its threads now report to it`
+  }
+
+  /**
+   * Create a project's coordinator session, join it to the workspace, pin it and send it `brief` (0010 row 18, 0013
+   * rows 4, 9-10); a rollover's successor is made the same way (0027 row 9). A failed create restores what was stored.
+   */
+  async function openCoordinator(project, caller, defaults, brief) {
     // Recorded before the first await: a concurrent command sees it and creates nothing,
     // and the agent/created listener already knows the session as this project's coordinator.
     const sessionId = `session-${randomUUID()}`
+    const before = { id: project.coordinatorSessionId, defaults: project.coordinatorDefaults }
     project.coordinatorSessionId = sessionId
     project.coordinatorDefaults = defaults
     let handle
@@ -1212,24 +1405,25 @@ export function apply(ctx, config) {
       })
     } catch (error) {
       if (project.coordinatorSessionId === sessionId) {
-        delete project.coordinatorSessionId
-        if (stored === undefined) delete project.coordinatorDefaults
-        else project.coordinatorDefaults = stored
+        for (const [key, value] of [['coordinatorSessionId', before.id], ['coordinatorDefaults', before.defaults]]) {
+          if (value === undefined) delete project[key]
+          else project[key] = value
+        }
       }
       throw error
     }
     project.updatedAt = Date.now()
-    skipLogged.delete(id)
+    skipLogged.delete(project.id)
     store.save()
     await joinWorkspace(sessionId, home)
     await pinCoordinator(sessionId)
     // Its first turn takes it out of DSH's blank state, so the sidebar shows it (0010 row 18).
     try {
-      handle.agent.followup(userMessage(coordinatorBrief(project), 'user'))
+      handle.agent.followup(userMessage(brief, 'user'))
     } catch (error) {
       ctx.logger?.warn?.(`sensencajo: brief not sent to coordinator ${sessionId}: ${error?.message ?? error}`)
     }
-    return `coordinator ${sessionId} created for project ${id} in ${home}; its threads now report to it`
+    return { sessionId, home }
   }
 
   /** The project `sessionId` coordinates, if any. */
@@ -1718,10 +1912,56 @@ export function apply(ctx, config) {
     checkQueue()
     return () => clearInterval(timer)
   }, 'sensencajo: queued starts')
+  // Rollovers: the same minute, their own pass (0027 rows 5, 7, 13, 15).
+  let rolloverPass
+  const checkRollovers = () => {
+    rolloverPass ??= runRollovers()
+      .catch((error) => ctx.logger?.warn?.(`sensencajo: rollovers not checked: ${error?.message ?? error}`))
+      .finally(() => { rolloverPass = undefined })
+    return rolloverPass
+  }
+  ctx.effect(() => {
+    const timer = setInterval(checkRollovers, 60000)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }, 'sensencajo: rollovers')
+
+  // A rolling coordinator's messages are held for its successor; one not yet archived sends them on (0027 row 8, p2#15).
+  async function gateRollover(project, payload, next) {
+    const decision = await next()
+    if (decision.kind === 'reject') return decision
+    const request = (m) => m.source?.kind === 'sensencajo-rollover'
+    const live = project.rollover?.from === payload.agent.id ? rollovers.get(project.id) : undefined
+    if (live !== undefined && live.turn === undefined && (payload.messages ?? []).some(request)) live.turn = payload.turn
+    const moved = (payload.messages ?? []).filter((m) => !request(m))
+    if (moved.length === 0) return decision
+    if (project.rollover?.from === payload.agent.id) {
+      for (const message of moved) (project.held ??= []).push({ sessionId: payload.agent.id, message })
+      store.save()
+      store.flush()
+    } else {
+      for (const message of moved) {
+        followupTo(project.coordinatorSessionId, message)
+          .catch((error) => ctx.logger?.warn?.(`sensencajo: message for ${payload.agent.id} not sent on to ${project.coordinatorSessionId}: ${error?.message ?? error}`))
+      }
+    }
+    const messages = decision.messages.filter((m) => !moved.includes(m))
+    // A later step goes on with its tool results; an empty first one would be a turn with nothing to answer (p2#10).
+    return messages.length === 0 && payload.step === 1 ? { kind: 'reject' } : { ...decision, messages }
+  }
 
   // While a project is paused no step of its sessions runs, whatever woke them; the messages that would have entered
   // the step are held for Resume, since DSH ends a rejected step's messages there (0026 row 3).
   ctx.on('agent/pre-step', async (payload, next) => {
+    // Another turn, one the failure's own messages did not start, lets an automatic rollover try again (0027 p2#13).
+    if (autoFailed.size > 0) {
+      const hub = coordinatedProject(payload.agent.id)
+      const sent = hub === undefined ? undefined : autoFailed.get(hub.id)
+      if (sent !== undefined && (payload.messages ?? []).some((m) => !sent.has(m.id))) autoFailed.delete(hub.id)
+    }
+    const rolled = Object.values(store.data.projects)
+      .find((p) => p.rollover?.from === payload.agent.id || p.archiveOwed?.includes(payload.agent.id))
+    if (rolled !== undefined) return gateRollover(rolled, payload, next)
     if (Object.values(store.data.projects).some((p) => p.pausedAt !== undefined)) {
       const project = projectOfAgent(payload.agent)
       if (project?.pausedAt !== undefined) {
@@ -1745,6 +1985,24 @@ export function apply(ctx, config) {
   })
   /** Per thread: the turn the step cap stopped and the cap, for its report (0026 row 10). */
   const stepCapped = new Map()
+
+  // A coordinator's turn ends set its idle clock; the rolling one's request turn gives the handoff (0027 rows 5, 7).
+  ctx.on('session/event', (session, event) => {
+    if (event.type === 'turn/end') {
+      if (coordinatedProject(session.id) !== undefined) turnEnded.set(session.id, Date.now())
+    }
+    const project = Object.values(store.data.projects).find((p) => p.rollover?.from === session.id)
+    const live = project === undefined ? undefined : rollovers.get(project.id)
+    if (live?.turn === undefined) return
+    if (event.type === 'assistant/message') {
+      const text = event.data.message.content.filter((b) => b.type === 'text').map((b) => b.text).join('')
+      if (text.trim() !== '') live.text = text
+    }
+    if (event.type === 'turn/end' && event.data.turn === live.turn) {
+      switchCoordinator(project, event.data.reason?.kind === 'error' ? undefined : live.text)
+        .catch((error) => ctx.logger?.warn?.(`sensencajo: ${project.id} did not roll over: ${error?.message ?? error}`))
+    }
+  })
 
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()
@@ -2008,7 +2266,8 @@ export function apply(ctx, config) {
   function rootOwner(sessionId) {
     const thread = store.data.threads[sessionId]
     if (thread !== undefined) return thread.removedAt === undefined ? [thread, 'usage'] : undefined
-    const project = Object.values(store.data.projects).find((p) => p.coordinatorSessionId === sessionId)
+    // A previous coordinator's last calls still count (0027 row 9).
+    const project = Object.values(store.data.projects).find((p) => p.coordinatorSessionId === sessionId || p.previousCoordinators?.includes(sessionId))
     return project === undefined ? undefined : [project, 'coordinatorUsage']
   }
 
@@ -2067,8 +2326,8 @@ export function apply(ctx, config) {
       foldUsage(ledger, model, period, event.data.usage)
       if (unreported !== undefined && event.seq > (cursor.reported ?? -1)) foldUsage(unreported, model, period, event.data.usage)
       if (spend !== undefined) foldUsage(spend[localDay(event.time)] ??= {}, model, period, event.data.usage)
-      // The coordinator's context is its own newest call's whole prompt, never a subagent's (0027 row 1).
-      if (owner[1] === 'coordinatorUsage' && sessionId === cursor.root) {
+      // The coordinator's context is its own newest call's whole prompt, never a subagent's or a previous coordinator's (0027 rows 1, 9).
+      if (owner[1] === 'coordinatorUsage' && sessionId === owner[0].coordinatorSessionId) {
         const usage = event.data.usage
         owner[0].coordinatorContext = (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
       }
@@ -2080,7 +2339,8 @@ export function apply(ctx, config) {
     if (project === undefined) return
     alertBudgets(project)
     // Whether or not the coordinator is live; it stays paused until the owner resumes it (0026 row 12).
-    const [reached] = project.pauseAtBudget && project.archivedAt === undefined && project.pausedAt === undefined ? budgetsReached(project) : []
+    // A rollover cannot be paused; the first fold after it ends pauses the project (0027 p2#9).
+    const [reached] = project.pauseAtBudget && project.archivedAt === undefined && project.pausedAt === undefined && project.rollover === undefined ? budgetsReached(project) : []
     if (reached !== undefined) pauseProject(project.id, `${reached.period} budget`)
   }
 
@@ -2348,6 +2608,7 @@ export function apply(ctx, config) {
       case 'project-rm': return removeProject(command.id)
       case 'project-archive': return archiveProject(command.id, command.archived, command.stop)
       case 'project-pause': return command.paused ? pauseProject(command.id) : resumeProject(command.id)
+      case 'project-rollover': return startRollover(command.id, 'owner')
       default:
         if (command.error === undefined) return command.usage
         throw new Error(`${command.error}\n${command.usage}`)
@@ -2426,6 +2687,7 @@ export function apply(ctx, config) {
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       ...(p.pausedAt === undefined ? {} : { pausedAt: p.pausedAt, pauseReason: p.pauseReason }),
+      ...(p.rollover === undefined ? {} : { rollover: p.rollover }),
       stats: p.stats ?? {},
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model, effort: p.threadDefaults.reasoningEffort ?? '' },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '', effort: p.coordinatorDefaults?.reasoningEffort ?? '' },
@@ -2625,6 +2887,10 @@ export function apply(ctx, config) {
       }),
     }), 'sensencajo: project pause route')
     ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/project/rollover', auth: 'required',
+      handler: jsonPost(async (body) => ({ text: await startRollover(projectIdRequest(body), 'owner') })),
+    }), 'sensencajo: project rollover route')
+    ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project/delete', auth: 'required',
       handler: jsonPost(async (body) => ({ text: removeProject(projectIdRequest(body)) })),
     }), 'sensencajo: project delete route')
@@ -2642,7 +2908,7 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.commands.register({
       name: 'sensencajo',
       description: 'Manage sensencajo projects, coordinators and project memory, and spawn, resolve and archive worktree threads',
-      input: { hint: 'project add|list|edit|rm|archive|unarchive|pause|resume|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>, rules set <projectId> <text>' },
+      input: { hint: 'project add|list|edit|rm|archive|unarchive|pause|resume|rollover|coordinator …, thread <projectId> <task>, thread resolve|archive <sessionId>, memory set|append <projectId> <text>, rules set <projectId> <text>' },
       handler: async ({ agent, rawInput }) => {
         try {
           return { kind: 'success', text: await run(agent, parseCommand(rawInput)) }

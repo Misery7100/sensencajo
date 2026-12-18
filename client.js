@@ -50,6 +50,10 @@ window.__ModuleLoader__.load({
       resumeOf: 'Resume {name}',
       pauseFailed: 'Not paused: {reason}',
       resumeFailed: 'Not resumed: {reason}',
+      rollover: 'Roll over',
+      rolloverOf: 'Roll over the coordinator of {name}',
+      rollingOver: 'Rolling over…',
+      rolloverFailed: 'Not rolled over: {reason}',
       pausedSince: 'Paused since {time} UTC',
       pausedSinceWhy: 'Paused since {time} UTC ({reason})',
       queuedLine: 'Queued: {task} — starts {time} UTC, {model} at {factor}×',
@@ -1134,6 +1138,16 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       ]
     }
 
+    /** Roll over on the coordinator row: a fresh coordinator from the old one's handoff (0027 row 4). */
+    function RolloverButton({ project, reload, t }) {
+      const [state, save] = useSave('/sensencajo/project/rollover')
+      const onClick = async () => { if (await save({ projectId: project.id }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('rolloverFailed'), { reason: state.error })),
+        h(Button, { key: 'rollover', size: 'sm', 'aria-label': fill(t('rolloverOf'), { name: project.name }), disabled: state.saving, onClick }, t('rollover')),
+      ]
+    }
+
     /** Start coordinator on a card without one (0010 row 14); a refusal shows beside it. */
     function StartCoordinator({ project, reload, t }) {
       const [state, save] = useSave('/sensencajo/project/coordinator')
@@ -1172,7 +1186,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     }
 
     /** One session: a button named by its task that opens it in DSH, Copy ID, and on a thread its close actions. */
-    function Thread({ thread, openSession, reload, onArchive, t }) {
+    function Thread({ thread, openSession, reload, onArchive, actions, t }) {
       const meta = [thread.branch, thread.model,
         thread.escalatedTo && fill(t('escalatedTo'), { branch: thread.escalatedTo }), thread.escalatedFrom && fill(t('escalatedFrom'), { branch: thread.escalatedFrom })]
       // Only archived threads whose worktree DSH kept reach the card; the path is what the owner needs (0018 row 2).
@@ -1198,6 +1212,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
                 thread.review.broken.length === 0 ? t('reviewedAllHeld') : fill(t('reviewedBroken'), { broken: thread.review.broken.length }))]),
             meta.filter(Boolean).map((m) => (typeof m === 'string' ? h('span', { key: m }, m) : m)))),
         h(CopyId, { sessionId: thread.sessionId, task: thread.task, t }),
+        actions,
         onArchive !== undefined && thread.state !== 'archived' && h(CloseActions, { thread, reload, onArchive, t }))
     }
 
@@ -1265,7 +1280,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         dialog === 'thread' && h(NewThreadModal, { project, onClose: close, onSaved: reload, t }),
         archiving && h(ArchiveModal, { thread: archiving, onClose: () => setArchiving(undefined), onSaved: reload, t }),
         project.coordinator
-          ? h(Thread, { thread: { ...project.coordinator, task: t('coordinator') }, openSession, t })
+          ? h(Thread, {
+            thread: { ...project.coordinator, task: t('coordinator') }, openSession, t,
+            // While a rollover runs it shows so, with no second Roll over (0027 row 17).
+            actions: project.rollover !== undefined ? h('span', { className: 'sensencajo-caption', 'data-attention': 'true' }, t('rollingOver'))
+              : project.archivedAt === undefined && h(RolloverButton, { project, reload, t }),
+          })
           : h('div', { className: 'sensencajo-empty-threads sensencajo-no-coordinator' }, t('noCoordinator'),
             project.archivedAt === undefined && h(StartCoordinator, { project, reload, t })),
         threads.length > 0 ? h(Collapsible, { label: t('threadList') }, threads.map(row))

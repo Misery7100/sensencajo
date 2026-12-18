@@ -253,3 +253,13 @@ entries:
     0027 P1 left the done gate alone; only the owner's stored command reaches the shell.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
   action: decided
+- n: 29
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    0027 P2 left the done gate alone; only the owner's stored command reaches the shell.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided

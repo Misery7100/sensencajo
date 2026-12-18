@@ -1,0 +1,274 @@
+# telltale: the log of phase 2 of spec 0027: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 27
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-18T07:34:47Z"
+  plan: |-
+    Files: index.js (rollover), store.js (command parse, USAGE), client.js (Roll over button, Rolling over…), test/coordinator.test.js (rollover test), test/store.test.js (parse), test/client.test.js (card).
+    - index.js: createCoordinator's create/join/pin/brief moves into openCoordinator(project, caller, defaults, brief), used by both (row 9).
+    - startRollover(id, by): refusals in row 4's order; saves project.rollover { from, startedAt, by }, sends the row 6 request; owner command, POST /sensencajo/project/rollover, and the minute check (row 5) call it.
+    - pre-step gate (row 8): while rolling over, the old coordinator's step keeps the sensencajo-rollover message, records its turn, holds the rest in project.held; a step whose messages were all held is rejected.
+    - session/event: a coordinator's turn/end time (row 5 idle); the old coordinator's last text in the request turn becomes the handoff at its turn/end (row 7).
+    - switchCoordinator(project, handoff): openCoordinator with the row 10 brief and row 11 state, previousCoordinators, rootOwner over them, coordinatorContext cleared (row 9); held messages for the old id delivered (row 12); archive old (row 13); rollover deleted, stats.rollovers (row 14); failure path (row 15).
+    - minute check: auto rollover (row 5), 10-minute limit (row 7), restart resume (row 15), archive retries (row 13).
+    - pauseProject refuses during a rollover (row 16); panelState carries rollover (row 17).
+    Unsettled: (1) row 15 says the owner's request replies with a create error, but the request has already replied at start; (2) a rollover begun before a restart has lost its in-memory turn and text; (3) messages that reach a previous coordinator after the switch; (4) whether a running coordinator counts as idle; (5) where the archive retries are kept; (6) what '(no open threads)' replaces in the state; (7) a request that cannot be sent; (8) pause at budget during a rollover.
+- n: 2
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    The owner's request replies 'rolling over' at once (row 4), and the successor is created only after the handoff turn, so that request can no longer reply with a create error.
+  evidence: ".telltale/specs/0027-coordinator-rollover/design.md"
+  action: departed
+  proposal: |-
+    ASSUMED: when the successor cannot be created, the old coordinator, which stays, is told first 'sensencajo could not start a fresh coordinator for project <name>: <error>. You stay its coordinator; tell the owner. Held messages follow.', kind sensencajo-rollover, then gets its held messages; the error is also logged.
+  options:
+  - |-
+    the owner's request waits for the whole rollover: an HTTP call open up to 10 minutes
+  - "an error line on the card: a new stored field and string"
+  - "tell the old coordinator, which stays: the owner reads it there"
+  lean: "tell the old coordinator, which stays: the owner reads it there"
+- n: 3
+  decision: 15
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    The handoff turn and its text are kept in memory, so after a restart a rollover cannot tell its handoff turn apart from any other.
+  evidence: index.js:1716-1722
+  action: departed
+  proposal: |-
+    ASSUMED: a rollover begun before this start goes on at the first minute check whose services are up, without a handoff.
+  options:
+  - "wait for the old session's next turn end: may take another turn's text"
+  - go on without a handoff at once
+  lean: go on without a handoff at once
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    After the switch, a subagent of the old coordinator still running, or the owner typing in the old window, sends messages that enter the old session's step and would be lost or answered by the archived session.
+  evidence: index.js:1724-1745
+  action: decided
+  proposal: |-
+    ASSUMED: a message entering a step of a session in project.previousCoordinators is followed up to the project's current coordinator, and the step is rejected when no message is left.
+  options:
+  - "leave them: the archived session's gate drops them"
+  - forward them to the current coordinator
+  lean: forward them to the current coordinator
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    A coordinator turn that started over 30 minutes ago and is still running has had no turn end for 30 minutes, yet it is mid-conversation.
+  evidence: index.js:1767
+  action: departed
+  proposal: |-
+    ASSUMED: the automatic rollover also needs the coordinator not running (its agent's status is not 'running').
+  options:
+  - "turn end time only: may start a rollover mid-turn"
+  - also not running
+  lean: also not running
+- n: 6
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    Row 13 retries an archive refused as active at each minute check, and row 14 deletes project.rollover, so the retry needs its own record.
+  evidence: index.js:861-880
+  action: departed
+  proposal: |-
+    ASSUMED: an old coordinator DSH refused to archive as active is kept in project.archiveOwed, an array of session ids, until it is archived or DSH no longer knows it; any other archive error is logged and not retried.
+  options:
+  - |-
+    derive from previousCoordinators not archived: would re-archive one the owner unarchived
+  - project.archiveOwed list
+  lean: project.archiveOwed list
+- n: 7
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    Row 11 says <state> is '(no open threads)' when there are none, though queued starts and budget lines can still exist.
+  evidence: ".telltale/specs/0027-coordinator-rollover/design.md"
+  action: departed
+  proposal: |-
+    ASSUMED: '(no open threads)' takes the thread lines' place; the queued lines and the budget line follow it, each line starting '- '.
+  options:
+  - "the whole state is '(no open threads)': queued starts and budget lost"
+  - it replaces the thread lines only
+  lean: it replaces the thread lines only
+- n: 8
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    The request to the old coordinator can fail to send, for example when DSH cannot resolve its session; no turn will then take it.
+  evidence: index.js:2097-2103
+  action: departed
+  proposal: |-
+    ASSUMED: a request that cannot be sent is logged and the rollover goes on at once without a handoff.
+  options:
+  - wait the 10 minutes
+  - go on at once
+  lean: go on at once
+- n: 9
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:35:02Z"
+  attempt: 1
+  claim: |-
+    Pause when a budget is reached (0026 row 12) calls pauseProject from the usage fold, which row 16 makes refuse during a rollover.
+  evidence: index.js:2140-2150
+  action: departed
+  proposal: |-
+    ASSUMED: a budget reached during a rollover pauses the project at the first fold after the rollover ends.
+  options:
+  - "throw in the fold: the fold's error stops counting"
+  - skip until the rollover ends
+  lean: skip until the rollover ends
+- n: 10
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:36:46Z"
+  attempt: 1
+  claim: |-
+    A tool-continuation step of the old coordinator's turn enters with no messages of its own, so rejecting every step left with no message would end that turn mid-work, the handoff turn included.
+  evidence: index.js:1724-1745
+  action: departed
+  proposal: |-
+    ASSUMED: only a turn's first step left with no message is rejected; a later step goes on with what is left, its tool results.
+  options:
+  - |-
+    reject any step left empty: ends a turn that called tools when a report arrives
+  - reject only an empty first step
+  lean: reject only an empty first step
+- n: 11
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:47:17Z"
+  attempt: 1
+  claim: |-
+    Row 11's thread line assumes a last report, but a thread can be open with none yet.
+  evidence: index.js:1018
+  action: departed
+  proposal: |-
+    ASSUMED: a thread with no report yet reads '- <branch> (<session id>): <state>, no report yet'; <state> is resolved, working (its agent running) or idle; lines go oldest thread first; review owed is left off a resolved thread, as on the card.
+  options:
+  - "leave the thread out: the successor would not know it exists"
+  - "'no report yet' in the report's place"
+  lean: "'no report yet' in the report's place"
+- n: 12
+  at: "2026-12-18T07:47:17Z"
+  note: |-
+    Built as the spec says and worth naming: the rollover pass runs at each minute, not at start, so a restart finishes a rollover at its first minute with services up; Roll over shows on a paused project's card and its refusal shows beside it (row 4 refuses it); a resumed pause's held messages now go out through the same followupTo as a rollover's. Untested: a budget reached during a rollover pausing the project after it (p2#9); a held message's shape after a DSH upgrade (§8).
+- n: 13
+  decision: 15
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T07:54:02Z"
+  attempt: 1
+  claim: |-
+    The failure note and the held messages sent back wake the old coordinator, and that turn's end cleared the mark, so a create that keeps failing repeated the whole rollover, handoff turn included, about every 30 minutes.
+  evidence: index.js:959-962
+  action: departed
+  proposal: |-
+    ASSUMED: a failed automatic rollover is not retried until a step of the coordinator takes a message other than the failure note and the messages sent back with it; the mark is kept in memory, so a restart re-arms it.
+  options:
+  - "clear on any turn end: retries every 30 minutes"
+  - clear only on a message the failure did not send
+  lean: clear only on a message the failure did not send
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T07:54:02Z"
+  attempt: 1
+  claim: |-
+    Archiving a project during a rollover cleared project.held, dropping the messages kept for the successor, and the switch then made a fresh coordinator in the archived project; removing it left the switch writing to a project no longer stored.
+  evidence: index.js:1053
+  action: decided
+  proposal: |-
+    ASSUMED: archiving or removing a project during a rollover is refused with 'project <id> is rolling over; archive it when that is done' or '... remove it when that is done'.
+  options:
+  - "let the switch check archivedAt and stop: held messages already dropped"
+  - refuse archive and remove during a rollover
+  lean: refuse archive and remove during a rollover
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T07:54:02Z"
+  attempt: 1
+  claim: |-
+    p2#4 forwarded messages from every previous coordinator for good, so the owner could never talk to an old session again, even one they unarchived.
+  evidence: index.js:1916-1944
+  action: decided
+  proposal: |-
+    ASSUMED: supersedes p2#4. A message entering a step of a previous coordinator is followed up to the current coordinator only while DSH has not yet archived it (it is in project.archiveOwed); pausing the project also stops such a session's running turn.
+  options:
+  - forward forever (p2#4)
+  - forward only until it is archived
+  lean: forward only until it is archived
+- n: 16
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:54:02Z"
+  attempt: 1
+  claim: |-
+    Before the coordinator's first stored call, coordinatorContext is unset and the request read 'grown to 0K tokens'.
+  evidence: index.js:864
+  action: departed
+  proposal: |-
+    ASSUMED: <n> in the request and the brief is coordinatorContext, else DSH's meter for the old session, else 0.
+  options:
+  - "0K"
+  - "the meter's figure when nothing is stored"
+  lean: "the meter's figure when nothing is stored"
+- n: 17
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T07:54:02Z"
+  attempt: 1
+  claim: |-
+    createCoordinator parents a coordinator made from the slash command to the caller's session; a rollover has no caller of its own.
+  evidence: index.js:918
+  action: departed
+  proposal: |-
+    ASSUMED: the successor is a top-level session, whoever started the rollover.
+  options:
+  - "parent it to the owner's session: DSH would nest it there"
+  - top-level
+  lean: top-level
+- n: 18
+  at: "2026-12-18T07:57:02Z"
+  note: |-
+    Review fixes: a failed automatic rollover no longer retries on the turn its own note starts (p2#13); archive and remove refused mid-rollover (p2#14); forwarding from an old coordinator stops once DSH archives it, and a pause stops such a session's turn (p2#15); the request and brief fall back to DSH's meter before any stored call (p2#16). Tests added: the 10-minute path with a successor made, a stale record whose successor exists (no second one), no workspace registry (old session left as it is), the error turn, the empty later step.
+- n: 19
+  at: "2026-12-18T07:57:02Z"
+  review: |-
+    18 findings: 6 fixed (retry loop p2#13, archive and remove mid-rollover p2#14, forwarding narrowed and pause p2#15, 0K p2#16, missing tests), 2 logged (p2#13 memory-only mark, p2#17 top-level successor), 10 already logged (p2#2-3, p2#5-12)

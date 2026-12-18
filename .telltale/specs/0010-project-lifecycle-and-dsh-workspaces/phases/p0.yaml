@@ -254,3 +254,13 @@ entries:
   claim: "0027 P1 touches no DSH workspace."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 52 ℹ fail 0"
   action: decided
+- n: 33
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T07:47:35Z"
+  attempt: 1
+  claim: |-
+    0027 P2 archives one session, the old coordinator, with archiveSession(<id>) and no stopActivity; it never calls archiveAllSessions or touches a workspace.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
+  action: decided
