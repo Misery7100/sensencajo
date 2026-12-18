@@ -76,30 +76,75 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A global setting maxStepsPerTurn (Settings › Sensencajo, Alerts group, label 'Steps per turn', hint 'Stop a thread's turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.'), a whole number, default 100, 0 for off: the pre-step listener rejects step maxStepsPerTurn + 1 of a thread or of a thread's subagent, each agent counted in its own turn; the coordinator and its subagents are not capped.
+    A global setting maxStepsPerTurn (Settings › Sensencajo, Alerts group, label 'Steps per turn', hint 'Stop a thread's turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.'), a whole number, default 100, 0 for off: the pre-step listener rejects step maxStepsPerTurn + 1 of a thread or of a thread's subagent, each agent counted in its own turn; the coordinator and its subagents are not capped. Threads of a removed project, and their subagents, are not capped.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-18T04:36:22Z"
+    field: text
+    was: |-
+      A global setting maxStepsPerTurn (Settings › Sensencajo, Alerts group, label 'Steps per turn', hint 'Stop a thread's turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.'), a whole number, default 100, 0 for off: the pre-step listener rejects step maxStepsPerTurn + 1 of a thread or of a thread's subagent, each agent counted in its own turn; the coordinator and its subagents are not capped.
+    why: |-
+      Owner approved as built: a removed project's threads report to no one, so a Stopped report would go nowhere.
+    from: p2#8
 - id: 10
   grade: ASSUMED
   text: |-
-    A thread turn stopped at the step cap reports with the line 'Stopped: the step cap of <N> model calls in one turn' right after its opening tag and counts in project.stats.stepCaps; the coordinator protocol gains, after the runaway rule, '- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count.'
+    A thread turn stopped at the step cap reports with the line 'Stopped: the step cap of <N> model calls in one turn' right after its opening tag and counts in project.stats.stepCaps; the coordinator protocol gains, after the runaway rule, '- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count.' It reports even when its last text said working or its subagents are running. Its report carries status="working" whatever its last text said, and counts as no done, blocked or question report.
   paths:
   - index.js
+  history:
+  - at: "2026-12-18T04:36:01Z"
+    field: text
+    was: |-
+      A thread turn stopped at the step cap reports with the line 'Stopped: the step cap of <N> model calls in one turn' right after its opening tag and counts in project.stats.stepCaps; the coordinator protocol gains, after the runaway rule, '- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count.'
+    why: |-
+      Owner approved as built: held as working, a capped thread would sit idle and its coordinator would never hear it stopped.
+    from: p2#2
+  - at: "2026-12-18T04:36:01Z"
+    field: text
+    was: |-
+      A thread turn stopped at the step cap reports with the line 'Stopped: the step cap of <N> model calls in one turn' right after its opening tag and counts in project.stats.stepCaps; the coordinator protocol gains, after the runaway rule, '- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count.' It reports even when its last text said working or its subagents are running.
+    why: |-
+      Owner approved as built: the done gate never ran on a capped turn, so a done in its text must not count or owe a review.
+    from: p2#7
 - id: 11
   grade: ASSUMED
   text: |-
-    project.maxThreadsPerDay, a whole number >= 1 or absent for none, set in the project Settings Budget group as 'Threads per day': when the project's threads created today (local day, removed ones included) reach it, the coordinator's spawn is refused with 'project <id> has started <n> threads today, its cap of <cap>; new threads wait until tomorrow or until the owner raises it' and the owner's goes ahead with the warning 'over the daily thread cap: <n> of <cap>'; a queued start is checked when it starts.
+    project.maxThreadsPerDay, a whole number >= 1 or absent for none, set in the project Settings Budget group as 'Threads per day': when the project's threads created today (local day, removed ones included) reach it, the coordinator's spawn is refused with 'project <id> has started <n> threads today, its cap of <cap>; new threads wait until tomorrow or until the owner raises it' and the owner's goes ahead with the warning 'over the daily thread cap: <n> of <cap>'; a queued start is checked when it starts. The owner's warning is read after the spawn, so <n> counts the thread it started, and shows only when <n> is above the cap: the fourth thread under a cap of 4 gets none, the fifth reads 'over the daily thread cap: 5 of 4'. A start the owner queued goes ahead past the cap when it starts, and its warning is shown nowhere.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-18T04:36:01Z"
+    field: text
+    was: |-
+      project.maxThreadsPerDay, a whole number >= 1 or absent for none, set in the project Settings Budget group as 'Threads per day': when the project's threads created today (local day, removed ones included) reach it, the coordinator's spawn is refused with 'project <id> has started <n> threads today, its cap of <cap>; new threads wait until tomorrow or until the owner raises it' and the owner's goes ahead with the warning 'over the daily thread cap: <n> of <cap>'; a queued start is checked when it starts.
+    why: "Owner approved as built: at the cap is not past it."
+    from: p2#4
+  - at: "2026-12-18T04:36:01Z"
+    field: text
+    was: |-
+      project.maxThreadsPerDay, a whole number >= 1 or absent for none, set in the project Settings Budget group as 'Threads per day': when the project's threads created today (local day, removed ones included) reach it, the coordinator's spawn is refused with 'project <id> has started <n> threads today, its cap of <cap>; new threads wait until tomorrow or until the owner raises it' and the owner's goes ahead with the warning 'over the daily thread cap: <n> of <cap>'; a queued start is checked when it starts. The owner's warning is read after the spawn, so <n> counts the thread it started, and shows only when <n> is above the cap: the fourth thread under a cap of 4 gets none, the fifth reads 'over the daily thread cap: 5 of 4'.
+    why: |-
+      Owner approved as built: the owner's queued start goes past the cap as the owner's direct spawn does.
+    from: p2#5
 - id: 12
   grade: ASSUMED
   text: |-
-    project.pauseAtBudget, a boolean default off, set in the project Settings Budget group as 'Pause when a budget is reached': after each fold, a project with it on whose daily or weekly spend has reached its budget is paused as by row 2 with pauseReason 'daily budget' or 'weekly budget', whether or not its coordinator is live, and stays paused until the owner resumes it.
+    project.pauseAtBudget, a boolean default off, set in the project Settings Budget group as 'Pause when a budget is reached': after each fold, a project with it on whose daily or weekly spend has reached its budget is paused as by row 2 with pauseReason 'daily budget' or 'weekly budget', whether or not its coordinator is live, and stays paused until the owner resumes it. With it on, the coordinator's cap message reads 'Budget: project <name> has reached its <budget> <period> budget (<spent>). The project is paused until the owner resumes it. Tell the owner.'
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-18T04:36:22Z"
+    field: text
+    was: |-
+      project.pauseAtBudget, a boolean default off, set in the project Settings Budget group as 'Pause when a budget is reached': after each fold, a project with it on whose daily or weekly spend has reached its budget is paused as by row 2 with pauseReason 'daily budget' or 'weekly budget', whether or not its coordinator is live, and stays paused until the owner resumes it.
+    why: |-
+      Owner approved as built: 0019's text says running threads go on, which the pause makes untrue.
+    from: p2#9
 - id: 13
   grade: ASSUMED
   text: |-
@@ -114,3 +159,10 @@ decisions:
   paths:
   - index.js
   from: p1#4
+- id: 15
+  grade: ASSUMED
+  text: |-
+    the turn the step cap stopped is kept in memory until its turn/end; a restart between the two reports the turn without the Stopped line and does not count it in stepCaps.
+  paths:
+  - index.js
+  from: p2#3
