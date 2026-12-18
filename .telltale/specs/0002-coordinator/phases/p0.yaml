@@ -675,3 +675,23 @@ entries:
     0027 P2 left wake and lastReportedTurn alone; a report the rollover gate holds is moved once from project.held to the successor, so no report is sent twice.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
   action: decided
+- n: 74
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:12:37Z"
+  attempt: 1
+  claim: |-
+    0028 P1 adds no message path: it only stores what a thread's report already said and when, and sends nothing new.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
+  action: decided
+- n: 75
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:12:37Z"
+  attempt: 1
+  claim: |-
+    0028 P1 keeps one wake per thread turn: lastStatus and lastReportAt are set beside lastReportedTurn in wake, after its turn check, and change neither the check nor when the wake is sent.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
+  action: decided

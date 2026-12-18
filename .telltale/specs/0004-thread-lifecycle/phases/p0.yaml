@@ -292,3 +292,12 @@ entries:
     0027 P2 runs no Git command and removes no worktree or branch: it archives only the old coordinator's session.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
   action: decided
+- n: 37
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:12:37Z"
+  attempt: 1
+  claim: "0028 P1 touches no worktree or branch and runs no Git command."
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
+  action: decided

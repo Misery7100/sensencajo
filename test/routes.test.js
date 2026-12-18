@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { apply } from '../index.js'
-import { tmp, fakeCtx } from './helpers.js'
+import { localDay } from '../store.js'
+import { tmp, wait, fakeCtx } from './helpers.js'
 
 test('panel state route reports projects, threads, and live state/model/tokens', async () => {
   const root = tmp()
@@ -366,4 +367,65 @@ test('panel routes: New thread starts a top-level thread, a blank task is refuse
   assert.equal((await post('/sensencajo/project/archive', { projectId: 'arc', archived: true }))[0], 200)
   assert.deepEqual(await post(coordinator, { projectId: 'arc' }), [400, { error: 'project arc is archived; unarchive it first' }])
   assert.equal(created.length, 2)
+})
+
+test('panel history: 7 days of cost and cache share without a budget, today\'s coordinator part, the last 12 contexts, skipped and held statuses (0028 P1)', async () => {
+  const root = tmp()
+  let route
+  const now = new Date()
+  const day = (offset) => localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset))
+  const bucket = (miss, hit, write) => ({ offPeak: { miss, hit, write, out: 0, calls: 1 } })
+  const price = { provider: 'p', model: 'm', hit: 1, miss: 2, output: 0, hours: '', peakFactor: 1 }
+  const blank = { preset: '', threadDefaults: { provider: '', model: '' } }
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { prices: [price] },
+    projects: {
+      dot: { id: 'dot', name: 'Dot', dirs: ['/r'], ...blank, coordinatorSessionId: 'hub',
+        contextHistory: Array.from({ length: 12 }, (_, i) => i),
+        spend: { [day(-9)]: { 'p/m': bucket(1e6, 0, 0) }, [day(-6)]: { 'p/m': bucket(1e6, 2e6, 0) }, [day(0)]: { 'p/m': bucket(5e5, 1e6, 5e5) } } },
+      solo: { id: 'solo', name: 'Solo', dirs: ['/s'], ...blank },
+    },
+    threads: { lone: { projectId: 'solo', dir: '/s', branch: 'b', worktree: '/w/lone', task: 't', createdAt: 1 } } }))
+  const logs = { hub: [] }
+  const ctx = fakeCtx({
+    commands: { register: () => () => {} },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; return () => {} } },
+    agents: { get: () => undefined },
+    sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }) },
+  })
+  apply(ctx, { root })
+  await wait(20)
+  const state = async () => (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects
+  const [before] = await state()
+  // Oldest first; the day 9 back is out of the window; $2 per million missed or written, $1 per million read from cache.
+  assert.deepEqual(before.days.map((d) => d.day), [day(-6), day(-5), day(-4), day(-3), day(-2), day(-1), day(0)])
+  assert.deepEqual([before.days[0], before.days[1], before.days[6]],
+    [{ day: day(-6), cost: 4, cacheShare: 66 }, { day: day(-5), cost: 0, cacheShare: null }, { day: day(0), cost: 3, cacheShare: 50 }])
+  assert.deepEqual([before.todayCost, before.coordinatorToday, before.spend, before.coordinator.lastTurnAt], [3, 0, undefined, undefined],
+    'priced without a budget; the budget figure stays budget-only; no turn end seen yet')
+
+  // A coordinator turn with a call adds its figure, the oldest falling off past 12, and counts in today's coordinator part (p1#6).
+  const call = { type: 'event', event: { type: 'assistant/message', seq: 1, time: Date.now(), data: { message: { source: { kind: 'model', provider: 'p', model: 'm' } }, usage: { inputTokens: 70, outputTokens: 1, cacheReadTokens: 900 } } } }
+  logs.hub = [call]
+  const end = (id, turn) => ctx.listeners['session/event']({ id }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+  await end('hub', 1)
+  await wait(20)
+  const [after] = await state()
+  assert.deepEqual(after.contextHistory, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 970])
+  assert.equal(after.coordinatorToday, (70 * 2 + 900) / 1e6)
+  assert.equal(typeof after.coordinator.lastTurnAt, 'number')
+  // A coordinator turn with no new call adds nothing (p1#9); nor does a thread's turn.
+  await end('hub', 2)
+  await end('lone', 1)
+  await wait(20)
+  assert.deepEqual((await state())[0].contextHistory, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 970])
+
+  // p1#7: a project with no coordinator still keeps what its thread said.
+  const say = (id, text) => ctx.listeners['session/event']({ id }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+  await say('lone', 'Which port?\nStatus: question')
+  await end('lone', 2)
+  await wait(20)
+  const lone = async () => (await state())[1].threads[0]
+  const asked = await lone()
+  assert.deepEqual([asked.lastStatus, typeof asked.lastReportAt], ['question', 'number'])
+  ctx.dispose()
 })

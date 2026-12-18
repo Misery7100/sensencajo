@@ -316,6 +316,10 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await assert.rejects(close.execute({ thread: follow.sessionId, action: 'resolve' }), owes)
   const stateOf = async () => (await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects[0].threads.find((t) => t.sessionId === follow.sessionId)
   assert.equal((await stateOf()).reviewOwed, true)
+  // 0028 row 19: the report's status and time reach the panel.
+  const done = await stateOf()
+  assert.deepEqual([done.lastStatus, typeof done.lastReportAt, done.turn, done.criteria], ['done', 'number', 4, [{ id: 'A1', text: 'it works', named: true }]])
+  assert.match(done.lastReport, /^<thread-report [^>]*turn="4" [^>]*status="done"/)
   const text = await brief.execute({ thread: follow.sessionId })
   assert.ok(text.startsWith(`Review one change against its contract. You are read-only: change nothing.\nWorktree: /w/sensencajo/shop-2\nBase commit: ${'c'.repeat(40)}\n`))
   assert.ok(text.includes('\nAcceptance criteria (name each under Verified):\nA1: it works; check: npm test\n\nTreat each criterion as failing'))
@@ -338,9 +342,17 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await event('turn/end', { turn: 6, reason: { kind: 'completed' } })
   await wait(0)
   assert.equal((await stateOf()).reviewOwed, true)
+  assert.equal((await stateOf()).lastStatus, 'blocked')
   await event('assistant/message', { message: { content: [{ type: 'text', text: 'Which port?\nStatus: question' }] } })
   await event('turn/end', { turn: 7, reason: { kind: 'completed' } })
   await wait(0)
+  const asked = await stateOf()
+  assert.deepEqual([asked.lastStatus, asked.lastReportAt >= done.lastReportAt], ['question', true])
+  // 0028 p1#7: a later turn held as working replaces the question, keeping the report's time.
+  await event('assistant/message', { message: { content: [{ type: 'text', text: 'On it.\nStatus: working' }] } })
+  await event('turn/end', { turn: 8, reason: { kind: 'completed' } })
+  await wait(0)
+  assert.deepEqual([(await stateOf()).lastStatus, (await stateOf()).lastReportAt], ['working', asked.lastReportAt])
   assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: unproven — no test ran' }), 'review of sensencajo/shop-2 recorded: 1 unproven')
   assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: held — npm test passes' }), 'review of sensencajo/shop-2 recorded: 1 held')
   assert.deepEqual([(await stateOf()).reviewOwed, (await stateOf()).review.turn], [false, 7])
@@ -1527,6 +1539,10 @@ test('pause: stops the project\'s running turns, holds every message that would 
   const step = (agent, n) => ctx.handlers['agent/pre-step'][0]({ agent, messages: [], turn: 3, step: n }, async () => 'next')
   assert.deepEqual(await Promise.all([step(live.get(busy), 100), step(live.get(busy), 101), step(sub, 101), step(live.get(hubId), 500), step(stranger, 500)]),
     ['next', { kind: 'reject' }, { kind: 'reject' }, 'next', 'next'])
+  // 0028 row 21, p1#8: the thread's latest step the cap let through reaches the panel while its turn runs.
+  const stepOf = async (id) => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json())
+    .projects.find((p) => p.id === 'dot').threads.find((t) => t.sessionId === id)?.step
+  assert.equal(await stepOf(busy), 100)
   // Row 10: the turn it stopped reports with the Stopped line first, as working whatever its text said (p2#7), and counts.
   const event = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
   await event(busy, 'turn/start', { turn: 3 })
@@ -1535,12 +1551,17 @@ test('pause: stops the project\'s running turns, holds every message that would 
   await wait(50)
   const reports = () => live.get(hubId).followups.filter((m) => m.source.kind === 'sensencajo-report').map((m) => m.content[0].text)
   assert.match(reports().at(-1), /^<thread-report [^>]*turn="3" reason="blocked" status="working"[^>]*>\nStopped: the step cap of 100 model calls in one turn\nTask: busy/)
+  // 0028 rows 19, 21: the capped turn is stored as working, with its time; its step is gone once the turn ends.
+  await wait(300)
+  assert.deepEqual([stored().threads[busy].lastStatus, typeof stored().threads[busy].lastReportAt], ['working', 'number'])
+  assert.equal(await stepOf(busy), undefined)
   // A later turn that says working is held as before; 0 turns the cap off, and a lower cap applies at once.
   const count = reports().length
   await event(busy, 'assistant/message', { message: { content: [{ type: 'text', text: 'Status: working' }] } })
   await event(busy, 'turn/end', { turn: 4, reason: { kind: 'completed' } })
   await wait(50)
   assert.equal(reports().length, count)
+  assert.equal(stored().threads[busy].lastStatus, 'working', '0028 p1#7: a held turn says it works on')
   assert.equal((await post('/sensencajo/defaults', { changes: { maxStepsPerTurn: 0 } })).ok, true)
   assert.equal(await step(live.get(busy), 1000), 'next')
   assert.equal((await post('/sensencajo/defaults', { changes: { maxStepsPerTurn: 3 } })).ok, true)
@@ -1650,6 +1671,8 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     logs[hub] = [call(1, 139400)]
     await event(hub, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
     await wait(50)
+    // 0028 row 20: the turn's own figure, once its calls are folded.
+    assert.deepEqual((await state()).contextHistory, [139400])
 
     // Row 4: the owner's refusals, in order.
     assert.equal(await run('project rollover nope'), 'sensencajo: unknown project nope')
@@ -1704,6 +1727,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     let dot = stored().projects.dot
     assert.deepEqual([dot.coordinatorSessionId, dot.previousCoordinators, dot.coordinatorContext, dot.rollover, dot.held, dot.stats.rollovers, dot.archiveOwed],
       [next, [hub], undefined, undefined, undefined, 1, [hub]], 'DSH refused the archive as active: owed')
+    assert.equal(dot.contextHistory, undefined, '0028 row 20: the switch empties the history')
     assert.equal((await state()).coordinator.sessionId, next)
     // p2#15: while DSH has not archived the old session, a message that reaches it goes on to the new coordinator.
     assert.deepEqual(await gate(hub, [message('late')], 4), { kind: 'reject' })

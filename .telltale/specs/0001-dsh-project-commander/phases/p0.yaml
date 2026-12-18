@@ -850,3 +850,23 @@ entries:
     0027 P2 names no model or provider: the successor is made from the project's stored coordinatorDefaults.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 54 ℹ fail 0"
   action: decided
+- n: 95
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:12:37Z"
+  attempt: 1
+  claim: |-
+    0028 P1 added no session event type: lastStatus, lastReportAt and contextHistory live in store.json, the live step in memory, all read from the turn/end and pre-step events DSH already sends.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
+  action: decided
+- n: 96
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T10:12:37Z"
+  attempt: 1
+  claim: |-
+    0028 P1 names no model or provider: days and todayCost are priced from the stored price lines by each ledger's own model key.
+  evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
+  action: decided

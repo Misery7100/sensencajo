@@ -1,0 +1,176 @@
+# telltale: the log of phase 1 of spec 0028: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 28
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-18T10:08:52Z"
+  plan: |-
+    Files: index.js (wake stores lastStatus/lastReportAt next to lastReportedTurn, row 19; the turn/end catch-up listener appends coordinatorContext to contextHistory once that turn's calls are folded, capped at 12, and switchCoordinator deletes contextHistory beside coordinatorContext, row 20; the pre-step listener records payload.step for a thread's own session in a liveSteps map just before the step-cap check, cleared at the thread's turn/end, row 21; panelState adds days, todayCost and contextHistory per project and lastStatus, lastReportAt, step per thread, row 22). Tests: test/usage.test.js (days, todayCost without a budget, contextHistory growth, cap at 12, emptied by a rollover's switch via the coordinator test), test/threads.test.js or coordinator.test.js (lastStatus/lastReportAt for done, question and step-capped reports; step while working and cleared at turn end). Unsettled: (a) contextHistory is appended after the turn's fold, since coordinatorContext is set by the fold, not at turn/end itself; (b) cacheShare as an integer percent like usageSummary's cachedShare, null with no input tokens. Both logged as decisions.
+- n: 2
+  decision: 20
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T10:09:16Z"
+  attempt: 1
+  claim: |-
+    coordinatorContext is set by the usage fold that turn/end starts, not at turn/end itself, so appending at turn/end would record the previous turn's figure
+  evidence: index.js:2427-2445
+  action: departed
+  proposal: |-
+    ASSUMED: After each turn/end of a project's current coordinator, once that turn's calls are folded, the project appends coordinatorContext to contextHistory, keeping the last 12 values; switchCoordinator empties contextHistory when it sends the new coordinator its brief.
+  options:
+  - "append at turn/end: one figure behind, every time"
+  - |-
+    append inside foldNew on a folded turn/end event: depends on DSH keeping turn/end in the session log, and a recount replays it
+  lean: "append after the turn's catch-up resolves"
+- n: 3
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:09:16Z"
+  attempt: 1
+  claim: |-
+    row 22 gives cacheShare as a fraction, while the route's existing usage summary sends cachedShare as a whole percent
+  evidence: index.js:2651-2655
+  action: departed
+  proposal: |-
+    ASSUMED: each day's cacheShare is a whole percent, Math.round(hit / (miss + hit + write) * 100), null on a day with no input tokens, as usageSummary's cachedShare is.
+  options:
+  - "a 0-1 fraction as row 22 words it: a second convention on one route"
+  lean: a whole percent
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    rows 12 and 17 show the last report's text, each criterion named or not, its turn and the failed check's output, but §5.6 sends none of them, and the named criteria are not stored per thread
+  evidence: index.js:2694-2716
+  action: decided
+  proposal: |-
+    ASSUMED: when a report is recorded the thread also stores lastNamed, the ids of its contract's criteria its summary named under Verified; panelState sends per thread lastReport (the stored report text), turn (lastReportedTurn) and, with a contract, criteria [{ id, text, named }].
+  options:
+  - |-
+    parse the named ids back out of lastReport: the report's own 'Not named under Verified' line would be read as naming them
+  - "leave it to P2: P2 is client.js only"
+  lean: store lastNamed and send the three fields
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    rows 10 and 16 show the coordinator as 'Idle <ago>', but when its last turn ended is kept only in the in-memory turnEnded map and panelState never sends it
+  evidence: index.js:847
+  action: decided
+  proposal: |-
+    ASSUMED: panelState sends coordinator.lastTurnAt, when the coordinator's last turn ended since this start (turnEnded), and leaves it out before its first turn end after a restart.
+  options:
+  - "store the time in store.json: one write per coordinator turn"
+  - |-
+    fall back to the boot time: says Idle 3 min after a restart that was hours idle
+  lean: memory only, left out until known
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    rows 5 and 16 show today's spend split into coordinators and threads, but project.spend keeps days by model only, with no per-day coordinator figure
+  evidence: index.js:2328-2338
+  action: decided
+  proposal: |-
+    ASSUMED: the usage fold also counts the current or a previous coordinator's calls in project.coordinatorSpend by local day, pruned and recounted with project.spend; panelState sends coordinatorToday, today's coordinatorSpend priced, and the threads' part is todayCost minus it.
+  options:
+  - "split by the lifetime ledgers: not today's figure the rows name"
+  - |-
+    a coordinator flag inside each spend bucket: changes the budget's ledger shape
+  lean: a parallel coordinatorSpend by day
+- n: 7
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    a turn held as mid-task ('Status: working', or no status with subagents running) and a report skipped because the project has no live coordinator never reach the place row 19 stores lastStatus, so a thread answered after 'question' kept showing it asked, and a project with no coordinator never showed one
+  evidence: index.js:2113-2127
+  action: departed
+  proposal: |-
+    ASSUMED: a held mid-task turn stores lastStatus working, keeping lastReportAt; a turn whose report is skipped for want of a live coordinator stores lastStatus and lastReportAt as a recorded report would.
+  options:
+  - "keep row 19 as written: stale Asks you while the thread works"
+  lean: store them on both paths
+- n: 8
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    the pre-step listener ran before the step cap, so a refused step was sent as the thread's step: a thread capped at 100 showed Step 101
+  evidence: index.js:1976-1982
+  action: departed
+  proposal: |-
+    ASSUMED: only a step the cap lets through is recorded as the thread's step.
+  options:
+  - "record every step: shows one past the cap"
+  lean: record after the cap check
+- n: 9
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    a coordinator turn that makes no model call, such as one the pause gate refuses, appended the previous figure again
+  evidence: index.js:2437-2452
+  action: departed
+  proposal: |-
+    ASSUMED: a coordinator turn end appends to contextHistory only when a fold since the last append set a new coordinatorContext; a rollover that fails keeps the history, since the old coordinator stays.
+  options:
+  - "append at every turn end: flat repeats in the chart"
+  lean: append only after a fold set a figure
+- n: 10
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    row 22 does not say how a model with no price line counts in days[].cost and todayCost
+  evidence: index.js:2489-2501
+  action: departed
+  proposal: |-
+    ASSUMED: days[].cost and todayCost count a model with no price line as $0, as spend.cost does; the names of unpriced models are read from usage.unpriced.
+  options:
+  - "send an unpriced list per day: the cards already have usage.unpriced"
+  lean: "$0, no list"
+- n: 11
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T10:18:58Z"
+  attempt: 1
+  claim: |-
+    p1#3 said the day's cache share is rounded as usageSummary's cachedShare, but that rounds down; a day's figure and the project's could differ by 1
+  evidence: store.js:157-158
+  action: departed
+  proposal: |-
+    ASSUMED: each day's cacheShare is Math.floor(100 * hit / (miss + hit + write)), as usageSummary rounds, and null on a day with no input tokens.
+  options:
+  - "round to nearest: off by one against the project's figure"
+  lean: Math.floor
+- n: 12
+  at: "2026-12-18T10:22:36Z"
+  note: |-
+    The live check of §10 P1 is the owner's: a scratch thread on test-3 that ends with Status: question, then /sensencajo/state. Not run by the build.
+- n: 13
+  at: "2026-12-18T10:22:36Z"
+  review: |-
+    14 findings: 10 fixed (3 p1#11, 4 tests moved to routes.test.js, 5 p1#4, 6 p1#5, 7 p1#6, 9-10 p1#7, 11 p1#8, 12 p1#9, 14 assertions added), 1 logged (8 p1#10), 2 already logged (1 p1#2, 2 p1#3), 1 the owner's live check (13, noted)

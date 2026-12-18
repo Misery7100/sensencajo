@@ -934,6 +934,7 @@ export function apply(ctx, config) {
           return
         }
         delete project.coordinatorContext
+        delete project.contextHistory
         store.save()
       }
       // In order, each removed as it goes; what the gate holds meanwhile is delivered too (row 12).
@@ -1974,7 +1975,11 @@ export function apply(ctx, config) {
     // DSH numbers a turn's steps from 1 and asks again only when the turn goes on, so a turn that ends at the cap is
     // never stopped. A thread and each of its subagents count their own turns; the coordinator's side is not capped (0026 row 9).
     const cap = store.data.defaults.maxStepsPerTurn ?? 100
-    if (!(cap > 0) || !(payload.step > cap)) return next()
+    if (!(cap > 0) || !(payload.step > cap)) {
+      // A thread's own step the cap let through, for the panel; kept in memory only (0028 row 21, p1#8).
+      if (store.data.threads[payload.agent?.id] !== undefined) liveSteps.set(payload.agent.id, payload.step)
+      return next()
+    }
     const { agent } = payload
     const own = store.data.threads[agent.id]
     const root = own === undefined ? subagentRootOf(agent) : undefined
@@ -1985,6 +1990,8 @@ export function apply(ctx, config) {
   })
   /** Per thread: the turn the step cap stopped and the cap, for its report (0026 row 10). */
   const stepCapped = new Map()
+  /** Per thread session: its current turn's latest step, until the turn ends (0028 row 21). */
+  const liveSteps = new Map()
 
   // A coordinator's turn ends set its idle clock; the rolling one's request turn gives the handoff (0027 rows 5, 7).
   ctx.on('session/event', (session, event) => {
@@ -2023,6 +2030,7 @@ export function apply(ctx, config) {
       if (text.trim() !== '') lastText.set(session.id, text)
     }
     if (event.type === 'turn/end') {
+      liveSteps.delete(session.id)
       const summary = lastText.get(session.id)
       lastText.delete(session.id)
       const gate = gates.get(session.id)
@@ -2115,6 +2123,10 @@ export function apply(ctx, config) {
         skipLogged.add(project.id)
         ctx.logger?.info?.(`sensencajo: ${project.id} ${archived ? 'has an archived coordinator' : 'has no coordinator'}; thread reports are skipped`)
       }
+      // Skipped, yet the panel still shows what it said (0028 p1#7).
+      thread.lastStatus = stepCap === undefined ? reportStatus(summary) : 'working'
+      thread.lastReportAt = Date.now()
+      store.save()
       return
     }
     if (turn <= (thread.lastReportedTurn ?? 0)) return
@@ -2122,7 +2134,9 @@ export function apply(ctx, config) {
     const said = reportStatus(summary)
     // A turn the step cap stopped reports whatever it last said: only its coordinator's message starts it again (0026 row 10).
     if (stepCap === undefined && (said === 'working' || (said === 'unknown' && runningChildren(sessionId) > 0))) {
-      // Held, so not reported: what it spent so far may be a runaway (0019 row 8).
+      // Held, so not reported: what it spent so far may be a runaway (0019 row 8). It works on, whatever it said before (0028 p1#7).
+      thread.lastStatus = 'working'
+      store.save()
       catchUp(sessionId).then(() => alertRunaway(sessionId, thread))
       return
     }
@@ -2154,6 +2168,10 @@ export function apply(ctx, config) {
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
+    // What it said and when, for the panel's signal and its Needs you list (0028 row 19).
+    thread.lastStatus = status
+    thread.lastReportAt = pending.at
+    if (thread.contract !== undefined) thread.lastNamed = criteriaNamed(thread.contract.criteria, summary)
     // A done report with a contract and no failed check is owed a review until one is recorded (0022 row 8).
     if (thread.contract !== undefined && status === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
     // Kept for an escalation's handoff (0020 row 9).
@@ -2317,6 +2335,8 @@ export function apply(ctx, config) {
     // And its project counts it by local day, for the budgets (0019 row 1).
     const project = owner[1] === 'usage' ? store.data.projects[owner[0].projectId] : owner[0]
     const spend = project === undefined ? undefined : (project.spend ??= {})
+    // Its coordinators' part by day, for today's split (0028 p1#6).
+    const coordinatorSpend = owner[1] === 'coordinatorUsage' ? (owner[0].coordinatorSpend ??= {}) : undefined
     for (const event of fresh.sort((a, b) => a.seq - b.seq)) {
       if (event.type !== 'assistant/message' || event.data?.usage === undefined) continue
       const source = event.data.message?.source ?? {}
@@ -2326,14 +2346,16 @@ export function apply(ctx, config) {
       foldUsage(ledger, model, period, event.data.usage)
       if (unreported !== undefined && event.seq > (cursor.reported ?? -1)) foldUsage(unreported, model, period, event.data.usage)
       if (spend !== undefined) foldUsage(spend[localDay(event.time)] ??= {}, model, period, event.data.usage)
+      if (coordinatorSpend !== undefined) foldUsage(coordinatorSpend[localDay(event.time)] ??= {}, model, period, event.data.usage)
       // The coordinator's context is its own newest call's whole prompt, never a subagent's or a previous coordinator's (0027 rows 1, 9).
       if (owner[1] === 'coordinatorUsage' && sessionId === owner[0].coordinatorSessionId) {
         const usage = event.data.usage
         owner[0].coordinatorContext = (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+        contextFresh.add(owner[0].id)
       }
     }
     const { oldest } = periodDays(Date.now())
-    for (const day of Object.keys(spend ?? {})) if (day < oldest) delete spend[day]
+    for (const days of [spend, coordinatorSpend]) for (const day of Object.keys(days ?? {})) if (day < oldest) delete days[day]
     cursor.seq = Math.max(cursor.seq, ...fresh.map((event) => event.seq))
     store.save()
     if (project === undefined) return
@@ -2417,6 +2439,7 @@ export function apply(ctx, config) {
     for (const project of Object.values(store.data.projects)) {
       delete project.coordinatorUsage
       delete project.spend
+      delete project.coordinatorSpend
     }
     for (const cursor of Object.values(store.data.usageCursors)) cursor.seq = -1
     store.save()
@@ -2425,8 +2448,22 @@ export function apply(ctx, config) {
   }
 
   ctx.on('session/event', (session, event) => {
-    if (event.type === 'turn/end' && cursorOf(session.id) !== undefined) catchUp(session.id)
+    if (event.type !== 'turn/end' || cursorOf(session.id) === undefined) return
+    const counted = catchUp(session.id)
+    // The coordinator's context after each of its turns, once that turn's calls are folded (0028 row 20).
+    if (coordinatedProject(session.id) !== undefined) counted.then(() => noteContext(session.id))
   })
+  /** Projects whose coordinatorContext a fold set since its last append: a turn with no call adds nothing (0028 p1#9). */
+  const contextFresh = new Set()
+  /** Append the current coordinator's context to its project's last 12 (0028 row 20). */
+  function noteContext(sessionId) {
+    const project = coordinatedProject(sessionId)
+    if (project?.coordinatorContext === undefined || !contextFresh.delete(project.id)) return
+    const history = (project.contextHistory ??= [])
+    history.push(project.coordinatorContext)
+    history.splice(0, history.length - 12)
+    store.save()
+  }
   ctx.on('subagent/start', ({ id, parentSessionId }) => {
     const parent = cursorOf(parentSessionId)
     if (parent === undefined || store.data.usageCursors[id] !== undefined) return
@@ -2461,6 +2498,22 @@ export function apply(ctx, config) {
     const open = Object.entries(store.data.threads).filter(([id, t]) => id !== except && t.projectId === project.id && t.removedAt === undefined && t.state !== 'resolved' && !archived.has(id)).length
     const cap = openThreadCap(cfg)
     if (open >= cap) throw new Error(`project ${project.id} has ${open} open threads, its cap of ${cap}; resolve or archive one first`)
+  }
+
+  /**
+   * The last 7 local days, oldest first, each { day, cost, cacheShare }: cacheShare a whole percent of input tokens
+   * read from cache, null on a day with none (0028 row 22).
+   */
+  function lastDays(project, now = Date.now()) {
+    const date = new Date(now)
+    const prices = storedPrices()
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + i - 6))
+      const buckets = Object.values(project.spend?.[day] ?? {}).flatMap((periods) => Object.values(periods))
+      const input = buckets.reduce((n, b) => n + b.miss + b.hit + b.write, 0)
+      const hit = buckets.reduce((n, b) => n + b.hit, 0)
+      return { day, cost: pricedCost(prices, project.spend?.[day]).cost, cacheShare: input > 0 ? Math.floor((100 * hit) / input) : null }
+    })
   }
 
   /** Today's and this week's spend, each { cost, unpriced } with unpriced models at $0 (0019 row 2). */
@@ -2644,6 +2697,8 @@ export function apply(ctx, config) {
       return {
         ...row, tokens,
         ...(p.coordinatorContext === undefined ? {} : { context: p.coordinatorContext }),
+        // When its last turn ended since this start, for 'Idle <ago>' (0028 p1#5).
+        ...(turnEnded.has(row.sessionId) ? { lastTurnAt: turnEnded.get(row.sessionId) } : {}),
         // The stored figure first, as the automatic rollover reads it (0027 row 5).
         contextHigh: limit > 0 && (p.coordinatorContext ?? tokens?.used ?? 0) >= limit,
       }
@@ -2662,6 +2717,13 @@ export function apply(ctx, config) {
       task: thread.task,
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
+      ...(thread.lastStatus === undefined ? {} : { lastStatus: thread.lastStatus, lastReportAt: thread.lastReportAt }),
+      // For the opened row (0028 p1#4).
+      ...(thread.lastReport === undefined ? {} : { lastReport: thread.lastReport, turn: thread.lastReportedTurn }),
+      ...(thread.contract === undefined ? {} : {
+        criteria: thread.contract.criteria.map((c) => ({ id: c.id, text: c.text, named: thread.lastNamed?.includes(c.id) ?? false })),
+      }),
+      ...(liveSteps.has(sessionId) ? { step: liveSteps.get(sessionId) } : {}),
       // Nothing is owed by a thread already closed.
       reviewOwed: !archived.has(sessionId) && thread.state !== 'resolved' && reviewOwed(thread),
       ...(thread.review === undefined ? {} : { review: thread.review }),
@@ -2708,6 +2770,11 @@ export function apply(ctx, config) {
       pauseAtBudget: p.pauseAtBudget === true,
       // Priced only when there is a budget to hold it against (0019 row 4).
       ...(p.budget === undefined ? {} : { spend: projectSpend(p) }),
+      // For the charts, priced with or without a budget (0028 row 22).
+      days: lastDays(p),
+      todayCost: projectSpend(p).today.cost,
+      coordinatorToday: pricedCost(storedPrices(), p.coordinatorSpend?.[periodDays(Date.now()).today]).cost,
+      contextHistory: p.contextHistory ?? [],
     }))
     return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), projects }
   }
