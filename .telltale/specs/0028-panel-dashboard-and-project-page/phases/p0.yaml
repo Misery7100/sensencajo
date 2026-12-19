@@ -108,3 +108,20 @@ entries:
   at: "2026-12-19T00:46:15Z"
   note: |-
     p3#6 (the split left out while unpriced, and removed threads uncounted) no longer applies once p0#7 holds: the bar it governed is gone.
+- n: 10
+  decision: 28
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T00:53:03Z"
+  attempt: 1
+  claim: |-
+    Row 28 counts coordinator calls by day only as they are folded, so every call folded before 0028 P1 shipped counted $0, and the owner's live check showed a week of coordinator work as Coordinator $0.00.
+  evidence: index.js:2470-2497
+  action: departed
+  proposal: |-
+    ASSUMED: at the first start where store.coordinatorSpendCounted is unset and some call was already folded (and no full recount runs), project.coordinatorSpend is cleared and rebuilt once from the current and previous coordinators' logs, each read up to its cursor as it stood when cleared and kept to the 14-day window; later calls are folded as they come. coordinatorSpendCounted is set once every log was read, and kept across loads; a log DSH cannot read is logged and its past calls stay uncounted.
+  options:
+  - |-
+    recountUsage, the full recount 0019 used: rereads every thread's log too, and a thread whose session is gone loses its lifetime usage
+  - "leave days before P1 at $0: the chart says the coordinator cost nothing"
+  lean: "count the coordinators' logs only, once"

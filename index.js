@@ -2305,24 +2305,39 @@ export function apply(ctx, config) {
     return next
   }
 
+  /** The tracked session's log entries with a seq past `after`, read newest page first, returned oldest first. */
+  async function eventsAfter(sessionId, cursor, after) {
+    // DSH reads a subagent's log through its direct parent.
+    const address = cursor.parent === undefined ? { kind: 'session', sessionId }
+      : { kind: 'subagent', parentSessionId: cursor.parent, childSessionId: sessionId, mode: 'unknown' }
+    const fresh = []
+    let beforeSeq
+    for (;;) {
+      const page = await ctx.get('sessionController').events({ address, maxMessages: 200, ...(beforeSeq === undefined ? {} : { beforeSeq }) }, new AbortController().signal)
+      const events = page.records.map((record) => record.event).filter((event) => Number.isFinite(event?.seq))
+      fresh.push(...events.filter((event) => event.seq > after))
+      if (!page.hasMore || events.length === 0 || events[0].seq <= after) break
+      beforeSeq = events[0].seq
+    }
+    return fresh.sort((a, b) => a.seq - b.seq)
+  }
+
+  /** A model call's { model, period, usage }, or undefined for any other log entry. */
+  function callOf(event, windows) {
+    if (event.type !== 'assistant/message' || event.data?.usage === undefined) return undefined
+    const source = event.data.message?.source ?? {}
+    const model = `${source.provider}/${source.model}`
+    const hours = windows.get(model)
+    return { model, period: hours !== undefined && isPeak(event.time, hours) ? 'peak' : 'offPeak', usage: event.data.usage }
+  }
+
   /** Fold the session's log entries past its cursor into its root's ledger, newest page first (0006 rows 1, 4, 5). */
   async function foldNew(sessionId) {
     const controller = ctx.get('sessionController')
     const cursor = cursorOf(sessionId)
     if (typeof controller?.events !== 'function' || cursor === undefined || rootOwner(cursor.root) === undefined) return
-    // DSH reads a subagent's log through its direct parent.
-    const address = cursor.parent === undefined ? { kind: 'session', sessionId }
-      : { kind: 'subagent', parentSessionId: cursor.parent, childSessionId: sessionId, mode: 'unknown' }
     const started = generation
-    const fresh = []
-    let beforeSeq
-    for (;;) {
-      const page = await controller.events({ address, maxMessages: 200, ...(beforeSeq === undefined ? {} : { beforeSeq }) }, new AbortController().signal)
-      const events = page.records.map((record) => record.event).filter((event) => Number.isFinite(event?.seq))
-      fresh.push(...events.filter((event) => event.seq > cursor.seq))
-      if (!page.hasMore || events.length === 0 || events[0].seq <= cursor.seq) break
-      beforeSeq = events[0].seq
-    }
+    const fresh = await eventsAfter(sessionId, cursor, cursor.seq)
     // The root may have been removed while the log was read.
     const owner = rootOwner(cursor.root)
     if (fresh.length === 0 || owner === undefined) return
@@ -2337,12 +2352,10 @@ export function apply(ctx, config) {
     const spend = project === undefined ? undefined : (project.spend ??= {})
     // Its coordinators' part by day, for today's split (0028 p1#6).
     const coordinatorSpend = owner[1] === 'coordinatorUsage' ? (owner[0].coordinatorSpend ??= {}) : undefined
-    for (const event of fresh.sort((a, b) => a.seq - b.seq)) {
-      if (event.type !== 'assistant/message' || event.data?.usage === undefined) continue
-      const source = event.data.message?.source ?? {}
-      const model = `${source.provider}/${source.model}`
-      const hours = windows.get(model)
-      const period = hours !== undefined && isPeak(event.time, hours) ? 'peak' : 'offPeak'
+    for (const event of fresh) {
+      const call = callOf(event, windows)
+      if (call === undefined) continue
+      const { model, period } = call
       foldUsage(ledger, model, period, event.data.usage)
       if (unreported !== undefined && event.seq > (cursor.reported ?? -1)) foldUsage(unreported, model, period, event.data.usage)
       if (spend !== undefined) foldUsage(spend[localDay(event.time)] ??= {}, model, period, event.data.usage)
@@ -2447,6 +2460,34 @@ export function apply(ctx, config) {
     return recounting
   }
 
+  /**
+   * Coordinators' spend by day came after their calls were folded (0028 p1#6): count, once, every coordinator call up
+   * to each log's cursor from the logs, by day; later calls are folded by foldNew as they come (0028 p0#10).
+   */
+  function countCoordinatorSpend() {
+    const started = generation
+    const { oldest } = periodDays(Date.now())
+    // Synchronously, so no fold lands between clearing and where each count stops.
+    for (const project of Object.values(store.data.projects)) delete project.coordinatorSpend
+    const counts = Object.entries(store.data.usageCursors).filter(([, cursor]) => rootOwner(cursor.root)?.[1] === 'coordinatorUsage')
+      .map(([id, cursor]) => ({ id, cursor, upTo: cursor.seq }))
+      .map(async ({ id, cursor, upTo }) => {
+        const events = (await eventsAfter(id, cursor, -1)).filter((event) => event.seq <= upTo && localDay(event.time) >= oldest)
+        const owner = rootOwner(cursor.root)
+        // A recount since rebuilds coordinatorSpend itself.
+        if (generation !== started || owner?.[1] !== 'coordinatorUsage') return
+        const windows = windowsOf(storedPrices())
+        for (const event of events) {
+          const call = callOf(event, windows)
+          if (call !== undefined) foldUsage((owner[0].coordinatorSpend ??= {})[localDay(event.time)] ??= {}, call.model, call.period, call.usage)
+        }
+      }).map((count) => count.catch((error) => ctx.logger?.warn?.(`sensencajo: a coordinator's past spend not counted: ${error?.message ?? error}`)))
+    return Promise.all(counts).then(() => {
+      store.data.coordinatorSpendCounted = true
+      store.save()
+    })
+  }
+
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'turn/end' || cursorOf(session.id) === undefined) return
     const counted = catchUp(session.id)
@@ -2482,11 +2523,16 @@ export function apply(ctx, config) {
   // At start, every root and every subagent already seen, one session at a time.
   ctx.inject(['sessionController'], () => {
     // Spend per day came after the ledgers: a store that folded calls before it is recounted once, so the budgets see them (0019 row 1).
-    const unspent = store.data.spendCounted !== true && Object.values(store.data.usageCursors).some((cursor) => cursor.seq >= 0)
+    const folded = Object.values(store.data.usageCursors).some((cursor) => cursor.seq >= 0)
+    const unspent = store.data.spendCounted !== true && folded
     store.data.spendCounted = true
+    // The recount covers the coordinators' part too; a store with nothing folded has nothing to count.
+    const uncounted = store.data.coordinatorSpendCounted !== true && folded && !unspent
+    if (!uncounted) store.data.coordinatorSpendCounted = true
     const roots = [...Object.keys(store.data.threads), ...Object.values(store.data.projects).map((p) => p.coordinatorSessionId)]
     const ids = new Set([...roots.filter((id) => id !== undefined && cursorOf(id) !== undefined), ...Object.keys(store.data.usageCursors)])
     if (unspent) return void recountUsage()
+    if (uncounted) countCoordinatorSpend()
     store.save()
     ;[...ids].reduce((chain, id) => chain.then(() => catchUp(id)), Promise.resolve())
   })

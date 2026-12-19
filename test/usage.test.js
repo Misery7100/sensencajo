@@ -525,3 +525,53 @@ test('coordinator context: DSH\'s meter shown while loaded, the stored figure de
   assert.deepEqual([coordinator.tokens, coordinator.context, coordinator.contextHigh], [{ used: 40000, window: 1000000 }, 160000, true])
   ctx.dispose()
 })
+
+test("coordinators' past spend by day: counted once from their logs up to each cursor (0028 p0#10)", async () => {
+  const root = tmp()
+  const now = Date.now()
+  const daysAgo = (n) => now - n * 86400000
+  const call = (seq, time, tokens) => ({ type: 'event', event: { type: 'assistant/message', seq, time, data: { message: { source: { provider: 'ds', model: 'pro' } }, usage: { inputTokens: tokens, outputTokens: 0 } } } })
+  // The current coordinator folded up to seq 2, its predecessor up to 1; seq 3 is a call the cursor has not reached.
+  const logs = {
+    hub: [call(1, daysAgo(1), 10), call(2, now, 20), call(3, now, 40)],
+    old: [call(0, daysAgo(20), 1000), call(1, daysAgo(3), 5)],
+    lone: [call(1, now, 7000)],
+  }
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, spendCounted: true,
+    projects: { dot: { id: 'dot', name: 'Dot', dirs: ['/r'], coordinatorSessionId: 'hub', previousCoordinators: ['old'], spend: {},
+      // Counted since 0028 P1 shipped: recounted, not added to.
+      coordinatorSpend: { [localDay(now)]: { 'ds/pro': { offPeak: { miss: 20, hit: 0, write: 0, out: 0, calls: 1 } } } } } },
+    threads: { lone: { projectId: 'dot', dir: '/r', branch: 'b', worktree: '/w', task: 't', createdAt: 1 } },
+    usageCursors: { hub: { root: 'hub', seq: 2 }, old: { root: 'old', seq: 1 }, lone: { root: 'lone', seq: 1 } } }))
+  const start = () => {
+    const ctx = fakeCtx({
+      agents: { get: () => undefined },
+      sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }) },
+    })
+    apply(ctx, { root })
+    return ctx
+  }
+  const misses = () => {
+    const days = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot.coordinatorSpend
+    return Object.fromEntries(Object.entries(days).map(([day, models]) => [day, models['ds/pro'].offPeak.miss]))
+  }
+  const first = start()
+  await wait(50)
+  first.dispose()
+  await wait(50)
+  // Both coordinators by day, the predecessor's too; the call past its window left out; a thread's never; seq 3 once, by foldNew.
+  const expected = { [localDay(daysAgo(3))]: 5, [localDay(daysAgo(1))]: 10, [localDay(now)]: 60 }
+  assert.deepEqual(misses(), expected)
+  assert.equal(openStore(root).data.coordinatorSpendCounted, true)
+  // A second start counts nothing again: a figure a recount would reset stays, and only a new call is added.
+  const file = join(root, 'store.json')
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  data.projects.dot.coordinatorSpend[localDay(daysAgo(1))]['ds/pro'].offPeak.miss = 999
+  writeFileSync(file, JSON.stringify(data))
+  logs.hub.push(call(4, now, 80))
+  const second = start()
+  await wait(50)
+  second.dispose()
+  await wait(50)
+  assert.deepEqual(misses(), { ...expected, [localDay(daysAgo(1))]: 999, [localDay(now)]: 140 }, 'counted once')
+})

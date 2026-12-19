@@ -39,6 +39,8 @@ export function openStore(root) {
       format: FORMAT, projects: parsed.projects ?? {}, threads: parsed.threads ?? {}, defaults: parsed.defaults ?? {}, usageCursors: parsed.usageCursors ?? {},
       // The one-time spend recount is done (0019 row 1).
       ...(parsed.spendCounted === true ? { spendCounted: true } : {}),
+      // And the one-time count of coordinators' past spend by day (0028 p0#10).
+      ...(parsed.coordinatorSpendCounted === true ? { coordinatorSpendCounted: true } : {}),
       // Starts waiting for their model's cheapest period, kept across restarts (0025 row 4).
       ...(parsed.queued && typeof parsed.queued === 'object' ? { queued: parsed.queued } : {}),
     }
