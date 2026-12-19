@@ -71,3 +71,40 @@ entries:
   at: "2026-12-18T18:46:35Z"
   note: |-
     Owner's live check of P2, item 8: there is no way back from a session to the panel; the owner asked for it as a separate spec on the session UI, not built here.
+- n: 7
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T00:46:15Z"
+  attempt: 1
+  claim: |-
+    The owner's live check of P3 found the Spend card's two charts, 7-day columns and a separate bar of usage since the project began, harder to read than one: each day's column stacked into its coordinator and threads parts.
+  evidence: client.js:1866-1873
+  action: departed
+  proposal: |-
+    ASSUMED: The project page's Spend card stacks each of its 7 day columns into the coordinator's cost (bottom, the first series colour) and the threads' (the rest of the day's cost, above it, the second), 2px apart with only the top segment rounded; hovering a column shows '<day> · $<cost>' over 'Coordinator $<c> · Threads $<t>'; a legend under it reads 'Coordinator $<c> Threads $<t>', each summed over the same 7 days. There is no bar of usage since the project began, so p3#6's unpriced case no longer arises: unpriced calls count $0, as in every daily figure.
+  options:
+  - |-
+    keep the bar since the project began beside the columns: two charts for one question
+  - "stacked columns plus that bar: the lifetime split kept, the clutter too"
+  lean: stacked columns only
+- n: 8
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T00:46:15Z"
+  attempt: 1
+  claim: |-
+    Stacking the Spend card's columns needs each day's coordinator cost, which the route sent only for today.
+  evidence: index.js:2507-2518
+  action: departed
+  proposal: |-
+    ASSUMED: each of panelState's days also carries coordinator, that day's coordinator cost priced from project.coordinatorSpend as coordinatorToday is, $0 on a day with no record; days before coordinatorSpend existed count $0.
+  options:
+  - |-
+    derive it in the panel from coordinatorToday only: today's column alone could stack
+  lean: send it per day
+- n: 9
+  at: "2026-12-19T00:46:15Z"
+  note: |-
+    p3#6 (the split left out while unpriced, and removed threads uncounted) no longer applies once p0#7 holds: the bar it governed is gone.

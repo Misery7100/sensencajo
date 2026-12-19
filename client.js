@@ -266,10 +266,8 @@ window.__ModuleLoader__.load({
       spendTitle: 'Spend',
       todayNoBudget: 'today · no daily budget',
       ofDaily: 'of {budget} today · dashed line: daily budget',
-      splitSince: 'Since the project began: coordinator {c}, threads {t}',
       legendCoordinator: 'Coordinator {cost}',
       legendThreads: 'Threads {cost}',
-      sinceBegan: 'since the project began',
       qualityTitle: 'Quality',
       qualityCaption: 'last 8 done reports',
       square_passed: '{task}: check passed · turn {turn}',
@@ -410,10 +408,9 @@ button.sensencajo-task { cursor: pointer; }
 .sensencajo-card-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
 .sensencajo-figure-value { font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sensencajo-chart .sensencajo-line-label { fill: var(--dsw-alias-label-secondary); }
-.sensencajo-split { display: flex; gap: 2px; height: 8px; }
-.sensencajo-split > span { min-width: 2px; border-radius: 2px; }
-.sensencajo-page [data-part="1"] { background: var(--sensencajo-series); }
-.sensencajo-page [data-part="2"] { background: var(--sensencajo-series-2); }
+.sensencajo-page .sensencajo-key[data-part="1"] { background: var(--sensencajo-series); }
+.sensencajo-page .sensencajo-key[data-part="2"] { background: var(--sensencajo-series-2); }
+.sensencajo-chart path[data-part="2"] { fill: var(--sensencajo-series-2); }
 .sensencajo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .sensencajo-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .sensencajo-key { width: 8px; height: 8px; border-radius: 2px; }
@@ -1582,11 +1579,14 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 
     /** A tooltip in the chart's own units above (x, y), kept inside its width; ~6.2 units a character at 11px (0028 row 23). */
     const tip = (W, x, y, text) => {
-      const w = text.length * 6.2 + 16
+      const lines = [text].flat()
+      const w = Math.max(...lines.map((line) => line.length)) * 6.2 + 16
+      const height = 6 + 14 * lines.length
       const left = Math.max(0, Math.min(W - w, x - w / 2))
       return h('g', { className: 'sensencajo-tip' },
-        h('rect', { x: left, y: y - 26, width: w, height: 20, rx: 4 }),
-        h('text', { x: left + w / 2, y: y - 12, textAnchor: 'middle' }, text))
+        h('rect', { x: left, y: y - 6 - height, width: w, height, rx: 4 }),
+        h('text', { x: left + w / 2, y: y - height + 8, textAnchor: 'middle' },
+          lines.map((line, i) => h('tspan', { key: i, x: left + w / 2, dy: i === 0 ? 0 : 14 }, line))))
     }
     /** One full-height hover band per day, `width` wide around center(i), over the marks; leaving the chart clears it. */
     const bands = (count, center, width, height, onHover) => Array.from({ length: count }, (_, i) => h('rect', {
@@ -1612,7 +1612,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     }
 
     /** Seven columns, today's lighter, a dashed line at `line` when given; hovering a day shows its value. */
-    function ColumnChart({ days, line, label }) {
+    /**
+     * `parts`, when given, stacks each day's column bottom up, one segment per part ({ of(day), name(cost) }) coloured
+     * data-part 1, 2, …, 2px apart and only the top one rounded; its tooltip adds each part's cost.
+     */
+    function ColumnChart({ days, line, label, parts }) {
       const [hover, setHover] = React.useState(undefined)
       const [ref, W] = useWidth(298)
       const [H, base] = [100, 82]
@@ -1621,18 +1625,36 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const slot = W / days.length
       const width = Math.min(26, slot * 0.6)
       const top = (d) => Math.min(y(d.cost), base - 1)
+      // A day's segments, bottom up, each { part, bottom, top }; a day with nothing spent keeps the 1px stub.
+      const segments = (d) => {
+        let sum = 0
+        const drawn = (parts ?? [{ of: (day) => day.cost }]).map((part, k) => ({ part: parts && String(k + 1), from: sum, to: (sum += Math.max(0, part.of(d))) }))
+          .filter((s) => s.to > s.from)
+        if (drawn.length === 0) return [{ part: undefined, bottom: base, top: base - 1 }]
+        return drawn.map((s, n) => {
+          const bottom = n === 0 ? base : y(s.from) - 2
+          return { part: s.part, bottom, top: Math.min(y(s.to), bottom - 1) }
+        })
+      }
+      const partsLine = (d) => parts.map((part) => part.name(part.of(d))).join(' · ')
       return h('svg', {
         ref, className: 'sensencajo-chart', viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, role: 'img', 'data-hovering': hover === undefined ? undefined : '',
-        'aria-label': `${label}: ${days.map((d) => `${dayLabel(d.day)} ${money(d.cost)}`).join(', ')}`, onMouseLeave: () => setHover(undefined),
+        'aria-label': `${label}: ${days.map((d) => `${dayLabel(d.day)} ${money(d.cost)}${parts ? ` (${partsLine(d)})` : ''}`).join(', ')}`,
+        onMouseLeave: () => setHover(undefined),
       },
-        days.map((d, i) => h('path', {
-          key: d.day, d: column(i * slot + (slot - width) / 2, top(d), width, base),
-          'data-today': i === days.length - 1 ? '' : undefined, 'data-hover': i === hover ? '' : undefined,
-        })),
+        days.flatMap((d, i) => {
+          const x = i * slot + (slot - width) / 2
+          const drawn = segments(d)
+          return drawn.map((s, n) => h('path', {
+            key: `${d.day}-${n}`, d: n === drawn.length - 1 ? column(x, s.top, width, s.bottom) : `M${x},${s.bottom}V${s.top}H${x + width}V${s.bottom}Z`,
+            'data-part': s.part, 'data-today': !parts && i === days.length - 1 ? '' : undefined, 'data-hover': i === hover ? '' : undefined,
+          }))
+        }),
         line !== undefined && h('line', { className: 'sensencajo-budget', x1: 0, x2: W, y1: y(line), y2: y(line) }),
         days.map((d, i) => h('text', { key: `l${d.day}`, x: i * slot + slot / 2, y: H - 2, textAnchor: 'middle', 'data-today': i === days.length - 1 ? '' : undefined }, weekday(d.day, 'narrow'))),
         bands(days.length, (i) => i * slot + slot / 2, slot, H, setHover),
-        hover !== undefined && tip(W, hover * slot + slot / 2, top(days[hover]), `${dayLabel(days[hover].day)} · ${money(days[hover].cost)}`))
+        hover !== undefined && tip(W, hover * slot + slot / 2, top(days[hover]),
+          parts ? [`${dayLabel(days[hover].day)} · ${money(days[hover].cost)}`, partsLine(days[hover])] : `${dayLabel(days[hover].day)} · ${money(days[hover].cost)}`))
     }
 
     /**
@@ -1853,21 +1875,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const daily = project.budget?.daily
       const level = daily === undefined ? undefined : today >= daily ? 'cap' : today >= 0.8 * daily ? 'soft' : undefined
       const week = days.reduce((sum, d) => sum + d.cost, 0)
-      // Nothing spent yet is $0; an unpriced model leaves a cost undefined and the split out (0028 p3#6).
-      const coordinator = project.coordinator?.usage === undefined ? 0 : project.coordinator.usage.cost
-      const total = project.usage === undefined ? 0 : project.usage.cost
-      const split = coordinator !== undefined && total !== undefined && total > 0
+      // Each day stacks its coordinator's calls under the threads'; the legend sums the same 7 days (0028 p0#7).
+      const parts = [
+        { of: (d) => d.coordinator ?? 0, name: (cost) => fill(t('legendCoordinator'), { cost: money(cost) }) },
+        { of: (d) => Math.max(0, d.cost - (d.coordinator ?? 0)), name: (cost) => fill(t('legendThreads'), { cost: money(cost) }) },
+      ]
       return h('section', { className: 'sensencajo-panel-card' },
         cardHead(t('spendTitle'), h('span', { className: 'sensencajo-spacer' }), h('span', { className: 'sensencajo-caption' }, fill(t('weekLine'), { week: money(week) }))),
         figure(money(today), daily === undefined ? t('todayNoBudget') : fill(t('ofDaily'), { budget: money(daily) }), level),
-        days.length > 0 && h(ColumnChart, { days, line: daily, label: t('spend7') }),
-        split && h('div', { className: 'sensencajo-split', role: 'img', 'aria-label': fill(t('splitSince'), { c: money(coordinator), t: money(total - coordinator) }) },
-          h('span', { 'data-part': '1', style: { flexGrow: coordinator }, title: fill(t('legendCoordinator'), { cost: money(coordinator) }) }),
-          h('span', { 'data-part': '2', style: { flexGrow: total - coordinator }, title: fill(t('legendThreads'), { cost: money(total - coordinator) }) })),
-        split && h('div', { className: 'sensencajo-legend' },
-          h('span', null, h('span', { className: 'sensencajo-key', 'data-part': '1' }), fill(t('legendCoordinator'), { cost: money(coordinator) })),
-          h('span', null, h('span', { className: 'sensencajo-key', 'data-part': '2' }), fill(t('legendThreads'), { cost: money(total - coordinator) })),
-          h('span', { className: 'sensencajo-caption' }, t('sinceBegan'))))
+        days.length > 0 && h(ColumnChart, { days, line: daily, label: t('spend7'), parts }),
+        days.length > 0 && h('div', { className: 'sensencajo-legend' }, parts.map((part, k) => h('span', { key: k },
+          h('span', { className: 'sensencajo-key', 'data-part': String(k + 1) }), part.name(days.reduce((sum, d) => sum + part.of(d), 0))))))
     }
 
     /** The project's last 8 done reports, first-try passes, criteria and reviews (0028 row 17). */

@@ -399,7 +399,8 @@ test('panel history: 7 days of cost and cache share without a budget, today\'s c
   // Oldest first; the day 9 back is out of the window; $2 per million missed or written, $1 per million read from cache.
   assert.deepEqual(before.days.map((d) => d.day), [day(-6), day(-5), day(-4), day(-3), day(-2), day(-1), day(0)])
   assert.deepEqual([before.days[0], before.days[1], before.days[6]],
-    [{ day: day(-6), cost: 4, cacheShare: 66, hit: 2e6, input: 3e6 }, { day: day(-5), cost: 0, cacheShare: null, hit: 0, input: 0 }, { day: day(0), cost: 3, cacheShare: 50, hit: 1e6, input: 2e6 }])
+    [{ day: day(-6), cost: 4, coordinator: 0, cacheShare: 66, hit: 2e6, input: 3e6 }, { day: day(-5), cost: 0, coordinator: 0, cacheShare: null, hit: 0, input: 0 },
+      { day: day(0), cost: 3, coordinator: 0, cacheShare: 50, hit: 1e6, input: 2e6 }])
   assert.deepEqual([before.todayCost, before.coordinatorToday, before.spend, before.coordinator.lastTurnAt], [3, 0, undefined, undefined],
     'priced without a budget; the budget figure stays budget-only; no turn end seen yet')
 
@@ -412,6 +413,7 @@ test('panel history: 7 days of cost and cache share without a budget, today\'s c
   const [after] = await state()
   assert.deepEqual(after.contextHistory, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 970])
   assert.equal(after.coordinatorToday, (70 * 2 + 900) / 1e6)
+  assert.equal(after.days[6].coordinator, after.coordinatorToday, "today's column stacks the same coordinator part (0028 p0#8)")
   assert.equal(typeof after.coordinator.lastTurnAt, 'number')
   // A coordinator turn with no new call adds nothing (p1#9); nor does a thread's turn.
   await end('hub', 2)

@@ -1075,7 +1075,8 @@ test('project page cards: Coordinator, Spend, then Threads, then Quality and Set
   const project = {
     id: 'dot', name: 'Dot', dirs: ['/w/app', '/w/lib'], checks: { '/w/app': 'npm test' }, preset: 'implement', budget: { daily: 5, weekly: 20 }, pauseAtBudget: true,
     maxOpenThreads: 8, threadModel: { provider: 'p', model: 'm1', effort: 'high' }, coordinatorModel: { provider: '', model: '', effort: '' },
-    days: weekOf(now, [1, 1, 1, 1, 1, 1, 4.5]), todayCost: 4.5, coordinatorToday: 1.25, contextHistory: [40000, 90000, 152000],
+    // Each day's coordinator part: none, all, a quarter, …, and today $1.25 of $4.50.
+    days: weekOf(now, [1, 1, 1, 1, 1, 1, 4.5]).map((d, i) => ({ ...d, coordinator: [0, 1, 0.25, 0, 0, 0, 1.25][i] })), todayCost: 4.5, coordinatorToday: 1.25, contextHistory: [40000, 90000, 152000],
     stats: { rollovers: 1, firstTryPasses: 3, doneReports: 5, criteriaNamed: 7, criteriaTotal: 9, reviews: 2, broken: 1, unproven: 3 },
     coordinator: { sessionId: 'c1', state: 'idle', live: true, context: 152000, contextHigh: true, lastTurnAt: now - 12 * min, usage: { cost: 2 } },
     usage: { cost: 10 },
@@ -1112,15 +1113,24 @@ test('project page cards: Coordinator, Spend, then Threads, then Quality and Set
     assert.equal(textOf(nodes(nodes(card('Coordinator')).find((n) => n.props.className === 'sensencajo-chart')).find((n) => n.props.className === 'sensencajo-tip')).trim(), 'Turn 3 · 152k')
     assert.ok(text(card('Coordinator')).endsWith('Last 3 turns · rolled over 1 time · $1.25 today'), text(card('Coordinator')))
 
-    // Row 16, Spend: today amber from 80% of the daily budget, the week, the 7 days with the budget line, the split since it began.
+    // Row 16, Spend: today amber from 80% of the daily budget, the week, the budget line; p0#7: each day's column stacks
+    // its coordinator part (1) under its threads' (2), 2px apart, only the top one rounded; the legend sums the 7 days.
     const spend = card('Spend')
     assert.deepEqual([textOf(value(spend)), value(spend).props['data-level']], ['$4.50', 'soft'])
     assert.ok(text(spend).startsWith('Spend $10.50 this week $4.50 of $5.00 today · dashed line: daily budget'), text(spend))
-    assert.equal(nodes(spend).filter((n) => n.type === 'path').length, 7)
+    const marks = nodes(spend).filter((n) => n.type === 'path')
+    assert.deepEqual(marks.map((n) => n.props['data-part']), ['2', '1', '1', '2', '2', '2', '2', '1', '2'])
+    assert.ok(marks.every((n) => n.props['data-today'] === undefined), 'stacked: no today colour, the label marks it')
+    const [lower, upper] = marks.slice(2, 4).map((n) => n.props.d)
+    assert.deepEqual([lower.includes('Q'), upper.includes('Q')], [false, true], 'only the top segment rounded')
+    assert.equal(Number(lower.match(/V([\d.]+)/)[1]) - Number(upper.match(/^M[\d.]+,([\d.]+)/)[1]), 2, 'a 2px gap between segments')
     assert.ok(nodes(spend).find((n) => n.props.className === 'sensencajo-budget'))
-    const split = nodes(spend).find((n) => n.props.className === 'sensencajo-split')
-    assert.deepEqual(split.children.map((c) => [c.props['data-part'], c.props.style.flexGrow, c.props.title]), [['1', 2, 'Coordinator $2.00'], ['2', 8, 'Threads $8.00']])
-    assert.ok(text(spend).endsWith('Coordinator $2.00 Threads $8.00 since the project began'), text(spend))
+    assert.equal(nodes(spend).find((n) => n.props.className === 'sensencajo-split'), undefined, 'no bar since the project began')
+    assert.ok(text(spend).endsWith('Coordinator $2.50 Threads $8.00'), text(spend))
+    nodes(nodes(spend).find((n) => n.props.className === 'sensencajo-chart')).filter((n) => n.props.className === 'sensencajo-hit')[6].props.onMouseEnter()
+    page.render()
+    const lines = nodes(nodes(card('Spend')).find((n) => n.props.className === 'sensencajo-tip')).filter((n) => n.type === 'tspan').map(textOf)
+    assert.deepEqual([lines.length, lines[0].endsWith(' · $4.50'), lines[1]], [2, true, 'Coordinator $1.25 · Threads $3.25'])
 
     // Row 17, Quality: the newest 8 done reports oldest first, coloured by their check; first-try passes; criteria and reviews.
     const quality = card('Quality')
@@ -1159,12 +1169,11 @@ test('project page cards: Coordinator, Spend, then Threads, then Quality and Set
     assert.equal(nodes(card('Coordinator')).find((n) => n.props.className === 'sensencajo-chart'), undefined)
     assert.ok(text(card('Coordinator')).endsWith('152k of 150k context rolled over 1 time · $1.25 today'), text(card('Coordinator')))
 
-    // Red at the daily budget; the note without a check; no split while unpriced; no coordinator: its note and Start coordinator.
+    // Red at the daily budget; the note without a check; no coordinator: its note and Start coordinator.
     Object.assign(project, { todayCost: 5, checks: {}, usage: { unpriced: ['p/m1'] } })
     project.coordinator = undefined
     await page.refresh()
     assert.equal(value(card('Spend')).props['data-level'], 'cap')
-    assert.equal(nodes(card('Spend')).find((n) => n.props.className === 'sensencajo-split'), undefined)
     assert.ok(textOf(nodes(card('Quality')).find((n) => n.type === 'p')).endsWith('Set one in Settings to measure it.'))
     assert.ok(text(card('Coordinator')).includes('No coordinator: thread results are not reported.'))
     assert.ok(nodes(card('Coordinator')).some((n) => n.type === 'button' && textOf(n).trim() === 'Start coordinator'))

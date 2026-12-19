@@ -2512,7 +2512,8 @@ export function apply(ctx, config) {
       const buckets = Object.values(project.spend?.[day] ?? {}).flatMap((periods) => Object.values(periods))
       const input = buckets.reduce((n, b) => n + b.miss + b.hit + b.write, 0)
       const hit = buckets.reduce((n, b) => n + b.hit, 0)
-      return { day, cost: pricedCost(prices, project.spend?.[day]).cost, cacheShare: input > 0 ? Math.floor((100 * hit) / input) : null, hit, input }
+      return { day, cost: pricedCost(prices, project.spend?.[day]).cost, coordinator: pricedCost(prices, project.coordinatorSpend?.[day]).cost,
+        cacheShare: input > 0 ? Math.floor((100 * hit) / input) : null, hit, input }
     })
   }
 
