@@ -61,3 +61,7 @@ entries:
     0005 P2 runs git fetch, push and rev-parse with execFile and fixed arguments; model text reaches GitHub only as a reply body through forge.writeReview, prefixed with the thread's branch. The P2 test checks the fetch, the push and the reply write exactly.
   evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
   action: decided
+- n: 7
+  at: "2026-12-19T14:17:44Z"
+  note: |-
+    P2 checked live by the owner on 2026-12-19: a review comment on an open pull request came back to its thread as <pr-feedback>, and its fix and reply landed on GitHub.
