@@ -49,3 +49,7 @@ entries:
   - "leave them off the card: counted, readable in /sensencajo/state only"
   - a part of their own at the end of the line
   lean: a part of their own at the end of the line
+- n: 9
+  at: "2026-12-19T15:01:26Z"
+  note: |-
+    Owner's choice on 2026-12-19: measure the thread protocol by dogfooding, not by a bed replay (0021 row 15 stands). On that date the counters held one test project: 11 threads, 9 done reports, 7 of 8 criteria named, 2 questions, 1 blocked, 1 step cap, 1 review. One or two real repositories go under sensencajo for about a week; then a read-out from store.json (first-try check passes, criteria named, questions and blocked, review findings and departures, cost per done thread, cache-hit share) decides whether 0021's prompt text or 0022's guards change, by a new row as 0021 row 16 says.
