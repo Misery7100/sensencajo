@@ -1,0 +1,42 @@
+# telltale: the graded decision rows of spec 0029. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 29
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    The way back sits in DSH's conversation.session.header.actions list slot, registered with id 'sensencajo' and order -20 (left of agent-preset's -10); its inject receives the session id and gives the component { sessionId, t, back }. Not conversation.header.leading: that seat holds one plugin only and is root scope.
+  paths:
+  - client.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The button shows on sessions sensencajo owns: a thread not removed, in any state; the project's coordinator; a previous coordinator. Subagent sessions get no button: DSH's breadcrumb leads to their parent session. Every other session renders nothing.
+  paths:
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/session?id=<sessionId>, registered as /sensencajo/state is, read-only, through the same lookup as rootOwner: 200 { projectId, name, kind: 'thread' } for a thread not removed; 200 { projectId, name, kind: 'coordinator' } for a project's coordinator or previous coordinator; 404 { error: 'not a sensencajo session' } otherwise, a removed thread included. The header reads it once per mount, keeps no cache, and renders nothing on a 404 or a failed read.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The button is a DSH Button, size sm, quiet (no border): DSH's chevron-left-outline icon, its path copied from DSH's artwork as CloseIcon's is, then the project's name and nothing else (no session id, model or branch, as 0028 row 13 keeps off rows), cut with an ellipsis past 160px; aria-label and title both read 'Back to <name> in Sensencajo'.
+  paths:
+  - client.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Clicking it sets kept.view to { view: 'project', projectId }, sets kept.focus to the session id for a thread, and calls ctx.layout.selectPanel('sensencajo'). A coordinator lands at the top of the project page; a project gone from the state poll shows the dashboard.
+  paths:
+  - client.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    ThreadsCard mounting with kept.focus naming one of its rows starts with that row opened, on the History tab when the row is among the History rows, scrolls it into view, and clears kept.focus, so a later return through the sidebar shows the page as it was left.
+  paths:
+  - client.js
