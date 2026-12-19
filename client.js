@@ -259,6 +259,7 @@ window.__ModuleLoader__.load({
       seeFailure: 'See failure',
       openSession: 'Open session',
       openSessionOf: 'Open the session of {task}',
+      backTo: 'Back to {name} in Sensencajo',
       copyBranch: 'Copy branch',
       copyBranchOf: 'Copy the branch of {task}',
       copyPath: 'Copy path',
@@ -481,6 +482,7 @@ button.sensencajo-task { cursor: pointer; }
 /* Button.module.css */
 .sensencajo-button { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; height: 36px; padding: 0 14px; border: none; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px; white-space: nowrap; cursor: pointer; }
 .sensencajo-button[data-size="sm"] { height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-sm); font-size: 12px; line-height: 18px; }
+.sensencajo-back-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensencajo-button[data-variant="primary"] { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
 .sensencajo-button[data-variant="outline"] { box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); }
 .sensencajo-button:disabled { cursor: not-allowed; opacity: 0.4; }
@@ -1546,6 +1548,27 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     }, h(OpenIcon), t('openSession'))
 
     /** Open a pull request on its host, in a new tab (0005 p3#5). */
+    // DSH's chevron-left-outline artwork, for the way back in a session's header (0029 row 4).
+    const BackIcon = () => outline('1 1 14 14', 14, 'M10 4L6.70711 7.29289C6.31658 7.68342 6.31658 8.31658 6.70711 8.70711L10 12')
+    /**
+     * The way back from a session sensencajo owns to its project's page, in DSH's session header (0029 rows 2-4).
+     * The panel's styles are not mounted beside a session, so it brings them along.
+     */
+    function SessionBack({ sessionId, back, t }) {
+      const [owner, setOwner] = React.useState(undefined)
+      React.useEffect(() => {
+        let live = true
+        setOwner(undefined)
+        getJson(`/sensencajo/session?id=${encodeURIComponent(sessionId)}`).then((body) => { if (live) setOwner(body) }, () => {})
+        return () => { live = false }
+      }, [sessionId])
+      if (owner === undefined) return null
+      const label = fill(t('backTo'), { name: owner.name })
+      return h('span', { className: 'sensencajo-session-back' }, h('style', null, CSS),
+        h(Button, { size: 'sm', 'aria-label': label, title: label, onClick: () => back({ ...owner, sessionId }) },
+          h(BackIcon), h('span', { className: 'sensencajo-back-name' }, owner.name)))
+    }
+
     const OpenPrButton = ({ url, ariaLabel, variant = 'outline', t }) => h(Button, {
       size: 'sm', variant, 'aria-label': ariaLabel, onClick: () => globalThis.open?.(url, '_blank', 'noopener'),
     }, h(OpenIcon), t('openPr'))
@@ -1665,6 +1688,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [opened, setOpened] = React.useState(undefined)
       const open = threadRows(projects, { history: false, projectRows: dashboard })
       const closed = threadRows(projects, { history: true })
+      // The way back from a thread's session opens its row once, on History when it is there (0029 row 6).
+      React.useEffect(() => {
+        const focus = kept.focus
+        const inHistory = closed.history.some((r) => r.key === focus)
+        if (focus === undefined) return
+        kept.focus = undefined
+        if (!(inHistory || [...open.needs, ...open.progress].some((r) => r.key === focus))) return
+        setHistory(inHistory)
+        setOpened(focus)
+        setTimeout(() => globalThis.document?.querySelector?.('.sensencajo-task[aria-expanded="true"]')?.scrollIntoView?.({ block: 'center' }))
+      })
       const row = (r) => h(ThreadRow, {
         key: r.key, row: r, showProject: dashboard, open: opened === r.key, onToggle: () => setOpened(opened === r.key ? undefined : r.key),
         now, defaults, openSession, reload, onArchive, t,
@@ -2181,6 +2215,16 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           name: 'main', key: NS, locale: NS, inject: () => ({ t, openSession: (sessionId) => { kept.holdUntil = 0; ctx.uiWorkspace.openSession(sessionId) } }),
         }, Page))
         // After the built-in pages (account -10 to remote-connection 25).
+        // The way back from a session sensencajo owns: its project's page, a thread's row opened there (0029 rows 1, 5).
+        const back = ({ projectId, kind, sessionId }) => {
+          kept.view = { view: 'project', projectId }
+          kept.focus = kind === 'thread' ? sessionId : undefined
+          kept.notify?.()
+          ctx.layout.selectPanel(NS)
+        }
+        ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+          name: 'conversation.session.header.actions', id: NS, order: -20, locale: NS, inject: (sessionId) => ({ sessionId, t, back }),
+        }, SessionBack))
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: NS, order: 50, label: () => t('title'), locale: NS, inject: () => ({ t }),
         }, DefaultsSection))

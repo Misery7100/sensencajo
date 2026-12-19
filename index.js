@@ -3184,6 +3184,15 @@ export function apply(ctx, config) {
 
   /** Every model the live catalog lists, so the client never hardcodes provider or model ids. */
   /** The open pull requests of a project's repositories that the signed-in user authored or is asked to review (0005 row 16). */
+  /** Whose session this is, for the way back in DSH's session header (0029 row 3). */
+  function sessionRoute(request) {
+    const id = new URL(request.url).searchParams.get('id')
+    const [owner, key] = rootOwner(id) ?? []
+    const project = key === 'usage' ? store.data.projects[owner.projectId] : owner
+    if (project === undefined) return json({ error: 'not a sensencajo session' }, 404)
+    return json({ projectId: project.id, name: project.name, kind: key === 'usage' ? 'thread' : 'coordinator' })
+  }
+
   async function pullsRoute(request) {
     const forge = ctx.get('forge')
     const id = new URL(request.url).searchParams.get('project')
@@ -3350,6 +3359,7 @@ export function apply(ctx, config) {
       path: '/sensencajo/state',
       resource: async () => json(panelState()),
     }), 'sensencajo: state route')
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/session', resource: sessionRoute }), 'sensencajo: session route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/models', resource: modelsRoute }), 'sensencajo: models route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/pulls', resource: pullsRoute }), 'sensencajo: pull requests route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/presets', resource: presetsRoute }), 'sensencajo: presets route')

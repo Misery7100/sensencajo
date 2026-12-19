@@ -85,3 +85,21 @@ entries:
     0005 P3's route runs git remote get-url with execFile and fixed arguments; model text reaches no command.
   evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
   action: decided
+- n: 10
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T22:43:12Z"
+  attempt: 1
+  claim: "0029 P1 touches no pull request."
+  evidence: "`node --test test/usage.test.js` ℹ pass 7 ℹ fail 0"
+  action: decided
+- n: 11
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T22:43:12Z"
+  attempt: 1
+  claim: "0029 P1 runs no git or gh."
+  evidence: "`node --test test/usage.test.js` ℹ pass 7 ℹ fail 0"
+  action: decided

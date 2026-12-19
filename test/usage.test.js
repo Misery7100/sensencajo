@@ -275,9 +275,10 @@ test('usage ledger: each call counted once per model and period, subagents into 
   // Only qw/max has a price line with hours: its calls split by them, every other model's are off-peak (0006 row 5).
   const qwen = { provider: 'qw', model: 'max', hit: 0, miss: 1, output: 1, hours: 'Mon-Fri 01:00-04:00', peakFactor: 2 }
   writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { prices: [qwen] },
-    projects: { dot: { id: 'dot', name: 'Dot', dirs: [repo], preset: '', threadDefaults: { provider: '', model: '' }, coordinatorSessionId: 'hub' } },
+    projects: { dot: { id: 'dot', name: 'Dot', dirs: [repo], preset: '', threadDefaults: { provider: '', model: '' }, coordinatorSessionId: 'hub', previousCoordinators: ['old'] } },
     threads: {
       th: { projectId: 'dot', dir: repo, branch: 'b', worktree: '/w/th', task: 't', createdAt: 1 },
+      done: { projectId: 'dot', dir: repo, branch: 'd', worktree: '/w/done', task: 'd', createdAt: 2, state: 'resolved' },
       gone: { projectId: 'dot', dir: repo, branch: 'g', worktree: '/w/g', task: 'g', createdAt: 0, removedAt: 5 },
     } }))
   const ctx = fakeCtx({
@@ -298,6 +299,17 @@ test('usage ledger: each call counted once per model and period, subagents into 
   apply(ctx, { root })
   await wait(20)
   const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+
+  // 0029 row 3: whose session it is, for the way back in DSH's session header.
+  const owner = async (id) => {
+    const response = await routes['/sensencajo/session'].resource(new Request(`http://x/sensencajo/session?id=${id}`))
+    return [response.status, await response.json()]
+  }
+  assert.deepEqual(await owner('th'), [200, { projectId: 'dot', name: 'Dot', kind: 'thread' }])
+  assert.deepEqual(await owner('done'), [200, { projectId: 'dot', name: 'Dot', kind: 'thread' }], 'a closed thread')
+  assert.deepEqual(await owner('hub'), [200, { projectId: 'dot', name: 'Dot', kind: 'coordinator' }])
+  assert.deepEqual(await owner('old'), [200, { projectId: 'dot', name: 'Dot', kind: 'coordinator' }], 'a previous coordinator')
+  for (const id of ['gone', 'kid', 'nope', '']) assert.deepEqual(await owner(id), [404, { error: 'not a sensencajo session' }], id || 'no id')
   await wait(300)
   let data = stored()
   assert.deepEqual(data.threads.th.usage, {

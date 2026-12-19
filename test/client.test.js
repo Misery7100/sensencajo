@@ -489,6 +489,10 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, ...state })
     if (url === '/sensencajo/models' || url === '/sensencajo/presets') return reply(200, [])
     if (url.startsWith('/sensencajo/pulls?')) return state.pulls === undefined ? reply(503, { error: 'no forge' }) : reply(200, state.pulls)
+    if (url.startsWith('/sensencajo/session?')) {
+      const owner = state.sessions?.[new URL(url, 'http://x').searchParams.get('id')]
+      return owner === undefined ? reply(404, { error: 'not a sensencajo session' }) : reply(200, owner)
+    }
     const body = JSON.parse(init.body)
     posted.push([url, body])
     // onPost answers a refusal's text, extra reply fields, or nothing.
@@ -499,7 +503,7 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
   // t: 'en' reads the module's own English dictionary.
   const props = { ...registered.main.options.inject(), t: t === 'en' ? (key) => dictionary.en[key] ?? key : t }
   const page = {
-    Page, props, runtime, posted, copied, opened, layout, tree: undefined,
+    Page, props, runtime, posted, copied, opened, layout, registered, dictionary, tree: undefined,
     render() { page.tree = runtime.render(Page, page.props); return page.tree },
     async refresh() { await settle(); page.render(); await settle(); return page.render() },
     find: (pred) => nodes(page.tree).find(pred),
@@ -1313,5 +1317,85 @@ test('pull request rows: states in their groups, number, signals and actions; th
     assert.equal(bare.find((n) => n.type === 'section' && n.props['aria-label'] === 'Pull requests'), undefined)
   } finally {
     bare.unmount()
+  }
+})
+
+test('way back: a session sensencajo owns shows its project in the header and leads to its page, a thread row opened (0029 P1)', async () => {
+  const now = Date.now()
+  const thread = (sessionId, task, state) => ({ sessionId, task, state, live: true, branch: `b/${sessionId}`, worktree: `/w/${sessionId}`, dir: '/w/dot', createdAt: now, lastReportAt: now })
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/dot'], preset: '', checks: {}, threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    threads: [thread('w1', 'working one', 'working'), thread('w2', 'other one', 'idle'), thread('r1', 'done one', 'resolved')],
+  }
+  const sessions = {
+    w1: { projectId: 'dot', name: 'Dot', kind: 'thread' }, r1: { projectId: 'dot', name: 'Dot', kind: 'thread' }, hub: { projectId: 'dot', name: 'Dot', kind: 'coordinator' },
+  }
+  const page = await mountPage({ projects: [project], sessions }, { t: 'en' })
+  try {
+    // Row 1: DSH's session header seat, left of agent-preset's -10, given the session id.
+    const seat = page.registered['conversation.session.header.actions']
+    assert.deepEqual([seat.options.id, seat.options.order], ['sensencajo', -20])
+    const t = (key) => page.dictionary.en[key] ?? key
+    // DSH swaps the main view to the session: render the header alone, as the page goes away.
+    const header = async (sessionId) => {
+      const props = { ...seat.options.inject(sessionId), t }
+      page.runtime.render(seat.component, props)
+      await settle()
+      return page.runtime.render(seat.component, props)
+    }
+    // Rows 2 and 4: the project's name after DSH's chevron, named in full for screen readers.
+    let tree = await header('w1')
+    const back = nodes(tree).find((n) => n.type === 'button')
+    assert.equal(back.props['aria-label'], 'Back to Dot in Sensencajo')
+    assert.equal(back.props.title, 'Back to Dot in Sensencajo')
+    assert.equal(back.props['data-variant'], 'ghost')
+    assert.equal(textOf(back).trim(), 'Dot')
+    assert.ok(nodes(back).some((n) => n.type === 'svg'), 'the chevron icon')
+    // Row 5: back selects the panel on the project's page.
+    back.props.onClick()
+    assert.deepEqual(page.layout.selected.at(-1), 'sensencajo')
+    // Row 6: the thread's row is opened there, once the page has loaded and the card has mounted.
+    const land = async () => { await page.refresh(); return page.refresh() }
+    await land()
+    const expanded = () => page.all((n) => n.props.className === 'sensencajo-task' && n.props['aria-expanded'] === 'true').map((n) => textOf(n).trim())
+    // The project page's own back link to the dashboard marks it.
+    const onProject = () => page.find((n) => n.type === 'button' && n.props.className === 'sensencajo-link sensencajo-back') !== undefined
+    assert.ok(onProject(), 'the project page')
+    assert.deepEqual(expanded(), ['working one'])
+    // Used once: a later return through the sidebar shows the page as it was left.
+    page.button('working one').props.onClick()
+    await page.refresh()
+    assert.deepEqual(expanded(), [])
+    assert.equal(await header('stranger'), null)
+    await land()
+    assert.deepEqual(expanded(), [])
+
+    // A resolved thread's row opens on History.
+    tree = await header('r1')
+    nodes(tree).find((n) => n.type === 'button').props.onClick()
+    await land()
+    assert.deepEqual(expanded(), ['done one'])
+    assert.equal(textOf(page.find((n) => n.props.className === 'sensencajo-switch-item' && n.props['aria-pressed'] === 'true')).trim().split(' ')[0], 'History')
+
+    // p1#4: a focus no card lists is dropped, not kept for a later visit.
+    sessions.ghost = { projectId: 'dot', name: 'Dot', kind: 'thread' }
+    tree = await header('ghost')
+    nodes(tree).find((n) => n.type === 'button').props.onClick()
+    await land()
+    assert.deepEqual(expanded(), [])
+    project.threads.push(thread('ghost', 'late one', 'idle'))
+    assert.equal(await header('stranger'), null)
+    await land()
+    assert.deepEqual(expanded(), [])
+
+    // A coordinator lands on the project page with no row opened.
+    tree = await header('hub')
+    nodes(tree).find((n) => n.type === 'button').props.onClick()
+    await land()
+    assert.ok(onProject())
+    assert.deepEqual(expanded(), [])
+
+  } finally {
+    page.unmount()
   }
 })

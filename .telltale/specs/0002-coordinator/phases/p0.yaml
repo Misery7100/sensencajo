@@ -763,3 +763,21 @@ entries:
     0005 P3 changes only which report fields a round's done end sets; wake still records lastReportedTurn once per turn.
   evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
   action: decided
+- n: 84
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T22:43:12Z"
+  attempt: 1
+  claim: "0029 P1 adds no message path between sessions."
+  evidence: "`node --test test/usage.test.js` ℹ pass 7 ℹ fail 0"
+  action: decided
+- n: 85
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T22:43:12Z"
+  attempt: 1
+  claim: "0029 P1 does not touch wake or reports."
+  evidence: "`node --test test/usage.test.js` ℹ pass 7 ℹ fail 0"
+  action: decided

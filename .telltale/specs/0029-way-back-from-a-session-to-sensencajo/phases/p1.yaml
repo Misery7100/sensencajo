@@ -1,0 +1,79 @@
+# telltale: the log of phase 1 of spec 0029: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 29
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-19T22:34:28Z"
+  plan: |-
+    Files:
+    - index.js: sessionRoute(request) for GET /sensencajo/session?id=, registered exact next to /sensencajo/state (row 3). It looks up store.data.threads (not removed) and then the projects' coordinatorSessionId/previousCoordinators, the same lookup as rootOwner, and answers { projectId, name, kind } or 404.
+    - client.js: a BackIcon from DSH's chevron-left-outline artwork; a SessionBack component that reads the route once per mount (useEffect) and renders a ghost (quiet) sm Button, icon then the project name in an ellipsis span, aria-label/title 'Back to <name> in Sensencajo' (rows 2, 4). back() sets kept.view and kept.focus and calls ctx.layout.selectPanel(NS) (row 5). Registered in apply on conversation.session.header.actions, id sensencajo, order -20, inject(sessionId) (row 1). ThreadsCard seeds opened and history from kept.focus, clears it, and scrolls the row into view (row 6). New EN strings: backTo.
+    - test/usage.test.js: the route on the seeded store (thread, coordinator, a previous coordinator added to the seed, removed thread, a subagent, unknown).
+    - test/client.test.js: registration; SessionBack for a thread, a coordinator and an unknown session; landing with the row opened (History for a resolved thread).
+
+    Decisions the spec leaves open:
+    1. Styles in the header: Page's CSS is not mounted in the session view, so the header renders the same CSS string in a style element (unlisted; logged when built).
+    2. Scrolling the focused row into view needs a DOM node; the client has no refs today. Plan: an effect that finds the row by a data attribute via document.querySelector and calls scrollIntoView({ block: 'nearest' }) when available, nothing in tests without a DOM.
+    3. The ellipsis cap: a span with max-width 160px, overflow hidden, text-overflow ellipsis, white-space nowrap.
+    None load-bearing.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T22:35:58Z"
+  attempt: 1
+  claim: |-
+    The panel's stylesheet is rendered by Page only, and Page is not mounted while a session is the main view, so the header button would have no styles of its own.
+  evidence: client.js:2178
+  action: decided
+  proposal: |-
+    ASSUMED: SessionBack renders the panel's CSS string in its own style element beside the button, so the button looks as the panel's quiet buttons do wherever DSH draws the header.
+  options:
+  - |-
+    a separate small stylesheet for the header: a second copy of the button rules to keep in step
+  - "inline styles: the hover and focus rules cannot be written inline"
+  lean: "reuse the panel's CSS string"
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T22:35:58Z"
+  attempt: 1
+  claim: |-
+    Seeding ThreadsCard's state only when it mounts would miss a card already mounted when kept.focus is set, and DSH gives no handle on the row's DOM node; the panel uses no refs.
+  evidence: client.js:1688-1697
+  action: departed
+  proposal: |-
+    ASSUMED: ThreadsCard checks kept.focus after every render: when it names one of the card's rows, the card opens that row (on History when the row is there), clears kept.focus, and on the next tick scrolls the one opened row's task button (.sensencajo-task[aria-expanded="true"]) into view, centred. A focus naming none of the card's rows stays set until a card lists it; the dashboard's card, shown when the project has gone, consumes it too.
+  options:
+  - |-
+    seed useState from kept.focus on mount only: a mounted card never sees it
+  - |-
+    a data attribute with the session id on each row for the scroll: puts a session id in the DOM, which 0028 row 13 keeps off rows
+  lean: an effect after every render, scrolling the opened row
+- n: 4
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T22:42:31Z"
+  attempt: 1
+  claim: |-
+    Review finding: a focus naming no row the card lists (a thread removed meanwhile, or a project gone so the dashboard shows) stayed set and opened that row whenever a later card listed it, so it was not used once.
+  evidence: client.js:1694-1695
+  action: departed
+  proposal: |-
+    ASSUMED: supersedes p1#3's rule on an unlisted focus. ThreadsCard checks kept.focus after every render; when it is set, the card clears it, and opens that row (on History when the row is there) only if the card lists it; on the next tick the one opened row's task button is scrolled into view, centred. The card renders only once the state has loaded, so a thread the route named is listed.
+  options:
+  - |-
+    keep an unlisted focus until a card lists it: a stale row opens later, unasked
+  lean: clear it at the first card that sees it
+- n: 5
+  at: "2026-12-19T22:42:59Z"
+  note: |-
+    Review settles, kept as built: the route answers 404 for a thread whose project record is gone (removing a project marks its threads removed, so this is only a damaged store); SessionBack reads the route again when DSH hands the same mount another session id, and clears the button first, so a 404 there leaves nothing showing; back() calls kept.notify so a page still mounted switches view; the route test covers a resolved thread, since archived is DSH's flag and the route reads only store.json; the scroll centres the row (block 'center') and has no test, as the client tests have no DOM.
+- n: 6
+  at: "2026-12-19T22:42:59Z"
+  review: |-
+    8 findings: 4 fixed (an unlisted focus is now dropped at the first card, the header clears its button when its session id changes, back() notifies a mounted page, the route test gains a closed thread), 1 logged (p1#4), 2 already logged (p1#2, p1#3), 1 kept as built and noted (p1#5: route 404 for a thread without its project, scroll centred and untested)
