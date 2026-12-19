@@ -76,7 +76,7 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the coordinator line start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
+    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the project page's card contents start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
   paths:
   - client.js
   history:
@@ -93,6 +93,13 @@ decisions:
     why: |-
       Owner approved as built: the layout checked live keeps the title at the page padding and one edge inside the cards.
     from: p0#1
+  - at: "2026-12-19T01:37:25Z"
+    field: text
+    was: |-
+      A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the coordinator line start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
+    why: |-
+      Owner approved: the coordinator line is gone, replaced by the Coordinator card.
+    from: p3#11
 - id: 10
   grade: ASSUMED
   text: |-
@@ -165,9 +172,24 @@ decisions:
 - id: 16
   grade: ASSUMED
   text: |-
-    The project page's Coordinator card: its state, Open session, Roll over only when due; '<n>k' and 'of <limit>k context · rolls over at <limit>k'; a line chart of contextHistory with a dashed line labelled 'Roll over at <limit>k'; caption 'Last <n> turns · rolled over <r> times · $<cost> today'. Its Spend card: today's cost (amber at 80% of the daily budget, red at it), 'of $<budget> today · dashed line: daily budget', '$<week> this week', the 7-day column chart with the budget line, and a two-part bar with a legend splitting the project's usage since it began into Coordinator and Threads.
+    The project page's Coordinator card: its state, Open session, Roll over only when due; '<n>k' and 'of <limit>k context' ('context' when Roll over at is 0); the threshold is named again only by the dashed line's label; a line chart of contextHistory with a dashed line labelled 'Roll over at <limit>k'; caption 'Last <n> turns · rolled over <r> times · $<cost> today'. Its Spend card: today's cost (amber at 80% of the daily budget, red at it), 'of $<budget> today · dashed line: daily budget', '$<week> this week', the 7-day column chart with the budget line, each column stacked into the coordinator's cost (bottom, the first series colour) and the threads' (the rest of the day's cost, above it, the second), 2px apart with only the top segment rounded; a column's tooltip reads '<day> · $<cost>' over 'Coordinator $<c> · Threads $<t>', and a legend under it 'Coordinator $<c> Threads $<t>', each summed over the same 7 days. There is no bar of usage since the project began; unpriced calls count $0, as in every daily figure.
   paths:
   - client.js
+  history:
+  - at: "2026-12-19T01:33:19Z"
+    field: text
+    was: |-
+      The project page's Coordinator card: its state, Open session, Roll over only when due; '<n>k' and 'of <limit>k context · rolls over at <limit>k'; a line chart of contextHistory with a dashed line labelled 'Roll over at <limit>k'; caption 'Last <n> turns · rolled over <r> times · $<cost> today'. Its Spend card: today's cost (amber at 80% of the daily budget, red at it), 'of $<budget> today · dashed line: daily budget', '$<week> this week', the 7-day column chart with the budget line, and a two-part bar with a legend splitting the project's usage since it began into Coordinator and Threads.
+    why: |-
+      Owner approved as built: the same number twice in one line says nothing more; the dashed line's label names the threshold.
+    from: p3#2
+  - at: "2026-12-19T01:33:19Z"
+    field: text
+    was: |-
+      The project page's Coordinator card: its state, Open session, Roll over only when due; '<n>k' and 'of <limit>k context' ('context' when Roll over at is 0); the threshold is named again only by the dashed line's label; a line chart of contextHistory with a dashed line labelled 'Roll over at <limit>k'; caption 'Last <n> turns · rolled over <r> times · $<cost> today'. Its Spend card: today's cost (amber at 80% of the daily budget, red at it), 'of $<budget> today · dashed line: daily budget', '$<week> this week', the 7-day column chart with the budget line, and a two-part bar with a legend splitting the project's usage since it began into Coordinator and Threads.
+    why: |-
+      Owner's live-check change: one stacked chart reads more easily than the columns and a separate bar.
+    from: p0#7
 - id: 17
   grade: ASSUMED
   text: |-
@@ -433,6 +455,70 @@ decisions:
   paths:
   - client.js
   from: p2#7
+- id: 45
+  grade: ASSUMED
+  text: |-
+    Each of panelState's days also carries coordinator: that day's coordinator cost, priced from project.coordinatorSpend as coordinatorToday is, $0 on a day with no record.
+  paths:
+  - index.js
+  from: p0#8
+- id: 46
+  grade: ASSUMED
+  text: |-
+    at the first start where store.coordinatorSpendCounted is unset and some call was already folded (and no full recount runs), project.coordinatorSpend is cleared and rebuilt once from the current and previous coordinators' logs, each read up to its cursor as it stood when cleared and kept to the 14-day window; later calls are folded as they come. coordinatorSpendCounted is set once every log was read, and kept across loads; a log DSH cannot read is logged and its past calls stay uncounted.
+  paths:
+  - index.js
+  - store.js
+  from: p0#10
+- id: 47
+  grade: ASSUMED
+  text: |-
+    the project page's Spend card's '$<week> this week' is the sum of the 7 days its chart shows, as row 34 has the dashboard's card 1; the Monday week the weekly budget counts appears only as the budget itself in Setup.
+  paths:
+  - client.js
+  from: p3#7
+- id: 48
+  grade: ASSUMED
+  text: |-
+    the Coordinator card's state reads 'Working', 'Idle <ago>' with the rows' own '12 min ago' wording, or a bare 'Idle' before its first turn end since DSH started; the '<n>k' figure turns amber at Roll over at, as the dashboard's context cell does, and is left out with its caption while no context is known; the caption leaves out 'Last <n> turns' while contextHistory is empty, and the chart is left out too.
+  paths:
+  - client.js
+  from: p3#8
+- id: 49
+  grade: ASSUMED
+  text: |-
+    with no daily budget the Spend card reads '$<today> today · no daily budget' with no dashed line; in Setup an unset Daily or Weekly budget reads 'none' in grey ('pause when reached' shown only with a daily budget), an empty preset reads 'default', Roll over at 0 reads 'never', and Folders lists each folder's short name with every full path in its hover title.
+  paths:
+  - client.js
+  from: p3#9
+- id: 50
+  grade: ASSUMED
+  text: |-
+    the Quality card's squares run oldest to newest, left to right, as the charts' days do; each tooltip reads '<task>: check passed|check failed|no check · turn <n>', with '?' for a turn not recorded.
+  paths:
+  - client.js
+  from: p3#10
+- id: 51
+  grade: ASSUMED
+  text: |-
+    the Coordinator card's chart has no axis labels; a point's tooltip reads 'Turn <i> · <k>', turns numbered 1 to <n> oldest first; the chart is 80px tall with the dashed Roll over at line and the scale starting at 0.
+  paths:
+  - client.js
+  from: p3#3
+- id: 52
+  grade: ASSUMED
+  text: |-
+    charts draw at their box's width, measured with ResizeObserver (298 and 240 until measured); columns are at most 26px wide, 60% of a day's slot when narrower.
+  paths:
+  - client.js
+  from: p3#4
+- id: 53
+  grade: ASSUMED
+  text: |-
+    the Setup card's Check command lists '<folder short name>: <command>' per folder when the project has several, 'none' in grey for a folder without one; Models reads 'DSH default' for an empty model and leaves out ', <effort> effort' when the effort is the default.
+  paths:
+  - client.js
+  from: p3#5
 declined:
 - from: p1#3
   at: "2026-12-18T10:31:03Z"
@@ -440,3 +526,6 @@ declined:
 - from: p2#17
   at: "2026-12-18T19:23:58Z"
   why: Replaced by p0#1, which the owner approved into row 9.
+- from: p3#6
+  at: "2026-12-19T01:33:19Z"
+  why: "Superseded by p0#7: the bar it governed was removed."

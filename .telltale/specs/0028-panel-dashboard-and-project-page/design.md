@@ -1,6 +1,6 @@
 # Spec 0028 — Panel dashboard and project page
 
-- **Status:** 🚧 In progress — phases 1–2 built 2026-12-18 and checked live by the owner: a dashboard of spend, thread and cache cards with hover values, a Threads card (Needs you, In progress, History) whose rows open in place, and a Projects table; a project page with its header, a coordinator line and its Threads card. Next: the project page's Coordinator, Spend, Quality and Setup cards (P3).
+- **Status:** ✅ Implemented — phases 1–3 built 2026-12-18 and checked live by the owner: a dashboard of spend, thread and cache cards with hover values, a Threads card (Needs you, In progress, History) whose rows open in place, and a Projects table; a project page with Coordinator and Spend cards (context against Roll over at by turn; 7 days of spend stacked by coordinator and threads), its Threads card, and Quality and Setup cards.
 - **Scope:** Replaces the sensencajo panel's stack of project cards with two views
   inside the same DSH main panel:
   - **The dashboard:** stat cards across every project, then one Threads list
