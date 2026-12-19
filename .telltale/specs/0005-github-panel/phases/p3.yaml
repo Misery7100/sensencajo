@@ -1,0 +1,137 @@
+# telltale: the log of phase 3 of spec 0005: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 5
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-19T14:19:40Z"
+  plan: |-
+    Files: client.js (threadState gains PR states for resolved and archived threads with a pr and for a thread in a round; NEEDS, PROGRESS, history and TONE gain them; signalOf, actionOf and Detail show '#<n>', round and error; Retry PR and Fix again buttons post to the P1 and P2 routes; Open PR opens the url; a PullRequestsCard below Threads on ProjectView, hidden without the forge, reading a new route every 60 s; strings), index.js (GET /sensencajo/pulls?project=<id>: listForViewer per repository, authored and review-requested, with each item's thread), test/client.test.js, test/pulls.test.js. Rows: 15 (rows), 16 (card), 7 (Retry PR), 12 (Fix again), 0028 rows 6, 7, 10, 11, 14 (row model the PR states extend), 0028 rows 2 and 13 (LOCKED: only thread rows open; no branch shown). Unsettled, each logged with a lean: where the PR state shows (state column, '#<n>' after the task); the PR states' order, colours, signals and actions; Ready to merge without the unanswered count; a failed check or conflict before its round starts; the card's route, reads and refresh; Open PR's icon.
+- n: 2
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:19:40Z"
+  attempt: 1
+  claim: |-
+    Row 15 puts '#<number> · <PR state>' after the task, but the row's state column already names the state that decides its group; a resolved thread with an open pull request would read 'Resolved' in Needs you. Row 15 also names no order, colour, signal or action for the PR states within 0028's groups.
+  evidence: client.js:1378-1390
+  action: departed
+  proposal: |-
+    ASSUMED: a thread with a pull request takes its row state from it while the thread is resolved or archived, or while a round is in flight and the thread neither asks nor is blocked: Needs you, after Review owed and in this order, Ready to merge (green; pr.mergeReady, checks success or none, no round, not stuck; Open PR, primary), CI failed / Merge conflict / Review not settled (amber, from pr.stuck; signal 'after <n> rounds'; Fix again), PR not opened (red; signal its error; Retry PR); In progress, after Working and in this order, Fixing (blue; a round in flight, or a failed check or conflict whose round is due; signal 'Round <k> of <limit>'; Open PR), Opening PR (grey), Checks running (blue; checks pending; Open PR), Awaiting review (grey; Open PR); History, Merged and PR closed (grey; Open PR). The state column shows the state; the task is followed by '#<number>' in the caption colour. An opened row with a pull request shows Open PR in its actions when the row's action is not Open PR, and 'Last push failed: <error>' when an open pull request has one.
+  options:
+  - |-
+    '#<n> · <PR state>' after the task with the thread's own state in the column: Resolved rows in Needs you, and the state said twice
+  lean: "the PR state in the state column, '#<n>' after the task"
+- n: 3
+  decision: 15
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T14:19:40Z"
+  attempt: 1
+  claim: |-
+    Ready to merge needs 'no unanswered review thread', but the state route sends only the forge's unresolved count, and sensencajo's replies leave threads unresolved; and a failed check or conflict waits up to 5 minutes before its round.
+  evidence: index.js:2964-2972
+  action: departed
+  proposal: |-
+    ASSUMED: Ready to merge is the forge's mergeReady with checks success or none, no round in flight and not stuck; an unanswered review thread on such a pull request starts a round within 5 minutes, and the row moves to Fixing. A failed check or conflict whose round has not started shows Fixing with 'Round <rounds+1> of <limit> due'.
+  options:
+  - |-
+    send an unanswered count from the last round look: a review read each poll
+  lean: mergeReady, checks, no round, not stuck
+- n: 4
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:19:41Z"
+  attempt: 1
+  claim: |-
+    Row 16 names listForViewer but not the route, how many reads, the host for project.repos, or when the card refreshes.
+  evidence: index.js:356
+  action: departed
+  proposal: |-
+    ASSUMED: GET /sensencajo/pulls?project=<id> returns { items: [{ number, url, title, author, draft, checks, review, thread? { sessionId, task } }] }, newest update first: for each repository (project.repos as github.com/<owner>/<name>, or when empty each folder's origin through forge.repositoryFromRemote, duplicates dropped), two forge.listForViewer reads, authored and review-requested, open, 20 each, merged by url; a read that fails is left out and its first line returned in errors. The card reads it on mount and every 60 s while shown; it lists '#<n> <title>', the author, 'Checks passed|failed|running' (nothing for none), 'Approved|Changes requested|Review required' (nothing for none), 'Draft', and the thread's task, with Open PR on each; 'No open pull requests' when empty.
+  options:
+  - |-
+    one 'involved' read per repository: also lists pull requests the owner only commented on or was mentioned in
+  lean: authored and review-requested, two reads
+- n: 5
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:19:41Z"
+  attempt: 1
+  claim: |-
+    0028 row 14 (ASSUMED) lets only six actions carry an icon; Open PR opens a page as Open session does.
+  evidence: client.js:532-534
+  action: departed
+  proposal: |-
+    ASSUMED: Open PR carries the right-up-outline icon before its label, as Open session does, and opens the pull request's url in a new tab (window.open with noopener); Retry PR and Fix again carry no icon.
+  options:
+  - "no icon on Open PR: the one open action without the open arrow"
+  lean: the right-up-outline icon
+- n: 6
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:30:35Z"
+  attempt: 1
+  claim: |-
+    Review finding: a failed pull request on an archived thread, or with the setting off, sat under Needs you with a Retry PR the route refuses; a failed check or conflict read 'Round <k> of <limit> due' when no round can come (setting off, rounds used up).
+  evidence: client.js:1436-1440
+  action: departed
+  proposal: |-
+    ASSUMED: as p3#2, with these: an archived thread's row reads Merged or PR closed when its pull request did, and Archived otherwise; a resolved thread's failed pull request reads PR not opened only while the project's pullRequests is on, and Resolved otherwise; a failed check or conflict with no round in flight reads Fixing ('Round <rounds+1> of <limit> due') only while pullRequests is on and rounds are left, and otherwise CI failed or Merge conflict under Needs you ('after <n> rounds' once the rounds are used up) with Open PR; Awaiting review is any other open pull request, approved-but-blocked ones and unwatched ones included. A Fixing row whose thread is working counts as working in the header and the Threads stat card.
+  options:
+  - |-
+    keep the due signal whatever the setting: a round shown as due that never starts
+  lean: only while a round can come
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: drift
+  at: "2026-12-19T14:30:35Z"
+  attempt: 1
+  claim: |-
+    Review finding: the panel printed pr.error as stored, and git's and sensencajo's own errors can name the thread's branch or worktree path, which 0028 row 13 (LOCKED) keeps off every thread row.
+  evidence: index.js:2725
+  action: decided
+  proposal: |-
+    ASSUMED: wherever the panel shows a pull request's error (PR not opened's signal, Last push failed in an opened row), the thread's worktree path reads 'its worktree' and its branch 'its branch'.
+- n: 8
+  decision: 16
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-19T14:30:36Z"
+  attempt: 1
+  claim: |-
+    Review finding: the design's Scope gives /sensencajo/state a per-project pulls entry for the card; the build reads the card's list from its own route, and p3#4 said wrongly that the spec named no route.
+  evidence: ".telltale/specs/0005-github-panel/design.md:20"
+  action: departed
+  proposal: |-
+    ASSUMED: the Pull requests card reads GET /sensencajo/pulls?project=<id> itself, on mount and every 60 s while shown, and /sensencajo/state carries no pulls: the state route is polled for every project all the time, and two forge reads per repository there would run for projects nobody is looking at. The route answers 503 without the forge and 404 'unknown project <id>'; each read times out at 30 s; it is registered as /sensencajo/state is. A project.repos entry is read as github.com/<owner>/<name>, malformed ones skipped; folders' origins are read only when no entry parses.
+  options:
+  - |-
+    pulls in the state route with a 60 s server cache: reads for every project every minute, viewed or not
+  lean: "the card's own route"
+- n: 9
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:30:36Z"
+  attempt: 1
+  claim: |-
+    Review finding: a round's done end set lastReportAt and lastNamed, which the dashboard's 'done today' and the Quality card's squares read, so a fix round counted as a new done report there.
+  evidence: client.js:1850
+  action: departed
+  proposal: |-
+    ASSUMED: a round's done end records lastStatus, lastReport and lastReportedTurn, and leaves lastReportAt and lastNamed as the thread's last report outside a round set them.
+  options:
+  - |-
+    update both: a fix round shows as a new done report in done today and the squares
+  lean: leave them
+- n: 10
+  at: "2026-12-19T14:32:22Z"
+  review: |-
+    20 findings: 7 fixed (failed or archived pull requests stuck in Needs you, errors naming the branch or worktree (0028 row 13), a round shown due that cannot come, rounds used up shown as due, working counts, a round's done in the quality figures, the project.repos path untested), 5 logged (p3#6, p3#8, 0028 p0 for the card's rows), 8 already logged (p3#2-5)

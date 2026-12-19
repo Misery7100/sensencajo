@@ -481,6 +481,7 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     assert.match(rounds()[1][1].content[0].text, /^<pr-feedback pr="[^"]+" round="2" of="3">\nFailed checks:\n- test \(CI\): cancelled\nMerge conflict with main/)
 
     // Row 11: a done turn pushes, answers R1 only, and resolves the thread again.
+    const reportedAt = (await thread(a)).lastReportAt
     commit('fix.txt')
     await say(a, 'Fixed.\nReplies:\n- [R1] renamed it\n- [R1] again\n[R7] not a thread\nStatus: done')
     assert.equal((await thread(a)).state, 'resolved')
@@ -493,6 +494,8 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     assert.equal(after.pr.round, undefined)
     assert.equal(after.lastStatus, 'done')
     assert.match(after.lastReport, /Fixed\./)
+    // p3#9: not a new done report for done today or the Quality card.
+    assert.equal(after.lastReportAt, reportedAt)
     // p2#10: a done round owes no review and counts nothing (the project has no coordinator, so the question counted nothing either).
     assert.equal(after.reviewOwed, false)
     await wait(300)
@@ -554,6 +557,38 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     writeFileSync(join(root, 'store.json'), JSON.stringify(saved))
     apply(fakeCtx(services), { root })
     assert.deepEqual([(await thread(a)).state, (await thread(a)).pr.round], ['resolved', undefined])
+
+    // Row 16 (p3#4): the project's open pull requests the owner authored or is asked to review, two reads per repository.
+    const lists = []
+    const item = (n, updatedAt) => ({ ref: { number: n }, url: `https://github.com/o/r/pull/${n}`, title: `T${n}`, author: { login: 'me' }, draft: false, checksRollup: 'success', reviewDecision: 'approved', updatedAt })
+    let refuse = false
+    forge.listForViewer = async (family, query) => {
+      lists.push([family, query])
+      return query.filter === 'authored' ? { viewer: 'me', items: [item(7, '2026-01-01T00:00:00Z'), item(20, '2026-01-03T00:00:00Z')], total: 2 }
+        : refuse ? { code: 'unauthenticated', message: 'gh auth login first\nmore' } : { viewer: 'me', items: [item(7, '2026-01-01T00:00:00Z')], total: 1 }
+    }
+    const pulls = async (id) => (await routes['/sensencajo/pulls'].resource(new Request(`http://x/sensencajo/pulls?project=${id}`))).json()
+    assert.deepEqual(await pulls('dot'), {
+      items: [
+        { number: 20, url: 'https://github.com/o/r/pull/20', title: 'T20', author: 'me', draft: false, checks: 'success', review: 'approved' },
+        { number: 7, url: 'https://github.com/o/r/pull/7', title: 'T7', author: 'me', draft: false, checks: 'success', review: 'approved', thread: { sessionId: a, task: 'Task 1' } },
+      ],
+    }, 'listed by both reads, shown once')
+    refuse = true
+    assert.deepEqual((await pulls('dot')).errors, ['o/r: gh auth login first'])
+    lists.splice(2)
+    assert.deepEqual(lists.map(([family, q]) => [family, q.filter, q.host, q.repository, q.state, q.limit]),
+      [['github', 'authored', 'github.com', { owner: 'o', name: 'r' }, 'open', 20], ['github', 'review-requested', 'github.com', { owner: 'o', name: 'r' }, 'open', 20]])
+    assert.deepEqual(await pulls('nope'), { error: 'unknown project nope' })
+    // p3#8: project.repos, malformed entries skipped, before any folder's origin.
+    assert.equal((await run(`project add Rep ${tmp()} repos=o/a,bad`)).kind, 'success')
+    lists.length = 0
+    refuse = false
+    await pulls('rep')
+    assert.deepEqual(lists.map(([, q]) => [q.filter, q.host, q.repository]), [['authored', 'github.com', { owner: 'o', name: 'a' }], ['review-requested', 'github.com', { owner: 'o', name: 'a' }]])
+    delete services.forge
+    assert.match((await pulls('dot')).error, /Change requests & worktrees/)
+    services.forge = forge
   } finally {
     process.env.PATH = savedPath
   }

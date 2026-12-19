@@ -204,6 +204,42 @@ window.__ModuleLoader__.load({
       stateQueued: 'Queued',
       stateResolved: 'Resolved',
       stateArchived: 'Archived',
+      stateReadyToMerge: 'Ready to merge',
+      stateCiFailed: 'CI failed',
+      stateMergeConflict: 'Merge conflict',
+      stateReviewNotSettled: 'Review not settled',
+      statePrFailed: 'PR not opened',
+      stateFixing: 'Fixing',
+      statePrOpening: 'Opening PR',
+      stateChecksRunning: 'Checks running',
+      stateAwaitingReview: 'Awaiting review',
+      stateMerged: 'Merged',
+      statePrClosed: 'PR closed',
+      prNumber: '#{n}',
+      afterRounds: 'after {n} rounds',
+      roundOf: 'Round {k} of {limit}',
+      roundDue: 'Round {k} of {limit} due',
+      openPr: 'Open PR',
+      openPrOf: 'Open the pull request of {task}',
+      retryPr: 'Retry PR',
+      retryPrOf: 'Retry the pull request of {task}',
+      fixAgain: 'Fix again',
+      fixAgainOf: 'Allow one more round for {task}',
+      prActionFailed: 'Not done: {reason}',
+      pushFailed: 'Last push failed: {error}',
+      pullList: 'Pull requests',
+      noPulls: 'No open pull requests.',
+      pullsLoading: 'Reading pull requests…',
+      pullsNotRead: 'Not read: {reason}',
+      byAuthor: 'by {author}',
+      draft: 'Draft',
+      prChecksSuccess: 'Checks passed',
+      prChecksFailure: 'Checks failed',
+      prChecksPending: 'Checks running',
+      reviewApproved: 'Approved',
+      reviewChangesRequested: 'Changes requested',
+      reviewReviewRequired: 'Review required',
+      openPrNumber: 'Open pull request #{n}',
       agoNow: '<1 min ago',
       agoMin: '{n} min ago',
       agoHour: '{n} h ago',
@@ -369,13 +405,16 @@ body[data-ds-dark-theme] .sensencajo-page { --sensencajo-series: #338ced; --sens
 .sensencajo-trow + .sensencajo-trow { border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .sensencajo-page [data-click] { cursor: pointer; }
 .sensencajo-page [data-click]:not([data-open]):hover { background: var(--dsw-alias-interactive-bg-hover); }
-.sensencajo-trow[data-open] > .sensencajo-task { font-weight: 600; }
+.sensencajo-trow[data-open] > .sensencajo-task, .sensencajo-trow[data-open] > .sensencajo-task-cell > .sensencajo-task { font-weight: 600; }
 .sensencajo-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none; background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: left; }
 button.sensencajo-task { cursor: pointer; }
 .sensencajo-state { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; color: var(--dsw-alias-label-secondary); }
 [data-tone="red"] { color: var(--dsw-alias-state-error-primary); }
 [data-tone="amber"] { color: var(--dsw-alias-state-warn-primary); }
 [data-tone="blue"] { color: var(--dsw-alias-state-business-primary); }
+[data-tone="green"] { color: var(--dsw-alias-state-success-primary); }
+.sensencajo-task-cell { display: flex; align-items: baseline; min-width: 0; }
+.sensencajo-prno { flex: none; margin-left: 8px; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .sensencajo-dot[data-ring] { background: transparent; border: 1.5px solid currentColor; }
 .sensencajo-dot[data-tone="blue"] { animation: sensencajo-pulse 1.6s ease-in-out infinite; }
@@ -391,6 +430,11 @@ button.sensencajo-task { cursor: pointer; }
 .sensencajo-criteria li[data-named="true"] > svg { color: var(--dsw-alias-state-success-primary); }
 .sensencajo-dash { width: 14px; text-align: center; color: var(--dsw-alias-label-tertiary); }
 .sensencajo-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sensencajo-pull { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 20px; box-sizing: border-box; }
+.sensencajo-pull + .sensencajo-pull { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.sensencajo-pull-main { flex: 1; min-width: 0; }
+.sensencajo-pull-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--dsw-alias-label-primary); }
+.sensencajo-pull-note { padding: 0 20px 8px; }
 .sensencajo-empty-threads { padding: 12px 20px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 .sensencajo-table { font-size: 13px; }
 .sensencajo-prow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 160px 160px 112px; column-gap: 12px; align-items: center; min-height: 52px; padding: 0 20px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
@@ -1375,13 +1419,33 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       })
     }
 
-    // The Needs you states in their order, then In progress (0028 rows 6-7); each state's colour (row 10).
-    const NEEDS = ['reviewOwed', 'checkFailed', 'asks', 'blocked', 'rolloverDue', 'paused']
-    const PROGRESS = ['working', 'idle', 'queued']
-    const TONE = { reviewOwed: 'red', asks: 'red', blocked: 'red', checkFailed: 'amber', rolloverDue: 'amber', paused: 'amber', working: 'blue' }
+    // The Needs you states in their order, then In progress (0028 rows 6-7, 0005 p3#2); each state's colour (row 10).
+    const NEEDS = ['reviewOwed', 'readyToMerge', 'ciFailed', 'mergeConflict', 'reviewNotSettled', 'prFailed', 'checkFailed', 'asks', 'blocked', 'rolloverDue', 'paused']
+    const PROGRESS = ['working', 'fixing', 'prOpening', 'checksRunning', 'awaitingReview', 'idle', 'queued']
+    const HISTORY = ['resolved', 'archived', 'merged', 'prClosed']
+    const TONE = {
+      reviewOwed: 'red', asks: 'red', blocked: 'red', prFailed: 'red', readyToMerge: 'green', checkFailed: 'amber', rolloverDue: 'amber', paused: 'amber',
+      ciFailed: 'amber', mergeConflict: 'amber', reviewNotSettled: 'amber', working: 'blue', fixing: 'blue', checksRunning: 'blue',
+    }
     const stateLabel = (state, t) => t(`state${state[0].toUpperCase()}${state.slice(1)}`)
+    const STUCK = { checks: 'ciFailed', conflict: 'mergeConflict', review: 'reviewNotSettled' }
+    const roundsLeft = (pr) => (pr.rounds ?? 0) < (pr.limit ?? 3)
+    /** The state a thread's pull request gives its row; a round is shown due only while one can come (0005 p3#2, p3#3, p3#6). */
+    const pullState = (pr, pulls) => (pr.state === 'merged' ? 'merged' : pr.state === 'closed' ? 'prClosed' : pr.state === 'failed' ? 'prFailed'
+      : pr.state === 'opening' ? 'prOpening'
+      : pr.stuck !== undefined ? STUCK[pr.stuck]
+      : pr.round !== undefined ? 'fixing'
+      : pr.checks === 'failure' || pr.mergeability === 'conflicting' ? (pulls && roundsLeft(pr) ? 'fixing' : pr.checks === 'failure' ? 'ciFailed' : 'mergeConflict')
+      : pr.checks === 'pending' ? 'checksRunning'
+      : pr.mergeReady === true ? 'readyToMerge' : 'awaitingReview')
+    /** Whether a closed thread's row takes its pull request's state: an archived one only once it merged or closed (0005 p3#6). */
+    const pullShown = (thread, project) => thread.pr !== undefined && (thread.state === 'archived' ? ['merged', 'closed'].includes(thread.pr.state)
+      : thread.state === 'resolved' && (thread.pr.state !== 'failed' || project?.pullRequests === true))
     /** A thread's state on the views: closed, working, or what it owes the owner, in Needs you order. */
-    const threadState = (thread) => (thread.state === 'archived' || thread.state === 'resolved' ? thread.state
+    const threadState = (thread, project) => (pullShown(thread, project) ? pullState(thread.pr, project?.pullRequests === true)
+      : thread.state === 'archived' || thread.state === 'resolved' ? thread.state
+      // A round's turns are the pull request's, unless the thread asks or is blocked (0005 p3#2).
+      : thread.pr?.round !== undefined && thread.lastStatus !== 'question' && thread.lastStatus !== 'blocked' ? 'fixing'
       : thread.state === 'working' ? 'working'
       : thread.reviewOwed ? 'reviewOwed'
       // A failed check counts until a newer report (a question, say) supersedes it.
@@ -1401,13 +1465,16 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     const contextOf = (coordinator) => coordinator?.context ?? coordinator?.tokens?.used
     const pausedText = (project, t) => (project.pauseReason === 'owner' ? t('pausedByYou') : fill(t('pausedFor'), { reason: project.pauseReason }))
 
+    /** A row counted as working: a working thread, in a round or not (0005 p3#6). */
+    const isWorking = (row) => row.state === 'working' || (row.state === 'fixing' && row.thread?.state === 'working')
+
     /** The rows of a Threads card: open ones (with the project rows on the dashboard) or the closed ones (0028 rows 6-7). */
     function threadRows(projects, { history, projectRows }) {
       const rows = []
       for (const project of projects) {
         for (const thread of project.threads) {
-          const state = threadState(thread)
-          if ((state === 'resolved' || state === 'archived') !== history) continue
+          const state = threadState(thread, project)
+          if (HISTORY.includes(state) !== history) continue
           rows.push({ key: thread.sessionId, kind: 'thread', state, project, thread, at: (state === 'checkFailed' ? thread.check.at : thread.lastReportAt) ?? thread.createdAt ?? 0 })
         }
         if (history || project.archivedAt !== undefined) continue
@@ -1437,6 +1504,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       if (state === 'queued') return entry.startsAt === undefined ? t('startsUnchecked') : fill(t('startsAt'), { time: clock(entry.startsAt), factor: entry.factor })
       if (state === 'rolloverDue') return project.coordinator.lastTurnAt === undefined ? '' : fill(t('idleAgo'), { ago: ago(project.coordinator.lastTurnAt, now, t) })
       if (state === 'paused') return fill(t('since'), { time: clock(project.pausedAt) })
+      const pr = thread?.pr
+      if (state === 'fixing') return fill(t(pr.round !== undefined ? 'roundOf' : 'roundDue'), { k: pr.round?.k ?? (pr.rounds ?? 0) + 1, limit: pr.limit ?? 3 })
+      if (Object.values(STUCK).includes(state)) return pr.rounds > 0 && !roundsLeft(pr) ? fill(t('afterRounds'), { n: pr.rounds }) : ''
+      if (state === 'prFailed') return scrub(pr.error, thread)
       return thread?.lastReportAt === undefined || state === 'idle' ? '' : ago(thread.lastReportAt, now, t)
     }
 
@@ -1474,6 +1545,27 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       size: 'sm', variant: 'outline', 'aria-label': fill(t('openSessionOf'), { task }), onClick: () => openSession(sessionId),
     }, h(OpenIcon), t('openSession'))
 
+    /** Open a pull request on its host, in a new tab (0005 p3#5). */
+    const OpenPrButton = ({ url, ariaLabel, variant = 'outline', t }) => h(Button, {
+      size: 'sm', variant, 'aria-label': ariaLabel, onClick: () => globalThis.open?.(url, '_blank', 'noopener'),
+    }, h(OpenIcon), t('openPr'))
+
+    /** Retry PR (0005 row 7) or Fix again (row 12): one post, then the state is read again. */
+    function PullAction({ url, thread, label, ariaLabel, reload, t }) {
+      const [state, save] = useSave(url)
+      const run = async () => { if (await save({ sessionId: thread.sessionId }) !== undefined) reload() }
+      return [
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert', title: state.error }, fill(t('prActionFailed'), { reason: state.error })),
+        h(Button, { key: 'run', size: 'sm', variant: 'outline', 'aria-label': ariaLabel, disabled: state.saving, onClick: run }, label),
+      ]
+    }
+    /** A row's pull request action: Retry PR, Fix again, or Open PR for any other pull request state (0005 rows 7, 12, 15). */
+    const PULL_STATES = new Set(['readyToMerge', 'ciFailed', 'mergeConflict', 'reviewNotSettled', 'prFailed', 'fixing', 'prOpening', 'checksRunning', 'awaitingReview', 'merged', 'prClosed'])
+    const pullAction = ({ state, thread }) => (state === 'prFailed' ? 'retry' : thread?.pr?.stuck !== undefined && STUCK[thread.pr.stuck] === state ? 'again'
+      : PULL_STATES.has(state) && thread.pr.url !== undefined ? 'open' : undefined)
+    /** A pull request's error as the panel shows it: no branch or worktree path (0028 row 13, 0005 p3#7). */
+    const scrub = (text, thread) => (text ?? '').split(thread.worktree).join('its worktree').split(thread.branch).join('its branch')
+
     /** A row's one action (0028 row 11). */
     function actionOf(row, ctx) {
       const { state, thread, project, entry } = row
@@ -1486,6 +1578,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       if (state === 'rolloverDue') return h(RolloverButton, { project, reload, t })
       if (state === 'paused') return h(PauseButton, { project, reload, t })
       if (state === 'queued') return h(CancelQueued, { entry, reload, t })
+      const action = pullAction(row)
+      if (action === 'retry') return h(PullAction, { url: '/sensencajo/thread/pr', thread, label: t('retryPr'), ariaLabel: fill(t('retryPrOf'), { task: thread.task }), reload, t })
+      if (action === 'again') return h(PullAction, { url: '/sensencajo/thread/pr/again', thread, label: t('fixAgain'), ariaLabel: fill(t('fixAgainOf'), { task: thread.task }), reload, t })
+      if (action === 'open') {
+        return h(OpenPrButton, { url: thread.pr.url, ariaLabel: fill(t('openPrOf'), { task: thread.task }), variant: state === 'readyToMerge' ? 'primary' : 'outline', t })
+      }
       return null
     }
 
@@ -1514,6 +1612,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         usage !== undefined && fill(t('tokensLine'), { total: kilo(usage.total), share: usage.cachedShare }),
         thread.tokens?.used !== undefined && fill(t('contextK'), { k: kilo(thread.tokens.used) }),
         !(project.checks?.[thread.dir] ?? '').trim() && t('noCheck'),
+        thread.pr?.state === 'open' && thread.pr.error !== undefined && fill(t('pushFailed'), { error: scrub(thread.pr.error, thread) }),
       ].filter(Boolean)
       return h('div', { className: 'sensencajo-detail' },
         h('pre', { className: 'sensencajo-report' }, reportBody(thread.lastReport) || t('noReport')),
@@ -1524,6 +1623,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         facts.length > 0 && h('div', { className: 'sensencajo-caption' }, facts.join(' · ')),
         h('div', { className: 'sensencajo-detail-actions' },
           !OPENS_SESSION.has(row.state) && h(OpenSessionButton, { sessionId: thread.sessionId, task: thread.task, openSession, t }),
+          thread.pr?.url !== undefined && pullAction(row) !== 'open' && h(OpenPrButton, { url: thread.pr.url, ariaLabel: fill(t('openPrOf'), { task: thread.task }), t }),
           h(CopyButton, { text: thread.branch, label: t('copyBranch'), ariaLabel: fill(t('copyBranchOf'), { task: thread.task }), t }),
           h(CopyButton, { text: thread.worktree, label: t('copyPath'), ariaLabel: fill(t('copyPathOf'), { task: thread.task }), t }),
           h(CopyButton, { text: thread.sessionId, label: t('copyId'), ariaLabel: fill(t('copyIdOf'), { task: thread.task }), t }),
@@ -1540,13 +1640,15 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         : kind === 'paused' ? pausedText(project, t)
         : fill(t('rolloverTask'), { k: kilo(contextOf(project.coordinator) ?? 0), limit: kilo(rolloverLimit(defaults)) })
       // A click anywhere on a thread's row outside its buttons and its opened part opens or closes it; the task button is the keyboard's way.
+      const taskButton = kind === 'thread' && h('button', { type: 'button', className: 'sensencajo-task', 'aria-expanded': String(open), title: thread.task, onClick: onToggle }, task)
       const onClick = kind === 'thread' ? (event) => { if (!event.target.closest?.('button, a, input, .sensencajo-detail')) onToggle() } : undefined
       return h('div', { className: 'sensencajo-trow', 'data-open': open ? '' : undefined, 'data-click': onClick && '', onClick },
         h('span', { className: 'sensencajo-state', 'data-tone': tone },
           h('span', { className: 'sensencajo-dot', 'data-tone': tone, 'data-ring': state === 'queued' ? '' : undefined }), stateLabel(state, t)),
-        kind === 'thread'
-          ? h('button', { type: 'button', className: 'sensencajo-task', 'aria-expanded': String(open), title: thread.task, onClick: onToggle }, task)
-          : h('span', { className: 'sensencajo-task', title: task }, task),
+        kind !== 'thread' ? h('span', { className: 'sensencajo-task', title: task }, task)
+          // A thread with a pull request is followed by its number (0005 p3#2).
+          : thread.pr?.number === undefined ? taskButton
+          : h('span', { className: 'sensencajo-task-cell' }, taskButton, h('span', { className: 'sensencajo-prno' }, fill(t('prNumber'), { n: thread.pr.number }))),
         showProject && h('span', { className: 'sensencajo-col-project', title: project.name }, project.name),
         h('span', { className: 'sensencajo-signal' }, signalOf(row, now, t)),
         kind === 'thread' ? costCell(thread, t) : h('span', { className: 'sensencajo-cost' }, '—'),
@@ -1584,6 +1686,38 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
                 open.progress.length > 0 && h('div', { key: 'progress', className: 'sensencajo-progress' }, group(t('inProgress'), open.progress, 'grey'), open.progress.map(row)),
                 open.needs.length + open.progress.length === 0 && h('div', { key: 'empty', className: 'sensencajo-empty-threads' }, t(dashboard ? 'noOpen' : 'noThreads')),
               ]))
+    }
+
+    /** The project's open pull requests the owner authored or is asked to review, read every 60 s while shown (0005 row 16). */
+    function PullRequestsCard({ project, t }) {
+      const [state, setState] = React.useState(undefined)
+      React.useEffect(() => {
+        let live = true
+        const read = () => getJson(`/sensencajo/pulls?project=${encodeURIComponent(project.id)}`)
+          .then((body) => { if (live) setState(body) }, (error) => { if (live) setState({ error: error.message }) })
+        read()
+        const timer = setInterval(read, 60_000)
+        return () => { live = false; clearInterval(timer) }
+      }, [project.id])
+      const CHECKS = { success: 'prChecksSuccess', failure: 'prChecksFailure', pending: 'prChecksPending' }
+      const REVIEW = { approved: 'reviewApproved', 'changes-requested': 'reviewChangesRequested', 'review-required': 'reviewReviewRequired' }
+      const notes = [state?.error, ...(state?.errors ?? [])].filter(Boolean)
+      return h('section', { className: 'sensencajo-panel-card sensencajo-list-card', 'aria-label': t('pullList') },
+        h('div', { className: 'sensencajo-card-head' }, h('h2', { className: 'sensencajo-card-title' }, t('pullList'))),
+        notes.map((note) => h('div', { key: note, className: 'sensencajo-failed sensencajo-pull-note', role: 'alert' }, fill(t('pullsNotRead'), { reason: note }))),
+        state === undefined ? h('div', { className: 'sensencajo-empty-threads' }, t('pullsLoading'))
+          : (state.items ?? []).length === 0 ? (state.error === undefined && h('div', { className: 'sensencajo-empty-threads' }, t('noPulls')))
+          : h('div', { className: 'sensencajo-rows' }, state.items.map((pr) => h('div', { key: pr.url, className: 'sensencajo-pull' },
+            h('div', { className: 'sensencajo-pull-main' },
+              h('div', { className: 'sensencajo-pull-title', title: pr.title }, `${fill(t('prNumber'), { n: pr.number })} ${pr.title}`),
+              h('div', { className: 'sensencajo-caption' }, [
+                pr.author && fill(t('byAuthor'), { author: pr.author }),
+                pr.draft && t('draft'),
+                CHECKS[pr.checks] && t(CHECKS[pr.checks]),
+                REVIEW[pr.review] && t(REVIEW[pr.review]),
+                pr.thread?.task.replace(/\s+/g, ' '),
+              ].filter(Boolean).join(' · '))),
+            h(OpenPrButton, { url: pr.url, ariaLabel: fill(t('openPrNumber'), { n: pr.number }), t })))))
     }
 
     /** A rounded-top column path on a baseline (0028 row 23). */
@@ -1730,7 +1864,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const shares = days.map((d) => ({ label: d.day, value: d.input > 0 ? Math.floor((100 * d.hit) / d.input) : null }))
       const firstShare = shares.find((s) => s.value !== null)?.value
       const share = shares.at(-1)?.value
-      const counts = [['needYouLabel', open.needs.length], ['workingLabel', open.progress.filter((r) => r.state === 'working').length],
+      const counts = [['needYouLabel', open.needs.length], ['workingLabel', open.progress.filter(isWorking).length],
         ['queuedLabel', open.progress.filter((r) => r.state === 'queued').length]]
       const max = spenders[0]?.todayCost ?? 0
       return h('div', { className: 'sensencajo-cards' },
@@ -1834,7 +1968,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const projects = data.projects
       const live = projects.filter((p) => p.archivedAt === undefined)
       const open = threadRows(live, { history: false, projectRows: true })
-      const working = open.progress.filter((r) => r.state === 'working').length
+      const working = open.progress.filter(isWorking).length
       return [
         h('div', { key: 'header', className: 'sensencajo-header' },
           h('div', null,
@@ -1988,6 +2122,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(CoordinatorCard, { project, data, now, openSession, reload, t }),
           h(SpendCard, { project, t })),
         h(ThreadsCard, { key: 'threads', projects: [project], dashboard: false, now, defaults: data.defaults, openSession, reload, onArchive, t }),
+        // Below Threads, only while DSH's forge is there (0005 row 16).
+        data.forge === true && h(PullRequestsCard, { key: 'pulls', project, t }),
         h('div', { key: 'bottom', className: 'sensencajo-pair' },
           h(QualityCard, { project, t }),
           h(SetupCard, { project, data, onEdit: () => setDialog('settings'), t })),

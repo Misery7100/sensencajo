@@ -94,6 +94,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, forge: true, projects: [project] })
     if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash', efforts: ['high', 'max'] }])
     if (url === '/sensencajo/presets') return reply(503, { error: 'no preset registry is available' })
+    if (url === '/sensencajo/pulls?project=dot') return reply(200, { items: [] })
     if (url === '/sensencajo/project') {
       posted.push(JSON.parse(init.body))
       const body = { ok: true, text: 'updated', ...(warning === undefined ? {} : { warning }) }
@@ -487,6 +488,7 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
     if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults: {}, ...state })
     if (url === '/sensencajo/models' || url === '/sensencajo/presets') return reply(200, [])
+    if (url.startsWith('/sensencajo/pulls?')) return state.pulls === undefined ? reply(503, { error: 'no forge' }) : reply(200, state.pulls)
     const body = JSON.parse(init.body)
     posted.push([url, body])
     // onPost answers a refusal's text, extra reply fields, or nothing.
@@ -1199,5 +1201,117 @@ test('project page cards: Coordinator, Spend, then Threads, then Quality and Set
     assert.ok(nodes(card('Coordinator')).some((n) => n.type === 'button' && textOf(n).trim() === 'Start coordinator'))
   } finally {
     page.unmount()
+  }
+})
+
+test('pull request rows: states in their groups, number, signals and actions; the Pull requests card (0005 P3)', async () => {
+  const now = Date.now()
+  const url = (n) => `https://github.com/o/r/pull/${n}`
+  const thread = (sessionId, task, state, pr, extra = {}) => ({
+    sessionId, task, state, live: true, branch: `sensencajo/${sessionId}`, worktree: `/w/${sessionId}`, dir: '/w/dot', createdAt: now, lastReportAt: now - 60000, pr, ...extra,
+  })
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/dot'], preset: '', checks: { '/w/dot': 'npm test' }, threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' }, pullRequests: true,
+    threads: [
+      thread('r1', 'ready', 'resolved', { url: url(1), number: 1, state: 'open', rounds: 0, checks: 'success', mergeReady: true, mergeability: 'mergeable' }),
+      thread('r2', 'stuck', 'resolved', { url: url(2), number: 2, state: 'open', rounds: 3, stuck: 'checks', checks: 'failure' }),
+      thread('r3', 'conflicted', 'resolved', { url: url(3), number: 3, state: 'open', rounds: 3, stuck: 'conflict' }),
+      thread('r4', 'failed', 'resolved', { state: 'failed', error: 'Command failed: git -C /w/r4 push origin sensencajo/r4:sensencajo/r4' }),
+      thread('r5', 'fixing', 'working', { url: url(5), number: 5, state: 'open', rounds: 1, round: { k: 1 }, checks: 'failure' }),
+      thread('r6', 'due', 'resolved', { url: url(6), number: 6, state: 'open', rounds: 1, checks: 'failure' }),
+      thread('r7', 'running', 'resolved', { url: url(7), number: 7, state: 'open', rounds: 0, checks: 'pending' }),
+      thread('r8', 'waiting', 'resolved', { url: url(8), number: 8, state: 'open', rounds: 0, checks: 'success', mergeReady: false, error: 'push refused' }),
+      thread('r9', 'asking', 'idle', { url: url(9), number: 9, state: 'open', rounds: 2 }, { lastStatus: 'question' }),
+      thread('r10', 'merged', 'archived', { url: url(10), number: 10, state: 'merged', rounds: 0 }),
+      thread('r11', 'closed', 'resolved', { url: url(11), number: 11, state: 'closed', rounds: 0 }),
+      thread('r12', 'opening', 'resolved', { state: 'opening' }),
+      thread('r13', 'kept', 'archived', { url: url(13), number: 13, state: 'open', rounds: 0 }),
+      thread('r14', 'spent', 'resolved', { url: url(14), number: 14, state: 'open', rounds: 3, checks: 'failure' }),
+    ],
+  }
+  const pulls = {
+    items: [
+      { number: 1, url: url(1), title: 'Ready thing', author: 'me', draft: false, checks: 'success', review: 'approved', thread: { sessionId: 'r1', task: 'ready\n  now' } },
+      { number: 20, url: url(20), title: 'Someone else', author: 'bob', draft: true, checks: 'none', review: 'review-required' },
+    ],
+    errors: ['o/x: not found'],
+  }
+  const tabs = []
+  const savedOpen = globalThis.open
+  globalThis.open = (href, target, features) => tabs.push([href, target, features])
+  const page = await mountPage({ forge: true, projects: [project], pulls }, { t: 'en', onPost: (path) => (path === '/sensencajo/thread/pr' ? 'thread r4 is not resolved' : undefined) })
+  try {
+    // p3#6: a thread working in a round counts as working.
+    assert.match(textOf(page.find((n) => n.props.className === 'sensencajo-header')), /1 working/)
+    page.find((n) => n.props.className === 'sensencajo-link' && textOf(n) === 'Dot').props.onClick()
+    await page.refresh()
+    const rows = () => page.all((n) => n.props.className === 'sensencajo-trow')
+    const row = (task) => rows().find((r) => nodes(r).some((n) => n.props.className === 'sensencajo-task' && textOf(n) === task))
+    const signal = (task) => textOf(nodes(row(task)).find((n) => n.props.className === 'sensencajo-signal'))
+    // p3#2: Needs you, then In progress, each in its order.
+    assert.deepEqual(rows().map(stateOf), ['Ready to merge', 'CI failed', 'CI failed', 'Merge conflict', 'PR not opened', 'Asks you', 'Fixing', 'Fixing', 'Opening PR', 'Checks running', 'Awaiting review'])
+    assert.equal(nodes(page.find((n) => n.props.className === 'sensencajo-zone')).filter((n) => n.props.className === 'sensencajo-trow').length, 6)
+    assert.equal(textOf(nodes(row('ready')).find((n) => n.props.className === 'sensencajo-prno')), '#1')
+    assert.equal(nodes(row('failed')).find((n) => n.props.className === 'sensencajo-prno'), undefined, 'no number before it opens')
+    // p3#6: rounds used up reads CI failed before the server marks it stuck; p3#7: no branch or worktree path in an error.
+    assert.deepEqual(['stuck', 'spent', 'conflicted', 'failed', 'fixing', 'due'].map(signal),
+      ['after 3 rounds', 'after 3 rounds', 'after 3 rounds', 'Command failed: git -C its worktree push origin its branch:its branch', 'Round 1 of 3', 'Round 2 of 3 due'])
+    assert.ok(page.button('Open the pull request of spent'), 'not stuck yet: Open PR, not Fix again')
+    // Actions: Open PR (primary when ready to merge), Fix again, Retry PR, Open session for a round's question.
+    assert.equal(page.button('Open the pull request of ready').props['data-variant'], 'primary')
+    await page.click('Open the pull request of ready')
+    await page.click('Open the pull request of waiting')
+    assert.deepEqual(tabs, [[url(1), '_blank', 'noopener'], [url(8), '_blank', 'noopener']])
+    await page.click('Allow one more round for stuck')
+    assert.deepEqual(page.posted.at(-1), ['/sensencajo/thread/pr/again', { sessionId: 'r2' }])
+    await page.click('Retry the pull request of failed')
+    assert.deepEqual(page.posted.at(-1), ['/sensencajo/thread/pr', { sessionId: 'r4' }])
+    assert.equal(textOf(nodes(row('failed')).find((n) => n.props.role === 'alert')), 'Not done: thread r4 is not resolved')
+    assert.ok(nodes(row('asking')).some((n) => n.props['aria-label'] === 'Open the session of asking'))
+    // An opened row: Open PR when the row's own action is not Open PR; a failed push's line.
+    const open = (task) => { nodes(row(task)).find((n) => n.type === 'button' && n.props.className === 'sensencajo-task').props.onClick(); page.render() }
+    open('asking')
+    await page.click('Open the pull request of asking')
+    assert.deepEqual(tabs.at(-1), [url(9), '_blank', 'noopener'])
+    open('waiting')
+    const detail = page.find((n) => n.props.className === 'sensencajo-detail')
+    assert.match(textOf(nodes(detail).find((n) => n.props.className === 'sensencajo-caption')), /Last push failed: push refused/)
+    assert.equal(nodes(detail).filter((n) => n.props['aria-label'] === 'Open the pull request of waiting').length, 0, 'the row already has Open PR')
+    // History: Merged and PR closed.
+    page.find((n) => n.props.className === 'sensencajo-switch-item' && textOf(n).startsWith('History')).props.onClick()
+    page.render()
+    // p3#6: an archived thread whose pull request is still open reads Archived.
+    assert.deepEqual(rows().map(stateOf), ['Merged', 'PR closed', 'Archived'])
+    // p3#6: with the setting off, a failed opening is Resolved and a failed check is CI failed with nothing due.
+    project.pullRequests = false
+    await page.refresh()
+    page.find((n) => n.props.className === 'sensencajo-switch-item' && textOf(n).startsWith('Open')).props.onClick()
+    page.render()
+    assert.equal(row('failed'), undefined)
+    assert.deepEqual([stateOf(row('due')), signal('due')], ['CI failed', ''])
+    project.pullRequests = true
+
+    // Row 16: the Pull requests card below Threads.
+    const card = () => page.find((n) => n.type === 'section' && n.props['aria-label'] === 'Pull requests')
+    const sections = page.all((n) => n.type === 'section').map((n) => n.props['aria-label'])
+    assert.equal(sections.indexOf('Pull requests'), sections.indexOf('Threads') + 1)
+    assert.deepEqual(nodes(card()).filter((n) => n.props.className === 'sensencajo-pull').map((n) => [
+      textOf(nodes(n).find((m) => m.props.className === 'sensencajo-pull-title')), textOf(nodes(n).find((m) => m.props.className === 'sensencajo-caption')),
+    ]), [['#1 Ready thing', 'by me · Checks passed · Approved · ready now'], ['#20 Someone else', 'by bob · Draft · Review required']])
+    assert.equal(textOf(nodes(card()).find((n) => n.props.role === 'alert')), 'Not read: o/x: not found')
+    await page.click('Open pull request #20')
+    assert.deepEqual(tabs.at(-1), [url(20), '_blank', 'noopener'])
+  } finally {
+    page.unmount()
+    globalThis.open = savedOpen
+  }
+  // Without the forge there is no card.
+  const bare = await mountPage({ forge: false, projects: [project] }, { t: 'en' })
+  try {
+    bare.find((n) => n.props.className === 'sensencajo-link' && textOf(n) === 'Dot').props.onClick()
+    await bare.refresh()
+    assert.equal(bare.find((n) => n.type === 'section' && n.props['aria-label'] === 'Pull requests'), undefined)
+  } finally {
+    bare.unmount()
   }
 })

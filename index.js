@@ -2202,8 +2202,9 @@ export function apply(ctx, config) {
     thread.lastReportedTurn = turn
     // What it said and when, for the panel's signal and its Needs you list (0028 row 19).
     thread.lastStatus = status
-    thread.lastReportAt = pending.at
-    if (thread.contract !== undefined) thread.lastNamed = criteriaNamed(thread.contract.criteria, summary)
+    // A round's done end is not a new done report for done today or the Quality card (0005 p3#9).
+    if (!round) thread.lastReportAt = pending.at
+    if (!round && thread.contract !== undefined) thread.lastNamed = criteriaNamed(thread.contract.criteria, summary)
     // A done report with a contract and no failed check is owed a review until one is recorded (0022 row 8).
     if (!round && thread.contract !== undefined && status === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
     // Kept for an escalation's handoff (0020 row 9).
@@ -3182,6 +3183,47 @@ export function apply(ctx, config) {
   const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
   /** Every model the live catalog lists, so the client never hardcodes provider or model ids. */
+  /** The open pull requests of a project's repositories that the signed-in user authored or is asked to review (0005 row 16). */
+  async function pullsRoute(request) {
+    const forge = ctx.get('forge')
+    const id = new URL(request.url).searchParams.get('project')
+    const project = store.data.projects[id]
+    if (forge === undefined) return json({ error: "pull requests need DSH's Change requests & worktrees plugin" }, 503)
+    if (project === undefined) return json({ error: `unknown project ${id}` }, 404)
+    const repos = new Map()
+    for (const slug of project.repos ?? []) {
+      const [owner, name] = slug.split('/')
+      if (owner && name) repos.set(`github.com/${owner}/${name}`, { forge: 'github', host: 'github.com', owner, name })
+    }
+    if (repos.size === 0) {
+      for (const dir of project.dirs) {
+        const origin = await quiet('git', ['-C', dir, 'remote', 'get-url', 'origin']).then((r) => r.stdout.trim(), () => undefined)
+        const found = origin === undefined ? undefined : forge.repositoryFromRemote(origin)
+        if (found !== undefined) repos.set(`${found.host}/${found.owner}/${found.name}`, found)
+      }
+    }
+    const threads = new Map(Object.entries(store.data.threads)
+      .filter(([, t]) => t.projectId === project.id && t.pr?.url !== undefined).map(([sessionId, t]) => [t.pr.url, { sessionId, task: t.task }]))
+    const items = new Map()
+    const errors = []
+    await Promise.all([...repos.values()].flatMap((repo) => ['authored', 'review-requested'].map(async (filter) => {
+      const query = { host: repo.host, filter, repository: { owner: repo.owner, name: repo.name }, limit: 20, state: 'open', order: 'updated', author: null }
+      const list = await forge.listForViewer(repo.forge, query, AbortSignal.timeout(30_000)).catch((error) => ({ message: error?.message ?? String(error) }))
+      if (list.items === undefined) {
+        errors.push(`${repo.owner}/${repo.name}: ${String(list.message ?? list.code).split('\n')[0]}`)
+        return
+      }
+      for (const item of list.items) items.set(item.url, item)
+    })))
+    return json({
+      items: [...items.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).map((item) => ({
+        number: item.ref.number, url: item.url, title: item.title, author: item.author?.login ?? null, draft: item.draft,
+        checks: item.checksRollup, review: item.reviewDecision, ...(threads.has(item.url) ? { thread: threads.get(item.url) } : {}),
+      })),
+      ...(errors.length > 0 ? { errors: errors.sort() } : {}),
+    })
+  }
+
   async function modelsRoute() {
     const controller = ctx.get('modelController')
     if (controller === undefined) return json({ error: 'no model catalog is available' }, 503)
@@ -3309,6 +3351,7 @@ export function apply(ctx, config) {
       resource: async () => json(panelState()),
     }), 'sensencajo: state route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/models', resource: modelsRoute }), 'sensencajo: models route')
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/pulls', resource: pullsRoute }), 'sensencajo: pull requests route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/presets', resource: presetsRoute }), 'sensencajo: presets route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project', auth: 'required', handler: jsonPost((body) => editProject(editRequest(body))),

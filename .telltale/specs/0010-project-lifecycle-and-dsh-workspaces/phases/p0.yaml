@@ -299,3 +299,12 @@ entries:
   claim: "0005 P2 touches no DSH workspace call."
   evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
   action: decided
+- n: 39
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:33Z"
+  attempt: 1
+  claim: "0005 P3 touches no DSH workspace call."
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

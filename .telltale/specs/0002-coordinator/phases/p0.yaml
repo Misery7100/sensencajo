@@ -743,3 +743,23 @@ entries:
     0005 P2: a round's clean done end records lastReportedTurn and wakes nobody; any other end goes through the one existing delivery, so a turn still wakes the coordinator at most once. The P2 test ends round turns with no coordinator wake path taken.
   evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
   action: decided
+- n: 82
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3 changes no report or message path; a round's done end still wakes nobody.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 83
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3 changes only which report fields a round's done end sets; wake still records lastReportedTurn once per turn.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

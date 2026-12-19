@@ -991,3 +991,35 @@ entries:
   claim: "0005 P2 adds no model or provider string."
   evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
   action: decided
+- n: 109
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3's client code stays inside the one lazy factory: no import, no JSX, no build.
+  evidence: "`node --test test/client.test.js` ℹ pass 9 ℹ fail 0"
+  action: decided
+- n: 110
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:33Z"
+  attempt: 1
+  claim: "0005 P3 adds no session event type."
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 111
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:33Z"
+  attempt: 1
+  claim: "0005 P3 adds no model or provider string."
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 112
+  at: "2026-12-19T14:32:41Z"
+  note: |-
+    Correction to the close-outs p0#109: the cited run of `node --test test/client.test.js` gave ℹ tests 8 ℹ pass 8 ℹ fail 0, not pass 9.

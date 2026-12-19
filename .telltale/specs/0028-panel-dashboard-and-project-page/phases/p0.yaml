@@ -191,3 +191,62 @@ entries:
     0005 P1's Settings group shows a checkbox and the forge note; no session id, branch or path is printed.
   evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
   action: decided
+- n: 17
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:30:36Z"
+  attempt: 1
+  claim: |-
+    0005 P3's Pull requests card lists pull requests, not threads: a title and a caption line, then Open PR; the thread grid's columns (state, task, signal, cost, action) do not fit it.
+  evidence: client.js:433
+  action: departed
+  proposal: |-
+    ASSUMED: as row 9, except the Pull requests card's rows: a flex line, title over caption, Open PR at the end, padded 20px a side and at least 44px tall, so they start at the card's 20px edge as thread rows do.
+  options:
+  - |-
+    the shared grid with title in the task column and checks in the signal column: the caption has no place
+  lean: a flex line on the same edges
+- n: 18
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3 shows a pull request's number and state on thread rows and its error with the thread's branch and worktree path replaced ('its branch', 'its worktree'); no branch, path, session id, model or effort is shown. The P3 client test checks a push error naming both.
+  evidence: "`node --test test/client.test.js` ℹ pass 9 ℹ fail 0"
+  action: decided
+- n: 19
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3 adds no fold: the Pull requests card's rows do not open; only a thread row opens, one at a time.
+  evidence: "`node --test test/client.test.js` ℹ pass 9 ℹ fail 0"
+  action: decided
+- n: 20
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3 keeps the two views; the Pull requests card is part of the project page, below Threads.
+  evidence: "`node --test test/client.test.js` ℹ pass 9 ℹ fail 0"
+  action: decided
+- n: 21
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: "0005 P3 adds no New thread button or project picker to the dashboard."
+  evidence: "`node --test test/client.test.js` ℹ pass 9 ℹ fail 0"
+  action: decided
+- n: 22
+  at: "2026-12-19T14:32:41Z"
+  note: |-
+    Correction to the close-outs p0#18,19,20,21: the cited run of `node --test test/client.test.js` gave ℹ tests 8 ℹ pass 8 ℹ fail 0, not pass 9.

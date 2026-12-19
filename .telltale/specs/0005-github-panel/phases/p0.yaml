@@ -65,3 +65,23 @@ entries:
   at: "2026-12-19T14:17:44Z"
   note: |-
     P2 checked live by the owner on 2026-12-19: a review comment on an open pull request came back to its thread as <pr-feedback>, and its fix and reply landed on GitHub.
+- n: 8
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3 adds Open PR (a link to GitHub), Retry PR and Fix again; nothing in the panel merges, enables auto-merge or closes a pull request.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 9
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:32:32Z"
+  attempt: 1
+  claim: |-
+    0005 P3's route runs git remote get-url with execFile and fixed arguments; model text reaches no command.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
