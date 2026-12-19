@@ -148,7 +148,7 @@ decisions:
 - id: 11
   grade: ASSUMED
   text: |-
-    a round ends at its turn's first end that is not held (held as for any thread: Status working, or no Status line while its subagents run). A done end with no failed check pushes the branch while the pull request is open, posts the replies, resolves the thread again, counts toward none of the project's quality figures, owes no review and wakes nobody. Any other end (question, blocked, a step cap, a failed check) ends the round with nothing pushed or posted, and its report goes to the coordinator as any thread's does, counted as any report; the thread stays open, and the next round waits until it is resolved again. Resolving a thread ends a round in flight; a merge or close mid-round keeps it, so its done end resolves without pushing. At start, a round in flight is dropped and its thread resolved, so the next poll starts the next round.
+    a round ends at its turn's first end that is not held (held as for any thread: Status working, or no Status line while its subagents run). A done end with no failed check pushes the branch while the pull request is open, posts the replies, resolves the thread again, counts toward none of the project's quality figures, owes no review and wakes nobody. Any other end (question, blocked, a step cap, a failed check) ends the round with nothing pushed or posted, and its report goes to the coordinator as any thread's does, counted as any report; the thread stays open, and the next round waits until it is resolved again. Resolving a thread ends a round in flight; a merge or close mid-round keeps it, so its done end resolves without pushing. At start, a round in flight is dropped and its thread resolved, so the next poll starts the next round. A round's done end records lastStatus, lastReport and lastReportedTurn, and leaves lastReportAt and lastNamed as the thread's last report outside a round set them.
   paths:
   - index.js
   history:
@@ -159,6 +159,13 @@ decisions:
     why: |-
       Owner approved as built: a round that ends other than a clean done must not leave the pull request with no rounds and nobody told.
     from: p2#10
+  - at: "2026-12-19T14:41:24Z"
+    field: text
+    was: |-
+      a round ends at its turn's first end that is not held (held as for any thread: Status working, or no Status line while its subagents run). A done end with no failed check pushes the branch while the pull request is open, posts the replies, resolves the thread again, counts toward none of the project's quality figures, owes no review and wakes nobody. Any other end (question, blocked, a step cap, a failed check) ends the round with nothing pushed or posted, and its report goes to the coordinator as any thread's does, counted as any report; the thread stays open, and the next round waits until it is resolved again. Resolving a thread ends a round in flight; a merge or close mid-round keeps it, so its done end resolves without pushing. At start, a round in flight is dropped and its thread resolved, so the next poll starts the next round.
+    why: |-
+      Owner approved as built: a fix round is not a new done report for done today or the Quality card.
+    from: p3#9
 - id: 12
   grade: ASSUMED
   text: |-
@@ -212,16 +219,46 @@ decisions:
 - id: 15
   grade: ASSUMED
   text: |-
-    A thread row with a pull request shows '#<number> · <PR state>' after its task, and an Open PR action that opens its url. Under Needs you: Ready to merge (the forge's mergeReady, no pending or failed check, no unanswered review thread), PR not opened, rounds used up, a round's question or blocked. Under In progress: Checks running, Awaiting review, Fixing (round <k> of 3). Under History: Merged, PR closed.
+    A thread with a pull request takes its row state from it while the thread is resolved, while it is archived and its pull request merged or closed, or while a round is in flight and the thread neither asks nor is blocked; an archived thread whose pull request is still open reads Archived, and a resolved thread whose pull request failed to open reads Resolved while the project's pullRequests is off. Needs you, after Review owed and in this order: Ready to merge (green; Open PR, primary); CI failed, Merge conflict or Review not settled (amber; from pr.stuck, or a failed check or conflict with no round to come; signal 'after <n> rounds' once the rounds are used up; Fix again once stuck, otherwise Open PR); PR not opened (red; signal its error; Retry PR). In progress, after Working and in this order: Fixing (blue; a round in flight, or a failed check or conflict whose round can still come while pullRequests is on; signal 'Round <k> of <limit>' or 'Round <k> of <limit> due'; Open PR), Opening PR (grey), Checks running (blue; checks pending; Open PR), Awaiting review (grey; any other open pull request; Open PR). History: Merged and PR closed (grey; Open PR). The state column shows the state; the task is followed by '#<number>' in the caption colour. An opened row shows Open PR in its actions when the row's own action is not Open PR, and 'Last push failed: <error>' when an open pull request has one. A Fixing row whose thread is working counts as working in the dashboard header and the Threads stat card.
   paths:
   - client.js
+  history:
+  - at: "2026-12-19T14:39:23Z"
+    field: text
+    was: |-
+      A thread row with a pull request shows '#<number> · <PR state>' after its task, and an Open PR action that opens its url. Under Needs you: Ready to merge (the forge's mergeReady, no pending or failed check, no unanswered review thread), PR not opened, rounds used up, a round's question or blocked. Under In progress: Checks running, Awaiting review, Fixing (round <k> of 3). Under History: Merged, PR closed.
+    why: |-
+      Owner approved as built: the state column names the state that decides the row's group, so a resolved thread never reads Resolved in Needs you.
+    from: p3#2
+  - at: "2026-12-19T14:39:23Z"
+    field: text
+    was: |-
+      a thread with a pull request takes its row state from it while the thread is resolved or archived, or while a round is in flight and the thread neither asks nor is blocked: Needs you, after Review owed and in this order, Ready to merge (green; pr.mergeReady, checks success or none, no round, not stuck; Open PR, primary), CI failed / Merge conflict / Review not settled (amber, from pr.stuck; signal 'after <n> rounds'; Fix again), PR not opened (red; signal its error; Retry PR); In progress, after Working and in this order, Fixing (blue; a round in flight, or a failed check or conflict whose round is due; signal 'Round <k> of <limit>'; Open PR), Opening PR (grey), Checks running (blue; checks pending; Open PR), Awaiting review (grey; Open PR); History, Merged and PR closed (grey; Open PR). The state column shows the state; the task is followed by '#<number>' in the caption colour. An opened row with a pull request shows Open PR in its actions when the row's action is not Open PR, and 'Last push failed: <error>' when an open pull request has one.
+    why: |-
+      Owner approved as built: no row stays in Needs you with an action the route refuses, and no round shows as due when none can come.
+    from: p3#6
 - id: 16
   grade: ASSUMED
   text: |-
-    The project page has a Pull requests card below Threads: the open pull requests of the project's repositories that the signed-in GitHub user authored or is asked to review (ctx.forge.listForViewer, lists authored and review-requested, one read per repository), each with number, title, author, checks and review state, and its thread's name when it is a thread's. The repositories are project.repos, or when that is empty each folder's origin remote. The card is hidden without the forge.
+    The project page has a Pull requests card below Threads, shown only while DSH's forge is there: the open pull requests of the project's repositories that the signed-in GitHub user authored or is asked to review. The card reads GET /sensencajo/pulls?project=<id> itself, on mount and every 60 s while shown; /sensencajo/state carries no pulls. The route returns { items: [{ number, url, title, author, draft, checks, review, thread? { sessionId, task } }], errors? }, newest update first: for each repository (project.repos entries as github.com/<owner>/<name>, malformed ones skipped, or when none parses each folder's origin through forge.repositoryFromRemote, duplicates dropped), two forge.listForViewer reads, authored and review-requested, open, 20 each, merged by url, each timing out at 30 s; a read that fails is left out and its first line returned in errors. It answers 503 without the forge and 404 'unknown project <id>', and is registered as /sensencajo/state is. Each row shows '#<n> <title>', then 'by <author>', 'Draft', 'Checks passed|failed|running' (nothing for none), 'Approved|Changes requested|Review required' (nothing for none) and the thread's task, with Open PR; 'Not read: <reason>' per failed read; 'Reading pull requests…' before the first answer; 'No open pull requests.' when empty.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-19T14:39:23Z"
+    field: text
+    was: |-
+      The project page has a Pull requests card below Threads: the open pull requests of the project's repositories that the signed-in GitHub user authored or is asked to review (ctx.forge.listForViewer, lists authored and review-requested, one read per repository), each with number, title, author, checks and review state, and its thread's name when it is a thread's. The repositories are project.repos, or when that is empty each folder's origin remote. The card is hidden without the forge.
+    why: |-
+      Owner approved as built: authored and review-requested are the two lists the card names.
+    from: p3#4
+  - at: "2026-12-19T14:39:23Z"
+    field: text
+    was: |-
+      GET /sensencajo/pulls?project=<id> returns { items: [{ number, url, title, author, draft, checks, review, thread? { sessionId, task } }] }, newest update first: for each repository (project.repos as github.com/<owner>/<name>, or when empty each folder's origin through forge.repositoryFromRemote, duplicates dropped), two forge.listForViewer reads, authored and review-requested, open, 20 each, merged by url; a read that fails is left out and its first line returned in errors. The card reads it on mount and every 60 s while shown; it lists '#<n> <title>', the author, 'Checks passed|failed|running' (nothing for none), 'Approved|Changes requested|Review required' (nothing for none), 'Draft', and the thread's task, with Open PR on each; 'No open pull requests' when empty.
+    why: |-
+      Owner approved as built: forge reads only for the project being viewed, not for every project on every state poll.
+    from: p3#8
 - id: 17
   grade: ASSUMED
   text: |-
@@ -311,6 +348,27 @@ decisions:
   paths:
   - index.js
   from: p1#7
+- id: 23
+  grade: ASSUMED
+  text: |-
+    Ready to merge is the forge's mergeReady with checks success or none, no round in flight and not stuck; an unanswered review thread on such a pull request starts a round within 5 minutes, and the row moves to Fixing. A failed check or conflict whose round has not started shows Fixing with 'Round <rounds+1> of <limit> due'.
+  paths:
+  - client.js
+  from: p3#3
+- id: 24
+  grade: ASSUMED
+  text: |-
+    Open PR carries the right-up-outline icon before its label, as Open session does, and opens the pull request's url in a new tab (window.open with noopener); Retry PR and Fix again carry no icon.
+  paths:
+  - client.js
+  from: p3#5
+- id: 25
+  grade: ASSUMED
+  text: |-
+    wherever the panel shows a pull request's error (PR not opened's signal, Last push failed in an opened row), the thread's worktree path reads 'its worktree' and its branch 'its branch'.
+  paths:
+  - client.js
+  from: p3#7
 declined:
 - from: p1#4
   at: "2026-12-19T13:34:36Z"
