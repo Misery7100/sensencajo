@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    cheapestStart(price, now) in store.js returns the first minute from now on, walking one minute at a time for at most 8 days with isPeak, at which the model pays its lowest factor: with no price entry, empty hours or peakFactor 1 it returns now; with peakFactor above 1 the first minute outside hours; with peakFactor below 1 the first minute inside hours; with no such minute within 8 days, now.
+    cheapestStart(price, now) in store.js returns the first minute from now on, within 8 days, at which the model pays its lowest factor, checking only the minutes where isPeak can change (each UTC midnight and each range's start and end), which gives the same answer as walking one minute at a time: with no price entry, empty hours or peakFactor 1 it returns now; with now already in the cheapest period, now; with peakFactor above 1 the first minute outside hours; with peakFactor below 1 the first minute inside hours; with no such minute within 8 days, now.
   paths:
   - store.js
+  history:
+  - at: "2026-12-19T13:41:15Z"
+    field: text
+    was: |-
+      cheapestStart(price, now) in store.js returns the first minute from now on, walking one minute at a time for at most 8 days with isPeak, at which the model pays its lowest factor: with no price entry, empty hours or peakFactor 1 it returns now; with peakFactor above 1 the first minute outside hours; with peakFactor below 1 the first minute inside hours; with no such minute within 8 days, now.
+    why: |-
+      Owner approved: same answers as the minute walk, without up to 11,520 checks per queued thread.
+    from: p0#3
 - id: 2
   grade: ASSUMED
   text: |-
