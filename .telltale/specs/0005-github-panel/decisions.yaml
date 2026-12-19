@@ -35,16 +35,32 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    Pull requests need DSH's forge (ctx.forge and ctx.forgeSession, the 'Change requests & worktrees' plugin on DSH's Plugins page) and the host's signed-in gh. Without the forge the Settings checkbox is disabled with the note 'Needs Change requests & worktrees, on DSH's Plugins page', and the edit route refuses pullRequests=on with 'pull requests need DSH's Change requests & worktrees plugin'.
+    pull requests need DSH's forge (ctx.forge, the 'Change requests & worktrees' plugin on DSH's Plugins page) and the host's signed-in gh. Without the forge the Settings checkbox is disabled while unticked, with the note 'Needs Change requests & worktrees, on DSH's Plugins page', and stays enabled while ticked so it can be turned off; the edit route refuses pullRequests=on with 'pull requests need DSH's Change requests & worktrees plugin'; resolve says '; no pull request: DSH's Change requests & worktrees plugin is off' and the protocols leave their pull request lines out. Without ctx.forgeSession, or when the thread's session cannot be resolved, the pull request is not bound to DSH's session panel and a warning is logged.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-19T13:31:59Z"
+    field: text
+    was: |-
+      Pull requests need DSH's forge (ctx.forge and ctx.forgeSession, the 'Change requests & worktrees' plugin on DSH's Plugins page) and the host's signed-in gh. Without the forge the Settings checkbox is disabled with the note 'Needs Change requests & worktrees, on DSH's Plugins page', and the edit route refuses pullRequests=on with 'pull requests need DSH's Change requests & worktrees plugin'.
+    why: |-
+      Owner approved as built: a setting left on can still be turned off, and the PR opens without DSH's session binding.
+    from: p1#8
 - id: 5
   grade: ASSUMED
   text: |-
-    When a thread is resolved (owner's Resolve, the slash command, or the coordinator's close tool) and its project has pullRequests on, and the branch has commits after thread.baseCommit and the thread has no pr in state opening or open: sensencajo pushes the branch (row 1), then runs 'gh pr create --head=<branch> --title=<title> --body-file -' in the thread's worktree, ready for review (not draft), against the repository's default branch. Resolve returns at once; the push and gh run after it.
+    when a thread is resolved (owner's Resolve, the slash command, or the coordinator's close tool) and its project has pullRequests on, and the branch has commits after thread.baseCommit and the thread has no pr in state opening or open: sensencajo reads origin's repository with ctx.forge.repositoryFromRemote(<origin url>), pushes the branch (row 1), then runs 'gh pr create --repo=<host>/<owner>/<name> --head=<branch> --title=<title> --body-file -' in the thread's worktree, ready for review (not draft), against that repository's default branch; an origin the forge does not serve fails with 'origin <url> is not a repository DSH's forge serves'. Resolve returns at once, saying '; its pull request opens if its branch has new commits'; the push and gh run after it.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T13:31:58Z"
+    field: text
+    was: |-
+      When a thread is resolved (owner's Resolve, the slash command, or the coordinator's close tool) and its project has pullRequests on, and the branch has commits after thread.baseCommit and the thread has no pr in state opening or open: sensencajo pushes the branch (row 1), then runs 'gh pr create --head=<branch> --title=<title> --body-file -' in the thread's worktree, ready for review (not draft), against the repository's default branch. Resolve returns at once; the push and gh run after it.
+    why: |-
+      Owner approved as built: the pull request goes to the repository the branch was pushed to, not gh's pick.
+    from: p1#10
 - id: 6
   grade: ASSUMED
   text: |-
@@ -54,10 +70,18 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    store.json threads gain pr: { url, number, state, rounds, openedAt, error? }, state one of opening, open, merged, closed or failed. A failed push or gh call stores state failed and error, the failure's first line; the row reads 'PR not opened: <error>' under Needs you with a Retry PR action. Nothing retries on its own.
+    store.json threads gain pr: { url, number, state, rounds, openedAt, error? }, state one of opening, open, merged, closed or failed. Any failure while opening (git rev-list, push, gh, or gh printing no pull request URL) stores state failed and error, the failure's first line; a pr found in state opening at start becomes failed with 'DSH restarted while it was being opened'. The row reads 'PR not opened: <error>' under Needs you with a Retry PR action. Nothing retries on its own.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-19T13:31:58Z"
+    field: text
+    was: |-
+      store.json threads gain pr: { url, number, state, rounds, openedAt, error? }, state one of opening, open, merged, closed or failed. A failed push or gh call stores state failed and error, the failure's first line; the row reads 'PR not opened: <error>' under Needs you with a Retry PR action. Nothing retries on its own.
+    why: |-
+      Owner approved as built: an opening cut short by a restart becomes a failure the owner can retry.
+    from: p1#6
 - id: 8
   grade: ASSUMED
   text: |-
@@ -92,15 +116,31 @@ decisions:
 - id: 13
   grade: ASSUMED
   text: |-
-    When a thread's pull request merges, sensencajo archives the thread with archiveThread (DSH keeps the branch, 0004 row 1). When it closes unmerged, the thread stays resolved and pr.state becomes closed.
+    when a thread's pull request merges, sensencajo archives the thread with archiveThread (DSH keeps the branch, 0004 row 1); a refused archive is tried again every minute, and at start for every thread whose pr.state is merged and that DSH has not archived. When it closes unmerged, the thread stays resolved and pr.state becomes closed.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T13:31:58Z"
+    field: text
+    was: |-
+      When a thread's pull request merges, sensencajo archives the thread with archiveThread (DSH keeps the branch, 0004 row 1). When it closes unmerged, the thread stays resolved and pr.state becomes closed.
+    why: |-
+      Owner approved as built: a merged thread is archived even when DSH first refuses.
+    from: p1#5
 - id: 14
   grade: ASSUMED
   text: |-
-    With pullRequests on, threadProtocol gains: 'When the coordinator accepts your work, sensencajo opens a pull request from your branch. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:". Never push; sensencajo does.' coordinatorProtocol gains: 'In this project, resolving a thread opens its pull request; sensencajo sends failed checks and review comments back to the thread itself.'
+    With pullRequests on and DSH's forge there, threadProtocol's commit line reads '- Commit your work on your branch. Never push, merge or release, and never touch secrets. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.', and coordinatorProtocol gains 'In this project, resolving a thread opens its pull request from the thread's branch.' With P2's rounds, threadProtocol also gains 'Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:".', and coordinatorProtocol 'sensencajo sends failed checks and review comments back to the thread itself.'
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T13:34:36Z"
+    field: text
+    was: |-
+      With pullRequests on, threadProtocol gains: 'When the coordinator accepts your work, sensencajo opens a pull request from your branch. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:". Never push; sensencajo does.' coordinatorProtocol gains: 'In this project, resolving a thread opens its pull request; sensencajo sends failed checks and review comments back to the thread itself.'
+    why: |-
+      Owner approved as built: one line names one pusher, and each sentence arrives with the phase that makes it true.
+    from: p1#11
 - id: 15
   grade: ASSUMED
   text: |-
@@ -117,9 +157,17 @@ decisions:
 - id: 17
   grade: ASSUMED
   text: |-
-    Everything sensencajo pushes or posts for pull requests goes out as the host's signed-in gh user, the owner's GitHub account; the body's last line and the reply prefix mark what came from sensencajo.
+    the push goes out with git's own credentials for origin, and the pull request and replies as the host's signed-in gh user, both the owner's; the body's last line and the reply prefix mark what came from sensencajo.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T13:34:36Z"
+    field: text
+    was: |-
+      Everything sensencajo pushes or posts for pull requests goes out as the host's signed-in gh user, the owner's GitHub account; the body's last line and the reply prefix mark what came from sensencajo.
+    why: |-
+      Owner approved as built: both logins are the owner's, and sensencajo marks what it posted.
+    from: p1#9
 - id: 18
   grade: OPEN
   text: "Whether a round counts against the project's open-thread cap."
@@ -139,3 +187,28 @@ decisions:
   - "5 minutes, fixed: AI reviewers usually post within that"
   - "a per-project setting: one more knob"
   lean: "5 minutes, fixed"
+- id: 20
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/thread/pr { sessionId } (owner only) opens a thread's pull request again when its pr.state is failed, or when it is resolved with no pr, and returns what happened; it is refused while the project has pullRequests off or the forge is absent, while the thread is not resolved, while its pr is opening or open ('thread <id> already has pull request <url>'), and once it merged or closed ('thread <id>'s pull request <url> is merged|closed').
+  paths:
+  - index.js
+  from: p1#2
+- id: 21
+  grade: ASSUMED
+  text: |-
+    when gh pr create fails with a message naming an existing pull request URL for the branch, sensencajo records that pull request as the thread's (state open) and tracks and watches it as if it had opened it.
+  paths:
+  - index.js
+  from: p1#3
+- id: 22
+  grade: ASSUMED
+  text: |-
+    /sensencajo/state carries forge, true while DSH's forge service is there, and each thread's pr with, while sensencajo watches it, the forge's latest checks (checksRollup), review (reviewDecision), mergeability, mergeReady and unresolved (unresolvedThreads).
+  paths:
+  - index.js
+  from: p1#7
+declined:
+- from: p1#4
+  at: "2026-12-19T13:34:36Z"
+  why: Replaced by p1#11, which states the same split with the final wording.
