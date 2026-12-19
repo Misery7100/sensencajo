@@ -719,3 +719,7 @@ entries:
     4b547ea left wake untouched: index.js changed only the state route's rules read; one wake per thread turn holds.
   evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
   action: decided
+- n: 79
+  at: "2026-12-19T13:45:36Z"
+  audit: |-
+    2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict. Note: 0005 P1's PR body publishes the report on resolve and forgeSession.track only binds a record, neither a session message; a held turn can still wake the coordinator once with a runaway alert under its own flag, as noted at the last audit.

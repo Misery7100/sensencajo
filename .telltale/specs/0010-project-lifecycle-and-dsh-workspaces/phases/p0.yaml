@@ -287,3 +287,6 @@ entries:
     4b547ea leaves workspaces alone: the project Archive dialog posts the same /sensencajo/project/archive route, and index.js only reads rules.md.
   evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
   action: decided
+- n: 37
+  at: "2026-12-19T13:43:12Z"
+  audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"
