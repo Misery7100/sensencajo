@@ -944,7 +944,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
      * What outlives the page: DSH unmounts it when it clears an archived session it last showed, and the panel then
      * selects itself again (0028 rows 1, 29). The view, the thread Archive dialog's job, and how long to hold the panel.
      */
-    const kept = { view: { view: 'dashboard' }, archive: undefined, holdUntil: 0, notify: undefined, reload: undefined }
+    const kept = { view: { view: 'dashboard' }, archive: undefined, projectArchive: undefined, holdUntil: 0, notify: undefined, reload: undefined }
     /** Run an archive with the panel held while it is in flight and for 3 s after. */
     const holding = async (run) => {
       kept.holdUntil = Infinity
@@ -1260,22 +1260,30 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           : h('p', { className: 'sensencajo-note' }, fill(t('archiveConfirm'), { task: thread.task, branch: thread.branch })))
     }
 
-    /** Archive a project and, first, its sessions in DSH; Stop and archive while a thread works or after a refusal (0010 row 6). */
-    function ProjectArchiveModal({ project, onClose, onSaved, t }) {
-      const [state, save] = useSave('/sensencajo/project/archive')
-      const open = project.threads.filter((thread) => thread.state !== 'archived')
-      const archive = (stop) => async () => {
-        // ponytail: a remount mid-request drops this dialog and any refusal; the project page itself comes back.
-        if (await holding(() => save({ projectId: project.id, archived: true, stop })) === undefined) return
-        onSaved()
-        onClose()
+    const setProjectArchive = (job) => { kept.projectArchive = job; kept.notify?.() }
+    /** The project archive, run outside its dialog like the thread one, so a remount mid-request keeps a refusal (0028 row 29). */
+    async function runProjectArchive(stop) {
+      const running = { projectId: kept.projectArchive.projectId, saving: true }
+      setProjectArchive(running)
+      try {
+        await holding(() => post('/sensencajo/project/archive', { projectId: running.projectId, archived: true, stop }))
+        kept.reload?.()
+        if (kept.projectArchive === running) setProjectArchive(undefined)
+      } catch (e) {
+        if (kept.projectArchive === running) setProjectArchive({ projectId: running.projectId, error: String(e?.message ?? e) })
       }
+    }
+
+    /** Archive a project and, first, its sessions in DSH; Stop and archive while a thread works or after a refusal (0010 row 6). */
+    function ProjectArchiveModal({ project, job, onClose, t }) {
+      const { saving = false, error } = job
+      const open = project.threads.filter((thread) => thread.state !== 'archived')
       const footer = [
-        state.error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: state.error })),
+        error !== undefined && h('p', { key: 'message', className: 'sensencajo-failed', role: 'alert' }, fill(t('saveFailed'), { reason: error })),
         h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
-        (open.some((thread) => thread.state === 'working') || project.coordinator?.state === 'working' || state.error !== undefined)
-          && h(Button, { key: 'stop', variant: 'outline', disabled: state.saving, onClick: archive(true) }, t('stopAndArchive')),
-        h(Button, { key: 'archive', variant: 'primary', disabled: state.saving, onClick: archive(false) }, state.saving ? t('archiving') : t('archive')),
+        (open.some((thread) => thread.state === 'working') || project.coordinator?.state === 'working' || error !== undefined)
+          && h(Button, { key: 'stop', variant: 'outline', disabled: saving, onClick: () => runProjectArchive(true) }, t('stopAndArchive')),
+        h(Button, { key: 'archive', variant: 'primary', disabled: saving, onClick: () => runProjectArchive(false) }, saving ? t('archiving') : t('archive')),
       ]
       return h(Modal, { title: fill(t('archiveProjectTitle'), { name: project.name }), onClose, footer, t },
         h('p', { className: 'sensencajo-note' }, fill(t('archiveProjectConfirm'), {
@@ -1971,8 +1979,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         h('div', { key: 'bottom', className: 'sensencajo-pair' },
           h(QualityCard, { project, t }),
           h(SetupCard, { project, data, onEdit: () => setDialog('settings'), t })),
-        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, onClose: close, onSaved: reload, onDialog: setDialog, t }),
-        dialog === 'archive' && h(ProjectArchiveModal, { key: 'archive', project, onClose: close, onSaved: reload, t }),
+        // Archive project runs in `kept`, like a thread's archive, so DSH unmounting the page keeps it (0028 row 29).
+        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, onClose: close, onSaved: reload, t,
+          onDialog: (name) => (name === 'archive' ? (close(), setProjectArchive({ projectId: project.id })) : setDialog(name)) }),
         dialog === 'delete' && h(DeleteProjectModal, { key: 'delete', project, onClose: close, onSaved: reload, t }),
         dialog === 'thread' && h(NewThreadModal, { key: 'thread', project, onClose: close, onSaved: reload, t }),
       ]
@@ -1983,10 +1992,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const { data, error, loading, reload } = usePanelState()
       const [, setTick] = React.useState(0)
       const [adding, setAdding] = React.useState(false)
-      // The view and the thread Archive job live in `kept`, so DSH unmounting the page loses neither (0028 rows 1, 29).
+      // The view and the Archive jobs live in `kept`, so DSH unmounting the page loses none of them (0028 rows 1, 29).
       kept.notify = () => setTick((n) => n + 1)
       kept.reload = reload
-      const { view, archive } = kept
+      const { view, archive, projectArchive } = kept
+      const archiving = projectArchive === undefined ? undefined : data?.projects.find((p) => p.id === projectArchive.projectId)
       const setView = (next) => { kept.view = next; kept.notify() }
       // A project gone from the poll (removed) shows the dashboard.
       const project = view.view === 'project' ? data?.projects.find((p) => p.id === view.projectId) : undefined
@@ -2000,7 +2010,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           ? h(ProjectView, { project, data, onBack: () => setView({ view: 'dashboard' }), ...common })
           : h(Dashboard, { data, onOpen: (projectId) => setView({ view: 'project', projectId }), onAdd: () => setAdding(true), ...common })),
         adding && h(AddProjectModal, { onClose: () => setAdding(false), onSaved: reload, t }),
-        archive && h(ArchiveModal, { job: archive, onClose: () => setArchive(undefined), t })))
+        archive && h(ArchiveModal, { job: archive, onClose: () => setArchive(undefined), t }),
+        archiving !== undefined && h(ProjectArchiveModal, { project: archiving, job: projectArchive, onClose: () => setProjectArchive(undefined), t })))
     }
 
     return {

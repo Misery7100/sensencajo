@@ -248,6 +248,20 @@ export function apply(ctx, config) {
   }
   /** The rules as written, trimmed; '' when there are none. */
   const readRules = (project) => readMemory(rulesPath(project))?.trim() ?? ''
+  /** The state route's copy of a project's rules: read again only when rules.md's mtime or size changed, '' when unreadable (0011 row 5). */
+  const rulesSeen = new Map()
+  function polledRules(project) {
+    try {
+      const { mtimeMs, size } = statSync(rulesPath(project))
+      const seen = rulesSeen.get(project.id)
+      if (seen?.mtimeMs === mtimeMs && seen.size === size) return seen.text
+      const text = readRules(project)
+      rulesSeen.set(project.id, { mtimeMs, size, text })
+      return text
+    } catch {
+      return ''
+    }
+  }
 
   // Rules, then memory, once per fresh context, in one message so their order holds (0011 row 7); a resumed session
   // already holds them in its log.
@@ -2793,8 +2807,7 @@ export function apply(ctx, config) {
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
-      // ponytail: read on every poll, a few KB per project; a per-project route if that ever shows.
-      rules: (() => { try { return readRules(p) } catch { return '' } })(),
+      rules: polledRules(p),
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       ...(p.pausedAt === undefined ? {} : { pausedAt: p.pausedAt, pauseReason: p.pauseReason }),

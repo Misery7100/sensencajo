@@ -891,6 +891,7 @@ test('project page: Pause and Resume, New thread, Settings with Archive and Dele
   let refuse = false
   let gate
   let warning
+  let dropPanel = false
   const texts = {
     settingsOf: 'Settings for {name}', unarchiveOf: 'Unarchive {name}', openOf: 'Open {name}', archivedN: 'Archived {n}', pauseOf: 'Pause {name}', resumeOf: 'Resume {name}',
     resumeFailed: 'Not resumed: {reason}', startCoordinatorOf: 'Start a coordinator for {name}', startFailed: 'Not started: {reason}', saveFailed: 'Not saved: {reason}',
@@ -901,6 +902,8 @@ test('project page: Pause and Resume, New thread, Settings with Archive and Dele
     t: (key) => texts[key] ?? key,
     onPost: async (url, body) => {
       await gate
+      // As DSH does when the archived coordinator is the session it last showed: the page unmounted mid-request.
+      if (dropPanel) { page.layout.set(null); page.runtime.unmount() }
       if (refuse) return refuse
       const project = projects.find((p) => p.id === body.projectId)
       if (url === '/sensencajo/project/pause') {
@@ -1015,7 +1018,14 @@ test('project page: Pause and Resume, New thread, Settings with Archive and Dele
     await page.click('archiveProject')
     assert.ok(textOf(dialog()).includes('Archive Dot? 1 session'))
     refuse = 'project dot not archived: thread s1 is still working (turn); add stop to stop it and archive'
+    // DSH unmounting the page mid-request keeps the dialog and its refusal (0028 p0#11).
+    dropPanel = true
     await page.click('archive')
+    dropPanel = false
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(page.layout.selected, ['sensencajo'], 'the panel selects itself again')
+    page.runtime.render(page.Page, page.props)
+    await page.refresh()
     assert.deepEqual(page.posted.at(-1), ['/sensencajo/project/archive', { projectId: 'dot', archived: true, stop: false }])
     assert.equal(textOf(page.find((n) => n.props.role === 'alert')), `Not saved: ${refuse}`)
     refuse = false

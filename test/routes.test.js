@@ -124,6 +124,9 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.equal(ruleStatus, 200, ruleBody.error)
   assert.match(ruleBody.text, /^project dot updated: rules; rules of dot saved at .*rules\.md$/)
   assert.equal((await read('/sensencajo/state'))[1].projects[0].rules, 'Never push.', 'the modal reads them from the state')
+  // An edit by hand shows at the next poll: the route reads rules.md again once its mtime or size changes.
+  writeFileSync(rulesFile, 'Never push.\nAsk first.\n')
+  assert.equal((await read('/sensencajo/state'))[1].projects[0].rules, 'Never push.\nAsk first.')
   assert.equal((await post({ id: 'dot', changes: { rules: '' } }))[0], 200)
   assert.equal(existsSync(rulesFile), false)
   // A rules write that fails leaves the rest of the edit unapplied.

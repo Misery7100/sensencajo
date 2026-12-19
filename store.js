@@ -114,18 +114,19 @@ export function priceFactor(price, time) {
 /**
  * The first minute from `now` on at which `price` pays its lowest factor (0025 row 1): `now` when every minute costs
  * the same (no price, no hours, peakFactor 1) or when `now` is already in the cheapest period; otherwise the start of
- * the next such minute, walking at most 8 days, and `now` when none comes within them.
+ * the next such minute within 8 days, and `now` when none comes within them.
  */
 export function cheapestStart(price, now) {
   const hours = price?.hours ? parsePeakHours(price.hours) : undefined
   if (hours === undefined || price.peakFactor === 1) return now
   const cheap = (time) => isPeak(time, hours) === price.peakFactor < 1
   if (cheap(now)) return now
-  // ponytail: a minute-by-minute walk, 11,520 steps at most; fine for a check run once a minute per queued entry.
-  for (let time = Math.floor(now / 60000) * 60000 + 60000; time <= now + 8 * 86400000; time += 60000) {
-    if (cheap(time)) return time
-  }
-  return now
+  // isPeak only changes at a UTC midnight or where a range starts or ends, so only those minutes are checked (0025 p0#3).
+  const edges = [0, ...hours.ranges.flat()]
+  const midnight = Math.floor(now / 86400000) * 86400000
+  const times = []
+  for (let day = 0; day <= 8; day += 1) for (const minute of edges) times.push(midnight + day * 86400000 + minute * 60000)
+  return times.filter((time) => time > now && time <= now + 8 * 86400000).sort((a, b) => a - b).find(cheap) ?? now
 }
 
 const tokenCount = (n) => (Number.isFinite(n) && n > 0 ? n : 0)
@@ -306,11 +307,19 @@ const USAGE = [
   '  /sensencajo thread <projectId> [dir=<dir>] [preset=<id>] [provider=<id> model=<id>] [effort=<id>] [escalates=<branch>] [start=cheap] <task>',
   '  /sensencajo thread resolve <sessionId>',
   '  /sensencajo thread archive <sessionId> [stop]',
+  'A name, folder or value with spaces goes in double quotes: dir="/path/with spaces".',
 ].join('\n')
 
 /**
- * Parse the /sensencajo command's raw input into one action.
- * ponytail: whitespace tokens, no quoting, so paths with spaces are not accepted; add a quoted grammar if needed.
+ * The input's words, each { text, at }: whitespace splits them except inside "double quotes", which join a word and are
+ * dropped from its text, so dir="/a b" reads dir=/a b; a lone " stays as written. at is where the word starts.
+ */
+function words(input) {
+  return [...input.matchAll(/(?:[^\s"]+|"[^"]*"|")+/g)].map((match) => ({ text: match[0].replace(/"([^"]*)"/g, '$1'), at: match.index }))
+}
+
+/**
+ * Parse the /sensencajo command's raw input into one action. A value with spaces is written in double quotes.
  * @param {string} rawInput
  * @returns {{ action: string, [key: string]: any } | { action: 'usage', error?: string, usage: string }}
  */
@@ -332,7 +341,9 @@ export function parseCommand(rawInput) {
     if (projectId === undefined) return { action: 'usage', error: 'rules set needs a project id', usage: USAGE }
     return { action: 'rules-set', projectId, text: text.trim() }
   }
-  const tokens = String(rawInput).trim().split(/\s+/).filter(Boolean)
+  const raw = String(rawInput)
+  const split = words(raw)
+  const tokens = split.map((word) => word.text)
   const usage = (error) => ({ action: 'usage', error, usage: USAGE })
   const [group, verb, ...rest] = tokens
   if (group === 'project' && verb === 'list' && rest.length === 0) return { action: 'project-list' }
@@ -396,7 +407,8 @@ export function parseCommand(rawInput) {
       args = args.slice(1)
     }
     if (Boolean(routing.provider) !== Boolean(routing.model)) return usage(`thread takes provider= and model= together; ${routing.provider ? 'model' : 'provider'}= is missing`)
-    const task = args.join(' ')
+    // The task as written, quotes and spacing kept: quoting only groups the options before it.
+    const task = args.length === 0 ? '' : raw.slice(split[tokens.length - args.length].at).trim()
     if (task === '') return usage('thread needs a task')
     // An empty value is unset, dir= included: an empty dir would resolve to the host's working directory.
     return { action: 'thread', projectId: verb, dir: routing.dir || undefined, task, preset: routing.preset || undefined, provider: routing.provider || undefined, model: routing.model || undefined, effort: routing.effort || undefined, escalates: routing.escalates || undefined, start: routing.start || undefined }

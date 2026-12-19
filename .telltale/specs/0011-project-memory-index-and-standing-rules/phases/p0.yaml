@@ -21,3 +21,7 @@ entries:
   at: "2026-12-17T14:32:01Z"
   note: |-
     Owner's live check of P4 passed (2026-12-17): with 53 repeated scratch lines in test-3's MEMORY.md, the coordinator's append took it to 6031 characters; the consolidation request arrived, and the coordinator read the memory and called sensencajo_memory_rewrite, which replied 'memory rewritten: 6031 → 76 characters; the previous version is at …/memory/archive/MEMORY-20261217T143134Z.md'. The archive held all 54 lines, MEMORY.md held two, and the store's request record was cleared.
+- n: 5
+  at: "2026-12-19T02:43:51Z"
+  note: |-
+    The state route's rules text is now read again only when rules.md's mtime or size changes, per project, instead of on every poll; row 5 holds, and a hand edit shows at the next poll (test/routes.test.js).

@@ -125,3 +125,19 @@ entries:
     recountUsage, the full recount 0019 used: rereads every thread's log too, and a thread whose session is gone loses its lifetime usage
   - "leave days before P1 at $0: the chart says the coordinator cost nothing"
   lean: "count the coordinators' logs only, once"
+- n: 11
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T02:43:50Z"
+  attempt: 1
+  claim: |-
+    Row 29 keeps only the thread Archive dialog in the panel module; the project Archive dialog lived in the page's state, so DSH unmounting the page mid-request (it archives the coordinator DSH may be showing) lost the dialog and any refusal.
+  evidence: client.js:1262-1295
+  action: departed
+  proposal: |-
+    ASSUMED: While an archive the panel started (a thread, or a project with its sessions) is in flight and for 3 s after, the panel selects itself again (ctx.layout.selectPanel('sensencajo')) when DSH's main view falls back to the conversation; the thread Archive dialog with its request and report, and the project Archive dialog with its request and refusal, live in the panel module, so they survive the page being unmounted and mounted again; Settings › Archive project closes Settings and opens it there.
+  options:
+  - |-
+    keep the project dialog in page state: a refusal can vanish with the page
+  lean: keep both dialogs in the panel module

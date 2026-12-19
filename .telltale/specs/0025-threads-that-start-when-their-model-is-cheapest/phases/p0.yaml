@@ -13,3 +13,18 @@ entries:
   at: "2026-12-17T22:18:55Z"
   note: |-
     Owner's live check of P2, 2026-12-17, project test-3: with the thread model's peak factor set to 2 for the check, a coordinator's cheap spawn showed on the card as a Queued line with its start, model and factor and a Cancel button; Cancel removed it and the coordinator was told. The owner reported 'live ok'; the price was restored to 0.5 and store.json queued is empty.
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T02:43:50Z"
+  attempt: 1
+  claim: |-
+    cheapestStart walked minute by minute, up to 11,520 isPeak calls per queued entry per check; isPeak only changes at a UTC midnight or at a range's start or end.
+  evidence: store.js:115-133
+  action: departed
+  proposal: |-
+    ASSUMED: cheapestStart(price, now) in store.js returns the first minute from now on, within 8 days, at which the model pays its lowest factor, checking only the minutes where isPeak can change: each UTC midnight and each range's start and end; it gives the same answer as walking one minute at a time. With no price entry, empty hours or peakFactor 1 it returns now; with now already in the cheapest period, now; with none in 8 days, now.
+  options:
+  - "keep the minute walk: 11,520 Date objects per check, the same answer"
+  lean: check only the edge minutes

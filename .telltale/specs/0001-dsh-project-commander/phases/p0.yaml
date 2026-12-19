@@ -906,3 +906,19 @@ entries:
   at: "2026-12-19T01:42:12Z"
   audit: |-
     4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict; row 9's coordinator and budget clauses were taken up by specs 0002, 0006 and 0019, which build them outside 0001 as the row says
+- n: 101
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T02:43:50Z"
+  attempt: 1
+  claim: |-
+    The /sensencajo command split words at whitespace only, so a project name, a folder or a memory path with spaces could not be given.
+  evidence: store.js:312-322
+  action: departed
+  proposal: |-
+    ASSUMED: the /sensencajo command splits words at whitespace except inside double quotes, which join a word and are dropped from it ('dir="/a b"' reads dir=/a b, '"My Dot"' reads My Dot; a lone " stays as written); single quotes are text, so an apostrophe needs nothing; the thread task is the input from its first word on, as written, quotes and spacing kept. The usage text ends 'A name, folder or value with spaces goes in double quotes: dir="/path/with spaces".'
+  options:
+  - "single quotes too: an apostrophe in a task would open a quote"
+  - "a backslash before a space: unfamiliar in a chat box"
+  lean: double quotes only

@@ -13,6 +13,15 @@ test('injected memory keeps the newest whole lines; topic names are checked (001
   for (const bad of ['rules', '', 'A', '../x', 'a b', 'a'.repeat(41), 7]) assert.throws(() => checkTopic(bad), /^Error: topic must be 1-40 lowercase letters, digits or hyphens, and not rules$/, String(bad))
 })
 
+test('parseCommand: double quotes keep spaces in a name, folder or value; the thread task stays as written (0001 p0#101)', () => {
+  assert.deepEqual(parseCommand('project add "My Dot" "/w/a b" /c memory="notes/x y.md"'),
+    { action: 'project-add', name: 'My Dot', dirs: ['/w/a b', '/c'], options: { memory: 'notes/x y.md' } })
+  assert.deepEqual(parseCommand('project edit dot name="Dot Two"'), { action: 'project-edit', id: 'dot', options: { name: 'Dot Two' } })
+  const thread = parseCommand('thread dot dir="/w/a b" effort=high Fix the "quoted" bit,  then stop')
+  assert.deepEqual([thread.dir, thread.effort, thread.task], ['/w/a b', 'high', 'Fix the "quoted" bit,  then stop'])
+  assert.equal(parseCommand(`thread dot Don't say "hi`).task, `Don't say "hi`, 'an apostrophe and a lone quote stay as written')
+})
+
 test('parseCommand covers every action and rejects junk', () => {
   assert.deepEqual(parseCommand('project add Dot Dash /a /b model=m provider=p'),
     { action: 'project-add', name: 'Dot', dirs: ['Dash', '/a', '/b'], options: { model: 'm', provider: 'p' } })
@@ -306,6 +315,24 @@ test('cheapestStart: the first minute a model pays its lowest factor, from the o
   const noon = at('2026-12-21T12:00')
   for (const price of [undefined, { hours: '', peakFactor: 2 }, { hours: '22:00-08:00', peakFactor: 1 }, { hours: '00:00-00:00', peakFactor: 2 }]) {
     assert.equal(cheapestStart(price, noon), noon, JSON.stringify(price))
+  }
+  // The same answers as a walk one minute at a time over the 8 days, for day ranges, midnight crossings and both factors.
+  const walk = (price, now) => {
+    const hours = price?.hours ? parsePeakHours(price.hours) : undefined
+    if (hours === undefined || price.peakFactor === 1) return now
+    const cheap = (time) => isPeak(time, hours) === price.peakFactor < 1
+    if (cheap(now)) return now
+    for (let time = Math.floor(now / 60000) * 60000 + 60000; time <= now + 8 * 86400000; time += 60000) if (cheap(time)) return time
+    return now
+  }
+  const prices = [peak, night, { hours: 'Sat-Sun 10:00-12:30', peakFactor: 0.5 }, { hours: 'Mon 23:00-01:00', peakFactor: 0.5 }, { hours: 'Fri-Mon 07:15-07:45, 20:00-02:00', peakFactor: 3 }, { hours: 'Wed 00:00-24:00', peakFactor: 0.25 }]
+  let seed = 7
+  const next = () => (seed = (seed * 48271) % 2147483647)
+  for (const price of prices) {
+    for (let i = 0; i < 40; i += 1) {
+      const now = at('2026-12-14T00:00') + (next() % (9 * 86400)) * 1000
+      assert.equal(cheapestStart(price, now), walk(price, now), `${price.hours} at ${new Date(now).toISOString()}`)
+    }
   }
   // The factor in effect at a time.
   assert.equal(priceFactor(peak, at('2026-12-21T03:00')), 2)
