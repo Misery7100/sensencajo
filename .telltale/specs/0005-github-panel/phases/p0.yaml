@@ -37,3 +37,7 @@ entries:
     0005 P1 pushes only with 'git push origin <branch>:<branch>' and refuses origin's default branch; test/pulls.test.js logs every real git push and asserts that exact line, and a mutation adding --force fails it. Nothing merges, closes or enables auto-merge.
   evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
   action: decided
+- n: 4
+  at: "2026-12-19T13:27:28Z"
+  note: |-
+    P1 checked live by the owner on 2026-12-19: with Change requests & worktrees on, resolving a thread pushed its branch, opened its pull request on GitHub and bound it to the thread's session; the merge archived the thread.
