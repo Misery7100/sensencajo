@@ -277,3 +277,13 @@ entries:
 - n: 35
   at: "2026-12-19T01:40:35Z"
   audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"
+- n: 36
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea leaves workspaces alone: the project Archive dialog posts the same /sensencajo/project/archive route, and index.js only reads rules.md.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided

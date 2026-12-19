@@ -922,3 +922,33 @@ entries:
   - "single quotes too: an apostrophe in a task would open a quote"
   - "a backslash before a space: unfamiliar in a chat box"
   lean: double quotes only
+- n: 102
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea changed index.js only to re-read rules.md when its mtime or size changes; it appends no session event, so no new event type.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
+- n: 103
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea kept client.js one lazy factory with React.createElement: the project Archive job moved into the module's kept holder; no JSX, bundler or DSH UI package.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
+- n: 104
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea added no model or provider string to index.js; the rules read is the only change there.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided

@@ -304,3 +304,13 @@ entries:
 - n: 38
   at: "2026-12-19T01:40:21Z"
   audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"
+- n: 39
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea runs no git command and deletes nothing: index.js only stats and reads rules.md; project archive still goes through DSH's archiveSession.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided

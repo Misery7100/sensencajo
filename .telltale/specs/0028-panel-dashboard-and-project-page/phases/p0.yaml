@@ -141,3 +141,43 @@ entries:
   - |-
     keep the project dialog in page state: a refusal can vanish with the page
   lean: keep both dialogs in the panel module
+- n: 12
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:38Z"
+  attempt: 1
+  claim: |-
+    4b547ea keeps the two views in the one main slot: the project Archive dialog now renders from the page with the view in kept, as the thread one does.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
+- n: 13
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:38Z"
+  attempt: 1
+  claim: |-
+    4b547ea adds no fold: the project Archive dialog is a modal opened from Settings, as before.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
+- n: 14
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:38Z"
+  attempt: 1
+  claim: |-
+    4b547ea leaves the dashboard header alone; only the project Archive dialog's state moved.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
+- n: 15
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:38Z"
+  attempt: 1
+  claim: |-
+    4b547ea prints no session id, branch or path: the project Archive dialog shows the project's name and session count, as before.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided

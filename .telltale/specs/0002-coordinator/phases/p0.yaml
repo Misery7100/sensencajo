@@ -699,3 +699,23 @@ entries:
   at: "2026-12-19T01:42:03Z"
   audit: |-
     2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict; noted, not counted: 0019 row 8's runaway alert can wake the coordinator once mid-turn, under its own runawayAlerted flag, as a separate kind of message
+- n: 77
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea left reports and messaging alone: index.js changed only the state route's rules read; a thread still reports only to its coordinator.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
+- n: 78
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:44:37Z"
+  attempt: 1
+  claim: |-
+    4b547ea left wake untouched: index.js changed only the state route's rules read; one wake per thread turn holds.
+  evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
+  action: decided
