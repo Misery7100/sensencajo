@@ -1,0 +1,29 @@
+# telltale: the log of spec 0005 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 5
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:56:37Z"
+  attempt: 1
+  claim: |-
+    No code under 0005 exists yet: index.js, changed on this branch only by 4b547ea's rules read, pushes nothing, merges nothing and runs no gh; no test covers row 1 until P1 builds it.
+  evidence: |-
+    `grep -cE "'push'|gh pr|'gh'|--force|mergePullRequest|setAutoMerge" index.js` 0
+  action: decided
+- n: 2
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T02:56:37Z"
+  attempt: 1
+  claim: |-
+    No code under 0005 exists yet: index.js runs no git or gh for pull requests and no model-callable tool posts to GitHub; 0024's denied GitHub tools are unchanged. No test covers row 2 until P1.
+  evidence: |-
+    `grep -cE "'push'|gh pr|'gh'|--force|mergePullRequest|setAutoMerge" index.js` 0
+  action: decided
