@@ -177,3 +177,10 @@ decisions:
   paths:
   - store.js
   from: p1#23
+- id: 24
+  grade: ASSUMED
+  text: |-
+    the /sensencajo command splits words at whitespace except inside double quotes, which join a word and are dropped from it ('dir="/a b"' reads dir=/a b, '"My Dot"' reads My Dot; a lone " stays as written); single quotes are text, so an apostrophe needs nothing; the thread task is the input from its first word on, as written, quotes and spacing kept. The usage text ends 'A name, folder or value with spaces goes in double quotes: dir="/path/with spaces".'
+  paths:
+  - store.js
+  from: p0#101
