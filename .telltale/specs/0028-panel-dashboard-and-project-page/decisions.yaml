@@ -76,7 +76,7 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the project page's card contents start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
+    A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the project page's card contents start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it. One exception: the Pull requests card's rows are a flex line, the title over its caption and Open PR at the end, padded 20px a side and at least 44px tall, so they start at the card's 20px edge as thread rows do.
   paths:
   - client.js
   history:
@@ -100,6 +100,13 @@ decisions:
     why: |-
       Owner approved: the coordinator line is gone, replaced by the Coordinator card.
     from: p3#11
+  - at: "2026-12-19T14:43:13Z"
+    field: text
+    was: |-
+      A thread row is a grid: state 136px, task the rest, signal 160px, cost 64px right-aligned with tabular figures, action 112px; on the dashboard a 112px project column follows the task. Every row on a page shares these columns, and inside each card, group labels, card heads, thread rows, project rows and the project page's card contents start at the card's 20px left edge; the page title and its caption sit at the page's own padding, outside the cards. Rows pad 20px a side, as card heads do, and a thread row's first line is at least 44px tall whether or not the row is open, so opening it does not move it.
+    why: |-
+      Owner approved as built: the Pull requests card lists pull requests, not threads, and the thread grid's state and cost columns have nothing to hold.
+    from: p0#17
 - id: 10
   grade: ASSUMED
   text: |-
