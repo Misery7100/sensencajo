@@ -7,7 +7,7 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this supersedes 0002 row 12's deny list, and keeps 0002 row 1. The coordinator is denied nothing.
+    Thread sessions and their subagents are denied session_send_message, rtk_run and GitHub's MCP write tools (GITHUB_WRITE_TOOLS, the same list a coordinator's subagents are denied, 0005 row 2), one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this supersedes 0002 row 12's deny list, and keeps 0002 row 1. The coordinator is denied nothing.
   paths:
   - index.js
   history:
@@ -18,6 +18,13 @@ decisions:
     why: |-
       The owner corrected the reference: the deny is 0002 row 12, not the hub-and-spoke row.
     from: p1#2
+  - at: "2026-12-19T13:39:03Z"
+    field: text
+    was: |-
+      Thread sessions and their subagents are denied ['session_send_message', 'rtk_run'], one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this supersedes 0002 row 12's deny list, and keeps 0002 row 1. The coordinator is denied nothing.
+    why: |-
+      Owner approved: pull requests are sensencajo's to open and the owner's to merge, so threads lose GitHub's write tools too (0005 row 2).
+    from: p0#2
 - id: 2
   grade: ASSUMED
   text: |-
