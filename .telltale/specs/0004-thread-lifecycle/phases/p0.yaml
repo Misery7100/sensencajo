@@ -314,3 +314,13 @@ entries:
     4b547ea runs no git command and deletes nothing: index.js only stats and reads rules.md; project archive still goes through DSH's archiveSession.
   evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
   action: decided
+- n: 40
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T12:55:39Z"
+  attempt: 1
+  claim: |-
+    0005 P1 adds a push and gh pr create but deletes no branch or worktree; a merged pull request archives through archiveThread, so DSH's cleanup still decides (test/pulls.test.js).
+  evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
+  action: decided

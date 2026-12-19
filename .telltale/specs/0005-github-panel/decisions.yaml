@@ -13,9 +13,17 @@ decisions:
 - id: 2
   grade: LOCKED
   text: |-
-    sensencajo runs git and gh for pull requests with execFile and an argument array, never through a shell. Model-written text reaches gh only as the value of '--title=' and as the body on stdin ('--body-file -'), and reaches GitHub replies only through ctx.forge.writeReview. No model-callable tool pushes, opens a pull request or posts to GitHub; 0016 row 1 and 0024's denied GitHub tools stay true.
+    sensencajo runs git and gh for pull requests with execFile and an argument array, never through a shell. Model-written text reaches gh only as the value of '--title=' and as the body on stdin ('--body-file -'), and reaches GitHub replies only through ctx.forge.writeReview. No model-callable tool takes a branch, remote, repository, refspec or command for this: a resolve (row 5) and a round's end (row 11) are the only model actions that lead to a push, and sensencajo picks every argument. Threads are also denied GitHub's MCP write tools, as the coordinator's subagents are; their bash is held only by the protocol. 0016 row 1 stays true.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T12:52:38Z"
+    field: text
+    was: |-
+      sensencajo runs git and gh for pull requests with execFile and an argument array, never through a shell. Model-written text reaches gh only as the value of '--title=' and as the body on stdin ('--body-file -'), and reaches GitHub replies only through ctx.forge.writeReview. No model-callable tool pushes, opens a pull request or posts to GitHub; 0016 row 1 and 0024's denied GitHub tools stay true.
+    why: |-
+      Owner's choice: resolving stays the hand-off, the coordinator's included, with sensencajo picking every argument; threads are also denied GitHub's MCP write tools.
+    from: p1#13
 - id: 3
   grade: ASSUMED
   text: |-

@@ -125,6 +125,9 @@ window.__ModuleLoader__.load({
       budgetNone: 'None',
       threadsPerDay: 'Threads per day',
       pauseAtBudget: 'Pause when a budget is reached',
+      pullsLabel: 'Pull requests',
+      pullRequests: 'Open a pull request when a thread is resolved',
+      pullsNeedForge: 'Needs Change requests & worktrees, on DSH\'s Plugins page',
       stepsLabel: 'Steps per turn',
       stepsHint: 'Stop a thread\'s turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.',
       rolloverLabel: 'Roll over at (tokens)',
@@ -788,6 +791,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const cap = (form.maxThreadsPerDay ?? '').trim()
       if (cap !== String(project.maxThreadsPerDay ?? '')) changes.maxThreadsPerDay = cap === '' ? null : Number.isFinite(Number(cap)) ? Number(cap) : cap
       if (form.pauseAtBudget !== (project.pauseAtBudget === true)) changes.pauseAtBudget = form.pauseAtBudget
+      if (form.pullRequests !== (project.pullRequests === true)) changes.pullRequests = form.pullRequests
       return changes
     }
 
@@ -1030,7 +1034,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return null
     }
 
-    function SettingsModal({ project: polled, onClose, onSaved, onDialog, t }) {
+    function SettingsModal({ project: polled, forge = false, onClose, onSaved, onDialog, t }) {
       // The project as the modal opened: a later poll must not turn an edit made elsewhere into a change of ours.
       const [project] = React.useState(polled)
       const { models, presets } = useChoices()
@@ -1039,6 +1043,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
         maxThreadsPerDay: String(project.maxThreadsPerDay ?? ''), pauseAtBudget: project.pauseAtBudget === true,
+        pullRequests: project.pullRequests === true,
       }))
       const [state, save] = useSave('/sensencajo/project')
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
@@ -1097,6 +1102,13 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             })),
           h(Row, { title: t('pauseAtBudget') },
             h('input', { type: 'checkbox', 'aria-label': t('pauseAtBudget'), checked: form.pauseAtBudget, onChange: (event) => set({ pauseAtBudget: event.target.checked }) }))),
+        // Off without DSH's forge, which reads and binds the pull requests; one already on can still be turned off (0005 row 4).
+        h(Group, { title: t('pullsLabel'), hint: forge ? undefined : t('pullsNeedForge') },
+          h(Row, { title: t('pullRequests') },
+            h('input', {
+              type: 'checkbox', 'aria-label': t('pullRequests'), checked: form.pullRequests, disabled: !forge && !form.pullRequests,
+              onChange: (event) => set({ pullRequests: event.target.checked }),
+            }))),
         // One check per saved folder; a folder added in this save gets its row once saved.
         h(Group, { title: t('checksLabel'), hint: t('checksHint') },
           project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => h(Row, { key: dir, title: dir },
@@ -1980,7 +1992,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(QualityCard, { project, t }),
           h(SetupCard, { project, data, onEdit: () => setDialog('settings'), t })),
         // Archive project runs in `kept`, like a thread's archive, so DSH unmounting the page keeps it (0028 row 29).
-        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, onClose: close, onSaved: reload, t,
+        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, forge: data.forge === true, onClose: close, onSaved: reload, t,
           onDialog: (name) => (name === 'archive' ? (close(), setProjectArchive({ projectId: project.id })) : setDialog(name)) }),
         dialog === 'delete' && h(DeleteProjectModal, { key: 'delete', project, onClose: close, onSaved: reload, t }),
         dialog === 'thread' && h(NewThreadModal, { key: 'thread', project, onClose: close, onSaved: reload, t }),

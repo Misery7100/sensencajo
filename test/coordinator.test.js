@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
-import { apply } from '../index.js'
+import { GITHUB_WRITE_TOOLS, apply } from '../index.js'
 import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
+// Threads lose session_send_message and rtk_run (0023 row 1) and GitHub's MCP write tools (0005 row 2).
+const THREAD_DENY = ['session_send_message', 'rtk_run', ...GITHUB_WRITE_TOOLS]
 
 test('coordinator: created per project, spawns threads by tool, woken once per thread turn', async () => {
   const root = tmp()
@@ -205,7 +207,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   // 0002 row 1 and 0023 row 1: threads, and only threads, lose session_send_message and tersio's rtk_run.
-  assert.deepEqual(denied, [[lone, ['session_send_message', 'rtk_run']], [follow.sessionId, ['session_send_message', 'rtk_run']]], 'threads, and only threads, lose session_send_message and rtk_run')
+  assert.deepEqual(denied, [[lone, THREAD_DENY], [follow.sessionId, THREAD_DENY]], 'threads, and only threads, lose session_send_message and rtk_run')
   // A thread's subagents, at any depth, lose it too (0002 row 12, 0023 row 1).
   const appended = []
   const subagent = (id, parentSession) => Object.assign(newAgent(id), {
@@ -214,7 +216,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   for (const agent of [subagent('sub-1', follow.sessionId), subagent('sub-2', 'sub-1')]) {
     await ctx.listeners['agent/created']({ agent, source: 'subagent' })
   }
-  assert.deepEqual(denied.slice(2), [['sub-1', ['session_send_message', 'rtk_run']], ['sub-2', ['session_send_message', 'rtk_run']]])
+  assert.deepEqual(denied.slice(2), [['sub-1', THREAD_DENY], ['sub-2', THREAD_DENY]])
   // 0024 rows 1-3: a coordinator's subagents, at any depth, are read-only: the deny, and one sandbox/mode event unless
   // their override already reads read-only; without a sandbox policy, a warning and the deny alone.
   const readOnlyDeny = [
@@ -448,7 +450,7 @@ test('message tool: the coordinator steers its own threads; others, removed and 
   assert.equal((await run('project rm two')).kind, 'success')
   for (const id of [mine, theirs]) await ctx.listeners['agent/created']({ agent: live.get(id), source: 'resume' })
   assert.deepEqual(sections.slice(before), [[mine, 'sensencajo-thread']])
-  assert.deepEqual(denied.slice(-2), [[mine, ['session_send_message', 'rtk_run']], [theirs, ['session_send_message', 'rtk_run']]])
+  assert.deepEqual(denied.slice(-2), [[mine, THREAD_DENY], [theirs, THREAD_DENY]])
 
   // A thread whose project the owner deleted is removed, and no longer the coordinator's to message.
   assert.equal((await run('project rm dot')).kind, 'success')

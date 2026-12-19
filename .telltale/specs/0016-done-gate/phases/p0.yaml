@@ -286,3 +286,13 @@ entries:
     4b547ea adds no command: index.js only reads rules.md, and checks still come only from project.checks.
   evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
   action: decided
+- n: 33
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T12:55:39Z"
+  attempt: 1
+  claim: |-
+    0005 P1 runs git and gh with execFile and argument arrays, never a shell; model text reaches gh only as --title= and stdin, and check commands still come only from project.checks.
+  evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
+  action: decided

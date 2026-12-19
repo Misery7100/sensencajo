@@ -9,3 +9,19 @@ entries:
   at: "2026-12-17T20:45:47Z"
   note: |-
     Owner's live check of P1, 2026-12-17, project test-3, after installing rtk 1.4.0: thread test-3-29 ran its work with bash (its own answer, turn 2), committed scratch/shell-smoke.txt and notes-outside-2.txt on its branch (commit abdda91), and nothing landed in the home folder; archive replied 'worktree removed'.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T12:55:07Z"
+  attempt: 1
+  claim: |-
+    0005 row 2, as the owner amended it, denies threads GitHub's MCP write tools too, so THREAD_DENIED_TOOLS is no longer ['session_send_message', 'rtk_run'] alone.
+  evidence: index.js:52-59
+  action: departed
+  proposal: |-
+    ASSUMED: Thread sessions and their subagents are denied session_send_message, rtk_run and GitHub's MCP write tools (GITHUB_WRITE_TOOLS, the same list a coordinator's subagents are denied, 0005 row 2), one constant THREAD_DENIED_TOOLS in index.js used at both tools.restrict calls; this supersedes 0002 row 12's deny list.
+  options:
+  - |-
+    keep threads' GitHub tools: a thread could open or merge a pull request itself
+  lean: deny them

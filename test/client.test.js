@@ -91,7 +91,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
   globalThis.document = { activeElement: null }
   globalThis.fetch = async (url, init) => {
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
-    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, projects: [project] })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, forge: true, projects: [project] })
     if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash', efforts: ['high', 'max'] }])
     if (url === '/sensencajo/presets') return reply(503, { error: 'no preset registry is available' })
     if (url === '/sensencajo/project') {
@@ -201,6 +201,12 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     pauseBox().props.onChange({ target: { checked: true } })
     tree = runtime.render(Page, { t })
+    // Pull requests (0005 row 3): unticked, and open to tick while DSH's forge is there.
+    const pullsBox = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'pullRequests')
+    assert.deepEqual([pullsBox().props.checked, pullsBox().props.disabled], [false, false])
+    assert.ok(!textOf(tree).includes('pullsNeedForge'))
+    pullsBox().props.onChange({ target: { checked: true } })
+    tree = runtime.render(Page, { t })
     // Standing rules (0011 row 5): a prefilled multi-line field, sent trimmed when changed.
     const rulesField = () => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === 'rulesLabel')
     assert.equal(rulesField().props.value, 'Never push.')
@@ -217,7 +223,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(nodes(tree).find((n) => n.props.role === 'dialog')).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, rules: 'Never push.\nRun tests first.' } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -1015,6 +1021,10 @@ test('project page: Pause and Resume, New thread, Settings with Archive and Dele
     await page.click('Settings for Dot')
     const footer = () => nodes(nodes(dialog()).find((n) => n.props.className === 'sensencajo-modal-footer')).filter((n) => n.type === 'button').map(textOf)
     assert.deepEqual(footer(), ['archiveProject', 'deleteProject', 'cancel', 'save'])
+    // Without DSH's forge the pull requests box cannot be ticked, and says why (0005 row 4).
+    const pullsBox = page.find((n) => n.type === 'input' && n.props['aria-label'] === 'pullRequests')
+    assert.deepEqual([pullsBox.props.checked, pullsBox.props.disabled], [false, true])
+    assert.ok(textOf(dialog()).includes('pullsNeedForge'))
     await page.click('archiveProject')
     assert.ok(textOf(dialog()).includes('Archive Dot? 1 session'))
     refuse = 'project dot not archived: thread s1 is still working (turn); add stop to stop it and archive'

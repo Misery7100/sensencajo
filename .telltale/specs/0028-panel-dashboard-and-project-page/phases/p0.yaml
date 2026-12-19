@@ -181,3 +181,13 @@ entries:
     4b547ea prints no session id, branch or path: the project Archive dialog shows the project's name and session count, as before.
   evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
   action: decided
+- n: 16
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T12:55:39Z"
+  attempt: 1
+  claim: |-
+    0005 P1's Settings group shows a checkbox and the forge note; no session id, branch or path is printed.
+  evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
+  action: decided

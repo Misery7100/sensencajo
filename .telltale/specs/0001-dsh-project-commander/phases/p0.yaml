@@ -952,3 +952,23 @@ entries:
     4b547ea added no model or provider string to index.js; the rules read is the only change there.
   evidence: "`timeout 200 node --test --test-timeout=8000 test/` ℹ pass 57 ℹ fail 0"
   action: decided
+- n: 105
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T12:55:39Z"
+  attempt: 1
+  claim: |-
+    0005 P1 keeps pull request state in store.json (thread.pr, project.pullRequests) and binds through DSH's own forgeSession records; it appends no session event.
+  evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
+  action: decided
+- n: 106
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T12:55:39Z"
+  attempt: 1
+  claim: |-
+    0005 P1 adds one Settings checkbox to the same lazy factory with React.createElement; no JSX or bundler.
+  evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
+  action: decided

@@ -3,9 +3,11 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
-import { apply } from '../index.js'
+import { GITHUB_WRITE_TOOLS, apply } from '../index.js'
 import { parseCommand } from '../store.js'
 import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
+// Threads lose session_send_message and rtk_run (0023 row 1) and GitHub's MCP write tools (0005 row 2).
+const THREAD_DENY = ['session_send_message', 'rtk_run', ...GITHUB_WRITE_TOOLS]
 
 test('a session created inside a project dir receives its memory once', async () => {
   const root = tmp()
@@ -915,7 +917,7 @@ test('project lifecycle: archive archives its sessions one by one, refuses new w
   const restrict = (rule) => { denied.push(rule); return () => {} }
   await ctx.listeners['agent/disposed']({ agent: { id: t1 } })
   await ctx.listeners['agent/created']({ agent: { id: t1, session: { id: t1, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict } } }, source: 'resume' })
-  assert.deepEqual(denied, [{ deny: ['session_send_message', 'rtk_run'] }])
+  assert.deepEqual(denied, [{ deny: THREAD_DENY }])
   ctx.dispose()
 })
 

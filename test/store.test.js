@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cheapestStart, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { cheapestStart, prBody, prTitle, reportBody, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
 
 test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
@@ -20,6 +20,20 @@ test('parseCommand: double quotes keep spaces in a name, folder or value; the th
   const thread = parseCommand('thread dot dir="/w/a b" effort=high Fix the "quoted" bit,  then stop')
   assert.deepEqual([thread.dir, thread.effort, thread.task], ['/w/a b', 'high', 'Fix the "quoted" bit,  then stop'])
   assert.equal(parseCommand(`thread dot Don't say "hi`).task, `Don't say "hi`, 'an apostrophe and a lone quote stay as written')
+})
+
+test('pull request title, body and the setting command (0005 rows 3, 6)', () => {
+  assert.equal(prTitle('\n  Fix   the\tlogin  \nmore'), 'Fix the login')
+  assert.equal(prTitle('x'.repeat(80)), `${'x'.repeat(71)}…`)
+  assert.equal(prTitle('x'.repeat(72)), 'x'.repeat(72))
+  const report = '<thread-report status="done">\nTask: Fix the login\n\nFixed it.\n\n\n\nAll good.\n- **Status:** done\nNot named under Verified: A2\nUsage since the last report: 3 calls\n</thread-report>'
+  assert.equal(reportBody(report), 'Fixed it.\n\nAll good.')
+  const thread = { branch: 'sensencajo/dot-1', lastReport: report, lastNamed: ['A1'], contract: { criteria: [{ id: 'A1', text: 'logs in' }, { id: 'A2', text: 'logs out' }] } }
+  assert.equal(prBody('Dot', thread), 'Fixed it.\n\nAll good.\n\nCriteria\n- [x] logs in\n- [ ] logs out\n\nOpened by sensencajo for thread sensencajo/dot-1 of project Dot.')
+  assert.equal(prBody('Dot', { branch: 'b' }), 'Opened by sensencajo for thread b of project Dot.')
+  assert.deepEqual(parseCommand('project edit dot pullRequests=on'), { action: 'project-edit', id: 'dot', options: { pullRequests: true } })
+  assert.deepEqual(parseCommand('project edit dot pullRequests=off name=X'), { action: 'project-edit', id: 'dot', options: { pullRequests: false, name: 'X' } })
+  assert.equal(parseCommand('project edit dot pullRequests=yes').error, 'pullRequests is on or off')
 })
 
 test('parseCommand covers every action and rejects junk', () => {

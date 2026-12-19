@@ -1,0 +1,187 @@
+# telltale: the log of phase 1 of spec 0005: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 5
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-19T02:59:09Z"
+  plan: |-
+    Files: store.js (reportBody, prTitle, prBody exported; project edit takes pullRequests=on|off; usage line), index.js (pullRequests in editProject and EDITABLE; openPullRequest after resolveThread; pushBranch; watchPullRequest via ctx.get('forge') and ctx.inject(['forge']) at start; archive on merge; protocol lines; state route sends forge and each thread's pr with the forge's latest checks, review, mergeability; POST /sensencajo/thread/pr to retry), client.js (Settings checkbox, disabled without the forge), locale strings, test/pulls.test.js (real git repo with a bare origin, a fake gh on PATH, a fake forge), test/store.test.js. Rows: 1 (push refspec, no force, default-branch refusal via gh repo view), 2 (execFile only, title as --title=, body on stdin), 3-4 (setting and forge gate), 5-6 (open on resolve, title and body), 7 (pr record and failure), 8 (track and watch, restored at start), 13 (archive on merge, keep resolved on close), 14 (protocol lines), 17 (as the owner's account). Unsettled: a retry route for a failed opening, since row 7's Retry PR button comes in P3 (unlisted, logged); adopting a pull request gh reports as already existing for the branch (unlisted, logged); resolve with no commits after baseCommit stores nothing and says so in resolve's text.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T02:59:15Z"
+  attempt: 1
+  claim: |-
+    Row 7 offers Retry PR on the row, but rows arrive in P3; without a retry path a failed opening is a dead end until then.
+  evidence: ".telltale/specs/0005-github-panel/design.md:150-160"
+  action: decided
+  proposal: |-
+    ASSUMED: POST /sensencajo/thread/pr { sessionId } (owner only) opens a thread's pull request again when its pr.state is failed, or when it is resolved with no pr, and returns what happened; it is refused while the project has pullRequests off, while the thread is not resolved, and while its pr is opening or open.
+  options:
+  - "no route until P3: a failure waits for the panel"
+  lean: the route now
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T02:59:15Z"
+  attempt: 1
+  claim: |-
+    gh pr create fails when the branch already has an open pull request (opened by hand, or before a crash), printing that pull request's URL; treating that as a failure would leave the thread without its pull request.
+  evidence: ".telltale/specs/0005-github-panel/decisions.yaml"
+  action: decided
+  proposal: |-
+    ASSUMED: when gh pr create fails with a message naming an existing pull request URL for the branch, sensencajo records that pull request as the thread's (state open) and tracks and watches it as if it had opened it.
+  options:
+  - "store failed: the owner must close or link it by hand"
+  lean: adopt it
+- n: 4
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T03:01:05Z"
+  attempt: 1
+  claim: |-
+    Row 14's protocol lines promise <pr-feedback> and replies, which arrive only in P2; sending them in P1 would tell threads and coordinators about rounds that never come.
+  evidence: index.js:183
+  action: departed
+  proposal: |-
+    ASSUMED: row 14's lines arrive with what they describe: P1 adds the opening sentences only (thread: 'When the coordinator accepts your work, sensencajo opens a pull request from your branch. Never push; sensencajo does.'; coordinator: 'In this project, resolving a thread opens its pull request from the thread's branch.'), and P2 adds the feedback sentences.
+  options:
+  - "all of row 14 in P1: promises a feature not built"
+  lean: split by phase
+- n: 5
+  decision: 13
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    archiveThread is refused while the thread works or without DSH's workspace registry; once pr.state is merged and the watch stopped, nothing tried again, so a merged thread could stay unarchived.
+  evidence: index.js:2779-2790
+  action: departed
+  proposal: |-
+    ASSUMED: when a thread's pull request merges, sensencajo archives the thread with archiveThread (DSH keeps the branch, 0004 row 1); a refused archive is tried again every minute, and at start for every thread whose pr.state is merged and that DSH has not archived. When it closes unmerged, the thread stays resolved and pr.state becomes closed.
+  options:
+  - "log and give up: the owner archives by hand"
+  lean: retry each minute and at start
+- n: 6
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    A pr left in state opening by a restart mid-opening was never cleared: resolve and the retry route refuse opening, so that thread could never get its pull request; a failed rev-list or gh printing no URL also ends in failed.
+  evidence: index.js:2714
+  action: departed
+  proposal: |-
+    ASSUMED: store.json threads gain pr: { url, number, state, rounds, openedAt, error? }, state one of opening, open, merged, closed or failed. Any failure while opening (git rev-list, push, gh, or gh printing no pull request URL) stores state failed and error, the failure's first line; a pr found in state opening at start becomes failed with 'DSH restarted while it was being opened'. The row reads 'PR not opened: <error>' under Needs you with a Retry PR action. Nothing retries on its own.
+  options:
+  - "leave opening at start: the thread is stuck"
+  lean: failed at start
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    The design names pr and pulls as the state route's additions, but P3's rows need the forge's live reading, and Settings needs to know whether the forge is there.
+  evidence: index.js:2794-2800
+  action: decided
+  proposal: |-
+    ASSUMED: /sensencajo/state carries forge, true while DSH's forge service is there, and each thread's pr with, while sensencajo watches it, the forge's latest checks (checksRollup), review (reviewDecision), mergeability, mergeReady and unresolved (unresolvedThreads).
+  options:
+  - "the client asks the forge itself: no such client route"
+  lean: on the state route
+- n: 8
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    Row 4 disables the checkbox without the forge, but a project whose setting is on when the forge goes away could then never turn it off; and only ctx.forge gates the setting, since ctx.forgeSession only binds the pull request to DSH's own panel.
+  evidence: client.js:1109
+  action: departed
+  proposal: |-
+    ASSUMED: pull requests need DSH's forge (ctx.forge, the 'Change requests & worktrees' plugin on DSH's Plugins page) and the host's signed-in gh. Without the forge the Settings checkbox is disabled while unticked, with the note 'Needs Change requests & worktrees, on DSH's Plugins page', and stays enabled while ticked so it can be turned off; the edit route refuses pullRequests=on with 'pull requests need DSH's Change requests & worktrees plugin'; resolve says '; no pull request: DSH's Change requests & worktrees plugin is off' and the protocols leave their pull request lines out. Without ctx.forgeSession, or when the thread's session cannot be resolved, the pull request is not bound to DSH's session panel and a warning is logged.
+  options:
+  - "disable it always: a stuck setting"
+  - "gate on forgeSession too: one more plugin for a panel binding"
+  lean: as proposed
+- n: 9
+  decision: 17
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    git push authenticates with git's own credentials for origin (an SSH key or credential helper), not necessarily gh's account; only gh pr create and the replies go out as gh's signed-in user.
+  evidence: index.js:2705
+  action: departed
+  proposal: |-
+    ASSUMED: the push goes out with git's own credentials for origin, and the pull request and replies as the host's signed-in gh user, both the owner's; the body's last line and the reply prefix mark what came from sensencajo.
+  options:
+  - "push through gh's credential helper: changes the owner's git setup"
+  lean: as proposed
+- n: 10
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    gh repo view and gh pr create with no repository pick gh's default repository, which prefers an 'upstream' remote over origin, so the default-branch guard and the pull request could name another repository than the one pushed to.
+  evidence: index.js:2703
+  action: departed
+  proposal: |-
+    ASSUMED: when a thread is resolved (owner's Resolve, the slash command, or the coordinator's close tool) and its project has pullRequests on, and the branch has commits after thread.baseCommit and the thread has no pr in state opening or open: sensencajo reads origin's repository with ctx.forge.repositoryFromRemote(<origin url>), pushes the branch (row 1), then runs 'gh pr create --repo=<host>/<owner>/<name> --head=<branch> --title=<title> --body-file -' in the thread's worktree, ready for review (not draft), against that repository's default branch; an origin the forge does not serve fails with 'origin <url> is not a repository DSH's forge serves'. Resolve returns at once, saying '; its pull request opens if its branch has new commits'; the push and gh run after it.
+  options:
+  - "gh's default repository: a fork's upstream"
+  lean: "origin's repository"
+- n: 11
+  decision: 14
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T03:13:07Z"
+  attempt: 1
+  claim: |-
+    The thread protocol kept 'Never push … the owner does that' above the new 'sensencajo does' line, naming two pushers, and the coordinator line carried a spec reference into the model's prompt.
+  evidence: index.js:182-183
+  action: departed
+  proposal: |-
+    ASSUMED: with pullRequests on and DSH's forge there, threadProtocol's commit line reads '- Commit your work on your branch. Never push, merge or release, and never touch secrets. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.', and coordinatorProtocol gains 'In this project, resolving a thread opens its pull request from the thread's branch.'; P2 adds the feedback sentences.
+  options:
+  - two lines naming two pushers
+  lean: one line
+- n: 12
+  at: "2026-12-19T03:13:07Z"
+  note: |-
+    Not built differently: §6's first step. DSH's forge declares ctx.forge and ctx.forgeSession on its Context (dsh-experimental-forge/lib/types/index.d.ts:7-11, dsh-experimental-forge-session/lib/types/index.d.ts:9-11), and sensencajo reads optional services with ctx.get as it does workspaceRegistry; the owner's live check confirms it once 'Change requests & worktrees' is on. The retry route also refuses a merged or closed pull request (p1#2's 'only failed or none').
+- n: 13
+  decision: 2
+  grade: LOCKED
+  class: spec-gap
+  at: "2026-12-19T03:13:14Z"
+  attempt: 1
+  claim: |-
+    Row 2 says no model-callable tool pushes or opens a pull request, but row 5, as the owner chose it, has the coordinator's close tool (resolve) lead to sensencajo's fixed push and gh pr create; and threads keep bash, so a thread can still run git push or gh itself, held back only by its protocol, while GitHub's MCP write tools are denied only to the coordinator's subagents.
+  evidence: index.js:52-69
+  action: halted
+  proposal: |-
+    LOCKED: sensencajo runs git and gh for pull requests with execFile and an argument array, never through a shell. Model-written text reaches gh only as the value of '--title=' and as the body on stdin ('--body-file -'), and reaches GitHub replies only through ctx.forge.writeReview. No model-callable tool takes a branch, remote, repository, refspec or command for this: a resolve (row 5) and a round's end (row 11) are the only model actions that lead to a push, and sensencajo picks every argument. Threads are also denied GitHub's MCP write tools, as the coordinator's subagents are; their bash is held only by the protocol. 0016 row 1 stays true.
+  options:
+  - "amend row 2 as proposed, denying threads GitHub's MCP write tools too"
+  - amend row 2 without the thread deny
+  - |-
+    only the owner's Resolve opens a pull request; the coordinator's close tool does not
+  lean: amend row 2 as proposed
+- n: 14
+  at: "2026-12-19T12:55:24Z"
+  review: |-
+    21 findings: 11 fixed (archive retry, threads denied GitHub write tools after the owner amended row 2 at p1#13, protocol text, forgeSession warning, resolve text, retry refuses merged and closed, opening cleared at start, resolve without the forge, origin's repository for gh, one pusher in the thread protocol), 6 logged (p1#5-12), 3 already logged (p1#2-4), 1 not part of the change (the owner's untracked research notes)

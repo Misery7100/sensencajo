@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prTitle, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -49,7 +49,14 @@ const CLOSE_TOOL = 'sensencajo_close_thread'
 const CHECKLIST_TOOL = 'sensencajo_checklist'
 // A thread never messages another session (0002 rows 1 and 12), and never runs a shell outside its worktree: tersio's
 // rtk_run runs every command in the home folder (0023 row 1).
-const THREAD_DENIED_TOOLS = Object.freeze(['session_send_message', 'rtk_run'])
+// GitHub's MCP write tools: pull requests are sensencajo's to open and the owner's to merge (0005 row 2).
+export const GITHUB_WRITE_TOOLS = Object.freeze([
+  'actions_run_trigger', 'add_comment_to_pending_review', 'add_issue_comment', 'add_reply_to_pull_request_comment', 'create_branch',
+  'create_or_update_file', 'create_pull_request', 'create_repository', 'delete_file', 'fork_repository', 'issue_write', 'merge_pull_request',
+  'pull_request_review_write', 'push_files', 'sub_issue_write', 'update_issue_comment', 'update_issue_status', 'update_pull_request',
+  'update_pull_request_branch',
+].map((name) => `mcp__github__${name}`))
+const THREAD_DENIED_TOOLS = Object.freeze(['session_send_message', 'rtk_run', ...GITHUB_WRITE_TOOLS])
 // A coordinator's subagent reads and reports (0024 row 2): no file writes, no other sessions, no delegation, no host
 // changes, and no shell outside DSH's sandbox.
 const SUBAGENT_DENIED_TOOLS = Object.freeze([
@@ -61,12 +68,7 @@ const SUBAGENT_DENIED_TOOLS = Object.freeze([
   // Seen in the owner's live check (0024 p0#2): other plugins' tools that change the host, delegate, or write to GitHub.
   'dsh_daemon_install', 'dsh_daemon_reinstall', 'dsh_daemon_restart', 'dsh_daemon_start', 'dsh_daemon_stop', 'dsh_daemon_uninstall', 'dsh_daemon_update',
   'summon_expert', 'summon_experts',
-  ...[
-    'actions_run_trigger', 'add_comment_to_pending_review', 'add_issue_comment', 'add_reply_to_pull_request_comment', 'create_branch',
-    'create_or_update_file', 'create_pull_request', 'create_repository', 'delete_file', 'fork_repository', 'issue_write', 'merge_pull_request',
-    'pull_request_review_write', 'push_files', 'sub_issue_write', 'update_issue_comment', 'update_issue_status', 'update_pull_request',
-    'update_pull_request_branch',
-  ].map((name) => `mcp__github__${name}`),
+  ...GITHUB_WRITE_TOOLS,
 ])
 const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
@@ -83,7 +85,7 @@ function coordinatorBrief(project) {
 }
 
 /** The coordinator's standing protocol, a system prompt section on its own agent (0015 rows 1-2). */
-function coordinatorProtocol(project, cfg) {
+function coordinatorProtocol(project, cfg, pulls = false) {
   return `You coordinate the sensencajo project ${project.name} for the owner. You plan, delegate and check; you never edit the project's repositories yourself.
 
 Who does what
@@ -122,7 +124,7 @@ Reports
 Never
 - Push, merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
 - Use Agent Teams or the workflow tool unless the owner asks.
-
+${pulls ? '\nIn this project, resolving a thread opens its pull request from the thread\'s branch.\n' : ''}
 Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.`
 }
 
@@ -171,7 +173,7 @@ const CHECKLISTS = Object.freeze({
 })
 
 /** A thread's standing duties and the report block that ends its every turn (0015 rows 3-4). */
-function threadProtocol(project, thread) {
+function threadProtocol(project, thread, pulls = false) {
   return `You are a thread of the sensencajo project ${project.name}: a session on branch ${thread.branch} in its own git worktree, working on the task your first message gives. Your project's coordinator reads what you report and may send you messages.
 - Stay inside the task: change only the files and folders it allows.
 - Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.
@@ -179,7 +181,9 @@ function threadProtocol(project, thread) {
 - Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.
 - Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.
 - You may use subagents for read-only lookups: spawn them, never fork.
-- Commit your work on your branch. Never push, merge or release, and never touch secrets: the owner does that.
+${pulls
+    ? '- Commit your work on your branch. Never push, merge or release, and never touch secrets. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.'
+    : '- Commit your work on your branch. Never push, merge or release, and never touch secrets: the owner does that.'}
 - End every turn with these five lines, last:
 Status: done | blocked | question | working
 Changed: the commits or files, or nothing
@@ -534,6 +538,8 @@ export function apply(ctx, config) {
       throw new Error('maxThreadsPerDay must be a whole number >= 1, or null to remove it')
     }
     if (options.pauseAtBudget !== undefined && typeof options.pauseAtBudget !== 'boolean') throw new Error('pauseAtBudget must be true or false')
+    if (options.pullRequests !== undefined && typeof options.pullRequests !== 'boolean') throw new Error('pullRequests must be true or false')
+    if (options.pullRequests === true && ctx.get('forge') === undefined) throw new Error("pull requests need DSH's Change requests & worktrees plugin")
     // An unknown preset is refused here rather than at the next spawn; an empty one means the default.
     if (options.preset) await ctx.get('agentPresets')?.resolve(options.preset)
     if (options.coordinatorPreset) await ctx.get('agentPresets')?.resolve(options.coordinatorPreset)
@@ -571,6 +577,9 @@ export function apply(ctx, config) {
     else if (threadCap !== undefined) project.maxThreadsPerDay = threadCap
     if (options.pauseAtBudget === false) delete project.pauseAtBudget
     else if (options.pauseAtBudget) project.pauseAtBudget = true
+    // Absent means off (0005 row 3).
+    if (options.pullRequests === false) delete project.pullRequests
+    else if (options.pullRequests) project.pullRequests = true
     if (options.name !== undefined) project.name = options.name
     if (options.preset !== undefined) project.preset = options.preset
     if (options.memory !== undefined) project.memory = options.memory
@@ -1799,7 +1808,7 @@ export function apply(ctx, config) {
         const checklist = agent.ctx.tools.register(checklistTool())
         const brief = agent.ctx.tools.register(reviewBriefTool(project))
         const record = agent.ctx.tools.register(reviewRecordTool(project))
-        const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg) })
+        const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg, pullsOn(project)) })
         let live = true
         loadRoster().then((fresh) => {
           if (!live || JSON.stringify(fresh) === built) return
@@ -1825,7 +1834,7 @@ export function apply(ctx, config) {
         const isolation = agent.ctx.tools.restrict({ deny: [...THREAD_DENIED_TOOLS] })
         // A removed thread keeps its isolation but has no project left to work for (0015 row 3).
         const project = thread.removedAt === undefined ? store.data.projects[thread.projectId] : undefined
-        const prompt = project === undefined ? () => {} : promptSection(agent, { name: 'sensencajo-thread', order: 9500, text: () => threadProtocol(project, thread) })
+        const prompt = project === undefined ? () => {} : promptSection(agent, { name: 'sensencajo-thread', order: 9500, text: () => threadProtocol(project, thread, pullsOn(project)) })
         return () => {
           isolation()
           prompt()
@@ -2656,7 +2665,12 @@ export function apply(ctx, config) {
     if (ctx.agents.get(sessionId)?.status === 'running') throw new Error(`thread ${sessionId} is working; resolve it once its turn ends`)
     thread.state = 'resolved'
     store.save()
-    return `thread ${sessionId} resolved; it reopens when it starts a new turn`
+    // Resolving is the hand-off: the pull request opens after resolve returns (0005 row 5).
+    const wanted = store.data.projects[thread.projectId]?.pullRequests === true && thread.pr?.state !== 'opening' && thread.pr?.state !== 'open'
+    const opens = wanted && ctx.get('forge') !== undefined
+    if (opens) openPullRequest(sessionId).then((text) => ctx.logger?.info?.(`sensencajo: thread ${sessionId}: ${text}`))
+    const note = opens ? '; its pull request opens if its branch has new commits' : wanted ? "; no pull request: DSH's Change requests & worktrees plugin is off" : ''
+    return `thread ${sessionId} resolved; it reopens when it starts a new turn${note}`
   }
 
   /** Archive through DSH, which also reclaims a clean worktree; sensencajo itself deletes nothing (0004 row 1). */
@@ -2675,6 +2689,171 @@ export function apply(ctx, config) {
   }
 
   const git = promisify(execFile)
+
+  // ── Pull requests (0005) ──
+  /** git or gh with no prompts, through execFile and never a shell; model text is only an argument value or stdin (0005 row 2). */
+  function quiet(file, args, { input, ...options } = {}) {
+    const run = git(file, args, { timeout: 120_000, maxBuffer: 4 << 20, ...options, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' } })
+    run.child.stdin?.end(input)
+    return run
+  }
+  const PR_URL = /https?:\/\/[^\s'"]+\/pull\/(\d+)/
+  /** Whether a project's resolves open pull requests now: its setting on and DSH's forge there (0005 p1#8). */
+  function pullsOn(project) { return project?.pullRequests === true && ctx.get('forge') !== undefined }
+  /** Watched pull requests by thread: the forge's ref and the watch's disposer. */
+  const prWatches = new Map()
+
+  /** Push a thread's own branch to origin: never forced, never the default branch (0005 row 1). Returns origin's repository. */
+  async function pushBranch(thread) {
+    const { branch, worktree } = thread
+    if (typeof branch !== 'string' || branch === '' || /^[+-]/.test(branch)) throw new Error(`branch ${branch} cannot be pushed`)
+    // Named for gh by origin itself: gh's own pick prefers an upstream remote over origin (0005 p1#10).
+    const origin = (await quiet('git', ['-C', worktree, 'remote', 'get-url', 'origin'])).stdout.trim()
+    const found = ctx.get('forge')?.repositoryFromRemote(origin)
+    if (found === undefined) throw new Error(`origin ${origin} is not a repository DSH's forge serves`)
+    const repo = `${found.host}/${found.owner}/${found.name}`
+    const { stdout } = await quiet('gh', ['repo', 'view', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: worktree })
+    if (stdout.trim() === branch) throw new Error(`${branch} is the repository's default branch; sensencajo pushes only a thread's own branch`)
+    await quiet('git', ['-C', worktree, 'push', 'origin', `${branch}:${branch}`])
+    return repo
+  }
+
+  /** Push a resolved thread's branch and open its pull request, then bind and watch it (0005 rows 5-8, 17). */
+  async function openPullRequest(sessionId) {
+    const thread = store.data.threads[sessionId]
+    const project = store.data.projects[thread.projectId]
+    const openedAt = Date.now()
+    // Set before the first await, so a second resolve meanwhile opens nothing.
+    thread.pr = { state: 'opening', openedAt }
+    store.save()
+    try {
+      const { stdout: ahead } = await quiet('git', ['-C', thread.worktree, 'rev-list', '--count', `${thread.baseCommit}..${thread.branch}`])
+      if (Number(ahead.trim()) === 0) {
+        delete thread.pr
+        store.save()
+        return 'no commits after its base; no pull request'
+      }
+      const repo = await pushBranch(thread)
+      let url
+      try {
+        const { stdout } = await quiet('gh', ['pr', 'create', `--repo=${repo}`, `--head=${thread.branch}`, `--title=${prTitle(thread.task)}`, '--body-file', '-'],
+          { cwd: thread.worktree, input: prBody(project.name, thread) })
+        url = PR_URL.exec(stdout)?.[0]
+      } catch (error) {
+        // gh names the pull request the branch already has: that one is the thread's (0005 p1#3).
+        const said = String(error?.stderr || error?.message)
+        url = /already exists/.test(said) ? PR_URL.exec(said)?.[0] : undefined
+        if (url === undefined) throw error
+      }
+      if (url === undefined) throw new Error('gh printed no pull request URL')
+      thread.pr = { url, number: Number(PR_URL.exec(url)[1]), state: 'open', rounds: 0, openedAt }
+      store.save()
+      try {
+        const session = (await ctx.get('sessionController')?.resolveAgent(sessionId))?.agent?.session
+        const binder = ctx.get('forgeSession')
+        if (session === undefined || binder === undefined) throw new Error(binder === undefined ? 'no forgeSession service' : 'its session did not resolve')
+        binder.track(session, url)
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: pull request ${url} not bound to thread ${sessionId}: ${error?.message ?? error}`)
+      }
+      watchPullRequest(sessionId)
+      return `pull request ${url} opened`
+    } catch (error) {
+      const reason = String(error?.stderr || error?.message || error).trim().split('\n')[0]
+      thread.pr = { state: 'failed', openedAt, error: reason }
+      store.save()
+      return `pull request not opened: ${reason}`
+    }
+  }
+
+  /** The owner's retry of a failed opening, or a first opening for a thread resolved before pull requests were on (0005 p1#2). */
+  async function retryPullRequest(sessionId) {
+    const thread = threadOf(sessionId)
+    const project = store.data.projects[thread.projectId]
+    if (project?.pullRequests !== true) throw new Error(`project ${thread.projectId} has pull requests off`)
+    if (ctx.get('forge') === undefined) throw new Error("pull requests need DSH's Change requests & worktrees plugin")
+    if (thread.state !== 'resolved') throw new Error(`thread ${sessionId} is not resolved; resolve it to open its pull request`)
+    if (thread.pr?.state === 'opening') throw new Error(`thread ${sessionId}'s pull request is being opened`)
+    if (thread.pr?.state === 'open') throw new Error(`thread ${sessionId} already has pull request ${thread.pr.url}`)
+    if (thread.pr?.state === 'merged' || thread.pr?.state === 'closed') throw new Error(`thread ${sessionId}'s pull request ${thread.pr.url} is ${thread.pr.state}`)
+    return openPullRequest(sessionId)
+  }
+
+  /** Watch an open pull request through DSH's forge until it merges or closes (0005 row 8). */
+  function watchPullRequest(sessionId) {
+    const forge = ctx.get('forge')
+    const url = store.data.threads[sessionId]?.pr?.url
+    if (forge === undefined || url === undefined || prWatches.has(sessionId)) return
+    const ref = forge.changeRequestFromUrl(url)
+    if (ref === undefined) return
+    const watch = { ref }
+    prWatches.set(sessionId, watch)
+    watch.stop = forge.watch(ref, (update) => { if (update.snapshot !== undefined) settlePullRequest(sessionId, update.snapshot.state) })
+  }
+
+  /** Merged archives the thread, keeping its branch; closed unmerged leaves it resolved (0005 row 13). */
+  function settlePullRequest(sessionId, state) {
+    const thread = store.data.threads[sessionId]
+    if (state === 'open' || thread?.pr?.state !== 'open') return
+    thread.pr = { ...thread.pr, state }
+    store.save()
+    prWatches.get(sessionId)?.stop?.()
+    prWatches.delete(sessionId)
+    if (state === 'merged') archiveMerged(sessionId)
+  }
+
+  /** Archive a thread whose pull request merged, trying again each minute while DSH refuses (0005 p1#5). */
+  const archiveRetries = new Map()
+  function archiveMerged(sessionId) {
+    clearTimeout(archiveRetries.get(sessionId))
+    archiveRetries.delete(sessionId)
+    archiveThread(sessionId, false, 'it is tried again in a minute').then(
+      (text) => ctx.logger?.info?.(`sensencajo: pull request merged; ${text}`),
+      (error) => {
+        ctx.logger?.warn?.(`sensencajo: thread ${sessionId} not archived after its pull request merged: ${error?.message ?? error}`)
+        if (store.data.threads[sessionId]?.pr?.state !== 'merged') return
+        const timer = setTimeout(() => archiveMerged(sessionId), 60_000)
+        timer.unref?.()
+        archiveRetries.set(sessionId, timer)
+      })
+  }
+
+  /** A thread's pr with the forge's latest checks, review and mergeability while it is watched (0005 P1). */
+  function prState(sessionId, pr) {
+    const watch = prWatches.get(sessionId)
+    const snapshot = watch === undefined ? undefined : ctx.get('forge')?.latest(watch.ref)?.snapshot
+    return snapshot === undefined ? pr : {
+      ...pr, checks: snapshot.checksRollup, review: snapshot.reviewDecision, mergeability: snapshot.mergeability,
+      mergeReady: snapshot.mergeReady, unresolved: snapshot.unresolvedThreads,
+    }
+  }
+
+  // An opening a restart cut short is a failure the owner can retry (0005 p1#6).
+  for (const thread of Object.values(store.data.threads)) {
+    if (thread.pr?.state === 'opening') {
+      thread.pr = { ...thread.pr, state: 'failed', error: 'DSH restarted while it was being opened' }
+      store.save()
+    }
+  }
+  ctx.effect(() => () => {
+    for (const watch of prWatches.values()) watch.stop?.()
+    prWatches.clear()
+    for (const timer of archiveRetries.values()) clearTimeout(timer)
+    archiveRetries.clear()
+  }, 'sensencajo: pull request watches')
+  // A merge whose archive DSH refused before a stop is archived at the next start (0005 p1#5).
+  ctx.inject(['workspaceRegistry'], () => {
+    const archived = archivedIds()
+    for (const [sessionId, thread] of Object.entries(store.data.threads)) {
+      if (thread.pr?.state === 'merged' && thread.removedAt === undefined && !archived.has(sessionId)) archiveMerged(sessionId)
+    }
+  })
+  // Pull requests left open at the last stop are watched again once the forge is there; watches of a forge that went
+  // away went with it (0005 row 8).
+  ctx.inject(['forge'], () => {
+    prWatches.clear()
+    for (const [sessionId, thread] of Object.entries(store.data.threads)) if (thread.pr?.state === 'open') watchPullRequest(sessionId)
+  })
 
   /** What DSH's archive cleanup did with the thread's worktree, waiting up to 10 s for it to settle. */
   async function cleanupReport(sessionId, thread) {
@@ -2790,6 +2969,7 @@ export function apply(ctx, config) {
       // Nothing is owed by a thread already closed.
       reviewOwed: !archived.has(sessionId) && thread.state !== 'resolved' && reviewOwed(thread),
       ...(thread.review === undefined ? {} : { review: thread.review }),
+      ...(thread.pr === undefined ? {} : { pr: prState(sessionId, thread.pr) }),
       ...(thread.usage === undefined ? {} : { usage: usageOf(thread.usage) }),
       // Linked by branch, as the owner reads them (0020 row 10).
       ...(thread.escalatedFrom === undefined ? {} : { escalatedFrom: store.data.threads[thread.escalatedFrom]?.branch }),
@@ -2830,6 +3010,7 @@ export function apply(ctx, config) {
       budget: p.budget ?? {},
       ...(p.maxThreadsPerDay === undefined ? {} : { maxThreadsPerDay: p.maxThreadsPerDay }),
       pauseAtBudget: p.pauseAtBudget === true,
+      pullRequests: p.pullRequests === true,
       // Priced only when there is a budget to hold it against (0019 row 4).
       ...(p.budget === undefined ? {} : { spend: projectSpend(p) }),
       // For the charts, priced with or without a budget (0028 row 22).
@@ -2838,7 +3019,7 @@ export function apply(ctx, config) {
       coordinatorToday: pricedCost(storedPrices(), p.coordinatorSpend?.[periodDays(Date.now()).today]).cost,
       contextHistory: p.contextHistory ?? [],
     }))
-    return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), projects }
+    return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), forge: ctx.get('forge') !== undefined, projects }
   }
 
   const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
@@ -2869,7 +3050,7 @@ export function apply(ctx, config) {
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
     checks: 'object', budget: 'budget', rules: 'string',
     // Checked by editProject, which names the values each takes.
-    maxThreadsPerDay: 'any', pauseAtBudget: 'any',
+    maxThreadsPerDay: 'any', pauseAtBudget: 'any', pullRequests: 'any',
   }
 
   /** `{ id, changes }` from the settings modal, as editProject options; throws on any other shape. */
@@ -3004,6 +3185,9 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/thread/resolve', auth: 'required', handler: jsonPost(async (body) => ({ text: resolveThread(resolveRequest(body)) })),
     }), 'sensencajo: thread resolve route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/thread/pr', auth: 'required', handler: jsonPost(async (body) => ({ text: await retryPullRequest(resolveRequest(body)) })),
+    }), 'sensencajo: thread pull request route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project/archive', auth: 'required',
       handler: jsonPost(async (body) => { const { projectId, archived, stop } = projectArchiveRequest(body); return { text: await archiveProject(projectId, archived, stop === true) } }),

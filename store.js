@@ -299,7 +299,7 @@ const USAGE = [
   '  /sensencajo project pause <projectId>',
   '  /sensencajo project resume <projectId>',
   '  /sensencajo project rollover <projectId>',
-  '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>]',
+  '  /sensencajo project edit <projectId> [name=<text>] [provider=<id>] [model=<id>] [effort=<id>] [preset=<id>] [memory=<path>] [pullRequests=on|off]',
   '  /sensencajo project coordinator <projectId> [preset=<id>] [provider=<id>] [model=<id>] [effort=<id>]',
   '  /sensencajo memory set <projectId> <text>',
   '  /sensencajo memory append <projectId> [topic=<topic>] <text>',
@@ -374,11 +374,14 @@ export function parseCommand(rawInput) {
   if (group === 'project' && verb === 'edit') {
     const [id, ...args] = rest
     if (id === undefined) return usage('project edit needs a project id')
-    const parsed = keyValues(args, ['name', 'provider', 'model', 'effort', 'preset', 'memory'])
+    const parsed = keyValues(args, ['name', 'provider', 'model', 'effort', 'preset', 'memory', 'pullRequests'])
     if (parsed.error !== undefined) return usage(parsed.error)
     if (parsed.positional.length > 0) return usage(`project edit takes only key=value options, not ${parsed.positional[0]}`)
     if (Object.keys(parsed.options).length === 0) return usage('project edit needs at least one key=value option')
-    return { action: 'project-edit', id, options: parsed.options }
+    const { pullRequests } = parsed.options
+    if (pullRequests !== undefined && pullRequests !== 'on' && pullRequests !== 'off') return usage('pullRequests is on or off')
+    const options = pullRequests === undefined ? parsed.options : { ...parsed.options, pullRequests: pullRequests === 'on' }
+    return { action: 'project-edit', id, options }
   }
   if (group === 'project' && verb === 'coordinator') {
     const [id, ...args] = rest
@@ -685,6 +688,37 @@ function cutSummary(text, max) {
 
 // Tolerates the Markdown a model may wrap the line in: indent, bullet or quote, emphasis, code.
 const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/gim
+
+/**
+ * A report as the owner reads it: no tag lines, not the header's Task line, no Status line, no lines sensencajo
+ * appended, one blank line at most between paragraphs (0028 row 12); client.js keeps the same for the opened row.
+ */
+export function reportBody(text) {
+  const lines = String(text ?? '').split('\n')
+    .filter((line) => !/^<\/?thread-report\b/.test(line) && !new RegExp(STATUS_LINE.source, 'i').test(line) && !/^(Not named under Verified|Usage since the last report): /.test(line))
+  const task = lines.findIndex((line) => line.startsWith('Task: '))
+  return lines.filter((_, i) => i !== task).join('\n').replace(/\n\s*\n(\s*\n)+/g, '\n\n').trim()
+}
+
+/** A pull request's title: the task's first non-empty line, whitespace collapsed, 72 characters at most (0005 row 6). */
+export function prTitle(task) {
+  const line = String(task ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).find((l) => l !== '') ?? ''
+  return line.length > 72 ? `${line.slice(0, 71)}…` : line
+}
+
+/**
+ * A pull request's body: the last report as the opened row shows it, the criteria ticked where named, and where it came
+ * from (0005 rows 6, 17).
+ * @param {{ branch: string, lastReport?: string, lastNamed?: string[], contract?: { criteria: { id: string, text: string }[] } }} thread
+ */
+export function prBody(projectName, thread) {
+  const parts = [reportBody(thread.lastReport)]
+  if (thread.contract !== undefined) {
+    parts.push(['Criteria', ...thread.contract.criteria.map((c) => `- [${thread.lastNamed?.includes(c.id) ? 'x' : ' '}] ${c.text}`)].join('\n'))
+  }
+  parts.push(`Opened by sensencajo for thread ${thread.branch} of project ${projectName}.`)
+  return parts.filter((part) => part !== '').join('\n\n')
+}
 
 /**
  * The status a thread's report block gives: the last `Status:` line's value, or 'unknown' (0015 row 5).
