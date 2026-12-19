@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prTitle, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -124,7 +124,7 @@ Reports
 Never
 - Push, merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
 - Use Agent Teams or the workflow tool unless the owner asks.
-${pulls ? '\nIn this project, resolving a thread opens its pull request from the thread\'s branch.\n' : ''}
+${pulls ? '\nIn this project, resolving a thread opens its pull request from the thread\'s branch. sensencajo sends failed checks and review comments back to the thread itself.\n' : ''}
 Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.`
 }
 
@@ -182,7 +182,7 @@ function threadProtocol(project, thread, pulls = false) {
 - Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.
 - You may use subagents for read-only lookups: spawn them, never fork.
 ${pulls
-    ? '- Commit your work on your branch. Never push, merge or release, and never touch secrets. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.'
+    ? '- Commit your work on your branch. Never push, merge or release, and never touch secrets. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:".'
     : '- Commit your work on your branch. Never push, merge or release, and never touch secrets: the owner does that.'}
 - End every turn with these five lines, last:
 Status: done | blocked | question | working
@@ -2139,9 +2139,18 @@ export function apply(ctx, config) {
   /** Report one finished thread turn to its project's coordinator, at most once per turn. */
   async function wake(sessionId, thread, { turn, reason, stepCap }, summary, check) {
     const project = store.data.projects[thread.projectId]
+    // A round ends at its turn's first end that is not held: a clean done finishes it and wakes nobody; any other end hands the
+    // thread to its coordinator with its report, as any thread's (0005 p2#10).
+    const roundSaid = reportStatus(summary)
+    const roundHeld = stepCap === undefined && (roundSaid === 'working' || (roundSaid === 'unknown' && runningChildren(sessionId) > 0))
+    const round = thread.pr?.round !== undefined && stepCap === undefined && roundSaid === 'done' && check?.status !== 'failed'
+    if (thread.pr?.round !== undefined && !round && !roundHeld) {
+      delete thread.pr.round
+      store.save()
+    }
     // DSH's archived-session gate would block a follow-up to an archived coordinator without a sound.
     const archived = project?.coordinatorSessionId !== undefined && archivedIds().has(project.coordinatorSessionId)
-    if (project?.coordinatorSessionId === undefined || archived) {
+    if (!round && (project?.coordinatorSessionId === undefined || archived)) {
       if (project !== undefined && !skipLogged.has(project.id)) {
         skipLogged.add(project.id)
         ctx.logger?.info?.(`sensencajo: ${project.id} ${archived ? 'has an archived coordinator' : 'has no coordinator'}; thread reports are skipped`)
@@ -2178,7 +2187,7 @@ export function apply(ctx, config) {
       outside, usage: thread.unreported, prices: storedPrices(), stepCap,
     }, summary, cfg.wakeSummaryChars)
     // Counted once, when the report is recorded, as a review is owed (0022 rows 8, 16): a re-send never counts again.
-    if (status === 'done') {
+    if (!round && status === 'done') {
       count(project, 'doneReports')
       if (check?.status === 'passed' && check.runs === 1) count(project, 'firstTryPasses')
       if (thread.contract !== undefined) {
@@ -2186,8 +2195,8 @@ export function apply(ctx, config) {
         count(project, 'criteriaTotal', thread.contract.criteria.length)
       }
     }
-    if (status === 'blocked') count(project, 'blocked')
-    if (status === 'question') count(project, 'questions')
+    if (!round && status === 'blocked') count(project, 'blocked')
+    if (!round && status === 'question') count(project, 'questions')
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
@@ -2196,13 +2205,18 @@ export function apply(ctx, config) {
     thread.lastReportAt = pending.at
     if (thread.contract !== undefined) thread.lastNamed = criteriaNamed(thread.contract.criteria, summary)
     // A done report with a contract and no failed check is owed a review until one is recorded (0022 row 8).
-    if (thread.contract !== undefined && status === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
+    if (!round && thread.contract !== undefined && status === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
     // Kept for an escalation's handoff (0020 row 9).
     thread.lastReport = text
     // What this report counted is spent: the next counts from where each of the thread's logs stands now.
     delete thread.unreported
     delete thread.runawayAlerted
     for (const cursor of Object.values(store.data.usageCursors)) if (cursor.root === sessionId) cursor.reported = cursor.seq
+    if (round) {
+      store.save()
+      await finishRound(sessionId, summary)
+      return
+    }
     thread.pendingReport = pending
     store.save()
     store.flush()
@@ -2664,6 +2678,8 @@ export function apply(ctx, config) {
     // A running thread is open by the same rule that reopens a resolved one at its next turn.
     if (ctx.agents.get(sessionId)?.status === 'running') throw new Error(`thread ${sessionId} is working; resolve it once its turn ends`)
     thread.state = 'resolved'
+    // Resolving ends a round in flight; the next poll starts the next one (0005 p2#10).
+    if (thread.pr?.round !== undefined) delete thread.pr.round
     store.save()
     // Resolving is the hand-off: the pull request opens after resolve returns (0005 row 5).
     const wanted = store.data.projects[thread.projectId]?.pullRequests === true && thread.pr?.state !== 'opening' && thread.pr?.state !== 'open'
@@ -2788,18 +2804,153 @@ export function apply(ctx, config) {
     if (ref === undefined) return
     const watch = { ref }
     prWatches.set(sessionId, watch)
-    watch.stop = forge.watch(ref, (update) => { if (update.snapshot !== undefined) settlePullRequest(sessionId, update.snapshot.state) })
+    watch.stop = forge.watch(ref, (update) => {
+      if (update.snapshot === undefined) return
+      settlePullRequest(sessionId, update.snapshot.state)
+      considerRound(sessionId, update.snapshot).catch((error) => ctx.logger?.warn?.(`sensencajo: thread ${sessionId}'s pull request round: ${error?.message ?? error}`))
+    })
   }
 
   /** Merged archives the thread, keeping its branch; closed unmerged leaves it resolved (0005 row 13). */
   function settlePullRequest(sessionId, state) {
     const thread = store.data.threads[sessionId]
     if (state === 'open' || thread?.pr?.state !== 'open') return
+    // A round in flight stays, so its done end resolves the thread without pushing (0005 p2#10).
     thread.pr = { ...thread.pr, state }
+    delete thread.pr.stuck
     store.save()
     prWatches.get(sessionId)?.stop?.()
     prWatches.delete(sessionId)
     if (state === 'merged') archiveMerged(sessionId)
+  }
+
+  // Rounds (0005 P2): failed checks, a conflict and unanswered review threads go back to the thread that made the change.
+  const QUIET_MS = 5 * 60_000
+  /** Threads whose pull request is being looked at for a round, so one poll's look does not overlap the next. */
+  const rounding = new Set()
+  /** Per thread, what the last look that started no round saw, so a poll with no news reads nothing; a check's result does not move updatedAt. */
+  const quietSeen = new Map()
+  /** Start a round when the pull request has been quiet for 5 minutes and something calls for one (0005 rows 9, 10, 12). */
+  async function considerRound(sessionId, snapshot) {
+    const thread = store.data.threads[sessionId]
+    const pr = thread?.pr
+    const project = store.data.projects[thread?.projectId]
+    if (pr?.state !== 'open' || pr.round !== undefined || snapshot.state !== 'open' || rounding.has(sessionId)) return
+    // A thread its coordinator reopened is the coordinator's again: only a resolved one is sent a round (0005 p2#8).
+    if (thread.state !== 'resolved' || thread.removedAt !== undefined || archivedIds().has(sessionId)) return
+    if (!pullsOn(project) || project.pausedAt !== undefined || project.archivedAt !== undefined) return
+    if (snapshot.checksRollup === 'pending' || ctx.agents.get(sessionId)?.status === 'running') return
+    if (Date.now() - Date.parse(snapshot.updatedAt) < QUIET_MS) return
+    const seen = `${snapshot.updatedAt} ${snapshot.headSha} ${snapshot.checksRollup} ${snapshot.mergeability} ${snapshot.unresolvedThreads}`
+    if (quietSeen.get(sessionId) === seen) return
+    const forge = ctx.get('forge')
+    const ref = prWatches.get(sessionId)?.ref
+    if (forge === undefined || ref === undefined) return
+    rounding.add(sessionId)
+    try {
+      const failed = snapshot.checksRollup === 'failure'
+      const conflict = snapshot.mergeability === 'conflicting'
+      let threads = []
+      if (snapshot.unresolvedThreads > 0) {
+        const review = await forge.readReview(ref, snapshot.headSha, AbortSignal.timeout(60_000))
+        if (review.threads === undefined) throw new Error(`review threads not read: ${review.message ?? review.code}`)
+        threads = review.threads.filter(unanswered)
+      }
+      if (!failed && !conflict && threads.length === 0) {
+        quietSeen.set(sessionId, seen)
+        if (pr.stuck !== undefined) {
+          delete pr.stuck
+          store.save()
+        }
+        return
+      }
+      if ((pr.rounds ?? 0) >= (pr.limit ?? 3)) {
+        quietSeen.set(sessionId, seen)
+        const stuck = failed ? 'checks' : conflict ? 'conflict' : 'review'
+        if (pr.stuck !== stuck) {
+          pr.stuck = stuck
+          store.save()
+        }
+        return
+      }
+      const failing = (c) => c.state === 'failure' || c.state === 'cancelled'
+      let checks = failed ? snapshot.checks.filter(failing) : []
+      if (failed && (checks.length === 0 || snapshot.checksTruncated)) {
+        const full = await forge.fetchChecks(ref, AbortSignal.timeout(60_000))
+        if (full.checks !== undefined) checks = full.checks.filter(failing)
+      }
+      // A failed rollup with no check to name still says where to look (0005 p2#11).
+      if (failed && checks.length === 0) checks = [{ name: 'checks', workflow: null, state: 'failure', url: `${pr.url}/checks` }]
+      if (conflict) await quiet('git', ['-C', thread.worktree, 'fetch', 'origin', snapshot.baseBranch])
+      // Looked again after the awaits: a merge, a pause or a reopen meanwhile sends nothing.
+      if (thread.pr !== pr || pr.state !== 'open' || pr.round !== undefined || thread.state !== 'resolved' || project.pausedAt !== undefined) return
+      const k = (pr.rounds ?? 0) + 1
+      const ids = {}
+      const listed = threads.map((t, i) => {
+        ids[`R${i + 1}`] = t.id
+        return {
+          rid: `R${i + 1}`, path: t.path, line: (t.current ?? t.original)?.startLine,
+          comments: t.comments.filter((c) => !c.pending).map((c) => ({ author: c.author?.login ?? 'ghost', body: c.body })),
+        }
+      })
+      pr.rounds = k
+      pr.round = { k, threads: ids, at: Date.now() }
+      delete pr.stuck
+      store.save()
+      store.flush()
+      const text = roundText({ url: pr.url, round: k, limit: pr.limit ?? 3, checks, base: conflict ? snapshot.baseBranch : undefined, threads: listed })
+      try {
+        await followupTo(sessionId, userMessage(text, 'sensencajo-pr-feedback'))
+      } catch (error) {
+        pr.rounds = k - 1
+        delete pr.round
+        store.save()
+        throw error
+      }
+    } finally {
+      rounding.delete(sessionId)
+    }
+  }
+
+  /** A done round: push the fixes, answer each review thread it named, and hand the thread back resolved (0005 row 11). */
+  async function finishRound(sessionId, summary) {
+    const thread = store.data.threads[sessionId]
+    const pr = thread.pr
+    const round = pr.round
+    delete pr.round
+    thread.state = 'resolved'
+    store.save()
+    // Merged or closed mid-round: nothing to push to (0005 p2#10).
+    if (pr.state !== 'open') return
+    try {
+      await pushBranch(thread)
+      const forge = ctx.get('forge')
+      const ref = prWatches.get(sessionId)?.ref ?? forge?.changeRequestFromUrl(pr.url)
+      const head = (await quiet('git', ['-C', thread.worktree, 'rev-parse', thread.branch])).stdout.trim()
+      for (const [rid, text] of prReplies(summary)) {
+        const id = round.threads[rid]
+        if (id === undefined || forge === undefined || ref === undefined) continue
+        // Not posted is not lost: the review thread stays unanswered, so the next round lists it again.
+        const posted = await forge.writeReview(ref, { headSha: head, kind: 'reply', thread: id, body: `${REPLY_PREFIX}${thread.branch}): ${text}`, pending: false }, AbortSignal.timeout(60_000))
+        if (!posted.ok) ctx.logger?.warn?.(`sensencajo: reply to ${id} on ${pr.url} not posted: ${posted.message}`)
+      }
+      delete pr.error
+    } catch (error) {
+      pr.error = String(error?.stderr || error?.message || error).trim().split('\n')[0]
+    }
+    store.save()
+  }
+
+  /** The owner's Fix again: one more round for a pull request whose rounds ran out (0005 row 12). */
+  function fixAgain(sessionId) {
+    const pr = threadOf(sessionId).pr
+    if (pr?.state !== 'open') throw new Error(`thread ${sessionId} has no open pull request`)
+    if (pr.stuck === undefined) throw new Error(`thread ${sessionId}'s pull request has rounds left`)
+    pr.limit = (pr.rounds ?? 0) + 1
+    delete pr.stuck
+    quietSeen.delete(sessionId)
+    store.save()
+    return `thread ${sessionId}'s pull request gets one more round`
   }
 
   /** Archive a thread whose pull request merged, trying again each minute while DSH refuses (0005 p1#5). */
@@ -2828,10 +2979,16 @@ export function apply(ctx, config) {
     }
   }
 
-  // An opening a restart cut short is a failure the owner can retry (0005 p1#6).
+  // An opening a restart cut short is a failure the owner can retry (0005 p1#6); a round it cut short is dropped and its
+  // thread resolved, so the next poll starts the next round (0005 p2#10).
   for (const thread of Object.values(store.data.threads)) {
     if (thread.pr?.state === 'opening') {
       thread.pr = { ...thread.pr, state: 'failed', error: 'DSH restarted while it was being opened' }
+      store.save()
+    }
+    if (thread.pr?.round !== undefined) {
+      delete thread.pr.round
+      thread.state = 'resolved'
       store.save()
     }
   }
@@ -3188,6 +3345,9 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/thread/pr', auth: 'required', handler: jsonPost(async (body) => ({ text: await retryPullRequest(resolveRequest(body)) })),
     }), 'sensencajo: thread pull request route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/thread/pr/again', auth: 'required', handler: jsonPost(async (body) => ({ text: fixAgain(resolveRequest(body)) })),
+    }), 'sensencajo: thread pull request round route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project/archive', auth: 'required',
       handler: jsonPost(async (body) => { const { projectId, archived, stop } = projectArchiveRequest(body); return { text: await archiveProject(projectId, archived, stop === true) } }),

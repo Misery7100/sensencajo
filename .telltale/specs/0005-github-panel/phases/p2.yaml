@@ -1,0 +1,216 @@
+# telltale: the log of phase 2 of spec 0005: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 5
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-19T13:48:19Z"
+  plan: |-
+    Files: store.js (roundText, prReplies, REPLY_PREFIX helpers, pure), index.js (considerRound on each forge watch update; failed checks from the snapshot, fetchChecks when truncated; readReview for unanswered threads; git fetch on a conflict; followupTo with the round text; the round's turn end in wake records the report, wakes nobody, pushes and posts replies with writeReview, then resolves the thread again; pr.limit and pr.stuck; POST /sensencajo/thread/pr/again for Fix again; protocol sentences), test/pulls.test.js, test/store.test.js. Rows: 9 (start conditions), 10 (message), 11 (push and replies, no wake), 12 (3 rounds, stuck, Fix again), 14 (P2 sentences), 18 and 19 (OPEN, leans taken), 1 and 2 (push and execFile as in P1). Unsettled, each logged: the last review activity is the pull request's updatedAt; checks carry no summary text, so a failed check is its name, workflow and link; review threads get short ids R1..Rn; each comment is cut to 1,500 characters; a done round resolves the thread again and owes no review; the Fix again route.
+- n: 2
+  decision: 18
+  grade: OPEN
+  class: discovery
+  at: "2026-12-19T13:48:19Z"
+  attempt: 1
+  claim: "Row 18 is OPEN: whether a round waits for a free open-thread slot."
+  evidence: ".telltale/specs/0005-github-panel/decisions.yaml"
+  action: decided
+  options:
+  - "Yes: a round waits for a free slot; a busy project delays fixes"
+  lean: "No: a round is a message, and messages never wait on the cap"
+- n: 3
+  decision: 19
+  grade: OPEN
+  class: discovery
+  at: "2026-12-19T13:48:19Z"
+  attempt: 1
+  claim: "Row 19 is OPEN: how long reviewers must be quiet before a round starts."
+  evidence: ".telltale/specs/0005-github-panel/decisions.yaml"
+  action: decided
+  options:
+  - "a per-project setting: one more knob"
+  lean: "5 minutes, fixed"
+- n: 4
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:48:19Z"
+  attempt: 1
+  claim: |-
+    Row 11 records a round's report 'like any report', but a done report with a contract is owed a coordinator review (0022 row 8) that nobody would give, since the round wakes nobody; and the row does not say what becomes of the thread after a done round.
+  evidence: index.js:2196
+  action: departed
+  proposal: |-
+    ASSUMED: when a round's turn ends with status done and no failed check, sensencajo pushes the branch (row 1), then posts each 'Replies:' line as a reply to its review thread with ctx.forge.writeReview at the pushed head, prefixed 'sensencajo (thread <branch>): ', and resolves the thread again. It never resolves a review thread. The round's report is recorded on the thread (lastStatus, lastReport, the panel's report) but owes no review and wakes nobody (0002 row 2 allows at most one wake). With status question, blocked or working nothing is pushed or posted and the round stays open until a done turn. A failed push keeps its first line in pr.error and ends the round.
+  options:
+  - "owe a review: it would wait on a coordinator nobody wakes"
+  lean: no review owed
+- n: 5
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:48:19Z"
+  attempt: 1
+  claim: |-
+    Row 12's Fix again needs a route before P3's row action, and a place to keep why the rounds stopped.
+  evidence: ".telltale/specs/0005-github-panel/decisions.yaml"
+  action: departed
+  proposal: |-
+    ASSUMED: at most pr.limit rounds per pull request, 3 unless Fix again raised it. When one more would start, pr.stuck is set to checks, conflict or review (a failed check first, then a conflict) and the row goes under Needs you reading 'CI failed after <n> rounds', 'Merge conflict after <n> rounds' or 'Review not settled after <n> rounds'; pr.stuck clears once nothing calls for a round. POST /sensencajo/thread/pr/again { sessionId } (owner only) raises pr.limit by one and clears pr.stuck; it is refused unless the pull request is open.
+  options:
+  - no route until P3
+  lean: the route now
+- n: 6
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:48:34Z"
+  attempt: 1
+  claim: |-
+    Row 9 waits 5 minutes after 'the last review activity sensencajo saw', but the forge's snapshot carries no review timestamps; it carries the pull request's updatedAt, which GitHub moves on every comment, review and push.
+  evidence: |-
+    `grep -n 'updatedAt\|checksRollup:\|mergeability:' /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-forge/lib/types/types.d.ts` 132:    readonly mergeability: Mergeability; 162:    readonly checksRollup: ChecksRollup; 176:    readonly updatedAt: string; 618:    readonly checksRollup: ChecksRollup; 631:    readonly updatedAt: string;
+  action: departed
+  proposal: |-
+    ASSUMED: a round starts when the pull request is open, no check at its head is pending (checksRollup is not pending), the thread is not working, the project is not paused or archived, and 5 minutes have passed since the pull request's updatedAt, so since its last comment, review or push; and at least one holds: a check at the head failed (checksRollup failure), GitHub reports a merge conflict (mergeability conflicting), or a review thread is unanswered. A review thread is unanswered when it is unresolved and its last comment, pending ones left out, does not start with 'sensencajo (thread '. It is checked at each of the forge's polls.
+  options:
+  - |-
+    keep a seen-activity time of sensencajo's own: lost at restart, same effect
+  lean: updatedAt
+- n: 7
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T13:48:34Z"
+  attempt: 1
+  claim: |-
+    The forge's checks carry a name, workflow, state and link, but no summary text, so row 10's 'summary from ctx.forge.fetchChecks' does not exist; and review thread ids are long GraphQL ids, and AI reviewers' comments can run to pages.
+  evidence: |-
+    `sed -n 36,44p /home/misery7100/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-forge/lib/types/types.d.ts` export interface ChangeRequestCheck { /** Check name as the host displays it. */ readonly name: string; /** Normalized check outcome. */ readonly state: CheckState; /** Web page for the check, or null when the host reports none. */ readonly url: string | null; /** Workflow that produced the check, or null when the host reports none. */ readonly workflow: string | null;
+  action: departed
+  proposal: |-
+    ASSUMED: a round is one message to the thread, '<pr-feedback pr="<url>" round="<k>" of="<limit>">', then 'Failed checks:' with one '- <name> (<workflow>): <state>, <url>' per failed check (from the snapshot, or ctx.forge.fetchChecks when the snapshot's list is truncated); on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; then 'Review threads:' with each unanswered thread as '[R<n>] <path>:<line>' and its comments as '  <author>: <body>', each body cut to 1,500 characters; then 'Fix what is right and commit on your branch; do not push. In your report, under "Replies:", give one line per review thread: [R<n>] what you changed, or why not.' and '</pr-feedback>'. sensencajo keeps R<n> to thread id in pr.round. It is sent as a follow-up, reopening a resolved thread.
+  options:
+  - |-
+    full GraphQL ids and whole comments: long, and costlier for a flash model
+  lean: short ids and cut comments
+- n: 8
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:51:45Z"
+  attempt: 1
+  claim: |-
+    Row 9 does not say whether a thread its coordinator reopened (by messaging it after resolve) gets rounds; one sent then would talk over the coordinator, and the round's end would resolve a thread the coordinator is still working with.
+  evidence: index.js:2046-2049
+  action: departed
+  proposal: |-
+    ASSUMED: as p2#6, and only for a thread that is resolved: a thread its coordinator or the owner reopened gets no round until it is resolved again.
+  options:
+  - |-
+    rounds for open threads too, remembering whether to resolve at the end: more state, and two senders talking to one thread
+  lean: resolved threads only
+- n: 9
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:51:45Z"
+  attempt: 1
+  claim: |-
+    Row 11 records a round's report like any report, but counting it would move the project's quality figures (done reports, first-try passes, criteria named, blocked, questions), which measure the coordinator's work.
+  evidence: index.js:2180-2190
+  action: departed
+  proposal: |-
+    ASSUMED: a round's report counts toward none of the project's quality figures (doneReports, firstTryPasses, criteriaNamed, criteriaTotal, blocked, questions).
+  options:
+  - "count them: fix rounds would inflate done reports and first-try passes"
+  lean: do not count
+- n: 10
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:03:16Z"
+  attempt: 1
+  claim: |-
+    Review finding: a round turn that ends other than a clean done (a question, blocked, a step cap, a failed project check) left pr.round set with nobody told, and considerRound skips while a round is in flight, so the pull request got no more rounds; a merge or close mid-round dropped the round and sent the turn's done report to the coordinator.
+  evidence: index.js:2208-2212
+  action: departed
+  proposal: |-
+    ASSUMED: a round ends at its turn's first end that is not held (held as for any thread: Status working, or no Status line while its subagents run). A done end with no failed check pushes the branch while the pull request is open, posts the replies, resolves the thread again, counts toward none of the project's quality figures, owes no review and wakes nobody. Any other end (question, blocked, a step cap, a failed check) ends the round with nothing pushed or posted, and its report goes to the coordinator as any thread's does, counted as any report; the thread stays open, and the next round waits until it is resolved again. Resolving a thread ends a round in flight; a merge or close mid-round keeps it, so its done end resolves without pushing. At start, a round in flight is dropped and its thread resolved, so the next poll starts the next round. This supersedes p2#4 and p2#9.
+  options:
+  - |-
+    keep a non-done round open until a done turn: a question or a cap leaves the pull request with no rounds and nobody told
+  lean: end the round and report to the coordinator
+- n: 11
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T14:03:16Z"
+  attempt: 1
+  claim: |-
+    Review finding: a check rollup can fail on cancelled checks, which the failure-only filter left out, leaving a round with no checks listed; and the Replies sentence has no use in a round with no review threads.
+  evidence: store.js:740-748
+  action: departed
+  proposal: |-
+    ASSUMED: as p2#7, with these: a failed check is one in state failure or cancelled; when the forge lists none, the round lists '- checks: failure, <pr url>/checks'; the sentence asking for 'Replies:' lines is added only when the round lists review threads.
+  options:
+  - "failure only: a cancelled run's round names no check"
+  lean: failure or cancelled, with the fallback line
+- n: 12
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:03:16Z"
+  attempt: 1
+  claim: |-
+    Review finding: rounds kept running for open pull requests after the owner turned pullRequests off, while threadProtocol then left out the sentence that explains <pr-feedback>.
+  evidence: index.js:185
+  action: departed
+  proposal: |-
+    ASSUMED: rounds start only while the project's pullRequests is on and DSH's forge is there (pullsOn), the same test as the protocol sentences; turning the setting off leaves open pull requests watched and archived on merge, with no more rounds.
+  options:
+  - |-
+    rounds for every open pull request whatever the setting: the thread is sent <pr-feedback> its prompt no longer explains
+  lean: rounds only while on
+- n: 13
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:03:16Z"
+  attempt: 1
+  claim: |-
+    The Fix again route refuses a pull request whose rounds are not used up, and the state route sends the round fields.
+  evidence: index.js:2932-2940
+  action: departed
+  proposal: |-
+    ASSUMED: POST /sensencajo/thread/pr/again { sessionId } (owner only) is refused unless the pull request is open ('thread <id> has no open pull request') and stuck ('thread <id>'s pull request has rounds left'); it sets pr.limit to rounds + 1. /sensencajo/state sends pr.rounds, pr.limit, pr.stuck, pr.error and pr.round { k, threads (R<n> to review thread id), at } as stored.
+  options:
+  - |-
+    Fix again on any open pull request raising the limit by one: a limit raised early lets more rounds run unasked
+  lean: only when stuck
+- n: 14
+  at: "2026-12-19T14:03:16Z"
+  note: |-
+    Row 18 taken as its lean (p2#2): a round does not wait for a slot. A round reopens a resolved thread like any message does, so while it runs it counts as open and can make the coordinator's next spawn wait; that is the cost the lean named (a burst of rounds can run past the cap). Review finding 19 (untracked reports/ and research_notes/ in the review diff) is the owner's own notes, not part of this change.
+- n: 15
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T14:04:54Z"
+  attempt: 1
+  claim: |-
+    Review finding: row 10 says a round 'is sent as sensencajo_message_thread sends', but that tool steers a running thread with a 'Your coordinator sent a message' frame; a round goes only to an idle thread, and its text is not the coordinator's. And any turn that ends while a round is in flight counts as the round's, so a message the coordinator or owner sends to a held round thread ends the round.
+  evidence: index.js:1777-1782
+  action: departed
+  proposal: |-
+    ASSUMED: a round is sent as a follow-up of source kind sensencajo-pr-feedback with no frame, as sensencajo's own messages are; while the project is paused it is not sent, and the first poll after Resume sends it. The round in flight is the thread's next turn end that is not held, whoever started that turn.
+  options:
+  - |-
+    steer with the coordinator's frame: the thread would answer its coordinator about feedback the coordinator never sent
+  lean: follow-up, no frame
+- n: 16
+  at: "2026-12-19T14:05:07Z"
+  review: |-
+    19 findings: 6 fixed (round left open after a non-done end, a merge or close mid-round, a failed check in a round, cancelled checks, rounds with the setting off, tests for these), 7 logged (p2#10-15: row 18's slot, a coordinator message to a held round, the Replies sentence, Fix again's refusal, state fields, the send path, the owner's untracked notes), 6 already logged (p2#4-9)

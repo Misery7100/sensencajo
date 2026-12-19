@@ -720,6 +720,47 @@ export function prBody(projectName, thread) {
   return parts.filter((part) => part !== '').join('\n\n')
 }
 
+/** What every reply sensencajo posts to a review thread starts with, before the thread's branch (0005 row 11). */
+export const REPLY_PREFIX = 'sensencajo (thread '
+
+/** A review thread a round answers: unresolved, and its last comment, pending ones left out, not sensencajo's reply (0005 row 9). */
+export function unanswered(thread) {
+  const last = thread.comments.filter((c) => !c.pending).at(-1)
+  return !thread.resolved && last !== undefined && !last.body.startsWith(REPLY_PREFIX)
+}
+
+/**
+ * A round's message to the thread (0005 row 10): failed checks, the conflict's base branch, and each unanswered review
+ * thread under its short id, comments cut to 1,500 characters.
+ * @param {{ url: string, round: number, limit: number, checks?: { name: string, workflow: string | null, state: string, url: string | null }[],
+ *   base?: string, threads?: { rid: string, path: string, line?: number, comments: { author: string, body: string }[] }[] }} round
+ */
+export function roundText({ url, round, limit, checks = [], base, threads = [] }) {
+  const lines = [`<pr-feedback pr="${url}" round="${round}" of="${limit}">`]
+  if (checks.length > 0) lines.push('Failed checks:', ...checks.map((c) => `- ${c.name}${c.workflow ? ` (${c.workflow})` : ''}: ${c.state}${c.url ? `, ${c.url}` : ''}`))
+  if (base !== undefined) lines.push(`Merge conflict with ${base}: merge origin/${base} into your branch and resolve it.`)
+  if (threads.length > 0) lines.push('Review threads:')
+  for (const t of threads) {
+    lines.push(`[${t.rid}] ${t.path}${t.line ? `:${t.line}` : ''}`)
+    for (const c of t.comments) lines.push(`  ${c.author}: ${c.body.length > 1500 ? `${c.body.slice(0, 1499)}…` : c.body}`)
+  }
+  lines.push(`Fix what is right and commit on your branch; do not push.${threads.length > 0
+    ? ' In your report, under "Replies:", give one line per review thread: [R<n>] what you changed, or why not.' : ''}`, '</pr-feedback>')
+  return lines.join('\n')
+}
+
+/** A round's report's 'Replies:' lines, '[R<n>] text', by id; the first line for an id wins (0005 row 11). */
+export function prReplies(text) {
+  const lines = String(text ?? '').split('\n')
+  const at = lines.findIndex((line) => /^\s*(?:[-*]\s+)?[*_]{0,2}Replies:/i.test(line))
+  const replies = new Map()
+  for (const line of at < 0 ? [] : lines.slice(at + 1)) {
+    const m = /^\s*(?:[-*]\s+)?\[(R\d+)\]\s*(\S.*)$/.exec(line)
+    if (m !== null && !replies.has(m[1])) replies.set(m[1], m[2].trim())
+  }
+  return replies
+}
+
 /**
  * The status a thread's report block gives: the last `Status:` line's value, or 'unknown' (0015 row 5).
  * @param {string | undefined} text - the turn's last assistant text.

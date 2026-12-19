@@ -324,3 +324,13 @@ entries:
     0005 P1 adds a push and gh pr create but deletes no branch or worktree; a merged pull request archives through archiveThread, so DSH's cleanup still decides (test/pulls.test.js).
   evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
   action: decided
+- n: 41
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2 pushes a thread's branch to origin and fetches the base branch into its worktree; it never removes a worktree or branch and never runs a git command that deletes one.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

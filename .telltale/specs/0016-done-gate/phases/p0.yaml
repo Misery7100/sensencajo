@@ -296,3 +296,13 @@ entries:
     0005 P1 runs git and gh with execFile and argument arrays, never a shell; model text reaches gh only as --title= and stdin, and check commands still come only from project.checks.
   evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
   action: decided
+- n: 34
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2 runs no check command; a round's done end reads the result of the existing done gate, which still runs only project.checks.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cheapestStart, prBody, prTitle, reportBody, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { cheapestStart, prBody, prReplies, prTitle, unanswered, reportBody, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
 
 test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
@@ -353,4 +353,17 @@ test('cheapestStart: the first minute a model pays its lowest factor, from the o
   assert.equal(priceFactor(peak, at('2026-12-21T04:00')), 1)
   assert.equal(priceFactor(night, at('2026-12-21T23:00')), 0.5)
   assert.equal(priceFactor(undefined, noon), 1)
+})
+
+test('a round report\'s replies, and which review threads are unanswered (0005 rows 9, 11)', () => {
+  const replies = prReplies('Fixed it.\nR1 is not a reply yet\n**Replies:**\n- [R1] renamed it\n* [R2]   kept it: the API needs it  \n[R1] second\n[R3]\nStatus: done')
+  assert.deepEqual([...replies], [['R1', 'renamed it'], ['R2', 'kept it: the API needs it']])
+  assert.deepEqual([...prReplies('[R1] no heading')], [])
+  const t = (resolved, ...bodies) => ({ resolved, comments: bodies.map((body) => ({ body, pending: body === 'draft' })) })
+  assert.equal(unanswered(t(false, 'Rename this.')), true)
+  assert.equal(unanswered(t(false, 'Rename this.', 'sensencajo (thread sensencajo/dot-1): done')), false)
+  assert.equal(unanswered(t(false, 'sensencajo (thread x): done', 'Still wrong.')), true)
+  assert.equal(unanswered(t(false, 'sensencajo (thread x): done', 'draft')), false, 'a pending comment is not yet posted')
+  assert.equal(unanswered(t(true, 'Rename this.')), false)
+  assert.equal(unanswered(t(false)), false)
 })

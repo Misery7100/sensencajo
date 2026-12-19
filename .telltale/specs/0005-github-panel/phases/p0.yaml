@@ -41,3 +41,23 @@ entries:
   at: "2026-12-19T13:27:28Z"
   note: |-
     P1 checked live by the owner on 2026-12-19: with Change requests & worktrees on, resolving a thread pushed its branch, opened its pull request on GitHub and bound it to the thread's session; the merge archived the thread.
+- n: 5
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2's rounds push only through pushBranch (no force, never the default branch) and post replies only; nothing merges, enables auto-merge, closes a pull request or resolves a review thread. The P2 test checks the exact push and that only a reply write is made.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 6
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2 runs git fetch, push and rev-parse with execFile and fixed arguments; model text reaches GitHub only as a reply body through forge.writeReview, prefixed with the thread's branch. The P2 test checks the fetch, the push and the reply write exactly.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

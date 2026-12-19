@@ -723,3 +723,23 @@ entries:
   at: "2026-12-19T13:45:36Z"
   audit: |-
     2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict. Note: 0005 P1's PR body publishes the report on resolve and forgeSession.track only binds a record, neither a session message; a held turn can still wake the coordinator once with a runaway alert under its own flag, as noted at the last audit.
+- n: 80
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2's rounds send to the thread itself (its own pull request's feedback) and wake no one else; a round's non-done end reports only to the project's coordinator, as any report. No thread reaches another thread.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 81
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2: a round's clean done end records lastReportedTurn and wakes nobody; any other end goes through the one existing delivery, so a turn still wakes the coordinator at most once. The P2 test ends round turns with no coordinator wake path taken.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

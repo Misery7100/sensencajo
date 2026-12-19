@@ -972,3 +972,22 @@ entries:
     0005 P1 adds one Settings checkbox to the same lazy factory with React.createElement; no JSX or bundler.
   evidence: "`timeout 250 node --test --test-timeout=60000 test/` ℹ pass 59 ℹ fail 0"
   action: decided
+- n: 107
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: |-
+    0005 P2 adds no session event type; a round is a user message of source kind sensencajo-pr-feedback, like sensencajo's other messages.
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided
+- n: 108
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-19T14:05:24Z"
+  attempt: 1
+  claim: "0005 P2 adds no model or provider string."
+  evidence: "`node --test test/pulls.test.js` ℹ tests 2 ℹ pass 2 ℹ fail 0"
+  action: decided

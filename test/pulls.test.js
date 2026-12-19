@@ -27,15 +27,16 @@ process.stdout.write('Creating pull request\\nhttps://github.com/o/r/pull/7\\n')
   // A git that logs each push and runs the real one, so the test sees the exact refspec (row 1).
   const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
   writeFileSync(join(dir, 'git'), `#!/bin/sh
-case " $* " in *" push "*) printf '%s\\n' "$*" >> ${JSON.stringify(join(dir, 'pushes.log'))} ;; esac
+case " $* " in *" push "*) printf '%s\\n' "$*" >> ${JSON.stringify(join(dir, 'pushes.log'))} ;; *" fetch "*) printf '%s\\n' "$*" >> ${JSON.stringify(join(dir, 'fetches.log'))} ;; esac
 exec ${JSON.stringify(realGit)} "$@"
 `)
   chmodSync(join(dir, 'git'), 0o755)
   const pushes = () => (existsSync(join(dir, 'pushes.log')) ? readFileSync(join(dir, 'pushes.log'), 'utf8').trim().split('\n') : [])
+  const fetches = () => (existsSync(join(dir, 'fetches.log')) ? readFileSync(join(dir, 'fetches.log'), 'utf8').trim().split('\n') : [])
   const answer = (answers) => writeFileSync(join(dir, 'answers.json'), JSON.stringify({ default: 'main', create: 'ok', ...answers }))
   answer({})
   const calls = () => (existsSync(join(dir, 'calls.jsonl')) ? readFileSync(join(dir, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [])
-  return { dir, answer, calls, pushes }
+  return { dir, answer, calls, pushes, fetches }
 }
 
 const sh = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
@@ -260,7 +261,7 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     assert.equal(archiveCalls.length, 2)
     assert.equal((await state()).projects[0].threads.find((t) => t.sessionId === b).state, 'resolved')
 
-    // Row 14 as P1 builds it (p1#4): both protocols say a resolve opens the pull request, only while the setting is on.
+    // Row 14: both protocols say a resolve opens the pull request and rounds come back to the thread, only while the setting is on.
     assert.equal((await run('project coordinator dot')).kind, 'success')
     const text = (id) => {
       const found = sections.find(([sid]) => sid === id)
@@ -271,8 +272,8 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     // Equipped as a coordinator once the project names it, as after DSH reloads it.
     await ctx.listeners['agent/disposed']({ agent: agents.get(hub) })
     await ctx.listeners['agent/created']({ agent: agents.get(hub) })
-    assert.match(text(c), /\n- Commit your work on your branch\. Never push, merge or release, and never touch secrets\. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges\.\n- End every turn/)
-    assert.match(text(hub), /\nIn this project, resolving a thread opens its pull request from the thread's branch\.\n/)
+    assert.match(text(c), /\n- Commit your work on your branch\. Never push, merge or release, and never touch secrets\. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges\. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:"\.\n- End every turn/)
+    assert.match(text(hub), /\nIn this project, resolving a thread opens its pull request from the thread's branch\. sensencajo sends failed checks and review comments back to the thread itself\.\n/)
     delete services.forge
     assert.match(text(c), /\n- Commit your work on your branch\. Never push, merge or release, and never touch secrets: the owner does that\.\n/)
     assert.ok(!text(hub).includes('pull request'))
@@ -297,6 +298,262 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     assert.deepEqual((await pr(d)), { state: 'failed', openedAt: 1, error: 'DSH restarted while it was being opened' })
     await until(async () => services.workspaceRegistry.archivedSessionIds.includes(e))
     assert.deepEqual(archiveCalls.at(-1), [e, {}])
+  } finally {
+    process.env.PATH = savedPath
+  }
+})
+
+test('pull requests: failed checks, a conflict and unanswered review threads go back to the thread in up to 3 rounds (0005 P2)', async () => {
+  const gh = fakeGh()
+  const savedPath = process.env.PATH
+  process.env.PATH = `${gh.dir}:${savedPath}`
+  try {
+    const root = tmp()
+    const repo = tmp()
+    const origin = tmp()
+    const pool = tmp()
+    sh(origin, 'init', '-q', '--bare')
+    sh(repo, 'init', '-q', '-b', 'main')
+    sh(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base')
+    sh(repo, 'remote', 'add', 'origin', origin)
+    sh(repo, 'push', '-q', 'origin', 'main')
+    const routes = {}
+    const created = []
+    let command
+    const watches = []
+    const sent = []
+    const replies = []
+    let review = { headSha: 'h', threads: [] }
+    let reads = 0
+    const forge = {
+      repositoryFromRemote: () => ({ forge: 'github', host: 'github.com', owner: 'o', name: 'r' }),
+      changeRequestFromUrl: (url) => ({ repository: { forge: 'github', host: 'github.com', owner: 'o', name: 'r' }, number: Number(url.split('/').at(-1)) }),
+      watch: (ref, listener) => { watches.push({ ref, listener }); return () => {} },
+      latest: () => undefined,
+      readReview: async () => { reads += 1; return review },
+      fetchChecks: async () => ({ checks: [{ name: 'lint', workflow: null, state: 'failure', url: null }] }),
+      writeReview: async (ref, write) => { replies.push(write); return { ok: true } },
+    }
+    const services = {
+      webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+      commands: { register: (c) => { command = c; return () => {} } },
+      agents: {
+        get: () => undefined,
+        create: async (options) => {
+          created.push(options)
+          const agent = { id: options.sessionId, followup: () => {}, ctx: { effect: (fn) => fn(), inject: () => ({ dispose: () => {} }), tools: { register: () => () => {}, restrict: () => () => {} } } }
+          agent.session = { id: options.sessionId }
+          await options.setup?.({}, agent)
+          return { agent, dispose: async () => {} }
+        },
+      },
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      sessionController: { resolveAgent: async (id) => ({ agent: { session: { id }, followup: (m) => sent.push([id, m]) } }) },
+      worktrees: {
+        create: async (_agent, { name }) => {
+          const path = join(pool, name.replace('/', '-'))
+          sh(repo, 'worktree', 'add', '-q', '-b', name, path)
+          return { path, branch: name, baseCommit: sh(repo, 'rev-parse', 'HEAD'), repositoryRoot: repo }
+        },
+        cleanupOf: async () => null,
+      },
+      workspaceRegistry: { archivedSessionIds: [], archiveSession: async () => {} },
+      forgeSession: { track: () => {} },
+      forge,
+    }
+    const ctx = fakeCtx(services)
+    apply(ctx, { root })
+    const run = (raw) => command.handler({ agent: { id: 'user' }, rawInput: raw })
+    const post = async (path, body) => {
+      const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+      const res = { headers: {}, setHeader(k, v) { this.headers[k] = v }, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+      await routes[path].handler(req, res, { principal: { kind: 'owner' } })
+      return [res.status, res.body]
+    }
+    const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json())
+    const thread = async (id) => (await state()).projects[0].threads.find((t) => t.sessionId === id)
+    const until = async (check) => { for (let i = 0; i < 200 && !(await check()); i++) await wait(10) }
+    const wt = join(pool, 'sensencajo-dot-1')
+    const commit = (file) => {
+      writeFileSync(join(wt, file), 'x')
+      sh(wt, 'add', file)
+      sh(wt, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', file)
+    }
+    const old = new Date(Date.now() - 6 * 60_000).toISOString()
+    const snap = (over) => ({
+      state: 'open', headSha: 'h', baseBranch: 'main', updatedAt: old, checksRollup: 'success', mergeability: 'mergeable',
+      checks: [], checksTruncated: false, unresolvedThreads: 0, ...over,
+    })
+    const rounds = () => sent.filter(([, m]) => m.source.kind === 'sensencajo-pr-feedback')
+    const poll = async (over) => {
+      watches.at(-1).listener({ key: 'k', fetchedAt: 1, snapshot: snap(over) })
+      for (let i = 0; i < 10; i++) await settle()
+    }
+    let turn = 0
+    const say = async (id, text) => {
+      turn += 1
+      await ctx.listeners['session/event']({ id }, { type: 'turn/start', data: { turn } })
+      await ctx.listeners['session/event']({ id }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+      await ctx.listeners['session/event']({ id }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+      for (let i = 0; i < 20; i++) await settle()
+    }
+
+    assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+    assert.equal((await run('project edit dot pullRequests=on')).kind, 'success')
+    assert.equal((await run('thread dot Task 1')).kind, 'success')
+    const a = created[0].sessionId
+    const branch = 'sensencajo/dot-1'
+    commit('a.txt')
+    await run(`thread resolve ${a}`)
+    await until(async () => (await thread(a)).pr?.state === 'open')
+
+    // Row 9: no round while reviewers are not quiet for 5 minutes, while a check is pending, or with nothing to fix.
+    await poll({ checksRollup: 'failure', checks: [{ name: 'test', workflow: 'CI', state: 'failure', url: 'https://ci/1' }], updatedAt: new Date().toISOString() })
+    await poll({ checksRollup: 'pending', mergeability: 'conflicting' })
+    await poll({})
+    assert.deepEqual(sent, [])
+    // A poll with no news reads the review threads once.
+    await poll({ unresolvedThreads: 1 })
+    await poll({ unresolvedThreads: 1 })
+    assert.equal(reads, 1)
+    // Row 9 and p2#8: a thread the coordinator reopened gets no round.
+    await say(a, 'Status: working')
+    assert.equal((await thread(a)).state, 'idle')
+    await poll({ checksRollup: 'failure', checks: [{ name: 'test', workflow: 'CI', state: 'failure', url: 'https://ci/1' }] })
+    assert.deepEqual(sent, [])
+    await run(`thread resolve ${a}`)
+    await settle()
+
+    // Rows 9, 10: a failed check, a conflict and one unanswered review thread make one message; answered and resolved ones are left out.
+    review = {
+      headSha: 'h',
+      threads: [
+        { id: 'PRRT_long1', path: 'src/a.js', current: { startLine: 12 }, original: null, resolved: false, comments: [
+          { author: { login: 'coderabbitai[bot]' }, body: 'Rename this.', pending: false },
+          { author: { login: 'owner' }, body: 'x'.repeat(1600), pending: false },
+          { author: { login: 'owner' }, body: 'draft', pending: true },
+        ] },
+        { id: 'PRRT_answered', path: 'src/b.js', current: null, original: { startLine: 3 }, resolved: false, comments: [
+          { author: { login: 'greptile' }, body: 'Why?', pending: false },
+          { author: { login: 'owner' }, body: 'sensencajo (thread sensencajo/dot-1): because', pending: false },
+        ] },
+        { id: 'PRRT_done', path: 'src/c.js', current: null, original: null, resolved: true, comments: [{ author: null, body: 'ok', pending: false }] },
+      ],
+    }
+    await poll({
+      checksRollup: 'failure', mergeability: 'conflicting', unresolvedThreads: 2,
+      checks: [{ name: 'test', workflow: 'CI', state: 'failure', url: 'https://ci/1' }, { name: 'build', workflow: 'CI', state: 'success', url: null }],
+    })
+    // Sent after git fetch returns.
+    await until(async () => rounds().length === 1)
+    assert.equal(rounds().length, 1)
+    assert.equal(sent[0][1].source.kind, 'sensencajo-pr-feedback')
+    assert.equal(sent[0][1].content[0].text, [
+      '<pr-feedback pr="https://github.com/o/r/pull/7" round="1" of="3">',
+      'Failed checks:',
+      '- test (CI): failure, https://ci/1',
+      'Merge conflict with main: merge origin/main into your branch and resolve it.',
+      'Review threads:',
+      '[R1] src/a.js:12',
+      '  coderabbitai[bot]: Rename this.',
+      `  owner: ${'x'.repeat(1499)}…`,
+      'Fix what is right and commit on your branch; do not push. In your report, under "Replies:", give one line per review thread: [R<n>] what you changed, or why not.',
+      '</pr-feedback>',
+    ].join('\n'))
+    assert.deepEqual(gh.fetches(), [`-C ${wt} fetch origin main`])
+    assert.deepEqual([(await thread(a)).pr.rounds, (await thread(a)).pr.round.k], [1, 1])
+    // One round at a time.
+    await poll({ checksRollup: 'failure', checks: [{ name: 'test', workflow: 'CI', state: 'failure', url: null }] })
+    assert.equal(rounds().length, 1)
+
+    // p2#10: a question ends the round with nothing pushed; it goes to the coordinator as any report, and the thread stays open.
+    const pushed = gh.pushes().length
+    await say(a, 'Which name?\nStatus: question')
+    assert.equal(gh.pushes().length, pushed)
+    assert.equal((await thread(a)).pr.round, undefined)
+    assert.deepEqual([(await thread(a)).state, (await thread(a)).lastStatus], ['idle', 'question'])
+    await poll({ checksRollup: 'failure', mergeability: 'conflicting', unresolvedThreads: 2, checks: [{ name: 'test', workflow: 'CI', state: 'cancelled', url: null }] })
+    assert.equal(rounds().length, 1, 'no round until it is resolved again')
+    await run(`thread resolve ${a}`)
+    await poll({ checksRollup: 'failure', mergeability: 'conflicting', unresolvedThreads: 2, checks: [{ name: 'test', workflow: 'CI', state: 'cancelled', url: null }] })
+    await until(async () => rounds().length === 2)
+    // p2#11: a cancelled check is a failed one.
+    assert.match(rounds()[1][1].content[0].text, /^<pr-feedback pr="[^"]+" round="2" of="3">\nFailed checks:\n- test \(CI\): cancelled\nMerge conflict with main/)
+
+    // Row 11: a done turn pushes, answers R1 only, and resolves the thread again.
+    commit('fix.txt')
+    await say(a, 'Fixed.\nReplies:\n- [R1] renamed it\n- [R1] again\n[R7] not a thread\nStatus: done')
+    assert.equal((await thread(a)).state, 'resolved')
+    // Replies go out after the push returns.
+    await until(async () => replies.length === 1)
+    assert.equal(gh.pushes().length, pushed + 1)
+    assert.equal(sh(origin, 'rev-parse', branch), sh(repo, 'rev-parse', branch))
+    assert.deepEqual(replies, [{ headSha: sh(repo, 'rev-parse', branch), kind: 'reply', thread: 'PRRT_long1', body: 'sensencajo (thread sensencajo/dot-1): renamed it', pending: false }])
+    const after = await thread(a)
+    assert.equal(after.pr.round, undefined)
+    assert.equal(after.lastStatus, 'done')
+    assert.match(after.lastReport, /Fixed\./)
+    // p2#10: a done round owes no review and counts nothing (the project has no coordinator, so the question counted nothing either).
+    assert.equal(after.reviewOwed, false)
+    await wait(300)
+    assert.deepEqual(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot.stats, { threads: 1 })
+
+    // Row 12: round 3, then the row is stuck and nothing more is sent until Fix again.
+    review = { headSha: 'h', threads: [] }
+    // Row 10: a paused project's thread waits.
+    assert.equal((await run('project pause dot')).kind, 'success')
+    await poll({ checksRollup: 'failure', checks: [], headSha: 'h2' })
+    assert.equal(rounds().length, 2)
+    assert.equal((await run('project resume dot')).kind, 'success')
+    await poll({ checksRollup: 'failure', checks: [], headSha: 'h3' })
+    assert.equal(rounds().length, 3)
+    assert.match(rounds().at(-1)[1].content[0].text, /^<pr-feedback pr="[^"]+" round="3" of="3">\nFailed checks:\n- lint: failure\nFix what is right and commit on your branch; do not push\.\n<\/pr-feedback>$/)
+    // p2#10: a failed push keeps its first line and ends the round.
+    gh.answer({ default: branch })
+    await say(a, 'Status: done')
+    await until(async () => (await thread(a)).pr.error !== undefined)
+    gh.answer({})
+    assert.equal((await thread(a)).pr.error, `${branch} is the repository's default branch; sensencajo pushes only a thread's own branch`)
+    assert.deepEqual([(await thread(a)).state, (await thread(a)).pr.round], ['resolved', undefined])
+    assert.equal(replies.length, 1)
+    assert.match((await post('/sensencajo/thread/pr/again', { sessionId: a }))[1].error, /has rounds left/)
+    await poll({ checksRollup: 'failure', checks: [], headSha: 'h4' })
+    assert.equal(rounds().length, 3)
+    assert.equal((await thread(a)).pr.stuck, 'checks')
+    // Nothing left to fix clears it.
+    await poll({ headSha: 'h4' })
+    assert.equal((await thread(a)).pr.stuck, undefined)
+    await poll({ checksRollup: 'failure', checks: [], headSha: 'h4' })
+    assert.equal((await thread(a)).pr.stuck, 'checks')
+    assert.equal(rounds().length, 3)
+    assert.deepEqual(await post('/sensencajo/thread/pr/again', { sessionId: a }), [200, { ok: true, text: `thread ${a}'s pull request gets one more round` }])
+    // p2#12: no rounds while the setting is off.
+    assert.equal((await run('project edit dot pullRequests=off')).kind, 'success')
+    await poll({ checksRollup: 'failure', checks: [], headSha: 'h4' })
+    assert.equal(rounds().length, 3)
+    assert.equal((await run('project edit dot pullRequests=on')).kind, 'success')
+    // p2#11: a failed rollup whose checks the forge cannot list still says where to look.
+    forge.fetchChecks = async () => ({ checks: [] })
+    await poll({ checksRollup: 'failure', checks: [], headSha: 'h4' })
+    assert.equal(rounds().length, 4)
+    assert.match(rounds().at(-1)[1].content[0].text, /round="4" of="4">\nFailed checks:\n- checks: failure, https:\/\/github\.com\/o\/r\/pull\/7\/checks\n/)
+    // p2#10: a merge mid-round keeps the round; its done end resolves the thread and pushes nothing.
+    const before = gh.pushes().length
+    await poll({ state: 'merged' })
+    assert.equal((await thread(a)).pr.round.k, 4)
+    await say(a, 'Status: done')
+    await wait(300)
+    assert.equal(gh.pushes().length, before)
+    assert.deepEqual([(await thread(a)).state, (await thread(a)).pr.state, (await thread(a)).pr.round, (await thread(a)).pr.rounds], ['resolved', 'merged', undefined, 4])
+
+    // p2#10: a round a restart cut short is dropped and its thread resolved.
+    ctx.dispose()
+    const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+    saved.threads[a].pr = { ...saved.threads[a].pr, state: 'open', round: { k: 5, threads: {}, at: 1 } }
+    delete saved.threads[a].state
+    writeFileSync(join(root, 'store.json'), JSON.stringify(saved))
+    apply(fakeCtx(services), { root })
+    assert.deepEqual([(await thread(a)).state, (await thread(a)).pr.round], ['resolved', undefined])
   } finally {
     process.env.PATH = savedPath
   }
