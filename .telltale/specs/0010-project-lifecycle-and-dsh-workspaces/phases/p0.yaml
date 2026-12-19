@@ -274,3 +274,6 @@ entries:
     0028 P1 touches no DSH workspace: it adds only stored fields and state route fields.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
   action: decided
+- n: 35
+  at: "2026-12-19T01:40:35Z"
+  audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"

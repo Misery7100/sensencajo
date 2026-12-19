@@ -301,3 +301,6 @@ entries:
   claim: "0028 P1 touches no worktree or branch and runs no Git command."
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
   action: decided
+- n: 38
+  at: "2026-12-19T01:40:21Z"
+  audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"

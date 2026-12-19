@@ -902,3 +902,7 @@ entries:
   evidence: |-
     `timeout 90 node --test --test-timeout=8000 test/client.test.js` ℹ pass 7 ℹ fail 0
   action: decided
+- n: 100
+  at: "2026-12-19T01:42:12Z"
+  audit: |-
+    4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict; row 9's coordinator and budget clauses were taken up by specs 0002, 0006 and 0019, which build them outside 0001 as the row says

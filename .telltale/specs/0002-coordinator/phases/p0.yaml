@@ -695,3 +695,7 @@ entries:
     0028 P1 keeps one wake per thread turn: lastStatus and lastReportAt are set beside lastReportedTurn in wake, after its turn check, and change neither the check nor when the wake is sent.
   evidence: "`timeout 120 node --test --test-timeout=8000 test/` ℹ pass 55 ℹ fail 0"
   action: decided
+- n: 76
+  at: "2026-12-19T01:42:03Z"
+  audit: |-
+    2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict; noted, not counted: 0019 row 8's runaway alert can wake the coordinator once mid-turn, under its own runawayAlerted flag, as a separate kind of message
