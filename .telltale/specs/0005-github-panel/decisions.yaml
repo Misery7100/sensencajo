@@ -1,0 +1,133 @@
+# telltale: the graded decision rows of spec 0005. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 5
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    sensencajo never merges a pull request, never enables auto-merge, never closes a pull request and never force-pushes. It pushes only a thread's own branch (thread.branch), to the origin remote of the thread's worktree, with exactly 'git push origin <branch>:<branch>' (no --force, no leading +), and refuses to push when that branch is the repository's default branch. Merging is the owner's.
+  paths:
+  - index.js
+- id: 2
+  grade: LOCKED
+  text: |-
+    sensencajo runs git and gh for pull requests with execFile and an argument array, never through a shell. Model-written text reaches gh only as the value of '--title=' and as the body on stdin ('--body-file -'), and reaches GitHub replies only through ctx.forge.writeReview. No model-callable tool pushes, opens a pull request or posts to GitHub; 0016 row 1 and 0024's denied GitHub tools stay true.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    store.json projects gain pullRequests, a boolean, false when absent, set only through the owner's project edit route: the Settings dialog's checkbox 'Open a pull request when a thread is resolved', or '/sensencajo project edit <id> pullRequests=on|off'.
+  paths:
+  - index.js
+  - client.js
+  - store.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Pull requests need DSH's forge (ctx.forge and ctx.forgeSession, the 'Change requests & worktrees' plugin on DSH's Plugins page) and the host's signed-in gh. Without the forge the Settings checkbox is disabled with the note 'Needs Change requests & worktrees, on DSH's Plugins page', and the edit route refuses pullRequests=on with 'pull requests need DSH's Change requests & worktrees plugin'.
+  paths:
+  - index.js
+  - client.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    When a thread is resolved (owner's Resolve, the slash command, or the coordinator's close tool) and its project has pullRequests on, and the branch has commits after thread.baseCommit and the thread has no pr in state opening or open: sensencajo pushes the branch (row 1), then runs 'gh pr create --head=<branch> --title=<title> --body-file -' in the thread's worktree, ready for review (not draft), against the repository's default branch. Resolve returns at once; the push and gh run after it.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The pull request's title is the task's first non-empty line with whitespace collapsed, cut to 72 characters ending in '…' when longer. Its body is the last report as the opened row shows it (0028 row 12), then, with a contract, a 'Criteria' list of '- [x] <text>' for each criterion named under Verified and '- [ ] <text>' for each not named, then the line 'Opened by sensencajo for thread <branch> of project <name>.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    store.json threads gain pr: { url, number, state, rounds, openedAt, error? }, state one of opening, open, merged, closed or failed. A failed push or gh call stores state failed and error, the failure's first line; the row reads 'PR not opened: <error>' under Needs you with a Retry PR action. Nothing retries on its own.
+  paths:
+  - index.js
+  - client.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Once opened, sensencajo calls ctx.forgeSession.track(<thread session>, url), so DSH's session panel lists the pull request, and watches it with ctx.forge.watch while pr.state is open. At startup it watches again every thread whose pr.state is open.
+  paths:
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    A round starts when the pull request is open, no check at its head is pending, the thread is not working, and 5 minutes have passed since the last review activity sensencajo saw, and at least one holds: a check at the head failed, GitHub reports a merge conflict, or a review thread is unanswered. A review thread is unanswered when it is unresolved and its last comment does not start with sensencajo's reply prefix.
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A round is one message to the thread, '<pr-feedback pr="<url>" round="<k>" of="3">': each failed check's name and its summary from ctx.forge.fetchChecks; on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; each unanswered review thread as '[<id>] <path>:<line> <author>: <comments>'; and 'Fix what is right and commit on your branch; do not push. In your report, under "Replies:", give one line per review thread: [<id>] what you changed, or why not.' It is sent as sensencajo_message_thread sends, reopening a resolved thread; it waits while the project is paused.
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    When a round's turn ends with status done, sensencajo pushes the branch (row 1), then posts each 'Replies:' line as a reply to its review thread with ctx.forge.writeReview, prefixed 'sensencajo (thread <branch>): '. It never resolves a review thread. The round's report is recorded on the thread like any report but wakes nobody (0002 row 2 allows at most one wake). With status question or blocked nothing is pushed or posted.
+  paths:
+  - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    At most 3 rounds per pull request (pr.rounds). When a 4th would start, the row goes under Needs you reading 'CI failed after 3 rounds', 'Merge conflict after 3 rounds' or 'Review not settled after 3 rounds', with a Fix again action that allows one more round.
+  paths:
+  - index.js
+  - client.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    When a thread's pull request merges, sensencajo archives the thread with archiveThread (DSH keeps the branch, 0004 row 1). When it closes unmerged, the thread stays resolved and pr.state becomes closed.
+  paths:
+  - index.js
+- id: 14
+  grade: ASSUMED
+  text: |-
+    With pullRequests on, threadProtocol gains: 'When the coordinator accepts your work, sensencajo opens a pull request from your branch. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:". Never push; sensencajo does.' coordinatorProtocol gains: 'In this project, resolving a thread opens its pull request; sensencajo sends failed checks and review comments back to the thread itself.'
+  paths:
+  - index.js
+- id: 15
+  grade: ASSUMED
+  text: |-
+    A thread row with a pull request shows '#<number> · <PR state>' after its task, and an Open PR action that opens its url. Under Needs you: Ready to merge (the forge's mergeReady, no pending or failed check, no unanswered review thread), PR not opened, rounds used up, a round's question or blocked. Under In progress: Checks running, Awaiting review, Fixing (round <k> of 3). Under History: Merged, PR closed.
+  paths:
+  - client.js
+- id: 16
+  grade: ASSUMED
+  text: |-
+    The project page has a Pull requests card below Threads: the open pull requests of the project's repositories that the signed-in GitHub user authored or is asked to review (ctx.forge.listForViewer, lists authored and review-requested, one read per repository), each with number, title, author, checks and review state, and its thread's name when it is a thread's. The repositories are project.repos, or when that is empty each folder's origin remote. The card is hidden without the forge.
+  paths:
+  - index.js
+  - client.js
+- id: 17
+  grade: ASSUMED
+  text: |-
+    Everything sensencajo pushes or posts for pull requests goes out as the host's signed-in gh user, the owner's GitHub account; the body's last line and the reply prefix mark what came from sensencajo.
+  paths:
+  - index.js
+- id: 18
+  grade: OPEN
+  text: "Whether a round counts against the project's open-thread cap."
+  paths:
+  - index.js
+  options:
+  - |-
+    No: a round is a message, and messages never wait on the cap; a burst of review rounds can run past it
+  - "Yes: a round waits for a free slot; a busy project delays fixes"
+  lean: "No"
+- id: 19
+  grade: OPEN
+  text: How long reviewers must be quiet before a round starts.
+  paths:
+  - index.js
+  options:
+  - "5 minutes, fixed: AI reviewers usually post within that"
+  - "a per-project setting: one more knob"
+  lean: "5 minutes, fixed"
