@@ -1,6 +1,6 @@
 # Spec 0005 — Thread pull requests
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-19 and checked live by the owner: with a project's pull requests setting on and DSH's Change requests & worktrees plugin there, resolving a thread pushes its branch to origin and opens its pull request, bound to the thread's session and watched; a merge archives the thread; threads are denied GitHub's write tools. Next: failed checks, conflicts and review comments back to the thread (P2). Depends on 0001, 0004, 0028.
+- **Status:** 🚧 In progress — phase 1 built 2026-12-19 and checked live by the owner: with a project's pull requests setting on and DSH's Change requests & worktrees plugin there, resolving a thread pushes its branch to origin and opens its pull request, bound to the thread's session and watched; a merge archives the thread; threads are denied GitHub's write tools. Phase 2 built 2026-12-19, live check pending: failed checks, conflicts and unanswered review comments go back to the thread in up to 3 rounds, and its fixes and replies land on GitHub. Next: the panel's rows and Pull requests card (P3). Depends on 0001, 0004, 0028.
 - **Scope:** A thread's accepted work becomes a pull request without the owner
   touching git:
   - When a thread is resolved, sensencajo pushes its branch and opens its pull

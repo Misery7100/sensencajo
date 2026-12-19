@@ -27,11 +27,19 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    store.json projects gain pullRequests, a boolean, false when absent, set only through the owner's project edit route: the Settings dialog's checkbox 'Open a pull request when a thread is resolved', or '/sensencajo project edit <id> pullRequests=on|off'.
+    store.json projects gain pullRequests, a boolean, false when absent, set only through the owner's project edit route: the Settings dialog's checkbox 'Open a pull request when a thread is resolved', or '/sensencajo project edit <id> pullRequests=on|off'. Rounds start only while it is on and DSH's forge is there (pullsOn), the same test as the protocol sentences; turning it off leaves open pull requests watched and archived on merge, with no more rounds.
   paths:
   - index.js
   - client.js
   - store.js
+  history:
+  - at: "2026-12-19T14:14:54Z"
+    field: text
+    was: |-
+      store.json projects gain pullRequests, a boolean, false when absent, set only through the owner's project edit route: the Settings dialog's checkbox 'Open a pull request when a thread is resolved', or '/sensencajo project edit <id> pullRequests=on|off'.
+    why: |-
+      Owner approved as built: a thread should not get <pr-feedback> its prompt no longer explains.
+    from: p2#12
 - id: 4
   grade: ASSUMED
   text: |-
@@ -91,28 +99,88 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A round starts when the pull request is open, no check at its head is pending, the thread is not working, and 5 minutes have passed since the last review activity sensencajo saw, and at least one holds: a check at the head failed, GitHub reports a merge conflict, or a review thread is unanswered. A review thread is unanswered when it is unresolved and its last comment does not start with sensencajo's reply prefix.
+    A round starts when the pull request is open, no check at its head is pending (checksRollup is not pending), the thread is resolved and not working, the project is not paused or archived, and 5 minutes have passed since the pull request's updatedAt, so since its last comment, review or push; and at least one holds: a check at the head failed (checksRollup failure), GitHub reports a merge conflict (mergeability conflicting), or a review thread is unanswered. A review thread is unanswered when it is unresolved and its last comment, pending ones left out, does not start with 'sensencajo (thread '. It is checked at each of the forge's polls; a poll whose updatedAt, head, checksRollup, mergeability and unresolved count match the last look that started no round reads nothing again. A thread its coordinator or the owner reopened gets no round until it is resolved again.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T14:12:45Z"
+    field: text
+    was: |-
+      A round starts when the pull request is open, no check at its head is pending, the thread is not working, and 5 minutes have passed since the last review activity sensencajo saw, and at least one holds: a check at the head failed, GitHub reports a merge conflict, or a review thread is unanswered. A review thread is unanswered when it is unresolved and its last comment does not start with sensencajo's reply prefix.
+    why: |-
+      Owner approved as built: the forge gives no review times, and updatedAt moves on every comment, review and push.
+    from: p2#6
+  - at: "2026-12-19T14:12:45Z"
+    field: text
+    was: |-
+      a round starts when the pull request is open, no check at its head is pending (checksRollup is not pending), the thread is not working, the project is not paused or archived, and 5 minutes have passed since the pull request's updatedAt, so since its last comment, review or push; and at least one holds: a check at the head failed (checksRollup failure), GitHub reports a merge conflict (mergeability conflicting), or a review thread is unanswered. A review thread is unanswered when it is unresolved and its last comment, pending ones left out, does not start with 'sensencajo (thread '. It is checked at each of the forge's polls.
+    why: |-
+      Owner approved as built: a round sent to a thread its coordinator reopened would talk over the coordinator.
+    from: p2#8
 - id: 10
   grade: ASSUMED
   text: |-
-    A round is one message to the thread, '<pr-feedback pr="<url>" round="<k>" of="3">': each failed check's name and its summary from ctx.forge.fetchChecks; on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; each unanswered review thread as '[<id>] <path>:<line> <author>: <comments>'; and 'Fix what is right and commit on your branch; do not push. In your report, under "Replies:", give one line per review thread: [<id>] what you changed, or why not.' It is sent as sensencajo_message_thread sends, reopening a resolved thread; it waits while the project is paused.
+    A round is one message to the thread: '<pr-feedback pr="<url>" round="<k>" of="<limit>">'; then 'Failed checks:' with one '- <name> (<workflow>): <state>, <url>' per check in state failure or cancelled (from the snapshot, or ctx.forge.fetchChecks when the snapshot's list is empty or truncated), or '- checks: failure, <pr url>/checks' when the forge lists none; on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; then 'Review threads:' with each unanswered thread as '[R<n>] <path>:<line>' and each posted comment as '  <author>: <body>', each body cut to 1,500 characters; then 'Fix what is right and commit on your branch; do not push.', followed, when review threads are listed, by ' In your report, under "Replies:", give one line per review thread: [R<n>] what you changed, or why not.'; then '</pr-feedback>'. sensencajo keeps R<n> to review thread id in pr.round.threads. It is sent as a follow-up of source kind sensencajo-pr-feedback with no frame, as sensencajo's own messages are, reopening a resolved thread; while the project is paused it is not sent, and the first poll after Resume sends it. The round in flight ends at the thread's next turn end that is not held, whoever started that turn.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T14:12:45Z"
+    field: text
+    was: |-
+      A round is one message to the thread, '<pr-feedback pr="<url>" round="<k>" of="3">': each failed check's name and its summary from ctx.forge.fetchChecks; on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; each unanswered review thread as '[<id>] <path>:<line> <author>: <comments>'; and 'Fix what is right and commit on your branch; do not push. In your report, under "Replies:", give one line per review thread: [<id>] what you changed, or why not.' It is sent as sensencajo_message_thread sends, reopening a resolved thread; it waits while the project is paused.
+    why: |-
+      Owner approved as built: checks carry no summary, and short ids and cut comments keep the message small for a flash model.
+    from: p2#7
+  - at: "2026-12-19T14:12:45Z"
+    field: text
+    was: |-
+      a round is one message to the thread, '<pr-feedback pr="<url>" round="<k>" of="<limit>">', then 'Failed checks:' with one '- <name> (<workflow>): <state>, <url>' per failed check (from the snapshot, or ctx.forge.fetchChecks when the snapshot's list is truncated); on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; then 'Review threads:' with each unanswered thread as '[R<n>] <path>:<line>' and its comments as '  <author>: <body>', each body cut to 1,500 characters; then 'Fix what is right and commit on your branch; do not push. In your report, under "Replies:", give one line per review thread: [R<n>] what you changed, or why not.' and '</pr-feedback>'. sensencajo keeps R<n> to thread id in pr.round. It is sent as a follow-up, reopening a resolved thread.
+    why: |-
+      Owner approved as built: a cancelled run fails the rollup too, and a round with no check to name still says where to look.
+    from: p2#11
+  - at: "2026-12-19T14:12:45Z"
+    field: text
+    was: |-
+      A round is one message to the thread: '<pr-feedback pr="<url>" round="<k>" of="<limit>">'; then 'Failed checks:' with one '- <name> (<workflow>): <state>, <url>' per check in state failure or cancelled (from the snapshot, or ctx.forge.fetchChecks when the snapshot's list is empty or truncated), or '- checks: failure, <pr url>/checks' when the forge lists none; on a conflict, 'Merge conflict with <base>: merge origin/<base> into your branch and resolve it.' after sensencajo runs 'git fetch origin <base>' in the worktree; then 'Review threads:' with each unanswered thread as '[R<n>] <path>:<line>' and each posted comment as '  <author>: <body>', each body cut to 1,500 characters; then 'Fix what is right and commit on your branch; do not push.', followed, when review threads are listed, by ' In your report, under "Replies:", give one line per review thread: [R<n>] what you changed, or why not.'; then '</pr-feedback>'. sensencajo keeps R<n> to review thread id in pr.round.threads. It is sent as a follow-up, reopening a resolved thread.
+    why: |-
+      Owner approved as built: the coordinator did not send the feedback, so it carries no coordinator frame.
+    from: p2#15
 - id: 11
   grade: ASSUMED
   text: |-
-    When a round's turn ends with status done, sensencajo pushes the branch (row 1), then posts each 'Replies:' line as a reply to its review thread with ctx.forge.writeReview, prefixed 'sensencajo (thread <branch>): '. It never resolves a review thread. The round's report is recorded on the thread like any report but wakes nobody (0002 row 2 allows at most one wake). With status question or blocked nothing is pushed or posted.
+    a round ends at its turn's first end that is not held (held as for any thread: Status working, or no Status line while its subagents run). A done end with no failed check pushes the branch while the pull request is open, posts the replies, resolves the thread again, counts toward none of the project's quality figures, owes no review and wakes nobody. Any other end (question, blocked, a step cap, a failed check) ends the round with nothing pushed or posted, and its report goes to the coordinator as any thread's does, counted as any report; the thread stays open, and the next round waits until it is resolved again. Resolving a thread ends a round in flight; a merge or close mid-round keeps it, so its done end resolves without pushing. At start, a round in flight is dropped and its thread resolved, so the next poll starts the next round.
   paths:
   - index.js
+  history:
+  - at: "2026-12-19T14:12:45Z"
+    field: text
+    was: |-
+      When a round's turn ends with status done, sensencajo pushes the branch (row 1), then posts each 'Replies:' line as a reply to its review thread with ctx.forge.writeReview, prefixed 'sensencajo (thread <branch>): '. It never resolves a review thread. The round's report is recorded on the thread like any report but wakes nobody (0002 row 2 allows at most one wake). With status question or blocked nothing is pushed or posted.
+    why: |-
+      Owner approved as built: a round that ends other than a clean done must not leave the pull request with no rounds and nobody told.
+    from: p2#10
 - id: 12
   grade: ASSUMED
   text: |-
-    At most 3 rounds per pull request (pr.rounds). When a 4th would start, the row goes under Needs you reading 'CI failed after 3 rounds', 'Merge conflict after 3 rounds' or 'Review not settled after 3 rounds', with a Fix again action that allows one more round.
+    At most pr.limit rounds per pull request, 3 unless Fix again raised it. When one more would start, pr.stuck is set to checks, conflict or review (a failed check first, then a conflict), and P3's row goes under Needs you reading 'CI failed after <n> rounds', 'Merge conflict after <n> rounds' or 'Review not settled after <n> rounds'; pr.stuck clears once nothing calls for a round. POST /sensencajo/thread/pr/again { sessionId } (owner only) sets pr.limit to rounds + 1 and clears pr.stuck; it is refused unless the pull request is open ('thread <id> has no open pull request') and stuck ('thread <id>'s pull request has rounds left'). /sensencajo/state sends pr.rounds, pr.limit, pr.stuck, pr.error and pr.round { k, threads (R<n> to review thread id), at } as stored.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-19T14:12:46Z"
+    field: text
+    was: |-
+      At most 3 rounds per pull request (pr.rounds). When a 4th would start, the row goes under Needs you reading 'CI failed after 3 rounds', 'Merge conflict after 3 rounds' or 'Review not settled after 3 rounds', with a Fix again action that allows one more round.
+    why: |-
+      Owner approved as built: Fix again needs a route before P3's button, and the panel needs to know why rounds stopped.
+    from: p2#5
+  - at: "2026-12-19T14:12:46Z"
+    field: text
+    was: |-
+      at most pr.limit rounds per pull request, 3 unless Fix again raised it. When one more would start, pr.stuck is set to checks, conflict or review (a failed check first, then a conflict) and the row goes under Needs you reading 'CI failed after <n> rounds', 'Merge conflict after <n> rounds' or 'Review not settled after <n> rounds'; pr.stuck clears once nothing calls for a round. POST /sensencajo/thread/pr/again { sessionId } (owner only) raises pr.limit by one and clears pr.stuck; it is refused unless the pull request is open.
+    why: |-
+      Owner approved as built: a limit raised before it is reached would let more rounds run unasked.
+    from: p2#13
 - id: 13
   grade: ASSUMED
   text: |-
@@ -169,24 +237,59 @@ decisions:
       Owner approved as built: both logins are the owner's, and sensencajo marks what it posted.
     from: p1#9
 - id: 18
-  grade: OPEN
-  text: "Whether a round counts against the project's open-thread cap."
+  grade: ASSUMED
+  text: |-
+    A round does not wait for a free open-thread slot: it is a message, and messages never wait on the cap. It reopens a resolved thread like any message, so while it works the thread counts as open under the cap.
   paths:
   - index.js
-  options:
-  - |-
-    No: a round is a message, and messages never wait on the cap; a burst of review rounds can run past it
-  - "Yes: a round waits for a free slot; a busy project delays fixes"
-  lean: "No"
+  history:
+  - at: "2026-12-19T14:14:54Z"
+    field: grade
+    was: OPEN
+    why: |-
+      Owner kept the lean: a round is a message and never waits for a slot; while it works the reopened thread counts as open.
+  - at: "2026-12-19T14:14:54Z"
+    field: options
+    was:
+    - |-
+      No: a round is a message, and messages never wait on the cap; a burst of review rounds can run past it
+    - "Yes: a round waits for a free slot; a busy project delays fixes"
+    why: |-
+      Owner kept the lean: a round is a message and never waits for a slot; while it works the reopened thread counts as open.
+  - at: "2026-12-19T14:14:54Z"
+    field: lean
+    was: "No"
+    why: |-
+      Owner kept the lean: a round is a message and never waits for a slot; while it works the reopened thread counts as open.
+  - at: "2026-12-19T14:14:54Z"
+    field: text
+    was: "Whether a round counts against the project's open-thread cap."
+    why: "Owner kept the lean (p2#2): the row states its value."
 - id: 19
-  grade: OPEN
-  text: How long reviewers must be quiet before a round starts.
+  grade: ASSUMED
+  text: |-
+    Reviewers must be quiet for 5 minutes, fixed (QUIET_MS in index.js), before a round starts: 5 minutes since the pull request's updatedAt.
   paths:
   - index.js
-  options:
-  - "5 minutes, fixed: AI reviewers usually post within that"
-  - "a per-project setting: one more knob"
-  lean: "5 minutes, fixed"
+  history:
+  - at: "2026-12-19T14:14:54Z"
+    field: grade
+    was: OPEN
+    why: "Owner kept the lean: AI reviewers usually post within 5 minutes."
+  - at: "2026-12-19T14:14:54Z"
+    field: options
+    was:
+    - "5 minutes, fixed: AI reviewers usually post within that"
+    - "a per-project setting: one more knob"
+    why: "Owner kept the lean: AI reviewers usually post within 5 minutes."
+  - at: "2026-12-19T14:14:54Z"
+    field: lean
+    was: "5 minutes, fixed"
+    why: "Owner kept the lean: AI reviewers usually post within 5 minutes."
+  - at: "2026-12-19T14:14:54Z"
+    field: text
+    was: How long reviewers must be quiet before a round starts.
+    why: "Owner kept the lean (p2#3): the row states its value."
 - id: 20
   grade: ASSUMED
   text: |-
@@ -212,3 +315,11 @@ declined:
 - from: p1#4
   at: "2026-12-19T13:34:36Z"
   why: Replaced by p1#11, which states the same split with the final wording.
+- from: p2#4
+  at: "2026-12-19T14:12:45Z"
+  why: |-
+    Replaced by p2#10, which the owner approved; row 11 holds its no-review, no-wake rule.
+- from: p2#9
+  at: "2026-12-19T14:12:45Z"
+  why: |-
+    Replaced by p2#10, which the owner approved; row 11 holds its no-count rule.
