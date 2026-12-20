@@ -26,3 +26,7 @@ entries:
   at: "2026-12-20T01:03:25Z"
   note: |-
     P1 checked live by the owner on 2026-12-20: 'live ok (looks like, still checking how it's going)'. A fuller read of how the coordinator follows the economy rules comes from the dogfood read-out (0022 p0#9).
+- n: 3
+  at: "2026-12-20T01:31:36Z"
+  note: |-
+    P2 checked live by the owner on 2026-12-20: on forze's History the resolved rows showed Archive and the card head Archive resolved; archiving them all reported the count.

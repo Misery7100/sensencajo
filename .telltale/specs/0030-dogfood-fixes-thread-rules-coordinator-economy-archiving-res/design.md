@@ -1,10 +1,6 @@
 # Spec 0030 — Dogfood fixes: thread rules, coordinator economy, archiving resolved threads
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-20 and checked live by the owner: every
-  thread is sent its rules as a message before its task, whatever its preset; a thread
-  pushes only on a LOCKED grant the owner asked for, never forced; the coordinator hands
-  waits, long output, diffs and unproven checks to subagents. Next: archiving resolved
-  threads and a review brief for threads with no contract (P2).
+- **Status:** ✅ Implemented — phases 1 and 2 built 2026-12-20 and checked live by the owner: every thread is sent its rules as a message before its task, whatever its preset; a thread pushes only on a LOCKED grant the owner asked for, never forced; the coordinator hands waits, long output, diffs and unproven checks to subagents; a resolved thread is archived from its row, with Archive resolved, or on its own 24 hours after it was resolved; a thread with no contract is reviewed against its task.
 - **Scope:** These fixes come from the first evening of dogfooding on the forze
   repository (2026-12-20).
   - Every thread gets sensencajo's thread rules, whatever preset it runs.
