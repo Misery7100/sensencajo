@@ -970,6 +970,8 @@ export function apply(ctx, config) {
         }
         delete project.coordinatorContext
         delete project.contextHistory
+        // The old coordinator's resumed turn says nothing of the successor's (0032 p1#10).
+        delete project.coordinatorResumedTurn
         store.save()
       }
       // In order, each removed as it goes; what the gate holds meanwhile is delivered too (row 12).
@@ -2842,6 +2844,117 @@ export function apply(ctx, config) {
   // After archivedIds exists: the resend reads it before its first await, and needs the registry for it.
   ctx.inject(['sessionController', 'workspaceRegistry'], () => resendReports().catch((error) =>
     ctx.logger?.warn?.(`sensencajo: pending reports not re-sent: ${error?.message ?? error}`)))
+
+  // A sensencajo reload disposes every session it made (0032): a turn it cut off is resumed, and a subagent that
+  // outlives it has its result passed on, since DSH drops a settlement whose parent agent was re-created.
+  /** The newest turn/end of a log and the newest text inside that turn; end is undefined before any turn ends. */
+  async function lastTurn(address) {
+    let end
+    let text
+    await scanBack(address, (event) => {
+      if (end === undefined) {
+        if (event.type === 'turn/end') end = event
+        return false
+      }
+      if (event.type === 'turn/start') return true
+      if (event.type !== 'assistant/message') return false
+      const found = (event.data?.message?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
+      if (found.trim() !== '') text = found
+      return text !== undefined
+    })
+    return { end, text }
+  }
+  const notice = (project, text) => userMessage(`<sensencajo-notice project="${project.name}">\n${text}\n</sensencajo-notice>`, 'sensencajo-notice')
+
+  /** Once at start: each open thread and current coordinator whose last turn a disposal cut off is resumed (0032 rows 1, 6). */
+  async function resumeCutTurns() {
+    const archived = archivedIds()
+    const sessions = Object.entries(store.data.threads)
+      .filter(([id, t]) => t.removedAt === undefined && t.state !== 'resolved' && !archived.has(id))
+      .map(([id, t]) => [id, store.data.projects[t.projectId], t, 'resumedTurn'])
+    for (const project of Object.values(store.data.projects)) {
+      // Not mid-rollover: the gate would hold the notice for the successor, and the rollover goes on without a handoff (p1#9).
+      if (project.coordinatorSessionId !== undefined && !archived.has(project.coordinatorSessionId) && project.rollover === undefined) sessions.push([project.coordinatorSessionId, project, project, 'coordinatorResumedTurn'])
+    }
+    for (const [id, project, record, key] of sessions) {
+      if (project === undefined || project.pausedAt !== undefined || project.archivedAt !== undefined) continue
+      try {
+        const { end } = await lastTurn({ kind: 'session', sessionId: id })
+        const turn = end?.data?.turn
+        if (end?.data?.reason?.kind !== 'aborted' || end.data.reason.reason?.kind !== 'disposed' || record[key] === turn) continue
+        if (key === 'resumedTurn' && turn <= (record.lastReportedTurn ?? 0)) continue
+        await followupTo(id, notice(project, 'A reload stopped your turn before it finished. Pick up where you left off.'))
+        record[key] = turn
+        store.save()
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: ${id} not resumed after a reload: ${error?.message ?? error}`)
+      }
+    }
+  }
+  ctx.inject(['sessionController', 'workspaceRegistry'], () => resumeCutTurns().catch((error) =>
+    ctx.logger?.warn?.(`sensencajo: cut-off turns not resumed: ${error?.message ?? error}`)))
+
+  /** Subagents running at start whose parent sensencajo made: id → parent id (0032 row 2, p1#2). In memory only. */
+  const orphans = new Map()
+  /** The project an orphan's parent belongs to, and whether that parent was a coordinator. */
+  function orphanHome(parent) {
+    const thread = store.data.threads[parent]
+    if (thread !== undefined) return thread.removedAt === undefined && thread.state !== 'resolved' && !archivedIds().has(parent) ? { project: store.data.projects[thread.projectId], coordinator: false } : undefined
+    const project = Object.values(store.data.projects).find((p) => p.coordinatorSessionId === parent || p.previousCoordinators?.includes(parent))
+    return project === undefined ? undefined : { project, coordinator: true }
+  }
+  for (const agent of ctx.agents?.list?.() ?? []) {
+    const header = agent.session?.header
+    if (agent.status === 'running' && header?.origin === 'subagent' && orphanHome(header.parentSession) !== undefined) orphans.set(agent.id, header.parentSession)
+  }
+
+  /** Pass on what an orphan ended with, once it is no longer running (0032 rows 3-5). */
+  async function passOrphans() {
+    for (const [id, parent] of orphans) {
+      if (ctx.agents.get(id)?.status === 'running') continue
+      const home = orphanHome(parent)
+      const target = home?.coordinator ? home.project?.coordinatorSessionId : parent
+      // A coordinator archived in DSH counts as none: its archive gate would drop the notice without a word (p1#8).
+      if (home?.project === undefined || home.project.archivedAt !== undefined || target === undefined || archivedIds().has(target)) { orphans.delete(id); continue }
+      try {
+        const { end, text } = await lastTurn({ kind: 'subagent', parentSessionId: parent, childSessionId: id, mode: 'unknown' })
+        const reason = end?.data?.reason
+        // Never ended (p1#4), or stopped with its parent: 0031's notice covers the latter (row 3).
+        if (end === undefined || (reason?.kind === 'aborted' && reason.reason?.kind === 'parent')) { orphans.delete(id); continue }
+        let delivered = false
+        let entry
+        await scanBack({ kind: 'session', sessionId: parent }, (event) => {
+          // Delivered, or queued for a turn not yet started (p1#5).
+          const sources = event.type === 'user/message' ? [event.data?.source] : event.type === 'agent/inbox/spliced' ? (event.data?.inserted ?? []).map((m) => m.source) : []
+          if (sources.some((source) => source?.kind === 'subagent-settled' && source.senderSessionId === id)) delivered = true
+          if (event.type === 'subagent/catalog' && event.data?.childId === id) entry = event.data
+          return delivered || entry !== undefined
+        })
+        if (!delivered) {
+          const name = entry?.name ? (entry.label ? `${entry.name} (${entry.label})` : entry.name) : id
+          const subject = home.coordinator && parent !== target ? "The previous coordinator's subagent" : 'Your subagent'
+          const ended = reason?.kind === 'completed' ? 'finished' : `ended (${reason?.kind ?? 'unknown'})`
+          const closing = text === undefined ? 'It left no closing message.' : `Its closing message:\n${text}`
+          await followupTo(target, notice(home.project, `${subject} ${name} ${ended} after a sensencajo reload, so DSH could not hand over its result. ${closing}`))
+        }
+        orphans.delete(id)
+      } catch (error) {
+        ctx.logger?.warn?.(`sensencajo: result of subagent ${id} not passed on, tried again at the next check: ${error?.message ?? error}`)
+      }
+    }
+  }
+  let orphanPass
+  const checkOrphans = () => {
+    orphanPass ??= passOrphans()
+      .catch((error) => ctx.logger?.warn?.(`sensencajo: orphaned subagents not checked: ${error?.message ?? error}`))
+      .finally(() => { orphanPass = undefined })
+    return orphanPass
+  }
+  ctx.effect(() => {
+    const timer = setInterval(checkOrphans, 60000)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }, 'sensencajo: orphaned subagents')
 
   /** Whether a thread owes a review of a done report: none recorded for that turn or a later one (0022 row 8). */
   function reviewOwed(thread) {

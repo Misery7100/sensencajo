@@ -2050,3 +2050,124 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
     ctx.dispose()
   }
 })
+
+test('after a sensencajo reload, cut-off turns are resumed and orphaned subagents have their results passed on (0032 P1)', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  const root = tmp()
+  const repo = tmp()
+  const thread = (extra = {}) => ({ projectId: 'dot', branch: 'sensencajo/dot', task: 't', ...extra })
+  writeFileSync(join(root, 'store.json'), JSON.stringify({
+    format: 1, defaults: {}, usageCursors: {},
+    projects: {
+      dot: { id: 'dot', name: 'Dot', dirs: [repo], coordinatorSessionId: 'hub', previousCoordinators: ['old'] },
+      rest: { id: 'rest', name: 'Rest', dirs: [repo], coordinatorSessionId: 'nap-hub', pausedAt: 1 },
+      // p1#8: a coordinator archived in DSH; p1#9: one mid-rollover, whose cut-off handoff turn is not resumed.
+      boxed: { id: 'boxed', name: 'Boxed', dirs: [repo], coordinatorSessionId: 'boxhub' },
+      roll: { id: 'roll', name: 'Roll', dirs: [repo], coordinatorSessionId: 'rhub', rollover: { from: 'rhub', startedAt: new Date().toISOString(), by: 'owner' } },
+    },
+    threads: {
+      cut: thread({ lastReportedTurn: 1 }), done: thread(), reported: thread({ lastReportedTurn: 2 }), again: thread({ resumedTurn: 3 }),
+      failing: thread(), resolved: thread({ state: 'resolved', resolvedAt: Date.now() }), gone: thread({ removedAt: 1 }), nap: thread({ projectId: 'rest' }),
+    },
+  }))
+  const entries = (list) => list.map((event, seq) => ({ type: 'event', event: { seq, time: seq, ...event } }))
+  const said = (text) => ({ type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
+  const turn = (n, kind, by, ...between) => [{ type: 'turn/start', data: { turn: n } }, ...between,
+    { type: 'turn/end', data: { turn: n, reason: { kind, ...(by ? { reason: { kind: by } } : {}) } } }]
+  const cutOff = (n) => entries(turn(n, 'aborted', 'disposed', said('half way')))
+  const logs = new Map([
+    ['cut', entries([...turn(1, 'completed'), ...turn(2, 'aborted', 'disposed')])], ['done', entries(turn(1, 'completed'))],
+    ['reported', cutOff(2)], ['again', cutOff(3)], ['failing', cutOff(1)], ['resolved', cutOff(1)], ['gone', cutOff(1)], ['nap', cutOff(1)],
+    ['nap-hub', cutOff(1)], ['rhub', cutOff(1)], ['hub', entries([...turn(5, 'aborted', 'disposed'),
+      { type: 'user/message', data: { source: { kind: 'subagent-settled', senderSessionId: 'w4' } } }])],
+    ['old', entries([{ type: 'subagent/catalog', data: { childId: 'w1', name: 'ci', label: 'Watch CI' } },
+      // p1#5: a settlement queued for the old coordinator counts as delivered.
+      { type: 'agent/inbox/spliced', data: { inserted: [{ source: { kind: 'subagent-settled', senderSessionId: 'w9' } }] } }])],
+    // An orphan's own turn: the newest text of its last turn is its closing message.
+    ['w1', entries(turn(1, 'completed', undefined, said('first'), said('CI green')))], ['w2', entries(turn(1, 'error'))],
+    ['w3', entries(turn(1, 'completed', undefined, said('done')))], ['w4', entries(turn(1, 'completed', undefined, said('x')))],
+    ['w5', entries(turn(1, 'aborted', 'parent'))], ['w6', entries(turn(1, 'completed', undefined, said('old')))], ['w8', entries(turn(1, 'completed', undefined, said('late')))],
+    ['w9', entries(turn(1, 'completed', undefined, said('queued')))], ['w10', entries(turn(1, 'completed', undefined, said('resolved')))],
+    ['w11', entries(turn(1, 'completed', undefined, said('boxed')))],
+  ])
+  const live = new Map()
+  const agent = (id, status = 'idle', header = {}) => {
+    const made = {
+      id, status, session: { id, header }, followups: [], followup(m) { this.followups.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+    }
+    live.set(id, made)
+    return made
+  }
+  const sub = (parent) => ({ origin: 'subagent', parentSession: parent })
+  for (const [id, parent] of [['w1', 'old'], ['w2', 'hub'], ['w3', 'cut'], ['w4', 'hub'], ['w5', 'hub'], ['w7', 'stranger'], ['w8', 'hub'], ['w9', 'old'], ['w10', 'resolved'], ['w11', 'boxhub']]) agent(id, 'running', sub(parent))
+  agent('w6', 'idle', sub('hub'))
+  let unreadable = true
+  let failHub = 0
+  const warned = []
+  const ctx = fakeCtx({
+    commands: { register: () => () => {} },
+    agents: { get: (id) => live.get(id), list: () => [...live.values()] },
+    workspaceRegistry: { archivedSessionIds: ['boxhub'] },
+    sessionController: {
+      resolveAgent: async (id) => {
+        if (id === 'failing' || (id === 'hub' && failHub-- > 0)) return { error: new Error(`no ${id}`) }
+        return { agent: live.get(id) ?? agent(id) }
+      },
+      events: async ({ address, beforeSeq }) => {
+        const id = address.childSessionId ?? address.sessionId
+        if (id === 'w8' && unreadable) throw new Error('log unreadable')
+        const all = logs.get(id) ?? []
+        const stop = beforeSeq === undefined ? all.length : all.findIndex((r) => r.event.seq >= beforeSeq)
+        return { records: all.slice(Math.max(0, stop - 1), stop), hasMore: stop > 1 }
+      },
+    },
+  })
+  ctx.logger.warn = (line) => warned.push(line)
+  const texts = (id) => (live.get(id)?.followups ?? []).filter((m) => m.source.kind === 'sensencajo-notice').map((m) => m.content[0].text)
+  const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  const resume = (name) => `<sensencajo-notice project="${name}">\nA reload stopped your turn before it finished. Pick up where you left off.\n</sensencajo-notice>`
+  try {
+    apply(ctx, { root })
+    await wait(80)
+    // Rows 1, 6: only a turn a disposal cut off, past the last report and not resumed yet, of an open session of a running project.
+    assert.deepEqual(['cut', 'hub', 'done', 'reported', 'again', 'resolved', 'gone', 'nap', 'nap-hub', 'rhub', 'boxhub'].map((id) => texts(id).length), [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    assert.deepEqual(texts('cut'), [resume('Dot')])
+    await wait(300)
+    const saved = stored()
+    assert.deepEqual([saved.threads.cut.resumedTurn, saved.projects.dot.coordinatorResumedTurn, saved.threads.failing.resumedTurn], [2, 5, undefined])
+    assert.ok(warned.includes('sensencajo: failing not resumed after a reload: no failing'), warned.join('\n'))
+
+    // Rows 2-5: nothing is passed on while the orphans run.
+    mock.timers.tick(60000)
+    await wait(50)
+    assert.deepEqual(texts('hub'), [resume('Dot')])
+    for (const id of ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11']) live.get(id).status = 'idle'
+    mock.timers.tick(60000)
+    await wait(80)
+    const pass = (text) => `<sensencajo-notice project="Dot">\n${text}\n</sensencajo-notice>`
+    assert.deepEqual(texts('hub').slice(1), [
+      pass("The previous coordinator's subagent ci (Watch CI) finished after a sensencajo reload, so DSH could not hand over its result. Its closing message:\nCI green"),
+      pass('Your subagent w2 ended (error) after a sensencajo reload, so DSH could not hand over its result. It left no closing message.'),
+    ], 'w4 delivered, w5 stopped with its parent, w6 idle at start, w7 not sensencajo\'s, w8 unreadable, w9 queued, w10 a resolved thread\'s, w11 an archived coordinator\'s')
+    assert.deepEqual([texts('resolved'), texts('boxhub')], [[], []])
+    assert.deepEqual(texts('cut').slice(1), [pass('Your subagent w3 finished after a sensencajo reload, so DSH could not hand over its result. Its closing message:\ndone')])
+    assert.ok(warned.includes('sensencajo: result of subagent w8 not passed on, tried again at the next check: log unreadable'), warned.join('\n'))
+    // Row 5: kept while its log or the send fails, then passed on once.
+    unreadable = false
+    failHub = 1
+    mock.timers.tick(60000)
+    await wait(80)
+    assert.ok(warned.includes('sensencajo: result of subagent w8 not passed on, tried again at the next check: no hub'), warned.join('\n'))
+    assert.equal(texts('hub').length, 3)
+    mock.timers.tick(60000)
+    await wait(80)
+    mock.timers.tick(60000)
+    await wait(80)
+    assert.deepEqual(texts('hub').slice(3), [pass('Your subagent w8 finished after a sensencajo reload, so DSH could not hand over its result. Its closing message:\nlate')])
+    assert.equal(texts('cut').length, 2)
+  } finally {
+    ctx.dispose()
+    mock.timers.reset()
+  }
+})

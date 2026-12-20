@@ -1,0 +1,178 @@
+# telltale: the log of phase 1 of spec 0032: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 32
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-20T18:50:04Z"
+  plan: |-
+    Files: index.js only, one block beside 0031's checkStops: (a) lastTurn(address), a scanBack helper giving the newest turn/end and the newest text inside that turn; (b) resumeCutTurns(), run once in ctx.inject(['sessionController','workspaceRegistry']) like resendReports, over open threads and current coordinators of projects neither paused nor archived (row 6), saving resumedTurn / coordinatorResumedTurn only after followupTo succeeds and logging failures (row 1); (c) orphans, a Map filled once at start from ctx.agents.list() (row 3); (d) passOrphans(), its own 60 s timer with the queue/rollover/stale pattern (rows 4-5): skip running ones, read lastTurn, drop aborted/parent, scan the parent's log back to its subagent/catalog entry for a subagent-settled notice from it and for its name, else followupTo the current coordinator or the thread; failures logged and kept (row 5 second half is row 5's text). test/coordinator.test.js: one new test for both, in the style of 0031's stopped-subagent test. Decisions the spec leaves open, mine: orphans are only agents whose status is 'running' at start, not every live subagent (an idle continuable child finished before the reload, and DSH delivered it then; reading its parent's log back to it costs a long scan for nothing) — a departure from row 3, logged; an orphan whose agent is gone and whose log has no turn/end is dropped silently; an open thread for the orphan rule is one not removed and not archived in DSH, resolved or not. No LOCKED row is in play: no event type is added (0001 row 2), no workspace call (0010 row 1), no git or shell (0004, 0005, 0016), threads still report only through wake (0002 rows 1-2); close-outs follow.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T18:50:12Z"
+  attempt: 1
+  claim: |-
+    A live subagent that is idle at start finished before the reload and DSH delivered it then; taking every live subagent as an orphan makes the minute check scan its parent's log back to it for nothing
+  evidence: index.js:2005
+  action: departed
+  proposal: |-
+    ASSUMED: at start, only live agents in ctx.agents.list() whose status is 'running', whose session header has origin 'subagent' and whose parentSession is a project's current or previous coordinator, or a thread not removed and not archived in DSH, are kept in memory as orphans.
+  options:
+  - |-
+    every live subagent: idle continuable children cost a parent-log scan each at the first check
+  lean: running ones only
+- n: 3
+  at: "2026-12-20T18:50:58Z"
+  note: |-
+    p1#2 cites row 3 in error: its departure is from row 2 (which live subagents are orphans), and its proposal is meant to amend row 2.
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T18:50:58Z"
+  attempt: 1
+  claim: |-
+    Row 3 does not say what happens to an orphan whose agent is gone and whose log holds no turn/end: it would be read again every minute for ever
+  evidence: index.js:2918
+  action: departed
+  proposal: |-
+    ASSUMED: an orphan whose agent is gone or not running and whose own log holds no turn/end is dropped without a message.
+  options:
+  - |-
+    keep it and read it again each minute: a log read per minute for a subagent that will never end
+  lean: drop it
+- n: 5
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T18:50:58Z"
+  attempt: 1
+  claim: |-
+    A settlement DSH queued for an idle parent appears first as an agent/inbox/spliced entry and becomes a user/message only when the parent's turn starts; for a previous coordinator the rollover gate rejects that step (0027 row 18), so only the splice shows
+  evidence: index.js:2923
+  action: departed
+  proposal: |-
+    ASSUMED: the parent-log check counts a result as delivered when a user/message, or a message an agent/inbox/spliced entry inserted, has source { kind: 'subagent-settled', senderSessionId: <orphan id> }.
+  options:
+  - |-
+    user/message only: a settlement queued for a previous coordinator and forwarded by 0027 row 18 would be passed on twice
+  lean: user/message or inbox splice
+- n: 6
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    Row 2's 'open thread' left resolved threads in: a resolved thread's orphan would be sent a notice, start a turn and reopen the thread
+  evidence: index.js:2902
+  action: departed
+  proposal: |-
+    ASSUMED: an open thread, for row 2's orphans and row 4's target, is one not removed, not resolved and not archived in DSH; the orphan of any other thread is dropped without a message.
+  options:
+  - "keep resolved threads: their orphan's result reopens them"
+  lean: leave resolved threads out
+- n: 7
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    Row 5 drops an orphan whose project has no coordinator, but a thread's orphan goes to the thread and needs none; and a parent thread removed, resolved or archived after start leaves its orphan nowhere to go
+  evidence: index.js:2916
+  action: departed
+  proposal: |-
+    ASSUMED: an orphan is dropped without a message when its project is archived or removed, when its parent thread is no longer open, or, for a coordinator's orphan, when the project has no current coordinator; a thread's orphan goes to its thread whether or not the project has a coordinator.
+  options:
+  - |-
+    drop a thread's orphan too when the project has no coordinator: the thread loses a result it can use
+  lean: "a thread's orphan needs only its thread"
+- n: 8
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    A current coordinator archived in DSH still counts as a coordinator, but DSH's archive gate drops a follow-up to it without a word (wake treats it as none for that reason), so the notice would count as sent and the result be lost
+  evidence: index.js:2917
+  action: departed
+  proposal: |-
+    ASSUMED: an orphan whose target is archived in DSH is dropped without a message, as one whose project has no coordinator.
+  options:
+  - |-
+    keep it until the coordinator is unarchived: an orphan kept for as long as the archive lasts
+  lean: drop it
+- n: 9
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    A reload during a rollover cuts off the old coordinator's handoff turn; a resume notice to it would be held by the rollover gate and handed to the successor, which would be told its own turn was stopped
+  evidence: index.js:2876
+  action: departed
+  proposal: |-
+    ASSUMED: a project's coordinator is not resumed while project.rollover is set; the rollover goes on without a handoff at its first minute (0027 row 15).
+  options:
+  - "resume it: the successor reads a notice meant for the old coordinator"
+  lean: skip it
+- n: 10
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    coordinatorResumedTurn outlived a rollover, so a successor's cut-off turn with the same number as its predecessor's resumed one would be skipped
+  evidence: index.js:973
+  action: departed
+  proposal: |-
+    ASSUMED: the rollover switch deletes project.coordinatorResumedTurn with coordinatorContext and contextHistory.
+  options:
+  - "key the marker by session id: a new field shape for one edge"
+  lean: clear it at the switch
+- n: 11
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    The resume pass needs DSH's archive set before its first read, as resendReports does, so it waits for workspaceRegistry as well as sessionController
+  evidence: index.js:2894
+  action: departed
+  proposal: |-
+    ASSUMED: the resume pass runs once at start when both sessionController and workspaceRegistry are available, as resendReports does.
+  options:
+  - |-
+    sessionController only: an archived thread could be resumed before the archive set is known
+  lean: wait for both
+- n: 12
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T18:57:44Z"
+  attempt: 1
+  claim: |-
+    Row 4 is silent on a paused project and on a turn/end with no reason kind
+  evidence: index.js:2936
+  action: departed
+  proposal: |-
+    ASSUMED: an orphan of a paused project is passed on all the same, and the pause gate holds the notice until Resume; a turn/end with no reason kind reads 'ended (unknown)'.
+  options:
+  - "hold the orphan until Resume: a second place that waits on pause"
+  lean: send it, the pause gate holds it
+- n: 13
+  at: "2026-12-20T18:57:44Z"
+  note: |-
+    Review p1: two wrapper warn lines ('cut-off turns not resumed', 'orphaned subagents not checked') follow the queue, rollover and stale passes' pattern; the tests are one test in test/coordinator.test.js, not split with test/threads.test.js; the coordinatorResumedTurn deletion at the switch has no test of its own.
+- n: 14
+  at: "2026-12-20T18:58:40Z"
+  review: |-
+    15 findings: 6 fixed (resolved threads' orphans, archived target, mid-rollover resume, resumed marker at the switch: p1#6, p1#8-10; the failed-send retry and splice tests), 7 logged (p1#7, p1#11-13), 2 already logged (p1#2, p1#4)
