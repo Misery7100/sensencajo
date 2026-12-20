@@ -1,0 +1,42 @@
+# telltale: the graded decision rows of spec 0032. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 32
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    P1: a resume whose log read or send fails logs 'sensencajo: <id> not resumed after a reload: <error>' and saves nothing, so the next start tries that turn again.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    P1: at start, every live agent in ctx.agents.list() whose session header has origin 'subagent' and whose parentSession is a project's current or previous coordinator, or an open thread, is kept in memory as an orphan: the reload re-created its parent, so DSH's notifySettlement drops its result.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    P1: a minute check takes each orphan whose agent is gone or not 'running', reads from its own log its last turn/end and the newest text in that turn, and drops it when the end is { kind: 'aborted', reason: { kind: 'parent' } } (0031's notice), or when the parent's log, scanned back to the orphan's subagent/catalog entry, holds a message with source { kind: 'subagent-settled', senderSessionId: <orphan id> }.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    P1: otherwise it sends, kind sensencajo-notice, to the project's current coordinator when the parent was a coordinator, or to the parent thread: '<sensencajo-notice project="<name>">\n<Subject> <name> <ended> after a sensencajo reload, so DSH could not hand over its result. Its closing message:\n<text>\n</sensencajo-notice>', where <Subject> is 'Your subagent' or, for a previous coordinator's, 'The previous coordinator's subagent'; <name> is the catalog's '<name> (<label>)', '<name>', or the session id; <ended> is 'finished' for completed, else 'ended (<reason kind>)'; with no text the last line reads 'It left no closing message.' in place of 'Its closing message:\n<text>'; then drops the orphan.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    P1: an orphan whose log read or send fails logs 'sensencajo: result of subagent <id> not passed on, tried again at the next check: <error>' and stays; one whose project is archived, removed, or has no coordinator is dropped without a message.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    P1: once at start, when sessionController is available, sensencajo reads the last turn/end of each thread not removed, archived or resolved of a project neither paused nor archived, and of each such project's current coordinator not archived in DSH; when its reason is { kind: 'aborted', reason: { kind: 'disposed' } }, its turn is past the thread's lastReportedTurn (threads only), and the record's resumedTurn (thread) or coordinatorResumedTurn (project) is not that turn, it sends the session itself (not the coordinator), kind sensencajo-notice, '<sensencajo-notice project="<name>">\nA reload stopped your turn before it finished. Pick up where you left off.\n</sensencajo-notice>', then saves that turn as resumedTurn / coordinatorResumedTurn.
+  paths:
+  - index.js
