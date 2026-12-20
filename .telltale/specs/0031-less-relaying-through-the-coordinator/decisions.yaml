@@ -140,3 +140,38 @@ decisions:
   paths:
   - index.js
   - client.js
+- id: 18
+  grade: ASSUMED
+  text: |-
+    With more than one subagent the notice reads 'DSH reloaded and stopped your subagents {list} before they finished; nothing more will come from them. Start them again if you still need their answers.'
+  paths:
+  - index.js
+  from: p2#2
+- id: 19
+  grade: ASSUMED
+  text: |-
+    stopNoticed is set only after the notice is handed to the coordinator; a failed send, or a coordinator log that cannot be read for the catalog names, logs 'sensencajo: stopped subagents of {id} not reported, tried again at the next check: {error}' and leaves every cursor for the next check.
+  paths:
+  - index.js
+  from: p2#3
+- id: 20
+  grade: ASSUMED
+  text: |-
+    One stopped-subagent check runs per coordinator at a time; a check asked for while one runs is skipped, as the running one reads the same cursors.
+  paths:
+  - index.js
+  from: p2#4
+- id: 21
+  grade: ASSUMED
+  text: |-
+    A cleared project reviewer model is stored as the empty selection { provider: '', model: '', reasoningEffort: '' }, as threadDefaults is, and the brief treats a selection with no model as unset.
+  paths:
+  - index.js
+  from: p2#5
+- id: 22
+  grade: ASSUMED
+  text: |-
+    In the notice's list, a subagent with a catalog name and label reads '{name} ({label})', one with a name only reads '{name}', and one with no name, or no catalog entry, reads its session id.
+  paths:
+  - index.js
+  from: p2#6
