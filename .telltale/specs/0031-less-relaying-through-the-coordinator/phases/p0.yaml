@@ -1,0 +1,11 @@
+# telltale: the log of spec 0031 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 31
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-20T04:52:31Z"
+  note: |-
+    Live checks of phases 1 and 2: the owner reported both good on 2026-12-20 ('All good'): the review brief went to a file and its reviewer ran on the reviewer model, recorded by name; the project reviewer model saved; the notice after a reload.
