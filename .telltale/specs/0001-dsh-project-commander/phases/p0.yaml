@@ -1175,3 +1175,7 @@ entries:
   at: "2026-12-20T18:12:54Z"
   audit: |-
     4 LOCKED rows: 3 hold, 0 not built, 1 superseded in part (row 9: coordinator by 0002, PR polling by 0005, budget by 0006 and 0019; the rest holds), 0 contradict
+- n: 128
+  at: "2026-12-20T19:19:59Z"
+  audit: |-
+    4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict (row 9 only keeps the coordinator, PR watching and budget out of 0001's own scope; 0002, 0005, 0006 and 0019 built them)
