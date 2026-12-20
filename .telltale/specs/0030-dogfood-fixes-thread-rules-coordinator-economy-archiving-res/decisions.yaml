@@ -7,15 +7,31 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    spawnThread injects the thread rules as their own message before the first message: after the thread record is saved and the session joins its workspace, handle.agent.inject(userMessage(threadProtocol(project, thread, pullsOn(project)), 'sensencajo-protocol')), then the unchanged followup of the first message (0022 row 2, 0021 row 26). The sensencajo-thread system prompt section stays (0015 row 3), so a preset whose dsh-persona is complete, which drops every other section, still carries the rules; a preset that keeps sections shows them twice. Every fresh thread gets it, an escalation included; a resumed session does not.
+    spawnThread injects the thread rules as their own message before the first message: after the thread record is saved and the session joins its workspace, handle.agent.inject?.(userMessage(threadProtocol(project, thread, pullsOn(project)), 'sensencajo-protocol')), then the unchanged followup of the first message (0022 row 2, 0021 row 26). The sensencajo-thread system prompt section stays (0015 row 3), so a preset whose dsh-persona is complete, which drops every other section, still carries the rules; a preset that keeps sections shows them twice. Every fresh thread gets it, an escalation included; a resumed session does not. An agent without inject gets the system prompt section only.
   paths:
   - index.js
+  history:
+  - at: "2026-12-20T01:03:20Z"
+    field: text
+    was: |-
+      spawnThread injects the thread rules as their own message before the first message: after the thread record is saved and the session joins its workspace, handle.agent.inject(userMessage(threadProtocol(project, thread, pullsOn(project)), 'sensencajo-protocol')), then the unchanged followup of the first message (0022 row 2, 0021 row 26). The sensencajo-thread system prompt section stays (0015 row 3), so a preset whose dsh-persona is complete, which drops every other section, still carries the rules; a preset that keeps sections shows them twice. Every fresh thread gets it, an escalation included; a resumed session does not.
+    why: |-
+      Owner approved as built: a missing inject must not fail a spawn after its worktree exists and leave the thread with no task; the section still carries the rules.
+    from: p1#3
 - id: 2
   grade: ASSUMED
   text: |-
-    Supersedes the commit line of 0015's thread rules and 0005 row 14's. With pull requests off, threadProtocol's commit line reads '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes.' With them on: '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.'
+    Supersedes the commit line of 0015's thread rules and 0005 row 14's. With pull requests off, threadProtocol's commit line reads '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes.' With them on: '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:".'
   paths:
   - index.js
+  history:
+  - at: "2026-12-20T01:03:19Z"
+    field: text
+    was: |-
+      Supersedes the commit line of 0015's thread rules and 0005 row 14's. With pull requests off, threadProtocol's commit line reads '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes.' With them on: '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.'
+    why: |-
+      Owner approved as built: a thread with pull requests on must still be told what <pr-feedback> is, so 0005 P2's round sentence stays after the push grant.
+    from: p1#2
 - id: 3
   grade: ASSUMED
   text: |-
@@ -70,3 +86,17 @@ decisions:
     coordinatorProtocol's Reports close line gains the sentence 'sensencajo archives a thread on its own 24 hours after it was resolved.'
   paths:
   - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    Supersedes 0021 row 6's 'Check unproven lines yourself'. coordinatorProtocol's rework line reads '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.'
+  paths:
+  - index.js
+  from: p1#5
+- id: 13
+  grade: ASSUMED
+  text: |-
+    sensencajo_review_brief gives a thread with no contract the same brief as one with a contract, built from its task alone (worktree, base commit, task, no criteria or decisions), so its review also goes to a fresh subagent; sensencajo_review_record records it with no criteria lines.
+  paths:
+  - index.js
+  from: p0#1

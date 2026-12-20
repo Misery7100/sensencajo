@@ -1,6 +1,10 @@
 # Spec 0030 — Dogfood fixes: thread rules, coordinator economy, archiving resolved threads
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-20 and checked live by the owner: every
+  thread is sent its rules as a message before its task, whatever its preset; a thread
+  pushes only on a LOCKED grant the owner asked for, never forced; the coordinator hands
+  waits, long output, diffs and unproven checks to subagents. Next: archiving resolved
+  threads and a review brief for threads with no contract (P2).
 - **Scope:** These fixes come from the first evening of dogfooding on the forze
   repository (2026-12-20).
   - Every thread gets sensencajo's thread rules, whatever preset it runs.
@@ -325,4 +329,4 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 ## 10. Phasing
 
 - **P1 — Thread rules, push grant, coordinator economy.** `index.js` and tests. Rows 1–6.
-- **P2 — Archiving resolved threads.** `client.js`, `index.js` and tests. Rows 7–11.
+- **P2 — Archiving resolved threads.** `client.js`, `index.js` and tests. Rows 7–11, and row 13 (a review brief for a thread with no contract), added when P1 was settled.
