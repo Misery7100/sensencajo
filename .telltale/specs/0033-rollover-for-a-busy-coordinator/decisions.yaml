@@ -22,3 +22,10 @@ decisions:
     P1: subagents of the old coordinator still running at the switch are left running; what they send reaches the successor through 0027 rows 8 and 12 (held during the handoff) and row 18 (followed up while the old session's archive is owed), and the old session is archived once they finish (0027 rows 13 and 20). No code is added for this.
   paths:
   - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    the stopped-subagent check (0031 row 9) also covers each of a project's previousCoordinators not archived in DSH, at start and at its creation; their stopped subagents are told once to the project's current coordinator as 'DSH reloaded and stopped the previous coordinator's subagent {list} before it finished; nothing more will come from it. Start it again if you still need its answer.', plural as 0031 p2#2.
+  paths:
+  - index.js
+  from: p1#2
