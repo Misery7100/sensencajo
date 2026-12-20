@@ -1171,3 +1171,7 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
   action: decided
+- n: 127
+  at: "2026-12-20T18:12:54Z"
+  audit: |-
+    4 LOCKED rows: 3 hold, 0 not built, 1 superseded in part (row 9: coordinator by 0002, PR polling by 0005, budget by 0006 and 0019; the rest holds), 0 contradict

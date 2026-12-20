@@ -867,3 +867,6 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
   action: decided
+- n: 94
+  at: "2026-12-20T18:12:12Z"
+  audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
