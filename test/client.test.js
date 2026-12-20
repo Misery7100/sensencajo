@@ -128,9 +128,9 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     const memoryRow = nodes(dialog).find((n) => n.props.className === 'sensencajo-srow' && textOf(n).includes('memoryPath'))
     assert.deepEqual([textOf(memoryRow).includes('memoryHint'), nodes(memoryRow).some((n) => n.type === 'input' && n.props.value === 'MEMORY.md')], [true, true],
       'a settings row holds its label, its hint and its control')
-    assert.deepEqual(pills(dialog).map((n) => n.props['aria-label']), ['threadModel: p / m1', 'effortOf: effortDefault', 'coordinatorModel: inheritModel', 'effortOf: effortDefault'],
-      'two model dropdowns, prefilled, each with its effort; an unset coordinator model shows inherit')
-    assert.deepEqual(pills(dialog).map((n) => n.props.disabled), [false, false, false, true], 'an inherited model\'s effort is not chosen here (0020 row 15)')
+    assert.deepEqual(pills(dialog).map((n) => n.props['aria-label']), ['threadModel: p / m1', 'effortOf: effortDefault', 'coordinatorModel: inheritModel', 'effortOf: effortDefault', 'reviewerModel: inheritModel', 'effortOf: effortDefault'],
+      'three model dropdowns, prefilled, each with its effort; an unset coordinator or reviewer model shows inherit (0031 row 17)')
+    assert.deepEqual(pills(dialog).map((n) => n.props.disabled), [false, false, false, true, false, true], 'an inherited model\'s effort is not chosen here (0020 row 15)')
     assert.equal(menuItems(tree).length, 0, 'menus start closed')
 
     // Open the coordinator dropdown: inherit first, then the catalog, the current choice checked; picking closes it.
@@ -183,6 +183,16 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     menuItems(tree)[2].props.onClick()
     tree = runtime.render(Page, { t })
 
+    // The project's reviewer model (0031 row 17), with its effort, goes as reviewerProvider, reviewerModel, reviewerEffort.
+    pills(tree)[4].props.onClick(pillClick)
+    tree = runtime.render(Page, { t })
+    menuItems(tree)[2].props.onClick()
+    tree = runtime.render(Page, { t })
+    pills(tree)[5].props.onClick(pillClick)
+    tree = runtime.render(Page, { t })
+    menuItems(tree).find((n) => textOf(n).trim() === 'high').props.onClick()
+    tree = runtime.render(Page, { t })
+
     // Set the coordinator preset (a text field while the preset list is unavailable) and drop a dir, then save:
     // only those changes go out, each model with its effort.
     nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'coordinatorPresetLabel').props.onChange({ target: { value: ' review ' } })
@@ -224,7 +234,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(nodes(tree).find((n) => n.props.role === 'dialog')).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')

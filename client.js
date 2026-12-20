@@ -107,7 +107,7 @@ window.__ModuleLoader__.load({
       alertsTitle: 'Alerts',
       reviewsTitle: 'Reviews',
       reviewerModel: 'Reviewer model',
-      reviewerHint: "The model a thread's fresh review runs on, for every project. Empty: DSH's default subagent model.",
+      reviewerHint: "The model a thread's fresh review runs on, for projects that set none of their own. Empty: DSH's default subagent model.",
       ladderTitle: 'Escalation ladder',
       ladderHint: 'When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.',
       noRungs: 'No rungs',
@@ -828,6 +828,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       if (!sameModel(form.coordinatorModel, project.coordinatorModel)) {
         Object.assign(changes, { coordinatorProvider: form.coordinatorModel.provider, coordinatorModel: form.coordinatorModel.model, coordinatorEffort: form.coordinatorModel.effort ?? '' })
       }
+      if (!sameModel(form.reviewerModel, project.reviewerModel)) {
+        Object.assign(changes, { reviewerProvider: form.reviewerModel.provider, reviewerModel: form.reviewerModel.model, reviewerEffort: form.reviewerModel.effort ?? '' })
+      }
       if (form.preset !== project.preset) changes.preset = form.preset
       if (form.coordinatorPreset !== (project.coordinatorPreset ?? '')) changes.coordinatorPreset = form.coordinatorPreset
       if (form.memory.trim() !== project.memory) changes.memory = form.memory.trim()
@@ -1095,7 +1098,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [project] = React.useState(polled)
       const { models, presets } = useChoices()
       const [form, setForm] = React.useState(() => ({
-        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
+        threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, reviewerModel: project.reviewerModel ?? { provider: '', model: '', effort: '' }, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
         memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
         maxThreadsPerDay: String(project.maxThreadsPerDay ?? ''), pauseAtBudget: project.pauseAtBudget === true,
@@ -1130,7 +1133,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, t },
         h(Group, { title: t('models') },
           h(ModelField, { label: t('threadModel'), value: form.threadModel, models, effort: true, onChange: (threadModel) => set({ threadModel }), t }),
-          h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, effort: true, onChange: (coordinatorModel) => set({ coordinatorModel }), t })),
+          h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, effort: true, onChange: (coordinatorModel) => set({ coordinatorModel }), t }),
+          // Empty: the reviewer model in Settings (0031 row 17).
+          h(ModelField, { label: t('reviewerModel'), value: form.reviewerModel, models, effort: true, onChange: (reviewerModel) => set({ reviewerModel }), t })),
         h(Group, { title: t('projectGroup') },
           h(PresetField, { label: t('presetLabel'), value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
           h(PresetField, {

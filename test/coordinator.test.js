@@ -53,9 +53,10 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   }
   const logs = new Map()
   let defaultsRoute
+  let projectRoute
   const ctx = fakeCtx({
     commands: { register: (def) => { command = def; return () => {} } },
-    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; if (r.path === '/sensencajo/defaults') defaultsRoute = r; return () => {} } },
+    webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; if (r.path === '/sensencajo/defaults') defaultsRoute = r; if (r.path === '/sensencajo/project') projectRoute = r; return () => {} } },
     modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'm2', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
     tools: {},
     agents: {
@@ -399,18 +400,27 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await assert.rejects(record.execute({ thread: lone, subagent: 'mute' }), { message: "subagent mute's last turn gave no reply; start the review again" })
   assert.equal(await record.execute({ thread: follow.sessionId, subagent: 'rev-2' }), 'review of sensencajo/shop-2 recorded: 1 broken (A1), 1 departures')
   // 0031 rows 4, 12: the reviewer model set in Settings is named in the brief's reply, with its effort when set.
-  const setDefaults = async (changes) => {
-    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ changes })) } }
+  const post = async (route, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
     const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
-    await defaultsRoute.handler(req, res, { principal: { kind: 'owner' } })
-    assert.equal(res.status, 200, res.body?.error)
+    await route.handler(req, res, { principal: { kind: 'owner' } })
+    return res
   }
+  const setDefaults = async (changes) => { const res = await post(defaultsRoute, { changes }); assert.equal(res.status, 200, res.body?.error) }
   const onModel = async () => (await brief.execute({ thread: follow.sessionId })).match(/\(spawn, never fork\)(.*) with exactly this prompt/)[1]
   // The next brief overwrites the file, so a stale brief is never read.
   writeFileSync(briefPath(follow.sessionId), 'stale')
   await setDefaults({ reviewerModel: { provider: 'p', model: 'm2', effort: 'high' } })
   assert.equal(await onModel(), ', with provider "p" and model "m2" and reasoning_effort "high",')
   await setDefaults({ reviewerModel: { provider: 'p', model: 'm1' } })
+  assert.equal(await onModel(), ', with provider "p" and model "m1",')
+  // 0031 row 17: the project's own reviewer model wins; it is checked as the coordinator's; clearing it falls back to Settings.
+  const editShop = async (changes) => post(projectRoute, { id: 'shop', changes })
+  assert.match((await editShop({ reviewerEffort: 'high' })).body.error, /apply only with a model/)
+  assert.equal((await editShop({ reviewerProvider: 'p', reviewerModel: 'm2', reviewerEffort: 'high' })).status, 200)
+  assert.deepEqual((await (await route.resource(new Request('http://x/sensencajo/state'))).json()).projects[0].reviewerModel, { provider: 'p', model: 'm2', effort: 'high' })
+  assert.equal(await onModel(), ', with provider "p" and model "m2" and reasoning_effort "high",')
+  assert.equal((await editShop({ reviewerProvider: '', reviewerModel: '', reviewerEffort: '' })).status, 200)
   assert.equal(await onModel(), ', with provider "p" and model "m1",')
   await setDefaults({ reviewerModel: { provider: '', model: '' } })
   assert.equal(await onModel(), '')
@@ -1937,5 +1947,103 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     ctx.dispose()
   } finally {
     mock.timers.reset()
+  }
+})
+
+test('a coordinator is told once which subagents a DSH reload stopped (0031 rows 9-11)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const hour = 3_600_000
+  const now = Date.now()
+  const cursor = (extra = {}) => ({ root: 'hub', parent: 'hub', seq: -1, startedAt: now - hour, ...extra })
+  writeFileSync(join(root, 'store.json'), JSON.stringify({
+    format: 1, defaults: {}, threads: {},
+    projects: {
+      dot: { id: 'dot', name: 'Dot', dirs: [repo], coordinatorSessionId: 'hub' },
+      // An archived project's coordinator, and one archived in DSH: archiving stops children the same way, and neither is told.
+      shelved: { id: 'shelved', name: 'Shelved', dirs: [repo], coordinatorSessionId: 'shelf', archivedAt: 1 },
+      boxed: { id: 'boxed', name: 'Boxed', dirs: [repo], coordinatorSessionId: 'box' },
+    },
+    usageCursors: {
+      stopped: cursor(), done: cursor(), cancelled: cursor(), broken: cursor(),
+      old: cursor({ startedAt: now - 25 * hour }), legacy: cursor({ startedAt: undefined }),
+      noticed: cursor({ stopNoticed: true }), other: cursor({ parent: 'elsewhere' }),
+      shelfChild: cursor({ root: 'shelf', parent: 'shelf' }), boxChild: cursor({ root: 'box', parent: 'box' }),
+    },
+  }))
+  const entries = (list) => list.map((event, seq) => ({ type: 'event', event: { seq, time: seq, ...event } }))
+  const end = (kind, by) => entries([{ type: 'turn/start', data: { turn: 1 } }, { type: 'turn/end', data: { turn: 1, reason: { kind, ...(by ? { reason: { kind: by } } : {}) } } }])
+  const logs = new Map([
+    ['hub', entries([
+      { type: 'subagent/catalog', data: { childId: 'stopped', name: 'rev', label: 'Review dot-1' } },
+      { type: 'subagent/catalog', data: { childId: 'done', name: 'ci', label: 'Watch CI' } },
+    ])],
+    ['stopped', end('aborted', 'parent')], ['done', end('completed')], ['cancelled', end('aborted', 'user')],
+    ['old', end('aborted', 'parent')], ['legacy', end('aborted', 'parent')], ['noticed', end('aborted', 'parent')], ['other', end('aborted', 'parent')],
+    ['shelfChild', end('aborted', 'parent')], ['boxChild', end('aborted', 'parent')],
+  ])
+  let hubUnreadable = false
+  let unreadable = true
+  const warned = []
+  const hubAgent = {
+    id: 'hub', status: 'idle', session: { id: 'hub', header: {} }, followups: [],
+    followup(m) { this.followups.push(m) },
+    ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
+  }
+  const ctx = fakeCtx({
+    commands: { register: () => () => {} },
+    agents: { get: (id) => (id === 'hub' ? hubAgent : undefined) },
+    workspaceRegistry: { archivedSessionIds: ['box'] },
+    sessionController: {
+      resolveAgent: async (id) => (id === 'hub' ? { agent: hubAgent } : { error: new Error(`no ${id}`) }),
+      events: async ({ address, beforeSeq }) => {
+        const id = address.childSessionId ?? address.sessionId
+        if (id === 'broken' && unreadable) throw new Error('log unreadable')
+        if (id === 'hub' && hubUnreadable) throw new Error('hub log unreadable')
+        const all = logs.get(id) ?? []
+        const stop = beforeSeq === undefined ? all.length : all.findIndex((r) => r.event.seq >= beforeSeq)
+        return { records: all.slice(Math.max(0, stop - 1), stop), hasMore: stop > 1 }
+      },
+    },
+  })
+  ctx.logger.warn = (line) => warned.push(line)
+  try {
+    apply(ctx, { root })
+    await wait(50)
+    const notices = () => hubAgent.followups.filter((m) => m.source.kind === 'sensencajo-notice').map((m) => m.content[0].text)
+    // At start: only the child its parent's stop aborted, started in the last 24 hours and not yet noticed, by its catalog name.
+    assert.deepEqual(notices(), ['<sensencajo-notice project="Dot">\nDSH reloaded and stopped your subagent rev (Review dot-1) before it finished; nothing more will come from it. Start it again if you still need its answer.\n</sensencajo-notice>'])
+    assert.ok(warned.some((line) => line.startsWith("sensencajo: subagent broken's log not read, tried again at the next check: log unreadable")), warned.join('\n'))
+    // A creation of the coordinator checks again: nothing new while the log stays unreadable.
+    const created = () => ctx.listeners['agent/created']({ agent: hubAgent, source: 'resume' })
+    await created()
+    await wait(20)
+    assert.equal(notices().length, 1)
+    // Then the unreadable child and a new one are both stopped: one notice, plural, the uncatalogued by session id.
+    unreadable = false
+    logs.set('broken', end('aborted', 'parent'))
+    await ctx.listeners['subagent/start']({ id: 'late', parentSessionId: 'hub' })
+    logs.set('late', end('aborted', 'parent'))
+    // An entry with a name and no label gives the name alone (0031 p2#6).
+    logs.get('hub').push({ type: 'event', event: { seq: 2, time: 2, type: 'subagent/catalog', data: { childId: 'broken', name: 'probe' } } })
+    // A coordinator log that cannot be read for the names leaves both for the next check.
+    hubUnreadable = true
+    await created()
+    await wait(20)
+    assert.equal(notices().length, 1)
+    assert.ok(warned.some((line) => line.startsWith('sensencajo: stopped subagents of hub not reported, tried again at the next check: hub log unreadable')))
+    hubUnreadable = false
+    await created()
+    await wait(20)
+    assert.deepEqual(notices().slice(1), ['<sensencajo-notice project="Dot">\nDSH reloaded and stopped your subagents probe, late before they finished; nothing more will come from them. Start them again if you still need their answers.\n</sensencajo-notice>'])
+    // Each is told once; archived coordinators are never checked, so nothing went to them.
+    await created()
+    await wait(20)
+    assert.equal(notices().length, 2)
+    for (const id of ['shelf', 'box']) await ctx.listeners['agent/created']({ agent: { ...hubAgent, id, followups: [] }, source: 'resume' })
+    await wait(20)
+    assert.ok(!warned.some((line) => /shelf|box/.test(line)), warned.join('\n'))
+  } finally {
+    ctx.dispose()
   }
 })

@@ -1138,3 +1138,36 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
   action: decided
+- n: 124
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T04:48:45Z"
+  attempt: 1
+  claim: |-
+    0031 P2 reads existing turn/end and subagent/catalog events and sends a followup; it writes no new session event type, and stopNoticed and startedAt live in sensencajo's own store
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
+  action: decided
+- n: 125
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T04:48:45Z"
+  attempt: 1
+  claim: |-
+    0031 P2's per-project reviewer model is the owner's choice, checked against the live catalog by nextSelection; no model or provider string is in the code
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
+  action: decided
+- n: 126
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T04:48:45Z"
+  attempt: 1
+  claim: |-
+    0031 P2's project reviewer model field is built with h() from the slot injection
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
+  action: decided

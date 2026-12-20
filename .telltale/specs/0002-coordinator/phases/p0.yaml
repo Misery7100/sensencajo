@@ -846,3 +846,24 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
   action: decided
+- n: 92
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T04:48:45Z"
+  attempt: 1
+  claim: |-
+    0031 P2's notice goes only from sensencajo to a coordinator about its own subagents; no thread-to-thread path
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
+  action: decided
+- n: 93
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T04:48:45Z"
+  attempt: 1
+  claim: "0031 P2 left the turn/end wake and lastReportedTurn untouched"
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 66, ℹ pass 66, ℹ fail 0
+  action: decided

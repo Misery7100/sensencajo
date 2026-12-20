@@ -557,7 +557,10 @@ export function apply(ctx, config) {
     const thread = await nextSelection(project, threadBefore, pick(options, { provider: 'provider', model: 'model', effort: 'reasoningEffort' }))
     const coordinator = await nextSelection(project, coordinatorBefore,
       pick(options, { coordinatorProvider: 'provider', coordinatorModel: 'model', coordinatorEffort: 'reasoningEffort' }))
-    if (project.threadDefaults !== threadBefore || project.coordinatorDefaults !== coordinatorBefore) {
+    // The project's own reviewer model; an empty one means the one in Settings (0031 row 17).
+    const reviewerBefore = project.reviewerDefaults
+    const reviewer = await nextSelection(project, reviewerBefore, pick(options, { reviewerProvider: 'provider', reviewerModel: 'model', reviewerEffort: 'reasoningEffort' }))
+    if (project.threadDefaults !== threadBefore || project.coordinatorDefaults !== coordinatorBefore || project.reviewerDefaults !== reviewerBefore) {
       throw new Error(`project ${id} changed while this edit was checked; run it again`)
     }
     // After every await: a coordinator started meanwhile has its preset. DSH changes a session's preset only while it is blank (0012 row 3).
@@ -568,6 +571,7 @@ export function apply(ctx, config) {
     const rulesNote = options.rules === undefined ? undefined : setRules(project, options.rules)
     if (thread !== undefined) project.threadDefaults = thread
     if (coordinator !== undefined) project.coordinatorDefaults = { preset: coordinatorBefore?.preset ?? '', ...coordinator }
+    if (reviewer !== undefined) project.reviewerDefaults = reviewer
     if (options.coordinatorPreset !== undefined) {
       project.coordinatorDefaults = { provider: '', model: '', reasoningEffort: '', ...project.coordinatorDefaults, preset: options.coordinatorPreset }
     }
@@ -1573,8 +1577,9 @@ export function apply(ctx, config) {
         mkdirSync(folder, { recursive: true })
         const path = join(folder, `${args.thread}.md`)
         writeAtomic(path, `${reviewBrief(thread)}\n`)
-        // The owner's reviewer model, if set; none names DSH's default subagent model (0031 row 4).
-        const { provider, model, effort } = globalDefaults().reviewerModel
+        // The project's reviewer model, else the one in Settings; neither names DSH's default subagent model (0031 rows 4, 17).
+        const own = projectOf(project.id).reviewerDefaults
+        const { provider, model, effort } = own?.model ? { provider: own.provider, model: own.model, effort: own.reasoningEffort } : globalDefaults().reviewerModel
         const on = model === '' ? '' : `, with provider "${provider}" and model "${model}"${effort ? ` and reasoning_effort "${effort}"` : ''},`
         return `The brief for ${thread.branch} is in ${path}. Start one fresh read-only subagent (spawn, never fork)${on} with exactly this prompt: Read ${path} and do what it says. When it finishes, call ${REVIEW_RECORD_TOOL} with thread "${args.thread}" and subagent set to the name you gave it.`
       },
@@ -2663,9 +2668,62 @@ export function apply(ctx, config) {
   ctx.on('subagent/start', ({ id, parentSessionId }) => {
     const parent = cursorOf(parentSessionId)
     if (parent === undefined || store.data.usageCursors[id] !== undefined) return
-    store.data.usageCursors[id] = { root: parent.root, parent: parentSessionId, seq: -1 }
+    // startedAt lets a reload's stop be found later; older cursors are never read for it (0031 row 9).
+    store.data.usageCursors[id] = { root: parent.root, parent: parentSessionId, seq: -1, startedAt: Date.now() }
     store.save()
   })
+
+  /** Coordinators whose stopped-subagent check is running; one at a time, the first covers the same cursors. */
+  const checkingStops = new Set()
+  /** Tell a coordinator which of its subagents a DSH reload stopped mid-turn, once each (0031 rows 9-11). */
+  async function checkStops(coordinator) {
+    const project = coordinatedProject(coordinator)
+    // Only a live coordinator: archiving one stops its children the same way, and it is told nothing (0031 row 9).
+    if (project === undefined || project.archivedAt !== undefined || archivedIds().has(coordinator) || checkingStops.has(coordinator)) return
+    const since = Date.now() - 86_400_000
+    const candidates = Object.entries(store.data.usageCursors)
+      .filter(([, c]) => c.parent === coordinator && c.startedAt >= since && c.stopNoticed !== true)
+    if (candidates.length === 0) return
+    checkingStops.add(coordinator)
+    try {
+      const stopped = []
+      for (const [id, cursor] of candidates) {
+        let end
+        try {
+          await scanBack({ kind: 'subagent', parentSessionId: coordinator, childSessionId: id, mode: 'unknown' }, (event) => {
+            if (event.type === 'turn/end') end = event
+            return end !== undefined
+          })
+        } catch (error) {
+          ctx.logger?.warn?.(`sensencajo: subagent ${id}'s log not read, tried again at the next check: ${error?.message ?? error}`)
+          continue
+        }
+        const reason = end?.data?.reason
+        if (reason?.kind === 'aborted' && reason.reason?.kind === 'parent') stopped.push([id, cursor])
+      }
+      if (stopped.length === 0) return
+      const names = new Map()
+      await scanBack({ kind: 'session', sessionId: coordinator }, (event) => {
+        const entry = event.type === 'subagent/catalog' ? event.data : undefined
+        // An older entry has no name and an external child's label is optional (0031 p2#6).
+        if (entry?.name && !names.has(entry.childId) && stopped.some(([id]) => id === entry.childId)) names.set(entry.childId, entry.label ? `${entry.name} (${entry.label})` : entry.name)
+        return names.size === stopped.length
+      })
+      const list = stopped.map(([id]) => names.get(id) ?? id).join(', ')
+      // Several make the whole sentence plural (0031 p2#2).
+      const text = stopped.length === 1
+        ? `DSH reloaded and stopped your subagent ${list} before it finished; nothing more will come from it. Start it again if you still need its answer.`
+        : `DSH reloaded and stopped your subagents ${list} before they finished; nothing more will come from them. Start them again if you still need their answers.`
+      await followupTo(coordinator, userMessage(`<sensencajo-notice project="${project.name}">\n${text}\n</sensencajo-notice>`, 'sensencajo-notice'))
+      for (const [, cursor] of stopped) cursor.stopNoticed = true
+      store.save()
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: stopped subagents of ${coordinator} not reported, tried again at the next check: ${error?.message ?? error}`)
+    } finally {
+      checkingStops.delete(coordinator)
+    }
+  }
+  ctx.on('agent/created', ({ agent }) => { if (coordinatedProject(agent.id) !== undefined) checkStops(agent.id) })
   ctx.on('subagent/end', ({ id }) => {
     if (store.data.usageCursors[id] === undefined) return
     // A subagent of a thread ended mid-turn: the thread has not reported what it spent (0019 row 8).
@@ -2774,6 +2832,10 @@ export function apply(ctx, config) {
 
   /** Session ids in DSH's archive set; empty without the workspaceRegistry service. */
   const archivedIds = () => new Set(ctx.get('workspaceRegistry')?.archivedSessionIds ?? [])
+  // Once at start, after archivedIds exists, for each coordinator: a reload may have stopped its subagents (0031 row 9).
+  ctx.inject(['sessionController'], () => {
+    for (const project of Object.values(store.data.projects)) if (project.coordinatorSessionId !== undefined) checkStops(project.coordinatorSessionId)
+  })
 
   // After archivedIds exists: the resend reads it before its first await, and needs the registry for it.
   ctx.inject(['sessionController', 'workspaceRegistry'], () => resendReports().catch((error) =>
@@ -3274,6 +3336,7 @@ export function apply(ctx, config) {
       threadModel: { provider: p.threadDefaults.provider, model: p.threadDefaults.model, effort: p.threadDefaults.reasoningEffort ?? '' },
       coordinatorModel: { provider: p.coordinatorDefaults?.provider ?? '', model: p.coordinatorDefaults?.model ?? '', effort: p.coordinatorDefaults?.reasoningEffort ?? '' },
       coordinatorPreset: p.coordinatorDefaults?.preset ?? '',
+      reviewerModel: { provider: p.reviewerDefaults?.provider ?? '', model: p.reviewerDefaults?.model ?? '', effort: p.reviewerDefaults?.reasoningEffort ?? '' },
       coordinator: p.coordinatorSessionId === undefined ? undefined
         : coordinatorRow(p, { sessionId: p.coordinatorSessionId, usage: usageOf(p.coordinatorUsage), ...liveFields(p.coordinatorSessionId) }),
       // The coordinator and every thread not removed, archived ones included even where the card hides them (0018),
@@ -3376,6 +3439,7 @@ export function apply(ctx, config) {
     memory: 'string', preset: 'string', dirs: 'array',
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
+    reviewerProvider: 'string', reviewerModel: 'string', reviewerEffort: 'string',
     checks: 'object', budget: 'budget', rules: 'string',
     // Checked by editProject, which names the values each takes.
     maxThreadsPerDay: 'any', pauseAtBudget: 'any', pullRequests: 'any',

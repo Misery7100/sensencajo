@@ -1,0 +1,94 @@
+# telltale: the log of phase 2 of spec 0031: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 31
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-20T04:38:12Z"
+  plan: |-
+    Files: index.js — subagent/start stores startedAt (row 9); checkStops(coordinator) reads cursors with that parent, startedAt within 24 hours and no stopNoticed, reads each child's last turn/end with scanBack (built in P1), names the ones aborted by their parent, looks their name and label up in the coordinator's subagent/catalog entries, sends one sensencajo-notice followup with followupTo and then sets stopNoticed (rows 10-11); it runs on agent/created for a project's live coordinator, any source, and once in the startup ctx.inject(['sessionController']) block for each live coordinator (row 9); editProject, EDITABLE and the project state gain the project's reviewer model (reviewerProvider/reviewerModel/reviewerEffort, stored as project.reviewerDefaults through nextSelection), and the brief's model clause prefers it over the Settings value (row 17). client.js — project Settings modal's Models group gains a Reviewer model field and changesOf sends it; the Reviews group hint text changes (row 17). Tests: coordinator.test.js — a new test with a seeded store.json: the startup check names only the aborted child with startedAt in the last 24 hours, by catalog name and label; children older than 24 hours, without startedAt, already noticed or of another parent are never read; an unreadable log warns and is named at a later agent/created check, by session id, with a second child, as 'your subagents'; a second creation sends nothing. The main coordinator test: a project reviewer model wins over the Settings one, clearing it falls back. client.test.js: the project modal saves the reviewer model. Not settled by the spec, none load-bearing: (a) one check per coordinator at a time; a check asked for while one runs is skipped, as the first covers the same cursors; (b) with more than one subagent the rest of row 11's sentence is made plural too ('before they finished; nothing more will come from them. Start them again if you still need their answers.'), logged as a departure; (c) stopNoticed is set only after the followup is handed over, so a failed send is warned and tried at the next check; (d) a cleared project reviewer model is stored as an empty selection, as threadDefaults is, and means inherit.
+- n: 2
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T04:38:20Z"
+  attempt: 1
+  claim: |-
+    Row 11 changes only 'your subagent' to 'your subagents' for more than one, which leaves 'before it finished; nothing more will come from it. Start it again' singular for several
+  evidence: ".telltale/specs/0031-less-relaying-through-the-coordinator/design.md:213"
+  action: departed
+  proposal: |-
+    ASSUMED: With more than one subagent the notice reads 'DSH reloaded and stopped your subagents {list} before they finished; nothing more will come from them. Start them again if you still need their answers.'
+  options:
+  - "row 11 as written: one plural word in a singular sentence"
+  lean: the whole sentence plural
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T04:47:10Z"
+  attempt: 1
+  claim: |-
+    Rows 10-11 do not say what happens when the notice cannot be handed to the coordinator
+  evidence: index.js:2719
+  action: decided
+  proposal: |-
+    ASSUMED: stopNoticed is set only after the notice is handed to the coordinator; a failed send, or a coordinator log that cannot be read for the catalog names, logs 'sensencajo: stopped subagents of {id} not reported, tried again at the next check: {error}' and leaves every cursor for the next check.
+  options:
+  - "mark them first: a failed send loses the notice"
+  lean: mark after the send
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T04:47:11Z"
+  attempt: 1
+  claim: |-
+    Row 9's two moments can overlap: an agent/created can arrive while the startup check of the same coordinator runs
+  evidence: index.js:2677
+  action: decided
+  proposal: |-
+    ASSUMED: One stopped-subagent check runs per coordinator at a time; a check asked for while one runs is skipped, as the running one reads the same cursors.
+  options:
+  - "queue it: a second read of the same logs"
+  - "no guard: two checks could both send the same notice"
+  lean: skip it
+- n: 5
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T04:47:11Z"
+  attempt: 1
+  claim: |-
+    Row 17 says an empty model clears the project's reviewer model, not how it is stored
+  evidence: index.js:574
+  action: departed
+  proposal: |-
+    ASSUMED: A cleared project reviewer model is stored as the empty selection { provider: '', model: '', reasoningEffort: '' }, as threadDefaults is, and the brief treats a selection with no model as unset.
+  options:
+  - "delete project.reviewerDefaults: one more branch in editProject"
+  lean: the empty selection
+- n: 6
+  decision: 11
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T04:47:11Z"
+  attempt: 1
+  claim: |-
+    DSH's catalog entries before version 3 carry no name, and an external child's label is optional, so '{name} ({label})' could print undefined
+  evidence: index.js:2710
+  action: departed
+  proposal: |-
+    ASSUMED: In the notice's list, a subagent with a catalog name and label reads '{name} ({label})', one with a name only reads '{name}', and one with no name, or no catalog entry, reads its session id.
+  options:
+  - "always '{name} ({label})': prints undefined"
+  lean: drop what is missing
+- n: 7
+  at: "2026-12-20T04:48:38Z"
+  note: |-
+    Review findings noted, no change: the prose of Scope, §5.2 and §7 still describes one global reviewer model; row 17, added by the owner before P2, supersedes it, and the prose is not amended to match the build. The untracked reports/ and research_notes/ files in the review diff are the owner's and stay out of every commit.
+- n: 8
+  at: "2026-12-20T04:48:38Z"
+  review: |-
+    8 findings: 3 fixed (archived coordinators are never checked; an unreadable coordinator log warns and leaves the cursors; a catalog entry without name or label drops what is missing, p2#6), 4 logged (p2#3-5), 1 already logged (p2#2), stale prose noted (p2#7)
