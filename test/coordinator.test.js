@@ -2067,7 +2067,7 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     },
     threads: {
       cut: thread({ lastReportedTurn: 1 }), done: thread(), reported: thread({ lastReportedTurn: 2 }), again: thread({ resumedTurn: 3 }),
-      failing: thread(), resolved: thread({ state: 'resolved', resolvedAt: Date.now() }), gone: thread({ removedAt: 1 }), nap: thread({ projectId: 'rest' }),
+      killed: thread(), busy: thread(), failing: thread(), resolved: thread({ state: 'resolved', resolvedAt: Date.now() }), gone: thread({ removedAt: 1 }), nap: thread({ projectId: 'rest' }),
     },
   }))
   const entries = (list) => list.map((event, seq) => ({ type: 'event', event: { seq, time: seq, ...event } }))
@@ -2077,6 +2077,9 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
   const cutOff = (n) => entries(turn(n, 'aborted', 'disposed', said('half way')))
   const logs = new Map([
     ['cut', entries([...turn(1, 'completed'), ...turn(2, 'aborted', 'disposed')])], ['done', entries(turn(1, 'completed'))],
+    // p0#1: a kill left turn 2 open with no turn/end; one open while its agent runs is not cut off.
+    ['killed', entries([...turn(1, 'completed'), { type: 'turn/start', data: { turn: 2 } }, said('half way')])],
+    ['busy', entries([{ type: 'turn/start', data: { turn: 1 } }])],
     ['reported', cutOff(2)], ['again', cutOff(3)], ['failing', cutOff(1)], ['resolved', cutOff(1)], ['gone', cutOff(1)], ['nap', cutOff(1)],
     ['nap-hub', cutOff(1)], ['rhub', cutOff(1)], ['hub', entries([...turn(5, 'aborted', 'disposed'),
       { type: 'user/message', data: { source: { kind: 'subagent-settled', senderSessionId: 'w4' } } }])],
@@ -2102,6 +2105,7 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
   const sub = (parent) => ({ origin: 'subagent', parentSession: parent })
   for (const [id, parent] of [['w1', 'old'], ['w2', 'hub'], ['w3', 'cut'], ['w4', 'hub'], ['w5', 'hub'], ['w7', 'stranger'], ['w8', 'hub'], ['w9', 'old'], ['w10', 'resolved'], ['w11', 'boxhub']]) agent(id, 'running', sub(parent))
   agent('w6', 'idle', sub('hub'))
+  agent('busy', 'running')
   let unreadable = true
   let failHub = 0
   const warned = []
@@ -2131,11 +2135,12 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     apply(ctx, { root })
     await wait(80)
     // Rows 1, 6: only a turn a disposal cut off, past the last report and not resumed yet, of an open session of a running project.
+    assert.deepEqual(['killed', 'busy'].map((id) => texts(id).length), [1, 0])
     assert.deepEqual(['cut', 'hub', 'done', 'reported', 'again', 'resolved', 'gone', 'nap', 'nap-hub', 'rhub', 'boxhub'].map((id) => texts(id).length), [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
     assert.deepEqual(texts('cut'), [resume('Dot')])
     await wait(300)
     const saved = stored()
-    assert.deepEqual([saved.threads.cut.resumedTurn, saved.projects.dot.coordinatorResumedTurn, saved.threads.failing.resumedTurn], [2, 5, undefined])
+    assert.deepEqual([saved.threads.cut.resumedTurn, saved.projects.dot.coordinatorResumedTurn, saved.threads.failing.resumedTurn, saved.threads.killed.resumedTurn], [2, 5, undefined, 2])
     assert.ok(warned.includes('sensencajo: failing not resumed after a reload: no failing'), warned.join('\n'))
 
     // Rows 2-5: nothing is passed on while the orphans run.

@@ -2847,14 +2847,19 @@ export function apply(ctx, config) {
 
   // A sensencajo reload disposes every session it made (0032): a turn it cut off is resumed, and a subagent that
   // outlives it has its result passed on, since DSH drops a settlement whose parent agent was re-created.
-  /** The newest turn/end of a log and the newest text inside that turn; end is undefined before any turn ends. */
+  /**
+   * The newest turn/end of a log and the newest text inside that turn; end is undefined before any turn ends. A turn/start
+   * newer than any turn/end is a turn still open, or one a kill left without its end (0032 p0#1): its number is `open`.
+   */
   async function lastTurn(address) {
     let end
     let text
+    let open
     await scanBack(address, (event) => {
       if (end === undefined) {
+        if (event.type === 'turn/start') open = event.data?.turn
         if (event.type === 'turn/end') end = event
-        return false
+        return open !== undefined
       }
       if (event.type === 'turn/start') return true
       if (event.type !== 'assistant/message') return false
@@ -2862,7 +2867,7 @@ export function apply(ctx, config) {
       if (found.trim() !== '') text = found
       return text !== undefined
     })
-    return { end, text }
+    return { end, text, open }
   }
   const notice = (project, text) => userMessage(`<sensencajo-notice project="${project.name}">\n${text}\n</sensencajo-notice>`, 'sensencajo-notice')
 
@@ -2879,9 +2884,12 @@ export function apply(ctx, config) {
     for (const [id, project, record, key] of sessions) {
       if (project === undefined || project.pausedAt !== undefined || project.archivedAt !== undefined) continue
       try {
-        const { end } = await lastTurn({ kind: 'session', sessionId: id })
-        const turn = end?.data?.turn
-        if (end?.data?.reason?.kind !== 'aborted' || end.data.reason.reason?.kind !== 'disposed' || record[key] === turn) continue
+        const { end, open } = await lastTurn({ kind: 'session', sessionId: id })
+        // Disposed, or killed with no turn/end at all while nothing runs it now (p0#1).
+        const killed = open !== undefined && ctx.agents.get(id)?.status !== 'running'
+        const turn = killed ? open : end?.data?.turn
+        if (!killed && (end?.data?.reason?.kind !== 'aborted' || end.data.reason.reason?.kind !== 'disposed')) continue
+        if (record[key] === turn) continue
         if (key === 'resumedTurn' && turn <= (record.lastReportedTurn ?? 0)) continue
         await followupTo(id, notice(project, 'A reload stopped your turn before it finished. Pick up where you left off.'))
         record[key] = turn

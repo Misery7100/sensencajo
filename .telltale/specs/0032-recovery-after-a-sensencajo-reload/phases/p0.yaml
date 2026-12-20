@@ -1,0 +1,23 @@
+# telltale: the log of spec 0032 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 32
+phase: 0
+entries:
+- n: 1
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T19:00:12Z"
+  attempt: 1
+  claim: |-
+    The DSH watchdog restarts with SIGTERM and SIGKILL 8 seconds later; a turn killed that way leaves a turn/start with no turn/end, which row 6 (an aborted/disposed turn/end) never sees, so the session stays idle
+  evidence: index.js:2888
+  action: departed
+  proposal: |-
+    ASSUMED: at start a session also counts as cut off when its log's newest turn/start has no turn/end after it and its agent is not running now; the turn resumed is that turn/start's, under row 6's other conditions. An orphan whose newest turn has no turn/end is dropped without a message (p1#4).
+  options:
+  - |-
+    only aborted/disposed turn/ends: a killed turn stays idle until someone notices
+  lean: count a turn with no end as cut off
