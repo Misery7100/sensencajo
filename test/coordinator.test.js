@@ -1695,6 +1695,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     const logs = {}
     let failCreate
     let refuse = 0
+    const unpinned = []
     const newAgent = (sessionId, header = {}) => {
       const agent = {
         id: sessionId, status: 'idle', children: 0, session: { id: sessionId, header }, followups: [], model: { current: () => undefined, select: () => {} },
@@ -1729,6 +1730,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
       workspaceRegistry: {
         archivedSessionIds: archived, pinnedSessionIds: [],
         create: async () => ({ attachSession: async () => {} }), pinSession: async () => {},
+        unpinSession: async (id) => { unpinned.push(id) },
         archiveSession: async (id) => {
           if (refuse > 0) { refuse--; throw Object.assign(new Error('active'), { activity: [{ kind: 'turn' }] }) }
           archived.push(id)
@@ -1821,6 +1823,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     let dot = stored().projects.dot
     assert.deepEqual([dot.coordinatorSessionId, dot.previousCoordinators, dot.coordinatorContext, dot.rollover, dot.held, dot.stats.rollovers, dot.archiveOwed],
       [next, [hub], undefined, undefined, undefined, 1, [hub]], 'DSH refused the archive as active: owed')
+    assert.deepEqual(unpinned, [hub], 'p0: refused, the old coordinator is unpinned all the same, so one coordinator stays pinned')
     assert.equal(dot.contextHistory, undefined, '0028 row 20: the switch empties the history')
     assert.equal((await state()).coordinator.sessionId, next)
     // p2#15: while DSH has not archived the old session, a message that reaches it goes on to the new coordinator.

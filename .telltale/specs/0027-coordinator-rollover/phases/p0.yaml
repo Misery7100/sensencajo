@@ -1,0 +1,25 @@
+# telltale: the log of spec 0027 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 27
+phase: 0
+entries:
+- n: 1
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T18:07:09Z"
+  attempt: 1
+  claim: |-
+    DSH drops a session's pin only when its archive goes through; while the old coordinator's archive is owed (refused because its subagents still run), it stayed pinned beside its successor, as forze showed after its rollover
+  evidence: test/coordinator.test.js:1826
+  action: decided
+  proposal: |-
+    ASSUMED: archiveOld unpins the old coordinator with workspaceRegistry.unpinSession(<old id>) before each archive attempt, so a refused archive still leaves only the successor pinned; an unpin error is logged as 'sensencajo: old coordinator <id> not unpinned: <error>' and the archive is still tried.
+  options:
+  - |-
+    archive with stopActivity: true: no second pin, but cancels the old coordinator's running subagents mid-wait
+  - |-
+    leave it pinned until the archive succeeds: two pins for as long as its subagents run
+  lean: unpin before each archive attempt

@@ -1019,6 +1019,8 @@ export function apply(ctx, config) {
       if (project.archiveOwed.length === 0) delete project.archiveOwed
       store.save()
     }
+    // DSH drops the pin only when the archive goes through; refused, the old one would stay pinned beside its successor.
+    await registry.unpinSession?.(sessionId)?.catch((error) => ctx.logger?.warn?.(`sensencajo: old coordinator ${sessionId} not unpinned: ${error?.message ?? error}`))
     try {
       await registry.archiveSession(sessionId)
       owe(false)
