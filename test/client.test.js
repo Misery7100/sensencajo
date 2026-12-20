@@ -300,7 +300,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     tree = runtime.render(Section, { t })
     assert.ok(textOf(tree).includes('defaultsHint'))
     assert.deepEqual(pills(tree).map((n) => n.props['aria-label']),
-      ['threadModel: inheritModel', 'effortOf: effortDefault', 'coordinatorModel: p / m1', 'effortOf: effortDefault', 'presetLabel: inheritPreset', 'coordinatorPresetLabel: inheritPreset'])
+      ['threadModel: inheritModel', 'effortOf: effortDefault', 'coordinatorModel: p / m1', 'effortOf: effortDefault', 'presetLabel: inheritPreset', 'coordinatorPresetLabel: inheritPreset', 'reviewerModel: inheritModel', 'effortOf: effortDefault'])
     assert.deepEqual(pills(tree).slice(0, 4).map((n) => n.props.disabled), [false, true, false, false], 'an inherited model has no effort to pick (0020 row 14)')
     const save = () => nodes(tree).find((n) => n.props['data-variant'] === 'primary')
     assert.equal(save().props.disabled, true, 'nothing to save yet')
@@ -339,6 +339,22 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     tree = runtime.render(Section, { t })
     assert.equal(save().props.disabled, true, 'a saved page has nothing left to save')
     assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'status')), 'saved')
+
+    // Reviewer model (0031 row 12): its own group after the defaults, saved as reviewerModel with its effort.
+    assert.ok(textOf(tree).includes('reviewsTitle') && textOf(tree).includes('reviewerHint'))
+    const reviewer = () => pills(tree).findIndex((n) => n.props['aria-label'].startsWith('reviewerModel: '))
+    pills(tree)[reviewer()].props.onClick(pillClick)
+    tree = runtime.render(Section, { t })
+    menuItems(tree).find((n) => textOf(n).includes('p / flash')).props.onClick()
+    tree = runtime.render(Section, { t })
+    pills(tree)[reviewer() + 1].props.onClick(pillClick)
+    tree = runtime.render(Section, { t })
+    menuItems(tree).find((n) => textOf(n).trim() === 'high').props.onClick()
+    tree = runtime.render(Section, { t })
+    posted.length = 0
+    await save().props.onClick()
+    assert.deepEqual(posted, [{ changes: { reviewerModel: { provider: 'p', model: 'flash', effort: 'high' } } }])
+    tree = runtime.render(Section, { t })
 
     // Runaway alert (0019 row 8): prefilled with the host's default, sent as a number, or as typed when it is no number.
     const runaway = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'runawayLabel')

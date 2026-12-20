@@ -1105,3 +1105,36 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
   action: decided
+- n: 121
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:21Z"
+  attempt: 1
+  claim: |-
+    0031 P1 reads existing subagent/catalog, turn/end and assistant/message events through sessionController.events and writes no new session event type
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 122
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:21Z"
+  attempt: 1
+  claim: |-
+    0031 P1's reviewer model is the owner's Settings value (globalDefaults().reviewerModel), checked against the live catalog by modelOptions; no model or provider string is in the code
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 123
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: |-
+    0031 P1's Reviews group in Settings is built with h() from the slot injection, as the rest of the client
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided

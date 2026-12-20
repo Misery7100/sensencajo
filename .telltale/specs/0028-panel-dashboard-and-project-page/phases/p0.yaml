@@ -334,3 +334,45 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
   action: decided
+- n: 31
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: |-
+    0031 P1 changes only the Settings section, not the panel's dashboard or project views
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 32
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: "0031 P1 adds no fold: the Reviews group is a plain Settings group"
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 33
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: "0031 P1 leaves the dashboard header untouched"
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 34
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: |-
+    0031 P1's reviewer model shows only in Settings; no thread or coordinator row shows a model
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided

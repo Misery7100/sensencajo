@@ -201,7 +201,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
   assert.deepEqual((await state()).defaults,
-    { defaultThreadModel: { provider: '', model: '', effort: '' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1, maxStepsPerTurn: 100, rolloverTokens: 150000, ladder: [] })
+    { defaultThreadModel: { provider: '', model: '', effort: '' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, reviewerModel: { provider: '', model: '', effort: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1, maxStepsPerTurn: 100, rolloverTokens: 150000, ladder: [] })
   // Prices and peak hours (0006 row 7): each refusal names what is wrong, and leaves the store alone.
   const price = { provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6 }
   for (const [changes, message] of [
@@ -255,6 +255,10 @@ test('global defaults: checked like a project, copied into new projects only, ne
   assert.match((await post({ defaultCoordinatorPreset: 7 }))[1].error, /defaultCoordinatorPreset must be a string/)
   assert.match((await post({ bogus: 1 }))[1].error, /unknown change bogus/)
   assert.match((await post({ defaultCoordinatorModel: 'p/m1' }))[1].error, /^defaultCoordinatorModel must be \{ provider, model, effort\? \}$/)
+  // 0031 row 12: the reviewer model is checked as the default models are.
+  assert.match((await post({ reviewerModel: 'p/m1' }))[1].error, /^reviewerModel must be \{ provider, model, effort\? \}$/)
+  assert.match((await post({ reviewerModel: { provider: '', model: '', effort: 'high' } }))[1].error, /^reviewerModel: an effort needs a model$/)
+  assert.match((await post({ reviewerModel: { provider: 'p', model: 'nope' } }))[1].error, /^the reviewer model /)
   // Default efforts (0020 row 14): checked with their model; none on an inherited model.
   assert.match((await post({ defaultThreadModel: { provider: '', model: '', effort: 'high' } }))[1].error, /^defaultThreadModel: an effort needs a model$/)
   assert.match((await post({ defaultThreadModel: { provider: 'p', model: 'flash', effort: 'low' } }))[1].error, /^the default thread model model override rejected: unknown reasoning effort "low" for p\/flash; available: high, max$/)
@@ -272,7 +276,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   await run(`project add Bare ${repo}`)
   ctx.dispose()
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
-  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash', effort: 'high' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5, maxStepsPerTurn: 100, rolloverTokens: 150000, ladder: [{ provider: 'p', model: 'flash', effort: 'high' }, { provider: 'p', model: 'flash', effort: 'max' }, { provider: 'p', model: 'm1', effort: '' }] })
+  assert.deepEqual(stored.defaults, { peakHours: 'Sat 01:00-02:00', prices: [{ provider: 'p', model: 'flash', hours: '22:00-08:00', hit: 0.003, miss: 0.15, output: 0.6, peakFactor: 1 }], defaultThreadModel: { provider: 'p', model: 'flash', effort: 'high' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, reviewerModel: { provider: '', model: '', effort: '' }, defaultPreset: 'plan', defaultCoordinatorPreset: 'plan', runawayUsd: 0.5, maxStepsPerTurn: 100, rolloverTokens: 150000, ladder: [{ provider: 'p', model: 'flash', effort: 'high' }, { provider: 'p', model: 'flash', effort: 'max' }, { provider: 'p', model: 'm1', effort: '' }] })
   const { old, new: fresh, own, bare } = stored.projects
   assert.deepEqual([old.threadDefaults.model, old.preset, old.coordinatorDefaults], ['', '', undefined], 'an existing project keeps its values')
   assert.deepEqual([fresh.threadDefaults, fresh.preset, fresh.coordinatorDefaults],

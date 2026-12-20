@@ -284,7 +284,7 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     assert.ok(!text(hub).includes('opens its pull request'))
     services.forge = forge
     assert.equal((await run('project edit dot pullRequests=off')).kind, 'success')
-    assert.ok(!text(c).includes('pull request') && !text(hub).includes('opens its pull request'))
+    assert.ok(!text(c).includes('<pr-feedback>') && !text(hub).includes('opens its pull request'))
     assert.equal((await state()).projects[0].pullRequests, false)
     assert.equal((await run('project edit dot pullRequests=on')).kind, 'success')
 

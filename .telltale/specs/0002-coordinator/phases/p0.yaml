@@ -825,3 +825,24 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
   action: decided
+- n: 90
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:21Z"
+  attempt: 1
+  claim: |-
+    0031 P1 has a thread read its own pull request's feedback from GitHub; reports still go only to the coordinator and no thread-to-thread path was added
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 91
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:21Z"
+  attempt: 1
+  claim: "0031 P1 left the turn/end wake and lastReportedTurn untouched"
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided

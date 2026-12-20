@@ -146,3 +146,25 @@ entries:
   evidence: |-
     `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
   action: decided
+- n: 16
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: |-
+    0031 P1 adds no push, merge or close; the coordinator's new pull request line only hands the URL to a thread
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided
+- n: 17
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T02:16:22Z"
+  attempt: 1
+  claim: |-
+    0031 P1 adds no git or gh call; threads read pull requests with their own gh in bash, as before
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` ℹ tests 65, ℹ pass 65, ℹ fail 0
+  action: decided

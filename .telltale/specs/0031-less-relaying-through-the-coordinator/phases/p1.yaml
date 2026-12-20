@@ -1,0 +1,80 @@
+# telltale: the log of phase 1 of spec 0031: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 31
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-20T02:02:56Z"
+  plan: |-
+    Files: index.js — coordinatorProtocol gains the pull request line before the push grant line (row 1) and the new done line (row 7); threadProtocol gains the pull request line after the subagent line (row 2); reviewBriefTool writes reviewBrief(thread) to <homeOf(project)>/reviews/<id>.md (mkdir -p, overwrite) and returns the row 3 text with the row 4 model clause from globalDefaults().reviewerModel; reviewRecordTool takes reply or subagent (rows 5-6), reading the coordinator's log newest page first for the subagent/catalog entry whose name or childId matches, then the child's log (address kind subagent) for its last turn/end and the last non-empty assistant text before it; the resolve refusal text (row 8); globalDefaults and setDefaults gain reviewerModel, checked as the default models (row 12). client.js — Settings gains a Reviews group with one ModelField (row 12) and three EN strings. Tests: coordinator.test.js (protocol lines, brief file and text with and without a reviewer model, record by subagent through a fake sessionController.events, the four refusals, the resolve refusal), threads.test.js (the thread line in the injected rules), routes.test.js (reviewerModel in the state defaults and its checks), client.test.js (the Reviews field saves reviewerModel). Not settled by the spec, none load-bearing: (a) the coordinator whose log is read is projectOf(project.id).coordinatorSessionId at call time; (b) a subagent named by session id is matched on the catalog entry's childId, so only this coordinator's subagents match; (c) the log reader pages newest first, 200 entries a page, and stops at the first match.
+- n: 2
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T02:15:28Z"
+  attempt: 1
+  claim: |-
+    With subagent, a reviewer whose last turn gave no usable reply hit the reply path's refusals, which tell the coordinator to pass the reply as it is: the copying 0031 removes
+  evidence: index.js:1651
+  action: departed
+  proposal: |-
+    ASSUMED: With subagent, an empty reply is refused as 'subagent {x}'s last turn gave no reply; start the review again', and a reply naming no criterion as 'subagent {x}'s reply names no criterion as held, broken or unproven; start the review again'. The reply path keeps its own refusals.
+  options:
+  - |-
+    keep the reply path's refusals: the coordinator is told to copy the reply over
+  lean: refusals that say to start the review again
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T02:15:28Z"
+  attempt: 1
+  claim: |-
+    Row 5 takes 'the last assistant/message before its last turn/end', but a turn's last messages can carry only reasoning, as the forze reviewers' did
+  evidence: index.js:1609
+  action: departed
+  proposal: |-
+    ASSUMED: The reply is the newest assistant/message of the reviewer's last turn whose text blocks are not empty, searched back to that turn's turn/start; a turn with none gives an empty reply. It is matched by name or by a subagent/catalog entry's childId, in the log of the project's current coordinator, so a reviewer started before a rollover is recorded with reply.
+  options:
+  - "the very last assistant/message: often reasoning only, so an empty reply"
+  - "search earlier turns too: could record an older verdict"
+  lean: newest message with text, in the last turn only
+- n: 4
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T02:15:28Z"
+  attempt: 1
+  claim: |-
+    Reading a reviewer's log needs DSH's sessionController.events, which row 6 does not name a refusal for, and the log read itself can fail
+  evidence: index.js:1587
+  action: departed
+  proposal: |-
+    ASSUMED: With subagent and no sessionController.events, the record refuses 'the sessionController service is unavailable to read session logs'; an error reading a log is passed on as DSH gives it.
+  options:
+  - "fall back to asking for reply: one more refusal text"
+  lean: refuse with the service named
+- n: 5
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T02:15:28Z"
+  attempt: 1
+  claim: |-
+    The panel's ModelField takes no hint, so row 12's field hint sits on the Reviews group instead
+  evidence: client.js:1264
+  action: departed
+  proposal: |-
+    ASSUMED: The hint 'The model a thread's fresh review runs on, for every project. Empty: DSH's default subagent model.' is the Reviews group's hint, under its title, as the defaults group carries its own.
+  options:
+  - "give ModelField a hint: a change to a shared component for one field"
+  lean: "the group's hint"
+- n: 6
+  at: "2026-12-20T02:15:28Z"
+  note: |-
+    Review findings noted, no change: (1) row 2's thread line shows whether pull requests are on or off, as row 2 says; the pulls test now checks the off case by the <pr-feedback> sentence instead of any mention of pull requests (test/pulls.test.js:287). (2) The brief tool's description now reads 'Write the brief for reviewing a thread of project {name} that reported done to a file, and say how to start the subagent that reviews it.', and the record tool's subagent and reply parameters gained descriptions; the spec gives no tool descriptions.
+- n: 7
+  at: "2026-12-20T02:16:06Z"
+  review: |-
+    9 findings: 2 fixed (logged reply refusals now say start the review again, p1#2; brief overwrite tested), 4 logged (p1#2-5), 3 noted without change (p1#6: row 2 unconditional, tool descriptions; session-id match via catalog in p1#3)
