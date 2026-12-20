@@ -1,0 +1,24 @@
+# telltale: the graded decision rows of spec 0033. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 33
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    P1: supersedes 0027 row 5's wait and subagent clauses. The minute check starts an automatic rollover once no coordinator turn has ended for 10 minutes (index.js::ROLLOVER_IDLE_MS = 10 * 60000, counted from start-up after a restart), whether or not the coordinator's subagents are running; 0027 row 5's other conditions stand: rolloverTokens > 0, coordinatorContext >= rolloverTokens, not paused, archived or already rolling over, and its agent not running now.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    P1: supersedes 0027 row 2's hint, which reads 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 10 minutes. 0 for never.'
+  paths:
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    P1: subagents of the old coordinator still running at the switch are left running; what they send reaches the successor through 0027 rows 8 and 12 (held during the handoff) and row 18 (followed up while the old session's archive is owed), and the old session is archived once they finish (0027 rows 13 and 20). No code is added for this.
+  paths:
+  - index.js
