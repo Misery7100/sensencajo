@@ -226,6 +226,13 @@ decisions:
   text: |-
     archiving or removing a project during a rollover is refused with 'project <id> is rolling over; archive it when that is done' or '... remove it when that is done'.
   from: p2#14
+- id: 20
+  grade: ASSUMED
+  text: |-
+    archiveOld unpins the old coordinator with workspaceRegistry.unpinSession(<old id>) before each archive attempt, so a refused archive still leaves only the successor pinned; an unpin error is logged as 'sensencajo: old coordinator <id> not unpinned: <error>' and the archive is still tried.
+  paths:
+  - index.js
+  from: p0#1
 declined:
 - from: p2#4
   at: "2026-12-18T08:39:32Z"
