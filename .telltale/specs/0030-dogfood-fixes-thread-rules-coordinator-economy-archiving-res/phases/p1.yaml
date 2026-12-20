@@ -1,0 +1,73 @@
+# telltale: the log of phase 1 of spec 0030: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 30
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-20T00:41:14Z"
+  plan: |-
+    Files: index.js — threadProtocol's commit line, both forms (row 2); coordinatorProtocol: the Never line loses push, 'A thread's task' gains the grant line (row 3), 'Who does what' gains the wait, long-output and diff lines after the subagent line (rows 4-6); spawnThread injects threadProtocol(project, record, pullsOn(project)) as a 'sensencajo-protocol' message right before the first message's followup, after joinWorkspace (row 1). test/threads.test.js — a spawn injects the rules before the task, with both push forms; test/coordinator.test.js — the new coordinator lines whole and in place, Never without push; test/pulls.test.js — the two commit-line asserts follow row 2. Not settled by the spec: (a) agent.inject is called with optional chaining, because a session without inject still has the section (0015 row 3) and a throw after the worktree exists would leave a thread with no task; most test fakes have no inject. (b) Placement of the grant line in 'A thread's task': last in that section, before 'Reports'. Neither is load-bearing. Row 11 (the archive sentence) is P2.
+- n: 2
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T00:41:32Z"
+  attempt: 1
+  claim: |-
+    Row 2's pull-requests-on line ends at 'the owner merges.', but the live line goes on with 0005 P2's sentence about <pr-feedback> rounds and Replies, which no row of 0030 meant to drop.
+  evidence: index.js:189
+  action: departed
+  proposal: |-
+    ASSUMED: With pull requests on, threadProtocol's commit line reads '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:".'
+  options:
+  - |-
+    row 2 verbatim: drops the round sentence, so a thread gets <pr-feedback> its rules no longer explain
+  - "keep the round sentence after row 2's text"
+  lean: "keep the round sentence after row 2's text"
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T00:45:40Z"
+  attempt: 1
+  claim: |-
+    Row 1 names handle.agent.inject(...); the build calls it as handle.agent.inject?.(...), because a throw there comes after the worktree exists and before the task is sent, which would leave a thread with no task, while the sensencajo-thread section still carries the rules.
+  evidence: index.js:1382
+  action: departed
+  proposal: |-
+    ASSUMED: spawnThread calls handle.agent.inject?.(userMessage(threadProtocol(project, thread, pullsOn(project)), 'sensencajo-protocol')) right before the first message's followup; an agent without inject gets the system prompt section only.
+  options:
+  - |-
+    strict inject(): a host without it fails the spawn after the worktree is made
+  - "optional inject?.(): the section alone carries the rules there"
+  lean: "optional inject?.(): the section alone carries the rules there"
+- n: 4
+  at: "2026-12-20T00:45:40Z"
+  note: |-
+    Rows 3-6 built as written. The grant line is the last line of 'A thread's task', before 'Reports'. The wait, long-output and diff lines follow the subagent line in that order. test/threads.test.js's memory asserts now pick the injected message by its source kind (sensencajo-memory), since a fresh thread is now also sent a sensencajo-protocol message. test/pulls.test.js checks the pull request paragraph by its own sentence ('opens its pull request'), because the long-output line names pull requests. Mutants caught: no inject, the rules after the task, pulls ignored, the force clause gone, the wait line changed, the grant line changed.
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T00:49:46Z"
+  attempt: 1
+  claim: |-
+    0021 row 6's Reports line told the coordinator 'Check unproven lines yourself', which rows 5-6 now forbid (test output to a subagent, never rerun a thread's checks yourself); found by the fresh review.
+  evidence: index.js:119
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes 0021 row 6's 'Check unproven lines yourself'. coordinatorProtocol's rework line reads '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.'
+  options:
+  - |-
+    keep 'Check unproven lines yourself': two rules in one prompt contradict, and the coordinator reruns checks in its own context
+  - a read-only subagent checks them
+  lean: a read-only subagent checks them
+- n: 6
+  at: "2026-12-20T00:49:46Z"
+  note: |-
+    Review fixes: the escalation test's fake agent now has inject and asserts an escalated thread is sent the rules (the no-inject mutant fails it); the 'sensencajo pushes' form of the injected rules is asserted in test/pulls.test.js, where pull requests can be turned on, rather than in test/threads.test.js as §6 placed it.
+- n: 7
+  at: "2026-12-20T00:49:46Z"
+  review: |-
+    7 findings: 2 fixed (unproven lines go to a subagent, p1#5; escalation test asserts the rules), 1 logged as a proposal (contract-less review brief, p1#6), 3 already logged (p1#2, p1#3, plan), 1 noted (test placement, p1#7)

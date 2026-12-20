@@ -129,7 +129,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
   assert.doesNotMatch(sections[0][1].text(), /stop and ask rather than guess/)
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
-  for (const rule of [/\n- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts\.\n/, /spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /Push, merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
+  for (const rule of [/\n- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts\.\n/, /spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /\n- Merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
     // 0019 row 9: right after the close rule.
     /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
@@ -154,10 +154,28 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     "- The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.",
   ], [
     "- done: call sensencajo_review_brief for the thread and give its text, as it is, to one fresh read-only subagent on your own model, never the thread's; then pass the subagent's reply to sensencajo_review_record. You cannot resolve a thread that reported done until its review is recorded.",
-    '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.',
+    '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
   assert.match(sections[1][1].text(), /\nRecord lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress\.$/)
+  // 0030 rows 3-6: no waiting and no long output in the coordinator's own context, right after the subagent line; a push only as the owner's grant.
+  const coordinatorText = sections[1][1].text()
+  for (const passage of [[
+    'message sessions or delegate.',
+    '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.',
+    "- Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.",
+    "- Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.",
+  ], [
+    "send back as rework any change a thread makes to them.",
+    "- A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.",
+    '',
+    'Reports',
+  ], [
+    'Never',
+    "- Merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.",
+  ]]) assert.ok(coordinatorText.includes(`${passage.join('\n')}\n`), passage[1])
+  assert.doesNotMatch(coordinatorText, /- Push, merge/)
+  assert.match(coordinatorText, /A lookup of three tool calls or fewer you do yourself\./)
   for (const gone of [/when to stop and ask/, /fresh read-only reviewer subagent told to skip style/, /Write it in this order/, /a few dozen criteria/, /decisions and conventions/]) assert.doesNotMatch(sections[1][1].text(), gone)
   assert.doesNotMatch(sections[1][1].text(), /failed twice/)
   // Its first message is the brief, as a user prompt; on the default model it records no selection.

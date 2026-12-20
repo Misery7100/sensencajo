@@ -91,6 +91,9 @@ function coordinatorProtocol(project, cfg, pulls = false) {
 Who does what
 - Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
 - Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate.
+- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.
+- Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.
+- Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.
 - When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts.
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
@@ -108,11 +111,12 @@ A thread's task
 - Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.
 - For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with ${CHECKLIST_TOOL} before you write its criteria.
 - The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.
+- A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
 - done: call ${REVIEW_BRIEF_TOOL} for the thread and give its text, as it is, to one fresh read-only subagent on your own model, never the thread's; then pass the subagent's reply to ${REVIEW_RECORD_TOOL}. You cannot resolve a thread that reported done until its review is recorded.
-- Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Check unproven lines yourself, and name any still unproven to the owner when you report the work.
+- Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.
 - Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
@@ -122,7 +126,7 @@ Reports
 - A done report counts only with check="passed" or no check attribute; a failed check goes back to the thread like rework.
 
 Never
-- Push, merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
+- Merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
 - Use Agent Teams or the workflow tool unless the owner asks.
 ${pulls ? '\nIn this project, resolving a thread opens its pull request from the thread\'s branch. sensencajo sends failed checks and review comments back to the thread itself.\n' : ''}
 Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.`
@@ -182,8 +186,8 @@ function threadProtocol(project, thread, pulls = false) {
 - Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.
 - You may use subagents for read-only lookups: spawn them, never fork.
 ${pulls
-    ? '- Commit your work on your branch. Never push, merge or release, and never touch secrets. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:".'
-    : '- Commit your work on your branch. Never push, merge or release, and never touch secrets: the owner does that.'}
+    ? '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:".'
+    : '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes.'}
 - End every turn with these five lines, last:
 Status: done | blocked | question | working
 Changed: the commits or files, or nothing
@@ -1373,10 +1377,12 @@ export function apply(ctx, config) {
     store.save()
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
     await joinWorkspace(sessionId, home)
+    const t = store.data.threads[sessionId]
+    // The rules as a message too: a preset whose persona is the complete prompt drops the system section (0030 row 1).
+    handle.agent.inject?.(userMessage(threadProtocol(project, t, pullsOn(project)), 'sensencajo-protocol'))
     // The task, then its contract, criteria last (0022 row 2); an escalation's handoff goes first (0021 row 26).
     const first = contract === undefined ? task : `${task}\n\n${contractText(contract)}`
     handle.agent.followup(userMessage(failed === undefined ? first : `${handoff(failed)}\n\n${first}`, 'user'))
-    const t = store.data.threads[sessionId]
     // The model it got, so a coordinator that named none still knows (0020 row 12).
     return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}`
   }

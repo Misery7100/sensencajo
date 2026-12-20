@@ -317,3 +317,14 @@ entries:
   claim: "0029 P1 makes no DSH workspace call."
   evidence: "`node --test test/usage.test.js` ℹ pass 7 ℹ fail 0"
   action: decided
+- n: 41
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T00:50:05Z"
+  attempt: 1
+  claim: |-
+    0030 P1 changed index.js (protocol texts, and the rules sent as a message at spawn): no workspace call was added.
+  evidence: |-
+    `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
+  action: decided

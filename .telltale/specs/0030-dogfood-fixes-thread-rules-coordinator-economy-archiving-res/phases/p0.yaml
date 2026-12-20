@@ -1,0 +1,24 @@
+# telltale: the log of spec 0030 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 30
+phase: 0
+entries:
+- n: 1
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T00:49:53Z"
+  attempt: 1
+  claim: |-
+    Found by P1's fresh review: row 6 leaves the diff to the fresh review, but sensencajo_review_brief gives a thread with no contract only 'thread <id> has no contract; review it from its task', so for such a thread the coordinator still reads the diff itself (0022 rows 6, 27). Not built in P1. P1's review record names this p1#6; it is this entry.
+  evidence: index.js:1565
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_review_brief gives a thread with no contract the same brief as one with a contract, built from its task alone (worktree, base commit, task, no criteria or decisions), so its review also goes to a fresh subagent; sensencajo_review_record records it with no criteria lines.
+  options:
+  - |-
+    leave it: contract-less threads are reviewed in the coordinator's context
+  - brief from the task alone, in a later phase
+  lean: brief from the task alone, in a later phase

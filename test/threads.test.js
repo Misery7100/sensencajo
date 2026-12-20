@@ -74,6 +74,7 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   let command
   const created = []
   const followups = []
+  const sent = []
   let failWorktree = false
   let failMove = false
   let disposed = 0
@@ -95,7 +96,7 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
       create: async (options) => {
         created.push(options)
         await options.setup({ id: `ctx-${options.sessionId}` })
-        return { agent: { id: options.sessionId, followup: (m) => followups.push(m) }, dispose: async () => { disposed++ } }
+        return { agent: { id: options.sessionId, inject: (m) => sent.push(['inject', m]), followup: (m) => { followups.push(m); sent.push(['followup', m]) } }, dispose: async () => { disposed++ } }
       },
     },
     agentPresets: {
@@ -130,6 +131,13 @@ test('thread spawn: preset, inherited or validated model, worktree, recorded thr
   selection = { provider: 'p', model: 'm2' }
   assert.equal(created[0].agentOptions.model, 'm2', 'an inherited model follows the live default')
   assert.equal(followups[0].content[0].text, 'fix the bug')
+  // 0030 row 1: the rules arrive as their own message right before the task, whatever the preset does to the system prompt.
+  assert.deepEqual(sent.map(([how, m]) => [how, m.source.kind]), [['inject', 'sensencajo-protocol'], ['followup', 'user']])
+  const rules = sent[0][1].content[0].text
+  assert.match(rules, /^You are a thread of the sensencajo project Dot: a session on branch sensencajo\/dot-1 /)
+  assert.match(rules, /\nStatus: done \| blocked \| question \| working\n/)
+  // 0030 row 2: with pull requests off, a push only by a LOCKED grant, else the owner's.
+  assert.match(rules, /\n- Commit your work on your branch\. Never merge or release, and never touch secrets\. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes\.\n/)
   assert.match(first.text, /on sensencajo\/dot-1 at .*\.agents\/worktrees\/sensencajo\/dot-1 \(base a{12}\) on p\/m1 · default$/)
 
   // A catalog that fails does not refuse the spawn, and with no default model there is no selection to name (0020 rows 12, 13).
@@ -278,7 +286,7 @@ test('project edit changes only named fields and refuses an unknown model; memor
   assert.equal(readFileSync(file, 'utf8'), `${'x'.repeat(60)}\n\n[memory cut at 60 characters]\n`)
   await run('memory set dot Use tabs, not spaces.')
   const next = (await run('thread dot follow the rules')).text.split(' ')[1]
-  const [, message] = injected.findLast(([id]) => id === next)
+  const [, message] = injected.findLast(([id, m]) => id === next && m.source.kind === 'sensencajo-memory')
   assert.match(message.content[0].text, /<project-memory project="DotPrime">\nUse tabs, not spaces\.\n<\/project-memory>/, 'the next thread receives the new memory')
   assert.equal((await run('memory set nope text')).kind, 'error')
   // Topics through the slash command; the index's over-limit note follows the new index line.
@@ -301,29 +309,29 @@ test('project edit changes only named fields and refuses an unknown model; memor
   assert.equal((await run('rules set dot  Never push.\nRun tests first. ')).text, `rules of dot saved at ${rules}`)
   assert.equal(readFileSync(rules, 'utf8'), 'Never push.\nRun tests first.\n')
   const ruled = (await run('thread dot obey the rules')).text.split(' ')[1]
-  const [, ruledMessage] = injected.findLast(([id]) => id === ruled)
+  const [, ruledMessage] = injected.findLast(([id, m]) => id === ruled && m.source.kind === 'sensencajo-memory')
   assert.match(ruledMessage.content[0].text, /^<project-rules project="DotPrime">\nNever push\.\nRun tests first\.\n<\/project-rules>\n\n<project-memory project="DotPrime">\n/)
   assert.match((await run(`rules set dot ${'r'.repeat(40)}`)).text, /past rulesMaxChars \(30\): sessions receive its first 30$/)
   const long = (await run('thread dot long rules')).text.split(' ')[1]
-  assert.match(injected.findLast(([id]) => id === long)[1].content[0].text, new RegExp(`\\n${'r'.repeat(30)}\\n\\n\\[rules cut at 30 characters\\]\\n</project-rules>`))
+  assert.match(injected.findLast(([id, m]) => id === long && m.source.kind === 'sensencajo-memory')[1].content[0].text, new RegExp(`\\n${'r'.repeat(30)}\\n\\n\\[rules cut at 30 characters\\]\\n</project-rules>`))
   assert.equal((await run('rules set dot')).text, 'rules of dot removed')
   assert.equal(existsSync(rules), false)
   assert.equal((await run('rules set dot')).text, 'rules of dot removed', 'removing nothing is fine')
   const plain = (await run('thread dot no rules')).text.split(' ')[1]
-  assert.match(injected.findLast(([id]) => id === plain)[1].content[0].text, /^<project-memory /)
+  assert.match(injected.findLast(([id, m]) => id === plain && m.source.kind === 'sensencajo-memory')[1].content[0].text, /^<project-memory /)
   assert.match((await run('rules set nope x')).text, /unknown project nope/)
   assert.match((await run('memory append dot topic=rules x')).text, /not rules/, 'no memory topic reaches rules.md')
   // Rules alone, with no memory; unreadable rules still let the memory in; the memory path is never the rules file.
   await run('rules set dot Never push.')
   await run('project edit dot memory=none.md')
   const alone = (await run('thread dot rules alone')).text.split(' ')[1]
-  assert.match(injected.findLast(([id]) => id === alone)[1].content[0].text, /^<project-rules project="DotPrime">\nNever push\.\n<\/project-rules>$/)
+  assert.match(injected.findLast(([id, m]) => id === alone && m.source.kind === 'sensencajo-memory')[1].content[0].text, /^<project-rules project="DotPrime">\nNever push\.\n<\/project-rules>$/)
   await run('rules set dot')
   await run('project edit dot memory=notes.md')
   mkdirSync(rules)
   for (const id of [ruled, long, plain]) assert.equal((await run(`thread resolve ${id}`)).kind, 'success', 'frees slots under the cap')
   const unreadable = (await run('thread dot unreadable rules')).text.split(' ')[1]
-  assert.match(injected.findLast(([id]) => id === unreadable)[1].content[0].text, /^<project-memory /)
+  assert.match(injected.findLast(([id, m]) => id === unreadable && m.source.kind === 'sensencajo-memory')[1].content[0].text, /^<project-memory /)
   rmSync(rules, { recursive: true })
   assert.match((await run('project edit dot memory=rules.md')).text, /memory path cannot be the standing rules file$/)
   assert.match((await run(`project edit dot memory=${rules}`)).text, /memory path cannot be the standing rules file$/)
@@ -1005,6 +1013,7 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   const created = []
   const registered = []
   const firsts = {}
+  const ruled = []
   const made = []
   const archived = []
   const running = new Set()
@@ -1020,7 +1029,7 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
       create: async (options) => {
         created.push(options)
         const agent = {
-          id: options.sessionId, followup: (m) => { firsts[options.sessionId] ??= m.content[0].text }, session: { id: options.sessionId, header: {} }, model: { select: () => {} },
+          id: options.sessionId, inject: (m) => { if (m.source.kind === 'sensencajo-protocol') ruled.push(options.sessionId) }, followup: (m) => { firsts[options.sessionId] ??= m.content[0].text }, session: { id: options.sessionId, header: {} }, model: { select: () => {} },
           ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([options.sessionId, tool]); return () => {} }, restrict: () => () => {} } },
         }
         await options.setup?.({}, agent)
@@ -1098,6 +1107,8 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   assert.deepEqual(created.at(-1).agentOptions, { provider: 'p', model: 'cheap', reasoningEffort: 'high' })
   assert.deepEqual(made.at(-1), { name: 'sensencajo/dot-2', from: 'sensencajo/dot-1' })
   assert.equal(firsts[b], handoff('sensencajo/dot-1', 'p/cheap · default', report))
+  // 0030 row 1: an escalation is a fresh thread, sent the rules too.
+  assert.ok(ruled.includes(b))
   let stored = await threads()
   assert.deepEqual([stored[a].state, stored[a].escalatedTo, stored[b].escalatedFrom, stored[b].rung, stored[b].dir], ['resolved', b, a, 0, repo])
   assert.equal(stored[b].task, 'fix it', 'the record keeps the task as given')

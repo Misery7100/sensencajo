@@ -61,6 +61,7 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     const tracked = []
     const watches = []
     const sections = []
+    const injected = []
     const denied = []
     const warns = []
     let refuseArchive = false
@@ -86,6 +87,7 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
           const agent = {
             id: options.sessionId,
             followup: () => {},
+            inject: (m) => injected.push([options.sessionId, m]),
             ctx: {
               effect: (fn) => fn(),
               inject: (_names, fn) => { fn({ systemPrompt: { section: (section) => sections.push([options.sessionId, section]) } }); return { dispose: () => {} } },
@@ -153,6 +155,9 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     // Row 5: nothing after the base commit, nothing to open.
     for (let i = 1; i <= 5; i++) assert.equal((await run(`thread dot Task ${i}\n  second line`)).kind, 'success')
     const [a, b, c, d, e] = created.map((o) => o.sessionId)
+    // 0030 rows 1-2: the rules a thread is sent as a message carry the pull request form of the push line.
+    assert.match(injected.find(([id, m]) => id === a && m.source.kind === 'sensencajo-protocol')[1].content[0].text,
+      /\n- Commit your work on your branch\. Never merge or release, and never touch secrets\. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges\. Failed checks/)
     // Row 2 as amended: threads are denied GitHub's MCP write tools.
     for (const tool of ['mcp__github__create_pull_request', 'mcp__github__merge_pull_request', 'mcp__github__push_files']) assert.ok(denied.find(([id]) => id === a)[1].includes(tool), tool)
     const branch = (id) => `sensencajo/dot-${created.findIndex((o) => o.sessionId === id) + 1}`
@@ -272,14 +277,14 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     // Equipped as a coordinator once the project names it, as after DSH reloads it.
     await ctx.listeners['agent/disposed']({ agent: agents.get(hub) })
     await ctx.listeners['agent/created']({ agent: agents.get(hub) })
-    assert.match(text(c), /\n- Commit your work on your branch\. Never push, merge or release, and never touch secrets\. When the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges\. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:"\.\n- End every turn/)
+    assert.match(text(c), /\n- Commit your work on your branch\. Never merge or release, and never touch secrets\. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges\. Failed checks, conflicts and review comments may come back to you as <pr-feedback>: fix what is right, commit, and answer each review thread under "Replies:"\.\n- End every turn/)
     assert.match(text(hub), /\nIn this project, resolving a thread opens its pull request from the thread's branch\. sensencajo sends failed checks and review comments back to the thread itself\.\n/)
     delete services.forge
-    assert.match(text(c), /\n- Commit your work on your branch\. Never push, merge or release, and never touch secrets: the owner does that\.\n/)
-    assert.ok(!text(hub).includes('pull request'))
+    assert.match(text(c), /\n- Commit your work on your branch\. Never merge or release, and never touch secrets\. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes\.\n/)
+    assert.ok(!text(hub).includes('opens its pull request'))
     services.forge = forge
     assert.equal((await run('project edit dot pullRequests=off')).kind, 'success')
-    assert.ok(!text(c).includes('pull request') && !text(hub).includes('pull request'))
+    assert.ok(!text(c).includes('pull request') && !text(hub).includes('opens its pull request'))
     assert.equal((await state()).projects[0].pullRequests, false)
     assert.equal((await run('project edit dot pullRequests=on')).kind, 'success')
 

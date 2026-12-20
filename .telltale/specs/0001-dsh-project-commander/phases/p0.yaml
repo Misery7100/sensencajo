@@ -1051,3 +1051,25 @@ entries:
   claim: "0029 P1 names no model or provider."
   evidence: "`node --test test/usage.test.js` ℹ pass 7 ℹ fail 0"
   action: decided
+- n: 116
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T00:50:05Z"
+  attempt: 1
+  claim: |-
+    0030 P1 changed index.js (protocol texts, and the rules sent as a message at spawn): the rules go as a user/message with a source kind, as memory does; no new session event type.
+  evidence: |-
+    `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
+  action: decided
+- n: 117
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T00:50:05Z"
+  attempt: 1
+  claim: |-
+    0030 P1 changed index.js (protocol texts, and the rules sent as a message at spawn): no model or provider string was added.
+  evidence: |-
+    `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
+  action: decided
