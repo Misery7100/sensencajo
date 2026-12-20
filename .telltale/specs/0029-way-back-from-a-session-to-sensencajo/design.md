@@ -1,6 +1,9 @@
 # Spec 0029 — Way back from a session to Sensencajo
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-20 and checked live by the owner: every
+  thread and coordinator session shows "‹ <project>" in DSH's session header; it opens that
+  project's page in Sensencajo, with a thread's own row opened and scrolled into view (on
+  History when it is closed).
 - **Scope:** A button in DSH's session header, on every session sensencajo owns (a
   thread, the project's coordinator, a previous coordinator). It names the project
   and leads back to that project's page in the panel. From a thread, the button

@@ -37,6 +37,26 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    ThreadsCard mounting with kept.focus naming one of its rows starts with that row opened, on the History tab when the row is among the History rows, scrolls it into view, and clears kept.focus, so a later return through the sidebar shows the page as it was left.
+    ThreadsCard checks kept.focus after every render; when it is set, the card clears it, and opens that row (on History when the row is there) only if the card lists it; on the next tick the one opened row's task button (.sensencajo-task[aria-expanded="true"]) is scrolled into view, centred. A focus naming no row the card lists is dropped. The card renders only once the state has loaded, so a thread the route named is listed.
   paths:
   - client.js
+  history:
+  - at: "2026-12-20T01:12:34Z"
+    field: text
+    was: |-
+      ThreadsCard mounting with kept.focus naming one of its rows starts with that row opened, on the History tab when the row is among the History rows, scrolls it into view, and clears kept.focus, so a later return through the sidebar shows the page as it was left.
+    why: |-
+      Owner approved as built: a card already on screen must open the row too, and a stale request must not open a row later, unasked.
+    from: p1#4
+- id: 7
+  grade: ASSUMED
+  text: |-
+    SessionBack renders the panel's CSS string in its own style element beside the button, so the button looks as the panel's quiet buttons do wherever DSH draws the header.
+  paths:
+  - client.js
+  from: p1#2
+declined:
+- from: p1#3
+  at: "2026-12-20T01:12:34Z"
+  why: |-
+    Replaced by p1#4, which row 6 now states: an unlisted focus is dropped, not kept.
