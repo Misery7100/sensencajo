@@ -1,0 +1,72 @@
+# telltale: the graded decision rows of spec 0030. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 30
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    spawnThread injects the thread rules as their own message before the first message: after the thread record is saved and the session joins its workspace, handle.agent.inject(userMessage(threadProtocol(project, thread, pullsOn(project)), 'sensencajo-protocol')), then the unchanged followup of the first message (0022 row 2, 0021 row 26). The sensencajo-thread system prompt section stays (0015 row 3), so a preset whose dsh-persona is complete, which drops every other section, still carries the rules; a preset that keeps sections shows them twice. Every fresh thread gets it, an escalation included; a resumed session does not.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Supersedes the commit line of 0015's thread rules and 0005 row 14's. With pull requests off, threadProtocol's commit line reads '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise the owner pushes.' With them on: '- Commit your work on your branch. Never merge or release, and never touch secrets. Push only when a LOCKED decision in your task grants it, exactly as it says and never with force; otherwise, when the coordinator accepts your work, sensencajo pushes your branch and opens its pull request; the owner merges.'
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's first Never line reads '- Merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.' (push leaves it), and 'A thread's task' gains '- A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.'
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'Who does what' gains, after the subagent line: '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.'
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'Who does what' gains, after the wait line: '- Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.' The line 'A lookup of three tool calls or fewer you do yourself.' stays, limited by this one.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'Who does what' gains, after the long-output line: '- Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Supersedes 0028 row 11 for resolved rows only: client.js::actionOf gives a row whose state is resolved one action, Archive (outline, no icon, aria-label 'Archive {task}'), calling the same onArchive(thread) as the opened row's Archive, so the same dialog opens (0028 row 29). Archived, merged and closed-PR rows still have no action.
+  paths:
+  - client.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    While History is selected and at least one History row reads Resolved, the Threads card head shows 'Archive resolved' (outline, no icon) at its right, after the switch, over the rows the card lists (every project's on the dashboard, one project's on its page). It opens a dialog titled 'Archive resolved threads' with 'Archive {n} resolved threads? Each worktree is removed if it has no uncommitted changes; every branch is kept. Ignored files in the worktrees, such as node_modules or .env, are deleted with them.' and Cancel and Archive (primary). Archive posts /sensencajo/thread/archive { sessionId, stop: false } for each, one at a time in the listed order, then shows 'Archived {k} of {n}.' and one '{task}: {reason}' line per refusal, the task cut to 80 characters. The run lives in the panel module (0028 row 29); no new route.
+  paths:
+  - client.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    Every place that sets thread.state = 'resolved' also sets thread.resolvedAt = Date.now(), and the turn/start that reopens a resolved thread deletes resolvedAt with state. A thread record otherwise keeps its shape.
+  paths:
+  - index.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    archiveStale() runs on its own 60-second timer and archives with archiveThread(id, false) each recorded thread that is resolved, not removed, not archived in DSH, has no pull request opening or open (thread.pr?.state neither 'opening' nor 'open'), is not running, and has Date.now() - thread.resolvedAt >= 86_400_000. A resolved thread with no resolvedAt gets resolvedAt = Date.now() from the first pass that sees it, so nothing is archived the moment this ships. A refusal is logged as a warning and tried again an hour later; the retry time is kept in memory only. The 24 hours is a constant with no setting.
+  paths:
+  - index.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's Reports close line gains the sentence 'sensencajo archives a thread on its own 24 hours after it was resolved.'
+  paths:
+  - index.js
