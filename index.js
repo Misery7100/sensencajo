@@ -871,7 +871,7 @@ export function apply(ctx, config) {
   }
 
   // Rollover (0027 P2): the old coordinator writes a handoff, a fresh one starts from it and the project's state.
-  const ROLLOVER_IDLE_MS = 30 * 60000
+  const ROLLOVER_IDLE_MS = 10 * 60000
   const HANDOFF_WAIT_MS = 10 * 60000
   const bootAt = Date.now()
   /** Per project rolling over since this start: { turn, text } of the turn that took the request (0027 rows 7-8). */
@@ -1048,8 +1048,8 @@ export function apply(ctx, config) {
       const hub = project.coordinatorSessionId
       if (!(limit > 0) || hub === undefined || !(project.coordinatorContext >= limit) || project.pausedAt !== undefined
         || project.archivedAt !== undefined || autoFailed.has(project.id)) continue
-      // Idle: no turn end for 30 minutes, not running now (p2#5), no running subagents (row 5).
-      if (Date.now() - (turnEnded.get(hub) ?? bootAt) < ROLLOVER_IDLE_MS || ctx.agents.get(hub)?.status === 'running' || runningChildren(hub) > 0) continue
+      // Idle: no turn end for 10 minutes and not running now (0027 p2#5); its subagents may run on (0033 rows 1, 3).
+      if (Date.now() - (turnEnded.get(hub) ?? bootAt) < ROLLOVER_IDLE_MS || ctx.agents.get(hub)?.status === 'running') continue
       await startRollover(project.id, 'auto').catch((error) => ctx.logger?.warn?.(`sensencajo: ${project.id} did not start a rollover: ${error?.message ?? error}`))
     }
   }
@@ -2681,9 +2681,12 @@ export function apply(ctx, config) {
   const checkingStops = new Set()
   /** Tell a coordinator which of its subagents a DSH reload stopped mid-turn, once each (0031 rows 9-11). */
   async function checkStops(coordinator) {
-    const project = coordinatedProject(coordinator)
-    // Only a live coordinator: archiving one stops its children the same way, and it is told nothing (0031 row 9).
-    if (project === undefined || project.archivedAt !== undefined || archivedIds().has(coordinator) || checkingStops.has(coordinator)) return
+    const current = coordinatedProject(coordinator)
+    // A previous coordinator's subagents outlive the switch (0033 row 3); their stop is told to its successor (0033 p1#2).
+    const project = current ?? Object.values(store.data.projects).find((p) => p.previousCoordinators?.includes(coordinator))
+    const target = project?.coordinatorSessionId
+    // Only one not archived: archiving one stops its children the same way, and it is told nothing (0031 row 9).
+    if (project === undefined || target === undefined || project.archivedAt !== undefined || archivedIds().has(coordinator) || archivedIds().has(target) || checkingStops.has(coordinator)) return
     const since = Date.now() - 86_400_000
     const candidates = Object.entries(store.data.usageCursors)
       .filter(([, c]) => c.parent === coordinator && c.startedAt >= since && c.stopNoticed !== true)
@@ -2714,11 +2717,12 @@ export function apply(ctx, config) {
         return names.size === stopped.length
       })
       const list = stopped.map(([id]) => names.get(id) ?? id).join(', ')
+      const whose = current === undefined ? "the previous coordinator's" : 'your'
       // Several make the whole sentence plural (0031 p2#2).
       const text = stopped.length === 1
-        ? `DSH reloaded and stopped your subagent ${list} before it finished; nothing more will come from it. Start it again if you still need its answer.`
-        : `DSH reloaded and stopped your subagents ${list} before they finished; nothing more will come from them. Start them again if you still need their answers.`
-      await followupTo(coordinator, userMessage(`<sensencajo-notice project="${project.name}">\n${text}\n</sensencajo-notice>`, 'sensencajo-notice'))
+        ? `DSH reloaded and stopped ${whose} subagent ${list} before it finished; nothing more will come from it. Start it again if you still need its answer.`
+        : `DSH reloaded and stopped ${whose} subagents ${list} before they finished; nothing more will come from them. Start them again if you still need their answers.`
+      await followupTo(target, userMessage(`<sensencajo-notice project="${project.name}">\n${text}\n</sensencajo-notice>`, 'sensencajo-notice'))
       for (const [, cursor] of stopped) cursor.stopNoticed = true
       store.save()
     } catch (error) {
@@ -2838,7 +2842,9 @@ export function apply(ctx, config) {
   const archivedIds = () => new Set(ctx.get('workspaceRegistry')?.archivedSessionIds ?? [])
   // Once at start, after archivedIds exists, for each coordinator: a reload may have stopped its subagents (0031 row 9).
   ctx.inject(['sessionController'], () => {
-    for (const project of Object.values(store.data.projects)) if (project.coordinatorSessionId !== undefined) checkStops(project.coordinatorSessionId)
+    for (const project of Object.values(store.data.projects)) {
+      for (const id of [project.coordinatorSessionId, ...(project.previousCoordinators ?? [])]) if (id !== undefined) checkStops(id)
+    }
   })
 
   // After archivedIds exists: the resend reads it before its first await, and needs the registry for it.

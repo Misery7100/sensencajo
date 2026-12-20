@@ -140,7 +140,7 @@ window.__ModuleLoader__.load({
       stepsLabel: 'Steps per turn',
       stepsHint: 'Stop a thread\'s turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.',
       rolloverLabel: 'Roll over at (tokens)',
-      rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 30 minutes. 0 for never.',
+      rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 10 minutes. 0 for never.',
       checksLabel: 'Checks',
       checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
       checkPlaceholder: 'npm test',

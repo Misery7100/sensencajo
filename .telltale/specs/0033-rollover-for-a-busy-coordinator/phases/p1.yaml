@@ -1,0 +1,30 @@
+# telltale: the log of phase 1 of spec 0033: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 33
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-20T21:48:59Z"
+  plan: |-
+    index.js: ROLLOVER_IDLE_MS becomes 10 * 60000 and runRollovers drops the runningChildren(hub) > 0 clause, comment updated (row 1); runningChildren stays, the done gate still uses it. client.js: rolloverHint says 'idle 10 minutes' (row 2). Row 3 needs no code: held, forwarded and owed-archive paths are 0027's and already tested. test/coordinator.test.js: the row-5 block checks no start at 9 idle minutes, none at 10 while the coordinator's turn runs, and a start at 11 with a subagent running. Unsettled: none.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T21:56:06Z"
+  attempt: 1
+  claim: |-
+    a previous coordinator's subagent that a DSH reload stops mid-turn is reported to no one: checkStops only checks a project's current coordinator, and 0032's orphan pass drops a subagent aborted by its parent; row 3 makes the window more likely, since a rollover no longer waits for subagents
+  evidence: index.js:2683-2686
+  action: decided
+  proposal: |-
+    ASSUMED: the stopped-subagent check (0031 row 9) also covers each of a project's previousCoordinators not archived in DSH, at start and at its creation; their stopped subagents are told once to the project's current coordinator as 'DSH reloaded and stopped the previous coordinator's subagent {list} before it finished; nothing more will come from it. Start it again if you still need its answer.', plural as 0031 p2#2.
+  options:
+  - |-
+    leave it unreported: the successor waits on an answer that never comes, as forze did on 2026-12-20
+  lean: report it to the current coordinator
+- n: 3
+  at: "2026-12-20T21:58:28Z"
+  review: |-
+    3 findings: 3 fixed (the test now sees the start at exactly 10 minutes with a subagent running, and a subagent result forwarded after a refused archive; a previous coordinator's subagent stopped by a DSH reload is told to the current one, logged as p1#2)

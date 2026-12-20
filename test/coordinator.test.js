@@ -1842,29 +1842,31 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     await wait(50)
     assert.deepEqual([(await state()).coordinator.usage.total, (await state()).coordinator.context], [139400 + 1 + 10 + 1, undefined])
 
-    // Row 5: automatic once past Roll over at and idle 30 minutes, with no running turn (p2#5) or subagents.
+    // Row 5, 0033 row 1: automatic once past Roll over at and idle 10 minutes, with no running turn (p2#5); subagents may run.
     assert.equal((await post('/sensencajo/defaults', { changes: { rolloverTokens: 1000 } })).ok, true)
     logs[next] = [call(1, 5000)]
     await event(next, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
-    await minutes(29)
+    await minutes(9)
+    assert.equal((await state()).rollover, undefined, 'not before 10 idle minutes')
     live.get(next).children = 1
-    await minutes(2)
-    live.get(next).children = 0
-    live.get(next).status = 'running'
     await minutes(1)
-    assert.equal((await state()).rollover, undefined, 'not before 30 idle minutes, nor with a subagent or a turn running')
-    live.get(next).status = 'idle'
-    await minutes(1)
-    assert.equal((await state()).rollover?.by, 'auto')
+    assert.equal((await state()).rollover?.by, 'auto', '0033 row 1: at 10 idle minutes, a running subagent does not hold it back')
     assert.match(live.get(next).followups.at(-1).content[0].text, /^sensencajo is moving project Dot to a fresh coordinator session: this one has grown to 5K tokens\./)
 
     // Row 7: a request turn that ends in an error leaves no handoff, though it wrote text.
     const auto = live.get(next).followups.at(-1)
     await gate(next, [auto], 2)
     await event(next, 'assistant/message', said('half a handoff'))
+    refuse = 1
     await event(next, 'turn/end', { turn: 2, reason: { kind: 'error' } })
     await wait(50)
     const third = [...live.keys()].at(-1)
+    // 0033 row 3: its subagent still runs, so DSH refuses the archive; what the subagent sends goes on to the successor.
+    assert.deepEqual(stored().projects.dot.archiveOwed, [next])
+    assert.deepEqual(await gate(next, [message('Background subagent ci finished')], 3), { kind: 'reject' })
+    await wait(20)
+    assert.equal(live.get(third).followups.at(-1).content[0].text, 'Background subagent ci finished')
+    live.get(next).children = 0
     archived.push(busy)
     assert.match(live.get(third).followups[0].content[0].text, /\n\nIts handoff:\n\(the previous coordinator wrote no handoff\)\n\nProject state now:\n- sensencajo\/dot-1/)
 
@@ -1872,7 +1874,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     logs[third] = [call(1, 7000)]
     await event(third, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
     failCreate = 'no model'
-    await minutes(31)
+    await minutes(11)
     assert.equal((await state()).rollover?.from, third)
     await gate(third, [message('meanwhile')], 2)
     await minutes(10)
@@ -1890,7 +1892,11 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     failCreate = undefined
     await gate(third, [message('the owner asks', 'user')], 4)
     await event(third, 'turn/end', { turn: 4, reason: { kind: 'completed' } })
-    await minutes(31)
+    live.get(third).status = 'running'
+    await minutes(10)
+    assert.equal((await state()).rollover, undefined, 'p2#5: not while its turn runs')
+    live.get(third).status = 'idle'
+    await minutes(1)
     assert.equal((await state()).rollover?.by, 'auto', 'after that turn it starts again')
     // Row 7: no handoff within 10 minutes; the successor starts without one.
     await minutes(10)
@@ -1962,7 +1968,7 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
   writeFileSync(join(root, 'store.json'), JSON.stringify({
     format: 1, defaults: {}, threads: {},
     projects: {
-      dot: { id: 'dot', name: 'Dot', dirs: [repo], coordinatorSessionId: 'hub' },
+      dot: { id: 'dot', name: 'Dot', dirs: [repo], coordinatorSessionId: 'hub', previousCoordinators: ['prev', 'gone'] },
       // An archived project's coordinator, and one archived in DSH: archiving stops children the same way, and neither is told.
       shelved: { id: 'shelved', name: 'Shelved', dirs: [repo], coordinatorSessionId: 'shelf', archivedAt: 1 },
       boxed: { id: 'boxed', name: 'Boxed', dirs: [repo], coordinatorSessionId: 'box' },
@@ -1972,6 +1978,8 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
       old: cursor({ startedAt: now - 25 * hour }), legacy: cursor({ startedAt: undefined }),
       noticed: cursor({ stopNoticed: true }), other: cursor({ parent: 'elsewhere' }),
       shelfChild: cursor({ root: 'shelf', parent: 'shelf' }), boxChild: cursor({ root: 'box', parent: 'box' }),
+      // 0033 p1#2: a previous coordinator's, told to the current one; none for one archived in DSH.
+      prevChild: cursor({ root: 'prev', parent: 'prev' }), goneChild: cursor({ root: 'gone', parent: 'gone' }),
     },
   }))
   const entries = (list) => list.map((event, seq) => ({ type: 'event', event: { seq, time: seq, ...event } }))
@@ -1984,6 +1992,8 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
     ['stopped', end('aborted', 'parent')], ['done', end('completed')], ['cancelled', end('aborted', 'user')],
     ['old', end('aborted', 'parent')], ['legacy', end('aborted', 'parent')], ['noticed', end('aborted', 'parent')], ['other', end('aborted', 'parent')],
     ['shelfChild', end('aborted', 'parent')], ['boxChild', end('aborted', 'parent')],
+    ['prev', entries([{ type: 'subagent/catalog', data: { childId: 'prevChild', name: 'ci', label: 'Watch CI' } }])],
+    ['prevChild', end('aborted', 'parent')], ['goneChild', end('aborted', 'parent')],
   ])
   let hubUnreadable = false
   let unreadable = true
@@ -1996,7 +2006,7 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
   const ctx = fakeCtx({
     commands: { register: () => () => {} },
     agents: { get: (id) => (id === 'hub' ? hubAgent : undefined) },
-    workspaceRegistry: { archivedSessionIds: ['box'] },
+    workspaceRegistry: { archivedSessionIds: ['box', 'gone'] },
     sessionController: {
       resolveAgent: async (id) => (id === 'hub' ? { agent: hubAgent } : { error: new Error(`no ${id}`) }),
       events: async ({ address, beforeSeq }) => {
@@ -2013,7 +2023,9 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
   try {
     apply(ctx, { root })
     await wait(50)
-    const notices = () => hubAgent.followups.filter((m) => m.source.kind === 'sensencajo-notice').map((m) => m.content[0].text)
+    const all = () => hubAgent.followups.filter((m) => m.source.kind === 'sensencajo-notice').map((m) => m.content[0].text)
+    const notices = () => all().filter((text) => !text.includes("previous coordinator's"))
+    assert.deepEqual(all().filter((text) => text.includes("previous coordinator's")), ['<sensencajo-notice project="Dot">\nDSH reloaded and stopped the previous coordinator\'s subagent ci (Watch CI) before it finished; nothing more will come from it. Start it again if you still need its answer.\n</sensencajo-notice>'])
     // At start: only the child its parent's stop aborted, started in the last 24 hours and not yet noticed, by its catalog name.
     assert.deepEqual(notices(), ['<sensencajo-notice project="Dot">\nDSH reloaded and stopped your subagent rev (Review dot-1) before it finished; nothing more will come from it. Start it again if you still need its answer.\n</sensencajo-notice>'])
     assert.ok(warned.some((line) => line.startsWith("sensencajo: subagent broken's log not read, tried again at the next check: log unreadable")), warned.join('\n'))
