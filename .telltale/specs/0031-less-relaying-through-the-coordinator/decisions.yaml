@@ -105,3 +105,31 @@ decisions:
     Settings gains a group 'Reviews' after the defaults group, holding one model field 'Reviewer model' (effort allowed) with the hint 'The model a thread's fresh review runs on, for every project. Empty: DSH's default subagent model.' It saves as the defaults change reviewerModel, checked as the default models are ({ provider, model, effort? }; an effort needs a model; the model must be one DSH offers). It is not copied into projects: sensencajo_review_brief reads it each time it makes a brief.
   paths:
   - client.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    With subagent, an empty reply is refused as 'subagent {x}'s last turn gave no reply; start the review again', and a reply naming no criterion as 'subagent {x}'s reply names no criterion as held, broken or unproven; start the review again'. The reply path keeps its own refusals.
+  paths:
+  - index.js
+  from: p1#2
+- id: 14
+  grade: ASSUMED
+  text: |-
+    The reply is the newest assistant/message of the reviewer's last turn whose text blocks are not empty, searched back to that turn's turn/start; a turn with none gives an empty reply. It is matched by name or by a subagent/catalog entry's childId, in the log of the project's current coordinator, so a reviewer started before a rollover is recorded with reply.
+  paths:
+  - index.js
+  from: p1#3
+- id: 15
+  grade: ASSUMED
+  text: |-
+    With subagent and no sessionController.events, the record refuses 'the sessionController service is unavailable to read session logs'; an error reading a log is passed on as DSH gives it.
+  paths:
+  - index.js
+  from: p1#4
+- id: 16
+  grade: ASSUMED
+  text: |-
+    The hint 'The model a thread's fresh review runs on, for every project. Empty: DSH's default subagent model.' is the Reviews group's hint, under its title, as the defaults group carries its own.
+  paths:
+  - client.js
+  from: p1#5

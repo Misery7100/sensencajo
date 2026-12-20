@@ -1,6 +1,6 @@
 # Spec 0031 — Less relaying through the coordinator
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-20: a thread reads its pull request's review comments and checks itself; a review brief goes to a file in the project home and its reviewer is started with a one-line prompt, on the reviewer model set in Settings; the reviewer's reply is read from its own log by the name the coordinator gave it. Phase 1's live check pending. Next: telling the coordinator when a DSH reload stopped its subagents (P2).
 - **Scope:** Three fixes from the second evening of dogfooding on the forze
   repository (2026-12-20), after 0030 P1 had loaded.
   - A thread answering a pull request's review comments or failing checks reads them
