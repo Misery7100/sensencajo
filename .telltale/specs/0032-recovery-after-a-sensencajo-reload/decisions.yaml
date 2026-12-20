@@ -13,9 +13,17 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    P1: at start, every live agent in ctx.agents.list() whose session header has origin 'subagent' and whose parentSession is a project's current or previous coordinator, or an open thread, is kept in memory as an orphan: the reload re-created its parent, so DSH's notifySettlement drops its result.
+    P1: at start, only live agents in ctx.agents.list() whose status is 'running', whose session header has origin 'subagent' and whose parentSession is a project's current or previous coordinator, or a thread not removed and not archived in DSH, are kept in memory as orphans.
   paths:
   - index.js
+  history:
+  - at: "2026-12-20T19:04:25Z"
+    field: text
+    was: |-
+      P1: at start, every live agent in ctx.agents.list() whose session header has origin 'subagent' and whose parentSession is a project's current or previous coordinator, or an open thread, is kept in memory as an orphan: the reload re-created its parent, so DSH's notifySettlement drops its result.
+    why: |-
+      Owner: only subagents running at start are orphans; an idle one finished before the reload and DSH delivered it then.
+    from: p1#2
 - id: 3
   grade: ASSUMED
   text: |-
@@ -40,3 +48,73 @@ decisions:
     P1: once at start, when sessionController is available, sensencajo reads the last turn/end of each thread not removed, archived or resolved of a project neither paused nor archived, and of each such project's current coordinator not archived in DSH; when its reason is { kind: 'aborted', reason: { kind: 'disposed' } }, its turn is past the thread's lastReportedTurn (threads only), and the record's resumedTurn (thread) or coordinatorResumedTurn (project) is not that turn, it sends the session itself (not the coordinator), kind sensencajo-notice, '<sensencajo-notice project="<name>">\nA reload stopped your turn before it finished. Pick up where you left off.\n</sensencajo-notice>', then saves that turn as resumedTurn / coordinatorResumedTurn.
   paths:
   - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    at start a session also counts as cut off when its log's newest turn/start has no turn/end after it and its agent is not running now; the turn resumed is that turn/start's, under row 6's other conditions. An orphan whose newest turn has no turn/end is dropped without a message (p1#4).
+  paths:
+  - index.js
+  from: p0#1
+- id: 8
+  grade: ASSUMED
+  text: |-
+    an orphan whose agent is gone or not running and whose own log holds no turn/end is dropped without a message.
+  paths:
+  - index.js
+  from: p1#4
+- id: 9
+  grade: ASSUMED
+  text: |-
+    the parent-log check counts a result as delivered when a user/message, or a message an agent/inbox/spliced entry inserted, has source { kind: 'subagent-settled', senderSessionId: <orphan id> }.
+  paths:
+  - index.js
+  from: p1#5
+- id: 10
+  grade: ASSUMED
+  text: |-
+    an open thread, for row 2's orphans and row 4's target, is one not removed, not resolved and not archived in DSH; the orphan of any other thread is dropped without a message.
+  paths:
+  - index.js
+  from: p1#6
+- id: 11
+  grade: ASSUMED
+  text: |-
+    an orphan is dropped without a message when its project is archived or removed, when its parent thread is no longer open, or, for a coordinator's orphan, when the project has no current coordinator; a thread's orphan goes to its thread whether or not the project has a coordinator.
+  paths:
+  - index.js
+  from: p1#7
+- id: 12
+  grade: ASSUMED
+  text: |-
+    an orphan whose target is archived in DSH is dropped without a message, as one whose project has no coordinator.
+  paths:
+  - index.js
+  from: p1#8
+- id: 13
+  grade: ASSUMED
+  text: |-
+    a project's coordinator is not resumed while project.rollover is set; the rollover goes on without a handoff at its first minute (0027 row 15).
+  paths:
+  - index.js
+  from: p1#9
+- id: 14
+  grade: ASSUMED
+  text: |-
+    the rollover switch deletes project.coordinatorResumedTurn with coordinatorContext and contextHistory.
+  paths:
+  - index.js
+  from: p1#10
+- id: 15
+  grade: ASSUMED
+  text: |-
+    the resume pass runs once at start when both sessionController and workspaceRegistry are available, as resendReports does.
+  paths:
+  - index.js
+  from: p1#11
+- id: 16
+  grade: ASSUMED
+  text: |-
+    an orphan of a paused project is passed on all the same, and the pause gate holds the notice until Resume; a turn/end with no reason kind reads 'ended (unknown)'.
+  paths:
+  - index.js
+  from: p1#12

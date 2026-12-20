@@ -1,6 +1,6 @@
 # Spec 0032 — Recovery after a sensencajo reload
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-20, with a fix the same day for turns a kill leaves without an end: at start sensencajo resumes each open thread and current coordinator whose last turn a reload or kill cut off, and passes on to the current coordinator or the thread what a subagent that outlived the reload ended with. Next: the owner's live check after the DSH restart (forze-10 and forze-11 resumed).
 - **Scope:** Two fixes from dogfooding on forze (2026-12-20, 19:55), when sensencajo
   reloaded inside a running DSH.
   - Every session sensencajo creates is disposed with it. A thread or coordinator in
