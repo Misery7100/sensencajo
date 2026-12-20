@@ -23,20 +23,40 @@ decisions:
   paths:
   - index.js
 - id: 4
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    The {model} clause of sensencajo_review_brief's reply: whether it names the reviewer's model.
+    Supersedes 0022 row 10's 'on your own model'. The {model} clause of sensencajo_review_brief's reply names the reviewer model set in Settings (store.data.defaults.reviewerModel { provider, model, effort }): ', with provider "{provider}" and model "{model}"' and, when an effort is set, ' and reasoning_effort "{effort}"', then ','. With no reviewer model set the clause is empty and DSH's default subagent model reviews. No model or provider string is written in the code (0001 row 7); the owner sets deepseek-account/deepseek-v4-pro in Settings.
   paths:
   - index.js
-  options:
-  - |-
-    ', on {provider}/{model}, your own model,' with the coordinator's live model: keeps 0022 row 10's 'on your own model, never the thread's'; a 30-step review on qwen4-max costs about $0.50, 5-10x the flash reviews forze ran
-  - |-
-    nothing: DSH's default subagent model reviews (deepseek-flash today, about $0.04-0.09 a review, as forze's ran); supersedes 0022 row 10's model clause; the reviewer may share the thread's model family
-  - |-
-    ', on deepseek-account/deepseek-v4-pro,' or another fixed stronger model set in Settings: about $0.15 a review; one more setting
-  lean: |-
-    ', on {provider}/{model}, your own model,': it is the rule 0022 row 10 settled
+  history:
+  - at: "2026-12-20T02:02:13Z"
+    field: text
+    was: |-
+      The {model} clause of sensencajo_review_brief's reply: whether it names the reviewer's model.
+    why: |-
+      Owner chose option c: a fixed stronger reviewer model set in Settings, about $0.15 a review, over the coordinator's own model (about $0.50) and DSH's default flash.
+  - at: "2026-12-20T02:02:13Z"
+    field: grade
+    was: OPEN
+    why: |-
+      Owner chose option c on 2026-12-20: a fixed stronger reviewer model set in Settings.
+  - at: "2026-12-20T02:02:13Z"
+    field: options
+    was:
+    - |-
+      ', on {provider}/{model}, your own model,' with the coordinator's live model: keeps 0022 row 10's 'on your own model, never the thread's'; a 30-step review on qwen4-max costs about $0.50, 5-10x the flash reviews forze ran
+    - |-
+      nothing: DSH's default subagent model reviews (deepseek-flash today, about $0.04-0.09 a review, as forze's ran); supersedes 0022 row 10's model clause; the reviewer may share the thread's model family
+    - |-
+      ', on deepseek-account/deepseek-v4-pro,' or another fixed stronger model set in Settings: about $0.15 a review; one more setting
+    why: |-
+      Owner chose option c on 2026-12-20: a fixed stronger reviewer model set in Settings.
+  - at: "2026-12-20T02:02:13Z"
+    field: lean
+    was: |-
+      ', on {provider}/{model}, your own model,': it is the rule 0022 row 10 settled
+    why: |-
+      Owner chose option c on 2026-12-20: a fixed stronger reviewer model set in Settings.
 - id: 5
   grade: ASSUMED
   text: |-
@@ -79,3 +99,9 @@ decisions:
     The notice is one followup user message with source kind 'sensencajo-notice', which starts a turn when the coordinator is idle and is held while the project is paused, as any message is: '<sensencajo-notice project="{name}">\nDSH reloaded and stopped your subagent {list} before it finished; nothing more will come from it. Start it again if you still need its answer.\n</sensencajo-notice>'. {list} names each as '{name} ({label})' from its subagent/catalog entry in the coordinator's log, or by its session id when there is none, joined with ', '; with more than one, 'your subagent' reads 'your subagents'.
   paths:
   - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    Settings gains a group 'Reviews' after the defaults group, holding one model field 'Reviewer model' (effort allowed) with the hint 'The model a thread's fresh review runs on, for every project. Empty: DSH's default subagent model.' It saves as the defaults change reviewerModel, checked as the default models are ({ provider, model, effort? }; an effort needs a model; the model must be one DSH offers). It is not copied into projects: sensencajo_review_brief reads it each time it makes a brief.
+  paths:
+  - client.js

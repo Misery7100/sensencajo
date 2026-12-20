@@ -11,9 +11,9 @@
     coordinator, which today waits for a reply that never comes.
 
   It touches `index.js` (two protocol texts, the two review tools, the resolve
-  refusal, one event handler and one startup pass) and `store.js` only if a helper
-  moves there, with tests. A subagent's usage cursor gains `startedAt` and
-  `stopNoticed`. There are no route or panel changes.
+  refusal, the defaults change, one event handler and one startup pass) and
+  `client.js` (one Settings field), with tests. The defaults gain `reviewerModel`; a
+  subagent's usage cursor gains `startedAt` and `stopNoticed`. No route is added.
 
   Not covered: the coordinator's model or effort (the owner tries effort later, once
   these land); 0005's own `<pr-feedback>` rounds, which already hand the thread its
@@ -146,8 +146,15 @@ earlier brief. It returns:
 > When it finishes, call sensencajo_review_record with thread "{id}" and subagent set
 > to the name you gave it.
 
-`{model}` is decided by row 4 (OPEN): either `, on {provider}/{model}, your own
-model,` or nothing.
+`{model}` names the reviewer model set in Settings (row 4, the owner's choice of a
+fixed stronger model over the coordinator's own): `, with provider "{provider}" and
+model "{model}"`, with ` and reasoning_effort "{effort}"` when an effort is set,
+then `,`. With none set it is empty and DSH's default subagent model reviews. The
+code names no model (0001 row 7): the owner sets deepseek-account/deepseek-v4-pro,
+about $0.15 a review against about $0.50 on qwen4-max.
+
+Settings gains a group "Reviews" with one model field, "Reviewer model" (row 12),
+saved as the defaults change `reviewerModel` and read each time a brief is made.
 
 `sensencajo_review_record({ thread, reply?, subagent? })` takes exactly one of
 `reply` and `subagent`. With `subagent`, sensencajo finds the reviewer among this
@@ -228,8 +235,7 @@ leaves in the child's log; the live check reproduces it with a config edit.
 
 ## 7. Out of scope
 
-- The reviewer's model. Row 4 asks the owner; this spec only names it in the brief
-  tool's text if the owner keeps 0022 row 10's rule.
+- A per-project reviewer model: one global setting until a project needs another.
 - Threads' own subagents stopped by a reload. A thread reports at the end of its own
   turn, which a reload also stops; 0015's report resend covers it.
 - Briefs left in `reviews/` after a thread is archived: small, one per thread, removed
@@ -254,6 +260,6 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 ## 10. Phasing
 
-- **P1 — Threads read feedback; reviews by reference.** `index.js` and tests. Rows
-  1–8. Row 4 is OPEN: the build takes its lean unless the owner settles it first.
+- **P1 — Threads read feedback; reviews by reference.** `index.js`, `client.js` and
+  tests. Rows 1–8 and 12.
 - **P2 — Stopped subagents.** `index.js` and tests. Rows 9–11.
