@@ -262,4 +262,4 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 - **P1 — Threads read feedback; reviews by reference.** `index.js`, `client.js` and
   tests. Rows 1–8 and 12.
-- **P2 — Stopped subagents.** `index.js` and tests. Rows 9–11.
+- **P2 — Stopped subagents, and a reviewer model per project.** `index.js`, `client.js` and tests. Rows 9–11, and row 17, which the owner added on 2026-12-20 before P2 began.

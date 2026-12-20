@@ -133,3 +133,10 @@ decisions:
   paths:
   - client.js
   from: p1#5
+- id: 17
+  grade: ASSUMED
+  text: |-
+    Supersedes row 4's model source and the 'for every project' of rows 12 and 16. A project may set its own reviewer model and effort: its Settings modal's Models group gains a third model field 'Reviewer model' (effort allowed) after the coordinator model. It is stored as project.reviewerDefaults { provider, model, reasoningEffort }, saved through the project route's changes reviewerProvider, reviewerModel and reviewerEffort (strings, checked as the coordinator's are: a provider or effort needs a model, the model must be one DSH offers, an empty model clears it), and reaches the panel as the project's reviewerModel { provider, model, effort }. sensencajo_review_brief's {model} clause names the project's reviewer model when it has a model, else the reviewer model in Settings, read at each brief; with neither the clause is empty. The Settings value is never copied into projects. The Reviews group's hint reads 'The model a thread's fresh review runs on, for projects that set none of their own. Empty: DSH's default subagent model.'
+  paths:
+  - index.js
+  - client.js
