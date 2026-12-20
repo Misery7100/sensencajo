@@ -335,3 +335,14 @@ entries:
   evidence: |-
     `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
   action: decided
+- n: 38
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:08Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched index.js: no check command run added; the contract-less review is read by a subagent the coordinator starts
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided

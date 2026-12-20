@@ -826,7 +826,7 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     await page.click('Cancel queued sweep deps')
     assert.equal(page.button('Cancel queued sweep deps'), undefined)
 
-    // History: closed threads newest first; an archived one offers no Resolve or Archive, a resolved one Archive only.
+    // History: closed threads newest first; an archived one offers no Resolve or Archive, a resolved one Archive on its row (0030 row 7).
     page.all((n) => n.props.className === 'sensencajo-switch-item')[1].props.onClick()
     page.render()
     assert.deepEqual(rows().map((r) => [stateOf(r), taskOf(r)]), [['stateArchived', 'busy'], ['stateResolved', 'done'], ['stateArchived', 'dirty']])
@@ -836,6 +836,8 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     toggle('done').props.onClick()
     page.render()
     assert.deepEqual(nodes(detail()).filter((n) => /^(Resolve|Archive) /.test(n.props['aria-label'] ?? '')).map((n) => n.props['aria-label']), ['Archive done'])
+    // And the row's own action (0030 row 7).
+    assert.deepEqual(nodes(nodes(rows().find((r) => taskOf(r) === 'done')).find((n) => n.props.className === 'sensencajo-action')).filter((n) => n.type === 'button').map((n) => n.props['aria-label']), ['Archive done'])
     toggle('done').props.onClick()
     page.render()
     assert.equal(detail(), undefined, 'a second click closes the open row')
@@ -1395,6 +1397,82 @@ test('way back: a session sensencajo owns shows its project in the header and le
     assert.ok(onProject())
     assert.deepEqual(expanded(), [])
 
+  } finally {
+    page.unmount()
+  }
+})
+
+test('archiving resolved threads: Archive on a resolved History row, and Archive resolved over every row the card lists (0030 P2)', async () => {
+  const now = Date.now()
+  const long = `long ${'x'.repeat(100)}`
+  const thread = (sessionId, task, state) => ({ sessionId, task, state, live: true, branch: `b/${sessionId}`, worktree: `/w/${sessionId}`, dir: '/w/dot', createdAt: now, lastReportAt: now - 60000 })
+  const project = (id, threads) => ({
+    id, name: id, dirs: [`/w/${id}`], preset: '', checks: {}, threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' }, threads,
+  })
+  const projects = [
+    project('dot', [thread('r1', 'alpha', 'resolved'), thread('a1', 'gone', 'archived'), thread('w1', 'working one', 'working')]),
+    project('cog', [thread('r2', long, 'resolved')]),
+  ]
+  const page = await mountPage({ projects }, {
+    t: 'en',
+    onPost: (url, body) => {
+      if (url !== '/sensencajo/thread/archive') return undefined
+      if (body.sessionId === 'r2') return 'thread r2 is still working (turn); add stop to stop it and archive'
+      for (const p of projects) for (const x of p.threads) if (x.sessionId === body.sessionId) x.state = 'archived'
+      return undefined
+    },
+  })
+  try {
+    const head = () => page.find((n) => n.props.className === 'sensencajo-card-head' && nodes(n).some((m) => m.props.className === 'sensencajo-switch'))
+    const bulk = () => nodes(head()).find((n) => n.type === 'button' && textOf(n) === 'Archive resolved')
+    const dialog = () => page.find((n) => n.props.role === 'dialog')
+    assert.equal(bulk(), undefined, 'not on Open')
+    page.all((n) => n.props.className === 'sensencajo-switch-item')[1].props.onClick()
+    page.render()
+    // Row 7: the resolved rows carry Archive (outline, no icon); the archived one carries nothing.
+    const rows = () => page.all((n) => n.props.className === 'sensencajo-trow')
+    const action = (task) => nodes(rows().find((r) => taskOf(r) === task)).find((n) => n.props.className === 'sensencajo-action')
+    const archive = nodes(action('alpha')).find((n) => n.type === 'button')
+    assert.deepEqual([textOf(archive), archive.props['data-variant'], archive.props['aria-label'], nodes(archive).some((n) => n.type === 'svg')], ['Archive', 'outline', 'Archive alpha', false])
+    assert.equal(nodes(action('gone')).some((n) => n.type === 'button'), false)
+    await archive.props.onClick()
+    page.render()
+    assert.match(textOf(dialog()), /Archive alpha\?/, 'the same dialog as the opened row')
+    nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'Cancel').props.onClick()
+    page.render()
+
+    // Row 8: at the card head's right, over both projects' resolved rows.
+    assert.equal(bulk().props['data-variant'], 'outline')
+    await bulk().props.onClick()
+    page.render()
+    assert.ok(textOf(dialog()).includes('Archive resolved threads'))
+    assert.ok(textOf(dialog()).includes('Archive 2 resolved threads? Each worktree is removed if it has no uncommitted changes; every branch is kept.'))
+    const before = page.posted.length
+    await nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'Archive').props.onClick()
+    await page.refresh()
+    assert.deepEqual(page.posted.slice(before), [['/sensencajo/thread/archive', { sessionId: 'r1', stop: false }], ['/sensencajo/thread/archive', { sessionId: 'r2', stop: false }]], 'one at a time, in the listed order')
+    const status = nodes(dialog()).find((n) => n.props.role === 'status')
+    assert.ok(textOf(status).includes('Archived 1 of 2.'))
+    assert.ok(textOf(status).includes(`${long.slice(0, 79)}…: thread r2 is still working (turn); add stop to stop it and archive`), 'the task cut to 80 characters')
+    nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'Close').props.onClick()
+    page.render()
+    assert.equal(dialog(), undefined)
+    // One resolved thread left: singular text.
+    await bulk().props.onClick()
+    page.render()
+    assert.ok(textOf(dialog()).includes('Archive 1 resolved thread? Its worktree is removed'))
+    nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'Cancel').props.onClick()
+    // On a project page, over that project's rows only; with none resolved, no button.
+    page.find((n) => n.props.className === 'sensencajo-link' && textOf(n) === 'dot').props.onClick()
+    await page.refresh()
+    page.all((n) => n.props.className === 'sensencajo-switch-item')[1].props.onClick()
+    page.render()
+    assert.equal(bulk(), undefined, 'dot has no resolved row left')
+    projects[0].threads.push(thread('r3', 'beta', 'resolved'))
+    await page.refresh()
+    await bulk().props.onClick()
+    page.render()
+    assert.ok(textOf(dialog()).includes('Archive 1 resolved thread?'), "cog's resolved row is not counted")
   } finally {
     page.unmount()
   }

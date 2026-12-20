@@ -119,7 +119,7 @@ Reports
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.
 - Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
-- Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it.
+- Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it. sensencajo archives a thread on its own 24 hours after it was resolved.
 - A budget message: start no new thread, let running ones finish and report, and tell the owner. A runaway message: ask the thread where it stands with ${MESSAGE_TOOL}; if it does not answer, ask the owner to stop it.
 - A report stopped at the step cap: ask the thread where it stands with ${MESSAGE_TOOL} before anything else; it goes on from your message with a fresh count.
 - A thread still failing after two rework rounds is escalated: ${SPAWN_TOOL} with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder. When the spawn says no rung is left or the ladder is empty, ask the owner.
@@ -1365,6 +1365,7 @@ export function apply(ctx, config) {
         count(project, 'escalations')
         // Started, so the failed thread gives up its slot, in the same save as the new record (0020 row 10).
         failed.state = 'resolved'
+        failed.resolvedAt = Date.now()
         failed.escalatedTo = sessionId
       }
     } catch (error) {
@@ -1562,7 +1563,8 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args) {
         const thread = projectThread(project, args?.thread)
-        return thread.contract === undefined ? `thread ${args.thread} has no contract; review it from its task` : reviewBrief(thread)
+        if (thread.baseCommit === undefined) throw new Error(`thread ${args.thread} has no base commit; review it from its task`)
+        return reviewBrief(thread)
       },
     }
   }
@@ -1581,8 +1583,9 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args) {
         const thread = projectThread(project, args?.thread)
-        if (thread.contract === undefined) throw new Error(`thread ${args.thread} has no contract; review it from its task`)
-        const review = parseReview(typeof args.reply === 'string' ? args.reply : '', thread.contract.criteria)
+        // A thread with no contract is reviewed against its task: only departures are counted (0030 row 13).
+        if (thread.contract === undefined && (typeof args.reply !== 'string' || args.reply.trim() === '')) throw new Error("the reply is empty; pass the reviewer's reply as it is")
+        const review = parseReview(typeof args.reply === 'string' ? args.reply : '', thread.contract?.criteria ?? [])
         if (review === undefined) throw new Error("no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is")
         thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review }
         const stored = projectOf(project.id)
@@ -1597,7 +1600,7 @@ export function apply(ctx, config) {
           review.unproven.length && `${review.unproven.length} unproven`,
           review.departures && `${review.departures} departures`,
         ].filter(Boolean)
-        return `review of ${thread.branch} recorded: ${parts.join(', ')}${review.missing.length ? `; not named: ${review.missing.join(', ')}` : ''}`
+        return `review of ${thread.branch} recorded: ${parts.join(', ') || 'no departures'}${review.missing.length ? `; not named: ${review.missing.join(', ')}` : ''}`
       },
     }
   }
@@ -1956,6 +1959,45 @@ export function apply(ctx, config) {
     return () => clearInterval(timer)
   }, 'sensencajo: rollovers')
 
+  // Resolved threads are archived 24 hours on; a refusal waits an hour, kept in memory only (0030 rows 9-10).
+  const STALE_MS = 86_400_000
+  const staleRetry = new Map()
+  // Archived at the last pass: one archived then and not now was unarchived by the owner (0030 p2#10).
+  let lastArchived = new Set()
+  let stalePass
+  async function archiveStale() {
+    const now = Date.now()
+    const archived = archivedIds()
+    let changed = false
+    for (const [id, thread] of Object.entries(store.data.threads)) {
+      if (thread.state !== 'resolved' || thread.removedAt !== undefined || archived.has(id)) continue
+      // Resolved before resolvedAt existed, or unarchived by the owner: its 24 hours start now (0030 p2#9-10).
+      if (thread.resolvedAt === undefined || lastArchived.has(id)) { thread.resolvedAt = now; changed = true; continue }
+      if (thread.pr?.state === 'opening' || thread.pr?.state === 'open' || ctx.agents.get(id)?.status === 'running') continue
+      if (now - thread.resolvedAt < STALE_MS || now < (staleRetry.get(id) ?? 0)) continue
+      try {
+        ctx.logger?.info?.(`sensencajo: ${await archiveThread(id, false)} (resolved 24 hours ago)`)
+        staleRetry.delete(id)
+      } catch (error) {
+        staleRetry.set(id, now + 3_600_000)
+        ctx.logger?.warn?.(`sensencajo: thread ${id} not archived after 24 hours resolved, tried again in an hour: ${error?.message ?? error}`)
+      }
+    }
+    lastArchived = archived
+    if (changed) store.save()
+  }
+  const checkStale = () => {
+    stalePass ??= archiveStale()
+      .catch((error) => ctx.logger?.warn?.(`sensencajo: resolved threads not checked: ${error?.message ?? error}`))
+      .finally(() => { stalePass = undefined })
+    return stalePass
+  }
+  ctx.effect(() => {
+    const timer = setInterval(checkStale, 60000)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }, 'sensencajo: archive resolved threads')
+
   // A rolling coordinator's messages are held for its successor; one not yet archived sends them on (0027 row 8, p2#15).
   async function gateRollover(project, payload, next) {
     const decision = await next()
@@ -2051,6 +2093,7 @@ export function apply(ctx, config) {
       // A resolved thread that runs again is open again.
       if (thread.state === 'resolved') {
         delete thread.state
+        delete thread.resolvedAt
         store.save()
       }
     }
@@ -2685,6 +2728,7 @@ export function apply(ctx, config) {
     // A running thread is open by the same rule that reopens a resolved one at its next turn.
     if (ctx.agents.get(sessionId)?.status === 'running') throw new Error(`thread ${sessionId} is working; resolve it once its turn ends`)
     thread.state = 'resolved'
+    thread.resolvedAt = Date.now()
     // Resolving ends a round in flight; the next poll starts the next one (0005 p2#10).
     if (thread.pr?.round !== undefined) delete thread.pr.round
     store.save()
@@ -2926,6 +2970,7 @@ export function apply(ctx, config) {
     const round = pr.round
     delete pr.round
     thread.state = 'resolved'
+    thread.resolvedAt = Date.now()
     store.save()
     // Merged or closed mid-round: nothing to push to (0005 p2#10).
     if (pr.state !== 'open') return
@@ -2996,6 +3041,7 @@ export function apply(ctx, config) {
     if (thread.pr?.round !== undefined) {
       delete thread.pr.round
       thread.state = 'resolved'
+      thread.resolvedAt = Date.now()
       store.save()
     }
   }

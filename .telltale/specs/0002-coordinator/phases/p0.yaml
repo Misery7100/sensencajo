@@ -803,3 +803,25 @@ entries:
   evidence: |-
     `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
   action: decided
+- n: 88
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched index.js: the archive pass and the contract-less review send nothing to any session; hub-and-spoke unchanged
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 89
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched index.js: no wake added; the archive pass wakes no coordinator
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided

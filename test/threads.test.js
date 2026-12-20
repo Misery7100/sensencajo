@@ -1231,3 +1231,95 @@ test('contract: the spawn tool takes it as fields, refuses a bad one before any 
   await assert.rejects(tool.execute({ task: 'again', escalates: 'sensencajo/dot-3', scope: ['src/**'] }, { agent: { id: hub } }), /^Error: criteria must list 1 to 30 items$/)
   assert.equal(created.length, made)
 })
+
+test('resolved threads are archived 24 hours after they were resolved; a refusal waits an hour (0030 P2)', async () => {
+  const at = (text) => Date.parse(`${text}Z`)
+  const hour = 3_600_000
+  const now0 = at('2026-12-21T12:00')
+  mock.timers.enable({ apis: ['Date', 'setInterval'], now: now0 })
+  let ctx
+  try {
+    const root = tmp()
+    const repo = tmp()
+    const thread = (n, extra = {}) => ({ projectId: 'dot', task: `task ${n}`, branch: `sensencajo/dot-${n}`, worktree: join(repo, `w${n}`), state: 'resolved', resolvedAt: now0 - 25 * hour, createdAt: 1, ...extra })
+    writeFileSync(join(root, 'store.json'), JSON.stringify({
+      format: 1, defaults: {}, usageCursors: {},
+      projects: { dot: { id: 'dot', name: 'Dot', dirs: [repo] } },
+      threads: {
+        old: thread(1),
+        fresh: thread(2, { resolvedAt: now0 - 24 * hour + 2 * 60000 }),
+        legacy: thread(3, { resolvedAt: undefined }),
+        prOpen: thread(4, { pr: { state: 'open', url: 'https://github.com/o/r/pull/1', number: 1 } }),
+        legacyPr: thread(13, { resolvedAt: undefined, pr: { state: 'open', url: 'https://github.com/o/r/pull/3', number: 3 } }),
+        prMerged: thread(5, { pr: { state: 'merged', url: 'https://github.com/o/r/pull/2', number: 2 } }),
+        running: thread(6),
+        refused: thread(7),
+        idle: thread(8, { state: undefined }),
+        gone: thread(9, { removedAt: 1 }),
+        done: thread(10),
+        reopened: thread(11, { state: undefined, resolvedAt: undefined }),
+      },
+    }))
+    const archived = ['done']
+    const calls = []
+    const warned = []
+    let refuse = true
+    let command
+    const busy = new Set(['running'])
+    ctx = fakeCtx({
+      commands: { register: (def) => { command = def; return () => {} } },
+      agents: { get: (id) => (busy.has(id) ? { status: 'running', model: { current: () => undefined } } : undefined) },
+      worktrees: { cleanupOf: async () => null },
+      workspaceRegistry: {
+        get archivedSessionIds() { return archived },
+        archiveSession: async (id) => {
+          calls.push(id)
+          if (id === 'refused' && refuse) throw Object.assign(new Error('busy'), { activity: [{ kind: 'job' }] })
+          archived.push(id)
+        },
+      },
+    })
+    ctx.logger = { info: () => {}, warn: (m) => warned.push(m) }
+    apply(ctx, { root })
+    const minutes = async (n) => { for (let i = 0; i < n; i++) { mock.timers.tick(60000); await wait(5) } }
+    const stored = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
+
+    await minutes(1)
+    assert.deepEqual([...calls].sort(), ['old', 'prMerged', 'refused'], 'past 24 hours, not running, no open pull request; an archived one is not archived again')
+    assert.match(warned.at(-1), /^sensencajo: thread refused not archived after 24 hours resolved, tried again in an hour: thread refused is still working \(job\)/)
+    // Resolved before resolvedAt existed: its 24 hours start at this pass, a pull request open or not.
+    const first = await stored()
+    assert.deepEqual([first.legacy.resolvedAt, first.legacyPr.resolvedAt], [now0 + 60000, now0 + 60000])
+    await minutes(1)
+    assert.deepEqual(calls.slice(3), ['fresh'], 'exactly 24 hours after it was resolved')
+    // The refusal waits an hour, kept in memory; the running one waits until its turn ends.
+    refuse = false
+    await minutes(57)
+    assert.deepEqual(calls.slice(4), [])
+    busy.delete('running')
+    await minutes(1)
+    assert.deepEqual(calls.slice(4), ['running'])
+    await minutes(1)
+    assert.deepEqual(calls.slice(5), ['refused'])
+    // The owner unarchives one: not archived again at once, but 24 hours on.
+    archived.splice(archived.indexOf('old'), 1)
+    await minutes(1)
+    assert.equal((await stored()).old.resolvedAt, Date.now())
+    await minutes(10)
+    assert.deepEqual(calls.slice(6), [])
+
+    // Resolving stamps resolvedAt; the turn that reopens the thread clears it with the state.
+    assert.equal((await command.handler({ agent: { id: 'user' }, rawInput: 'thread resolve reopened' })).kind, 'success')
+    assert.equal((await stored()).reopened.resolvedAt, Date.now())
+    await ctx.listeners['session/event']({ id: 'reopened' }, { type: 'turn/start', data: { turn: 2 } })
+    const after = (await stored()).reopened
+    assert.deepEqual([after.state, after.resolvedAt], [undefined, undefined])
+    await minutes(24 * 60)
+    assert.ok(!['reopened', 'idle', 'gone', 'prOpen', 'legacyPr'].some((id) => calls.includes(id)))
+    assert.ok(calls.includes('legacy'), 'the legacy thread 24 hours after its first pass')
+    assert.equal(calls.filter((id) => id === 'old').length, 2, 'the unarchived one 24 hours after it was unarchived')
+  } finally {
+    ctx?.dispose()
+    mock.timers.reset()
+  }
+})

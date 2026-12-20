@@ -1,0 +1,179 @@
+# telltale: the log of phase 2 of spec 0030: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 30
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-20T01:15:16Z"
+  plan: |-
+    Files: client.js — actionOf gives a resolved row Archive through onArchive (row 7); ThreadsCard's head gains 'Archive resolved' on History when a row reads Resolved, opening a bulk dialog whose run lives in kept.bulkArchive beside kept.archive and posts /sensencajo/thread/archive one thread at a time through holding() (row 8); EN strings. index.js — resolvedAt set at the four places that resolve (resolveThread, an escalation's failed thread, the two pull request paths) and deleted with state at turn/start (row 9); archiveStale on its own 60 s timer with an in-memory retry map (row 10); the coordinator's close line gains the 24-hour sentence (row 11); sensencajo_review_brief and _record accept a thread with no contract (row 13). store.js — reviewBrief builds a task-only brief when there is no contract; parseReview with no criteria returns the departure count instead of undefined (row 13). Tests: client.test.js (row action, bulk button and run), coordinator.test.js (archiveStale with mock.timers, resolvedAt, the close sentence, contract-less brief and record). Not settled by the spec, none load-bearing: (a) an opened resolved row would show Archive twice (row action and Detail); Detail drops its Archive for resolved rows. (b) the bulk dialog's text uses the panel's plural helper, so one thread reads 'Archive 1 resolved thread?'. (c) the task-only brief's wording: 'Review one change against its task.' and the task text in place of the contract, then the departure instructions.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:32Z"
+  attempt: 1
+  claim: |-
+    Row 7's last sentence says merged and closed-PR rows have no action, but 0005 row 15 gives them Open PR and the code already does (pullAction); the row was written without it
+  evidence: client.js:1629
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes 0028 row 11 for resolved rows only: client.js::actionOf gives a row whose state is resolved one action, Archive (outline, no icon, aria-label 'Archive {task}'), calling the same onArchive(thread) as the opened row's Archive, so the same dialog opens (0028 row 29). Archived rows still have no action; merged and closed-PR rows keep Open PR (0005 row 15).
+  options:
+  - |-
+    drop Open PR from merged and closed-PR rows: contradicts 0005 row 15, loses the way to the merged PR
+  lean: "keep Open PR; amend row 7's last sentence"
+- n: 3
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:32Z"
+  attempt: 1
+  claim: |-
+    With no criteria to name, any reply would record as a clean review, an empty one included, and count in the Quality card's reviews
+  evidence: store.js:561
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_review_record refuses an empty reply for a thread with no contract ('the reply is empty; pass the reviewer's reply as it is'); any other reply records, its departure lines counted and 'no departures' when it has none.
+  options:
+  - "accept any reply: an empty one counts as a clean review"
+  - |-
+    require the words 'no departures': a reviewer's plain 'Finding nothing' would be refused
+  lean: refuse only an empty reply
+- n: 4
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:32Z"
+  attempt: 1
+  claim: |-
+    A thread recorded before base commits were kept has none, so its task-only brief would read 'Base commit: undefined' and 'git diff undefined'
+  evidence: store.js:522
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_review_brief refuses a thread with no base commit: 'thread {id} has no base commit; review it from its task'.
+  options:
+  - |-
+    a brief without the base commit line: the reviewer cannot find the change
+  lean: refuse
+- n: 5
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:32Z"
+  attempt: 1
+  claim: |-
+    Row 13 says 'the same brief' built from the task alone; a task-only brief cannot keep the contract's wording, so its first line and its departure line name the task
+  evidence: store.js:517
+  action: departed
+  proposal: |-
+    ASSUMED: The task-only brief opens 'Review one change against its task. You are read-only: change nothing.', gives the task under 'Task:', and asks 'Answer one line for each departure from the task: …' with the contract brief's departure definitions unchanged.
+  options:
+  - |-
+    the contract brief's wording verbatim: it names a contract and criteria the thread has none of
+  lean: name the task
+- n: 6
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:47Z"
+  attempt: 1
+  claim: |-
+    Row 8 gives one dialog text, written for several threads; with one resolved thread it would read 'Archive 1 resolved threads? Each worktree … every branch'
+  evidence: client.js:50
+  action: departed
+  proposal: |-
+    ASSUMED: With one resolved thread the dialog reads 'Archive 1 resolved thread? Its worktree is removed if it has no uncommitted changes; its branch is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.' (the panel's plural helper picks it).
+  options:
+  - "row 8's text for every count: '1 resolved threads'"
+  lean: singular text for one
+- n: 7
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:47Z"
+  attempt: 1
+  claim: |-
+    Row 8 does not say what the dialog shows while archiving and after, nor how a task is cut
+  evidence: client.js:1346
+  action: departed
+  proposal: |-
+    ASSUMED: While the archives run, Cancel and Archive are disabled and Archive reads 'Archiving…'; the outcome replaces them with one Close (primary), as the thread archive dialog does. Closing mid-run lets the posts finish and drops the outcome. Each refused task has its whitespace collapsed and is cut to 79 characters and '…' when longer than 80.
+  options:
+  - |-
+    keep Cancel live mid-run to stop the remaining posts: a half-done run with no outcome shown
+  lean: as the thread archive dialog
+- n: 8
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:47Z"
+  attempt: 1
+  claim: |-
+    Row 10 logs a refusal only; a 60-second pass may also still be running when the next starts
+  evidence: index.js:1984
+  action: departed
+  proposal: |-
+    ASSUMED: archiveStale logs an info line for each thread it archives ('sensencajo: thread {id} archived; … (resolved 24 hours ago)'), and a pass still running when the timer fires again is not started twice.
+  options:
+  - |-
+    no info line: an archive the owner did not ask for leaves no trace in the log
+  lean: log it
+- n: 9
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T01:26:47Z"
+  attempt: 1
+  claim: |-
+    Stamping a missing resolvedAt after the running and pull-request skips leaves an old resolved thread with an open pull request with no 24-hour clock until it closes; 'the first pass that sees it' is every pass
+  evidence: index.js:1971
+  action: departed
+  proposal: |-
+    ASSUMED: archiveStale stamps a missing resolvedAt on any resolved thread that is not removed or archived, before it skips one that is running or has a pull request opening or open.
+  options:
+  - |-
+    stamp after the skips: a thread whose pull request closes later starts its 24 hours then
+  lean: stamp first
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T01:26:47Z"
+  attempt: 1
+  claim: |-
+    A resolved thread the owner unarchives in DSH more than 24 hours after it was resolved would be archived again by the next pass, within a minute
+  evidence: index.js:1964
+  action: decided
+  proposal: |-
+    ASSUMED: archiveStale remembers which threads were archived at its last pass, in memory only; a resolved thread archived then and not now (the owner unarchived it) gets resolvedAt set to now, so it is archived again 24 hours later unless a turn reopens it first. After a restart the first pass remembers nothing, so an unarchive made before it is not seen.
+  options:
+  - |-
+    never auto-archive a thread that was ever archived: a persisted flag in store.json
+  - "leave it: an unarchived thread vanishes again within a minute"
+  lean: restamp on unarchive, in memory
+- n: 11
+  decision: 7
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-20T01:26:52Z"
+  attempt: 1
+  claim: |-
+    Hiding the opened row's Archive on a resolved row, to avoid two Archive buttons, contradicts row 7 ('the same onArchive as the opened row's Archive') and 0028 row 12; reverted, so an opened resolved row shows Archive in its row and under Resolve
+  evidence: client.js:1698
+  action: departed
+  proposal: |-
+    ASSUMED: An opened resolved row keeps Resolve and Archive on its right (0028 row 12) as well as the row's own Archive (row 7).
+  options:
+  - |-
+    hide the opened row's Archive on a resolved row: one button, but 0028 row 12 and row 7 change
+  lean: keep both, as the rows say
+- n: 12
+  at: "2026-12-20T01:28:42Z"
+  note: |-
+    Review finding 6 left untested: archiveStale's skip of a pull request in state 'opening' has no test. A seeded 'opening' becomes 'failed' at startup (DSH restarted while it was being opened, 0005 p1#6), and the test cannot reach the in-memory store mid-run; the 'open' skip is tested and shares the same condition line.
+- n: 13
+  at: "2026-12-20T01:28:42Z"
+  review: |-
+    12 findings and 1 noted gap: 6 fixed (1 opened row keeps Archive, p2#11; 2 empty reply refused, p2#3; 7 project page and no-resolved-row tested; 8 resolvedAt stamped before the skips, p2#9; 12 no base commit refused, p2#4; the re-archive after an unarchive, p2#10), 5 logged (3 p2#2, 4 p2#6, 5 p2#5, 9 and 10 p2#7, 11 p2#8), 1 noted untested (6, the 'opening' skip, p2#12)

@@ -290,3 +290,47 @@ entries:
     0029 P1's header button shows only the project's name; the session id stays out of the DOM (the scroll finds the opened row by aria-expanded, not by an id).
   evidence: "`node --test test/client.test.js` ℹ pass 9 ℹ fail 0"
   action: decided
+- n: 27
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched client.js: still two views in DSH's one main slot; Archive resolved is a dialog over the Threads card, not a view
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 28
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched client.js: only a thread row opens in place, one at a time; the bulk archive is a dialog, History stays a filter
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 29
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched client.js: no New thread button or project picker added to the dashboard; its Threads card head gains only Archive resolved on History
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 30
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched client.js: rows gain only Archive on resolved rows, showing no model, session id, branch or path; the bulk outcome's refusal reasons (which can name a session id) are in the dialog, as the single archive's confirm text and report already name the branch and path
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided

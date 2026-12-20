@@ -44,6 +44,12 @@ window.__ModuleLoader__.load({
       archiveTitle: 'Archive thread',
       archiveConfirm: 'Archive {task}? Its worktree is removed if it has no uncommitted changes; the branch {branch} is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.',
       archiving: 'Archiving…',
+      archiveResolved: 'Archive resolved',
+      archiveResolvedTitle: 'Archive resolved threads',
+      archiveResolvedConfirm: 'Archive {n} resolved threads? Each worktree is removed if it has no uncommitted changes; every branch is kept. Ignored files in the worktrees, such as node_modules or .env, are deleted with them.',
+      archiveResolvedConfirmOne: 'Archive {n} resolved thread? Its worktree is removed if it has no uncommitted changes; its branch is kept. Ignored files in the worktree, such as node_modules or .env, are deleted with it.',
+      archivedKofN: 'Archived {k} of {n}.',
+      archiveRefused: '{task}: {reason}',
       stopAndArchive: 'Stop and archive',
       done: 'Close',
       newThread: 'New thread',
@@ -392,6 +398,7 @@ body[data-ds-dark-theme] .sensencajo-page { --sensencajo-series: #338ced; --sens
 .sensencajo-list-card { margin-top: 16px; padding: 0; overflow: hidden; }
 .sensencajo-list-card > * + * { margin-top: 0; }
 .sensencajo-card-head { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.sensencajo-head-end { margin-left: auto; }
 .sensencajo-filter { padding: 0 20px 8px; }
 .sensencajo-switch { display: inline-flex; padding: 2px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); }
 .sensencajo-switch-item { height: 26px; padding: 0 10px; border: none; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
@@ -1318,6 +1325,41 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           : h('p', { className: 'sensencajo-note' }, fill(t('archiveConfirm'), { task: thread.task, branch: thread.branch })))
     }
 
+    const setBulkArchive = (job) => { kept.bulkArchive = job; kept.notify?.() }
+    /** Archive every resolved thread a Threads card lists, one at a time, outside the dialog like the thread archive (0030 row 8). */
+    async function runBulkArchive() {
+      const { threads } = kept.bulkArchive
+      const running = { threads, saving: true }
+      setBulkArchive(running)
+      const refused = []
+      for (const thread of threads) {
+        try {
+          await holding(() => post('/sensencajo/thread/archive', { sessionId: thread.sessionId, stop: false }))
+        } catch (e) {
+          refused.push({ task: thread.task, reason: String(e?.message ?? e) })
+        }
+      }
+      kept.reload?.()
+      if (kept.bulkArchive === running) setBulkArchive({ threads, archived: threads.length - refused.length, refused })
+    }
+
+    function BulkArchiveModal({ job, onClose, t }) {
+      const { threads, saving = false, archived, refused = [] } = job
+      const short = (task) => { const one = task.replace(/\s+/g, ' ').trim(); return one.length > 80 ? `${one.slice(0, 79)}…` : one }
+      const footer = archived !== undefined
+        ? [h(Button, { key: 'done', variant: 'primary', onClick: onClose }, t('done'))]
+        : [
+            h(Button, { key: 'cancel', variant: 'outline', disabled: saving, onClick: onClose }, t('cancel')),
+            h(Button, { key: 'archive', variant: 'primary', disabled: saving, onClick: runBulkArchive }, saving ? t('archiving') : t('archive')),
+          ]
+      return h(Modal, { title: t('archiveResolvedTitle'), onClose, footer, t },
+        archived === undefined
+          ? h('p', { className: 'sensencajo-note' }, plural(t, 'archiveResolvedConfirm', threads.length))
+          : h('div', { role: 'status' },
+            h('p', { className: 'sensencajo-note' }, fill(t('archivedKofN'), { k: archived, n: threads.length })),
+            refused.map((r, i) => h('p', { key: i, className: 'sensencajo-failed' }, fill(t('archiveRefused'), { task: short(r.task), reason: r.reason })))))
+    }
+
     const setProjectArchive = (job) => { kept.projectArchive = job; kept.notify?.() }
     /** The project archive, run outside its dialog like the thread one, so a remount mid-request keeps a refusal (0028 row 29). */
     async function runProjectArchive(stop) {
@@ -1592,7 +1634,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     /** A row's one action (0028 row 11). */
     function actionOf(row, ctx) {
       const { state, thread, project, entry } = row
-      const { openSession, reload, onToggle, t } = ctx
+      const { openSession, reload, onToggle, onArchive, t } = ctx
       if (state === 'reviewOwed') {
         return h(Button, { size: 'sm', variant: 'primary', 'aria-label': fill(t('reviewOf'), { task: thread.task }), onClick: () => openSession(thread.sessionId) }, t('review'))
       }
@@ -1601,6 +1643,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       if (state === 'rolloverDue') return h(RolloverButton, { project, reload, t })
       if (state === 'paused') return h(PauseButton, { project, reload, t })
       if (state === 'queued') return h(CancelQueued, { entry, reload, t })
+      // 0030 row 7: a resolved row archives from the row itself, through the same dialog as the opened row.
+      if (state === 'resolved') return h(Button, { size: 'sm', variant: 'outline', 'aria-label': fill(t('archiveOf'), { task: thread.task }), 'aria-haspopup': 'dialog', onClick: () => onArchive(thread) }, t('archive'))
       const action = pullAction(row)
       if (action === 'retry') return h(PullAction, { url: '/sensencajo/thread/pr', thread, label: t('retryPr'), ariaLabel: fill(t('retryPrOf'), { task: thread.task }), reload, t })
       if (action === 'again') return h(PullAction, { url: '/sensencajo/thread/pr/again', thread, label: t('fixAgain'), ariaLabel: fill(t('fixAgainOf'), { task: thread.task }), reload, t })
@@ -1675,7 +1719,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         showProject && h('span', { className: 'sensencajo-col-project', title: project.name }, project.name),
         h('span', { className: 'sensencajo-signal' }, signalOf(row, now, t)),
         kind === 'thread' ? costCell(thread, t) : h('span', { className: 'sensencajo-cost' }, '—'),
-        h('span', { className: 'sensencajo-action' }, actionOf(row, { openSession, reload, onToggle, t })),
+        h('span', { className: 'sensencajo-action' }, actionOf(row, { openSession, reload, onToggle, onArchive, t })),
         open && h(Detail, { row, openSession, reload, onArchive, t }))
     }
 
@@ -1688,6 +1732,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [opened, setOpened] = React.useState(undefined)
       const open = threadRows(projects, { history: false, projectRows: dashboard })
       const closed = threadRows(projects, { history: true })
+      const resolved = closed.history.filter((r) => r.state === 'resolved').map((r) => r.thread)
       // The way back from a thread's session opens its row once, on History when it is there (0029 row 6).
       React.useEffect(() => {
         const focus = kept.focus
@@ -1710,7 +1755,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h('h2', { className: 'sensencajo-card-title' }, t('threadList')),
           h('div', { className: 'sensencajo-switch', role: 'group' },
             switchButton(!history, fill(t('filterOpen'), { n: open.needs.length + open.progress.length }), () => setHistory(false)),
-            switchButton(history, fill(t('filterHistory'), { n: closed.history.length }), () => setHistory(true)))),
+            switchButton(history, fill(t('filterHistory'), { n: closed.history.length }), () => setHistory(true))),
+          // 0030 row 8: every resolved thread the card lists, archived in one go.
+          history && resolved.length > 0 && h('span', { className: 'sensencajo-head-end' }, h(Button, {
+            size: 'sm', variant: 'outline', 'aria-haspopup': 'dialog', onClick: () => setBulkArchive({ threads: resolved }),
+          }, t('archiveResolved')))),
         dashboard && h('div', { className: 'sensencajo-caption sensencajo-filter' }, t('allProjects')),
         h('div', { className: 'sensencajo-rows', 'data-project': dashboard ? '' : undefined },
           history
@@ -2177,7 +2226,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       // The view and the Archive jobs live in `kept`, so DSH unmounting the page loses none of them (0028 rows 1, 29).
       kept.notify = () => setTick((n) => n + 1)
       kept.reload = reload
-      const { view, archive, projectArchive } = kept
+      const { view, archive, projectArchive, bulkArchive } = kept
       const archiving = projectArchive === undefined ? undefined : data?.projects.find((p) => p.id === projectArchive.projectId)
       const setView = (next) => { kept.view = next; kept.notify() }
       // A project gone from the poll (removed) shows the dashboard.
@@ -2193,6 +2242,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           : h(Dashboard, { data, onOpen: (projectId) => setView({ view: 'project', projectId }), onAdd: () => setAdding(true), ...common })),
         adding && h(AddProjectModal, { onClose: () => setAdding(false), onSaved: reload, t }),
         archive && h(ArchiveModal, { job: archive, onClose: () => setArchive(undefined), t }),
+        bulkArchive && h(BulkArchiveModal, { job: bulkArchive, onClose: () => setBulkArchive(undefined), t }),
         archiving !== undefined && h(ProjectArchiveModal, { project: archiving, job: projectArchive, onClose: () => setProjectArchive(undefined), t })))
     }
 

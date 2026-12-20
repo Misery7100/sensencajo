@@ -132,7 +132,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   for (const rule of [/\n- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts\.\n/, /spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /\n- Merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
     // 0019 row 9: right after the close rule.
-    /only the owner can unarchive it\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
+    /only the owner can unarchive it\. sensencajo archives a thread on its own 24 hours after it was resolved\.\n- A budget message: start no new thread, let running ones finish and report, and tell the owner\. A runaway message: ask the thread where it stands with sensencajo_message_thread; if it does not answer, ask the owner to stop it\.\n/,
     // 0020 row 11: in place of the failed-twice rule.
     /ask the owner to stop it\.\n- A report stopped at the step cap: ask the thread where it stands with sensencajo_message_thread before anything else; it goes on from your message with a fresh count\.\n- A thread still failing after two rework rounds is escalated: sensencajo_spawn_thread with escalates set to its branch and the same goal, naming no model, so it runs on the next rung of the owner's ladder\. When the spawn says no rung is left or the ladder is empty, ask the owner\.\n- A done report counts only/]) {
     assert.match(sections[1][1].text(), rule)
@@ -345,9 +345,14 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.ok(text.includes('\nAcceptance criteria (name each under Verified):\nA1: it works; check: npm test\n\nTreat each criterion as failing'))
   assert.ok(!text.includes('Wired it'), 'nothing of the thread\'s report enters the brief')
   await assert.rejects(record.execute({ thread: follow.sessionId, reply: 'Looks fine.' }), /^Error: no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is$/)
-  // The owner's thread has no contract: nothing to brief or record.
-  assert.equal(await brief.execute({ thread: lone }), `thread ${lone} has no contract; review it from its task`)
-  await assert.rejects(record.execute({ thread: lone, reply: 'A1: held' }), new RegExp(`^Error: thread ${lone} has no contract; review it from its task$`))
+  // 0030 row 13: the owner's thread has no contract, so it is briefed against its task and only departures are recorded.
+  const loneBrief = await brief.execute({ thread: lone })
+  assert.ok(loneBrief.startsWith('Review one change against its task. You are read-only: change nothing.\nWorktree: /w/sensencajo/shop-1\n'), loneBrief)
+  assert.ok(loneBrief.includes('\nTask:\nscaffold\n\nAnswer one line for each departure from the task: '))
+  assert.ok(!/criterion|Acceptance/.test(loneBrief.split('Answer one line')[0]), 'no criteria or decisions')
+  assert.equal(await record.execute({ thread: lone, reply: 'adds: a log line nobody asked for, src/x.js:3' }), 'review of sensencajo/shop-1 recorded: 1 departures')
+  assert.equal(await record.execute({ thread: lone, reply: 'Nothing departs.' }), 'review of sensencajo/shop-1 recorded: no departures')
+  await assert.rejects(record.execute({ thread: lone, reply: ' \n' }), /^Error: the reply is empty; pass the reviewer's reply as it is$/)
   await assert.rejects(brief.execute({ thread: 'nope' }), /^Error: nope is not a thread of project shop$/)
   assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: broken — npm test fails at test/ui.test.js:4\ncontradicts: D1, src/ui.js:9' }),
     'review of sensencajo/shop-2 recorded: 1 broken (A1), 1 departures')
@@ -383,11 +388,11 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 7)
   assert.equal(saved.threads[follow.sessionId].reviewOwed, 5, 'the turn of the last done report owed a review')
   // 0022 row 16: every started spawn by any route; two done reports naming their one criterion, one blocked, one question;
-  // three reviews with one broken, one unproven and one departure.
+  // five reviews, two of them task-only (0030 row 13), with one broken, one unproven and two departures.
   const { threads, doneReports, criteriaNamed, criteriaTotal, blocked, questions, reviews, broken, unproven, departures, firstTryPasses } = saved.projects.shop.stats
   assert.equal(threads, Object.values(saved.threads).filter((t) => t.projectId === 'shop').length)
   assert.deepEqual({ doneReports, criteriaNamed, criteriaTotal, blocked, questions, reviews, broken, unproven, departures, firstTryPasses },
-    { doneReports: 2, criteriaNamed: 2, criteriaTotal: 2, blocked: 1, questions: 1, reviews: 3, broken: 1, unproven: 1, departures: 1, firstTryPasses: undefined })
+    { doneReports: 2, criteriaNamed: 2, criteriaTotal: 2, blocked: 1, questions: 1, reviews: 5, broken: 1, unproven: 1, departures: 2, firstTryPasses: undefined })
   assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
 })
 

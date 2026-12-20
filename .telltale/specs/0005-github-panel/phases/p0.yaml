@@ -125,3 +125,24 @@ entries:
   evidence: |-
     `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
   action: decided
+- n: 14
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:08Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched index.js: an open or opening pull request keeps its thread from the 24-hour archive; nothing merges, closes or comments on a pull request
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 15
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:08Z"
+  attempt: 1
+  claim: "0030 P2 touched index.js: no git or gh call added"
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided

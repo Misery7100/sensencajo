@@ -1073,3 +1073,35 @@ entries:
   evidence: |-
     `timeout 280 node --test --test-timeout=60000 test/` tests 63, pass 63, fail 0
   action: decided
+- n: 118
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched client.js: the Archive resolved dialog and run live in the same lazy factory, React and ctx from the slot injection, no import added
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 119
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: |-
+    0030 P2 touched index.js: resolvedAt is a thread field in store.json; no new session event types
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
+- n: 120
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-20T01:29:07Z"
+  attempt: 1
+  claim: "0030 P2 touched index.js: no model or provider string added"
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 test/` tests 65, pass 65, fail 0
+  action: decided
