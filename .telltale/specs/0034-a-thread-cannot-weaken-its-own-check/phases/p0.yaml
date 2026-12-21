@@ -1,0 +1,17 @@
+# telltale: the log of spec 0034 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 34
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T01:49:37Z"
+  attempt: 1
+  claim: |-
+    row 1 is not built yet: the branch's index.js changes (0032's reload recovery, 0033's rollover wait) add no check-file code and no tool that sets one; phase 1 builds it
+  evidence: "`grep -c checkFiles index.js` 0"
+  action: decided
