@@ -20,3 +20,14 @@ entries:
   at: "2026-12-21T04:34:07Z"
   audit: |-
     1 LOCKED row: 0 hold, 1 not built, 0 superseded, 0 contradict (row 2: nothing reads or writes reviewSkip yet)
+- n: 3
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T04:40:34Z"
+  attempt: 1
+  claim: |-
+    623781c touched client.js for 0028 row 13 only; nothing reads or writes reviewSkip, so no review is skipped
+  evidence: |-
+    `grep -c reviewSkip index.js client.js store.js` index.js:0 client.js:0 store.js:0
+  action: decided
