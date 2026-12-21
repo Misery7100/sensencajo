@@ -144,6 +144,9 @@ window.__ModuleLoader__.load({
       checksLabel: 'Checks',
       checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
       checkPlaceholder: 'npm test',
+      checkFilesLabel: 'Check files',
+      checkFilesHint: 'Files the check depends on, as globs separated by commas. A thread that changes one is sent back before its check runs, unless its scope names the file.',
+      checkFilesPlaceholder: 'vitest.config.*, test/baseline/**',
       dirPlaceholder: '/absolute/path/to/repository',
       addDir: 'Add',
       browse: 'Browse…',
@@ -840,6 +843,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const checks = Object.fromEntries(Object.entries(form.checks ?? {}).map(([dir, command]) => [dir, command.trim()])
         .filter(([dir, command]) => form.dirs.includes(dir) && command !== (project.checks?.[dir] ?? '')))
       if (Object.keys(checks).length > 0) changes.checks = checks
+      // Check files the same way, compared as their globs (0034 row 7).
+      const globs = (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== '').join(', ')
+      const checkFiles = Object.fromEntries(Object.entries(form.checkFiles ?? {}).map(([dir, text]) => [dir, globs(text)])
+        .filter(([dir, text]) => form.dirs.includes(dir) && text !== (project.checkFiles?.[dir] ?? []).join(', ')))
+      if (Object.keys(checkFiles).length > 0) changes.checkFiles = checkFiles
       // A changed budget goes as a number, a cleared one as null; text that is no number goes as typed, for the host to
       // refuse, so a typo never removes a budget (0019 row 3).
       const budget = Object.fromEntries(Object.entries(form.budget ?? {}).map(([period, text]) => [period, text.trim()])
@@ -1100,6 +1108,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, reviewerModel: project.reviewerModel ?? { provider: '', model: '', effort: '' }, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
         memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
+        checkFiles: Object.fromEntries(Object.entries(project.checkFiles ?? {}).map(([dir, globs]) => [dir, globs.join(', ')])),
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
         maxThreadsPerDay: String(project.maxThreadsPerDay ?? ''), pauseAtBudget: project.pauseAtBudget === true,
         pullRequests: project.pullRequests === true,
@@ -1172,11 +1181,19 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
             }))),
         // One check per saved folder; a folder added in this save gets its row once saved.
         h(Group, { title: t('checksLabel'), hint: t('checksHint') },
-          project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => h(Row, { key: dir, title: dir },
-            h('input', {
-              className: 'sensencajo-input', 'aria-label': `${t('checksLabel')}: ${dir}`, placeholder: t('checkPlaceholder'),
-              value: form.checks[dir] ?? '', onChange: (event) => set({ checks: { ...form.checks, [dir]: event.target.value } }),
-            })))))
+          project.dirs.filter((dir) => form.dirs.includes(dir)).flatMap((dir) => [
+            h(Row, { key: dir, title: dir },
+              h('input', {
+                className: 'sensencajo-input', 'aria-label': `${t('checksLabel')}: ${dir}`, placeholder: t('checkPlaceholder'),
+                value: form.checks[dir] ?? '', onChange: (event) => set({ checks: { ...form.checks, [dir]: event.target.value } }),
+              })),
+            // The files that check depends on (0034 row 7).
+            h(Row, { key: `${dir} files`, title: t('checkFilesLabel'), hint: t('checkFilesHint') },
+              h('input', {
+                className: 'sensencajo-input', 'aria-label': `${t('checkFilesLabel')}: ${dir}`, placeholder: t('checkFilesPlaceholder'),
+                value: form.checkFiles[dir] ?? '', onChange: (event) => set({ checkFiles: { ...form.checkFiles, [dir]: event.target.value } }),
+              })),
+          ])))
     }
 
     /** Start a thread from the panel: a directory when the project has several, and the task. */

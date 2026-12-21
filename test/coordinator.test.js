@@ -166,7 +166,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     "- Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.",
     "- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.",
     '- For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind\'s list with sensencajo_checklist before you write its criteria.',
-    "- The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.",
+    "- The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.",
   ], [
     "- done: call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
@@ -181,7 +181,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     "- Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.",
     "- Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.",
   ], [
-    "send back as rework any change a thread makes to them.",
+    "send back as rework any other change a thread makes to them.",
     // 0031 row 1: a thread reads its pull request's feedback itself, just before the push grant.
     "- To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.",
     "- A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.",
@@ -372,6 +372,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.ok(loneBrief.startsWith('Review one change against its task. You are read-only: change nothing.\nWorktree: /w/sensencajo/shop-1\n'), loneBrief)
   assert.ok(loneBrief.includes('\nTask:\nscaffold\n\nAnswer one line for each departure from the task: '))
   assert.ok(!/criterion|Acceptance/.test(loneBrief.split('Answer one line')[0]), 'no criteria or decisions')
+  assert.ok(loneBrief.includes("\nAlso one line for each change that weakens a test or check: "), '0034 row 5: the task-only brief asks too')
+  assert.equal(await record.execute({ thread: lone, reply: 'weakens: deletes a test, test/x.test.js:1' }), 'review of sensencajo/shop-1 recorded: 1 departures')
   assert.equal(await record.execute({ thread: lone, reply: 'adds: a log line nobody asked for, src/x.js:3' }), 'review of sensencajo/shop-1 recorded: 1 departures')
   assert.equal(await record.execute({ thread: lone, reply: 'Nothing departs.' }), 'review of sensencajo/shop-1 recorded: no departures')
   await assert.rejects(record.execute({ thread: lone, reply: ' \n' }), /^Error: the reply is empty; pass the reviewer's reply as it is$/)
@@ -457,11 +459,11 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.equal(saved.threads[follow.sessionId].lastReportedTurn, 7)
   assert.equal(saved.threads[follow.sessionId].reviewOwed, 5, 'the turn of the last done report owed a review')
   // 0022 row 16: every started spawn by any route; two done reports naming their one criterion, one blocked, one question;
-  // five reviews, two of them task-only (0030 row 13), with one broken, one unproven and two departures.
+  // six reviews, three of them task-only (0030 row 13), with one broken, one unproven and three departures, one a weakens (0034 row 5).
   const { threads, doneReports, criteriaNamed, criteriaTotal, blocked, questions, reviews, broken, unproven, departures, firstTryPasses } = saved.projects.shop.stats
   assert.equal(threads, Object.values(saved.threads).filter((t) => t.projectId === 'shop').length)
   assert.deepEqual({ doneReports, criteriaNamed, criteriaTotal, blocked, questions, reviews, broken, unproven, departures, firstTryPasses },
-    { doneReports: 2, criteriaNamed: 2, criteriaTotal: 2, blocked: 1, questions: 1, reviews: 5, broken: 1, unproven: 1, departures: 2, firstTryPasses: undefined })
+    { doneReports: 2, criteriaNamed: 2, criteriaTotal: 2, blocked: 1, questions: 1, reviews: 6, broken: 1, unproven: 1, departures: 3, firstTryPasses: undefined })
   assert.equal(saved.threads[lone].lastReportedTurn, undefined, 'turns skipped without a coordinator are not marked reported')
 })
 
@@ -1336,6 +1338,152 @@ test('scope: a done report names the files a thread changed outside its scope, t
   const failed = await report(1, ['src/**'])
   assert.match(failed, /^<thread-report [^>]*status="done" criteria="1\/1" dir=/)
   assert.match(warned.at(-1), /^sensencajo: scope of session-\S+ not checked: /)
+  ctx.dispose()
+})
+
+test('check files: the owner names them per folder; a done thread that changed one is sent back before its check runs, unless its scope names it (0034 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const other = tmp()
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q')
+  git('config', 'user.email', 't@t')
+  git('config', 'user.name', 't')
+  mkdirSync(join(repo, 'src'))
+  for (const [file, text] of [['src/a.js', 'a'], ['vitest.config.ts', 'c'], ['.gitignore', 'build/\n']]) writeFileSync(join(repo, file), text)
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  let baseCommit = git('rev-parse', 'HEAD')
+  let command
+  const live = new Map()
+  const tools = []
+  const warned = []
+  const routes = {}
+  const runs = []
+  const ok = { exitCode: 0, signal: null, timedOut: false, aborted: false, timeoutMs: 600000, stdout: { text: '' }, stderr: { text: '' } }
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    shell: { resolve: (request) => request, execute: async (spec) => { runs.push(spec); return { result: async () => ok } } },
+    worktrees: { create: async (_a, { name }) => ({ path: repo, branch: name, baseCommit, repositoryRoot: repo }) },
+  })
+  ctx.logger.warn = (text) => warned.push(text)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const edit = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  assert.equal((await run(`project add Dot ${repo} ${other}`)).kind, 'success')
+
+  // Row 2: an object of comma-separated globs by folder, the project's folders only, trimmed; blank removes; a folder
+  // removed from the project drops its list.
+  for (const bad of [['x'], 'x', { [repo]: ['x'] }]) assert.equal((await edit({ checkFiles: bad })).error, 'checkFiles must be an object of comma-separated globs')
+  assert.equal((await edit({ checkFiles: { '/elsewhere': 'x' } })).error, '/elsewhere is not a dir of project dot')
+  assert.equal((await edit({ checks: { [repo]: 'npm test' }, checkFiles: { [repo]: ' vitest.config.*, ,test/baseline/** ', [other]: 'Makefile' } })).ok, true)
+  assert.deepEqual((await state()).checkFiles, { [repo]: ['vitest.config.*', 'test/baseline/**'], [other]: ['Makefile'] })
+  await edit({ checkFiles: { [other]: ' ' } })
+  assert.deepEqual((await state()).checkFiles, { [repo]: ['vitest.config.*', 'test/baseline/**'] })
+  await edit({ checkFiles: { [other]: 'Makefile' } })
+  await edit({ dirs: [repo] })
+  assert.deepEqual((await state()).checkFiles, { [repo]: ['vitest.config.*', 'test/baseline/**'] })
+
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const spawn = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
+  const start = async (scope) => (await spawn.execute({ dir: repo, task: 'edit src', criteria: CRITERIA, ...(scope === undefined ? {} : { scope }) }, { agent: hub })).split(' ')[1]
+  const done = async (thread, turn, signal = new AbortController().signal) => {
+    await ctx.listeners['session/event']({ id: thread }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done\nVerified: A1 passed' }] } } })
+    await ctx.listeners['agent/turn-stopping']({ agent: live.get(thread), turn, signal })
+  }
+  const end = async (thread, turn) => {
+    await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+    await wait(100)
+    return hub.followups.at(-1).content[0].text
+  }
+
+  // Row 3: a changed config and a new baseline file in a new folder (p1#4) stop the check; a src edit does not count.
+  writeFileSync(join(repo, 'src', 'a.js'), 'b')
+  writeFileSync(join(repo, 'vitest.config.ts'), 'loosened')
+  mkdirSync(join(repo, 'test', 'baseline'), { recursive: true })
+  writeFileSync(join(repo, 'test', 'baseline', 'snap.json'), '{}')
+  const sent = await start(['src/**'])
+  await done(sent, 1)
+  assert.equal(runs.length, 0, 'the check is not run')
+  const steered = live.get(sent).steers
+  assert.deepEqual([steered.length, steered[0].source], [1, { kind: 'sensencajo-check' }])
+  assert.equal(steered[0].content[0].text, [
+    "sensencajo did not run this project's check: the change edits files the check depends on.",
+    'Files: vitest.config.ts, test/baseline/snap.json',
+    `They are the owner's. Make them match the base commit again: git diff ${baseCommit} -- vitest.config.ts test/baseline/snap.json shows what changed; delete any of them that is new.`,
+    'Then end your turn with Status: done again.',
+    'If the task needs them changed, end your turn with Status: blocked and say why.',
+  ].join('\n'))
+  assert.deepEqual((await state()).threads.find((t) => t.sessionId === sent).check.edited, ['vitest.config.ts', 'test/baseline/snap.json'])
+  // Retries spent: the report carries the failed check.
+  await done(sent, 1)
+  await done(sent, 1)
+  assert.equal(live.get(sent).steers.length, 2, 'checkRetries sends back twice')
+  assert.match(await end(sent, 1), /check="failed"[^]*\n\nCheck failed: npm test\n\[not run: check files edited\]\nCheck files edited: vitest\.config\.ts, test\/baseline\/snap\.json\n/)
+  assert.equal(runs.length, 0)
+  assert.equal((await run(`thread resolve ${sent}`)).kind, 'success')
+
+  // A scope that names them lets the check run; so does a folder with no check files.
+  const named = await start(['src/**', 'vitest.config.*', 'test/baseline/**'])
+  await done(named, 1)
+  assert.deepEqual([runs.length, live.get(named).steers.length], [1, 0])
+  await end(named, 1)
+  assert.equal((await run(`thread resolve ${named}`)).kind, 'success')
+  await edit({ checkFiles: { [repo]: '' } })
+  const free = await start(['src/**'])
+  await done(free, 1)
+  assert.equal(runs.length, 2)
+  await end(free, 1)
+  assert.equal((await run(`thread resolve ${free}`)).kind, 'success')
+
+  // p1#6: a check file moved away is caught under its old path; p1#8: an aborted turn records and sends nothing.
+  await edit({ checkFiles: { [repo]: 'vitest.config.*' } })
+  git('checkout', '--', 'vitest.config.ts')
+  git('mv', 'vitest.config.ts', 'cfg.ts')
+  git('commit', '-qm', 'move the config')
+  const moved = await start(['src/**'])
+  const aborted = new AbortController()
+  aborted.abort()
+  await done(moved, 1, aborted.signal)
+  assert.deepEqual([live.get(moved).steers.length, (await state()).threads.find((t) => t.sessionId === moved).check], [0, undefined])
+  await done(moved, 1)
+  assert.match(live.get(moved).steers[0].content[0].text, /\nFiles: vitest\.config\.ts\n/)
+  await end(moved, 1)
+  assert.equal((await run(`thread resolve ${moved}`)).kind, 'success')
+
+  // Row 4: a listing that fails is logged, and the check runs as before.
+  baseCommit = 'f'.repeat(40)
+  const unlisted = await start(['src/**'])
+  await done(unlisted, 1)
+  assert.equal(runs.length, 3)
+  assert.ok(warned.some((line) => line.startsWith(`sensencajo: check files of ${unlisted} not listed, the check runs as before: `)), warned.join('\n'))
   ctx.dispose()
 })
 

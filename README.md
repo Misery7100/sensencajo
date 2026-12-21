@@ -36,6 +36,10 @@ git diff --quiet "$SENSENCAJO_BASE_COMMIT" -- tests/acceptance .dependency-cruis
 Keep the files you guard out of files threads edit for their work. For example, keep
 import-linter's contracts in `.importlinter`, not in `pyproject.toml`.
 
+Or list them under **Check files** in project Settings, as globs separated by commas. A
+thread that changed one is sent back before its check runs, with the files named, unless
+its scope names the file.
+
 ### Fitness checks
 
 Each of these fails only on new violations once given a baseline, so a thread never

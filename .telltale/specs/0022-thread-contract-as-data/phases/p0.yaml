@@ -53,3 +53,19 @@ entries:
   at: "2026-12-19T15:01:26Z"
   note: |-
     Owner's choice on 2026-12-19: measure the thread protocol by dogfooding, not by a bed replay (0021 row 15 stands). On that date the counters held one test project: 11 threads, 9 done reports, 7 of 8 criteria named, 2 questions, 1 blocked, 1 step cap, 1 review. One or two real repositories go under sensencajo for about a week; then a read-out from store.json (first-try check passes, criteria named, questions and blocked, review findings and departures, cost per done thread, cache-hit share) decides whether 0021's prompt text or 0022's guards change, by a new row as 0021 row 16 says.
+- n: 10
+  decision: 18
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T02:04:26Z"
+  attempt: 1
+  claim: |-
+    the scope check's 'git diff --name-only <baseCommit>' detects renames, so a file moved out of an area shows only under its new path; 0034 P1 adds --no-renames to the listing both checks share
+  evidence: index.js:2410-2411
+  action: departed
+  proposal: |-
+    ASSUMED: the scope check lists the files a thread changed with 'git -C <worktree> diff --name-only --no-renames <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard --directory', through execFile with fixed arguments and no shell; a moved file lists both its old and new paths (0034 p1#6).
+  options:
+  - |-
+    keep rename detection: a file moved out of scope is flagged only under its new path
+  lean: list both paths of a moved file

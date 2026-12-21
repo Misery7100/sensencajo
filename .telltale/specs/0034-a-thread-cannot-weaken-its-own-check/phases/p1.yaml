@@ -1,0 +1,134 @@
+# telltale: the log of phase 1 of spec 0034: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 34
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T01:53:01Z"
+  plan: |-
+    index.js: nextChecks takes the field and a parser so checks and checkFiles share it; editProject stores project.checkFiles (rows 1-2); EDITABLE.checkFiles is a new 'globs' type with message 'an object of comma-separated globs' (row 2); panelState returns checkFiles; outsideScope's git listing moves to changedFiles(thread) and its glob test to matchesAny, and checkFilesEdited uses both before runCheck in the turn-stopping gate, which then records edited and steers the row 3 text (rows 3-4); the rules line at :113 (row 6). store.js: the weakens line in reviewBrief and weakens in DEPARTURE_LINE (row 5). client.js: form.checkFiles joined with ', ', a Check files input under each folder's check, changesOf sends the changed ones (row 7). Tests in coordinator.test.js and store.test.js. Unsettled: row 3's 'git checkout {base} -- {files}' fails for a file new since the base and aborts the rest; I will word the restore without a single command and log it.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T01:53:06Z"
+  attempt: 1
+  claim: |-
+    row 3's 'git checkout {baseCommit} -- {files}' fails with 'pathspec did not match' for a check file the thread created, and git then restores none of the files named
+  evidence: index.js:2380-2386
+  action: departed
+  proposal: |-
+    ASSUMED: the steer's third line reads 'They are the owner's. Make them match the base commit again: git diff {baseCommit} -- {files, space-separated} shows what changed; delete any of them that is new.'; the other lines are row 3's.
+  options:
+  - |-
+    git checkout {base} -- {files}: fails for a new file and restores nothing
+  - |-
+    git restore --source={base} --staged --worktree -- {files}: still fails for an untracked new file
+  lean: name the diff and say to delete new ones
+- n: 3
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T01:53:40Z"
+  attempt: 1
+  claim: |-
+    with EDITABLE.checkFiles: 'object' a malformed checkFiles is refused as 'checkFiles must be an object of commands', which names the wrong thing
+  evidence: index.js:3601-3607
+  action: departed
+  proposal: |-
+    ASSUMED: EDITABLE.checkFiles is its own type 'globs', checked as an object of strings like 'object' and refused with 'checkFiles must be an object of comma-separated globs'.
+  options:
+  - "EDITABLE.checkFiles: 'object': the refusal says 'an object of commands'"
+  lean: "a 'globs' type with its own refusal"
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T01:54:58Z"
+  attempt: 1
+  claim: |-
+    outsideScope's listing gives a new folder as one entry ('test/'), so a check-files glob such as test/baseline/** never matches a new file inside a new folder
+  evidence: index.js:2405-2406
+  action: departed
+  proposal: |-
+    ASSUMED: the check-files listing names untracked files one by one (git ls-files --others --exclude-standard without --directory); outsideScope keeps one entry per new folder.
+  options:
+  - "outsideScope's folder entries: a new baseline folder escapes the gate"
+  lean: files one by one for check files only
+- n: 5
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T01:59:12Z"
+  attempt: 1
+  claim: |-
+    project.checkFiles is written only by editProject (index.js:585-587), whose callers are the owner-only /sensencajo/project route (auth required) and the owner's /sensencajo project edit command, whose parser takes no checkFiles key (store.js:377); no model tool reads or sets it, and the gate reads it only from the store; the check-files test edits it through the route alone
+  evidence: |-
+    `timeout 290 node --test --test-timeout=200000 --test-name-pattern="check files" test/coordinator.test.js` ℹ pass 1
+  action: decided
+- n: 6
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T02:02:55Z"
+  attempt: 1
+  claim: |-
+    git diff --name-only detects renames, so a check file moved with git mv, or deleted and re-added elsewhere, shows only under its new path and gets past the gate; the scope listing it shares misses the old path the same way
+  evidence: index.js:2410
+  action: departed
+  proposal: |-
+    ASSUMED: the shared listing runs git diff --name-only --no-renames, so a moved file lists both its old and new paths, for the check-files gate and for 0022's scope check alike.
+  options:
+  - |-
+    --no-renames for check files only: the scope check keeps missing a file moved out of scope
+  lean: "--no-renames in the shared listing"
+- n: 7
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T02:02:55Z"
+  attempt: 1
+  claim: |-
+    row 3 gives only the output line; the report's failed-check block also needs an exit line, and each bounce also counts in the project's checkRetries statistic as a failed run does
+  evidence: index.js:2228
+  action: departed
+  proposal: |-
+    ASSUMED: a stopped check reports as 'Check failed: {command}\n[not run: check files edited]\nCheck files edited: {files}', and each bounce adds 1 to project.stats.checkRetries, as a failed run sent back does.
+  options:
+  - "no exit line: the block reads differently from every other failed check"
+  lean: exit line and stat as a failed run
+- n: 8
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T02:03:02Z"
+  attempt: 1
+  claim: |-
+    row 3 is silent on a turn aborted while the check files are listed; the runCheck path records and sends nothing on abort (0016)
+  evidence: index.js:2226-2229
+  action: departed
+  proposal: |-
+    ASSUMED: a turn aborted while its check files are listed records nothing and steers nothing, as an aborted check run.
+  options:
+  - "record and steer anyway: an aborted turn gets a steer it cannot act on"
+  lean: same as an aborted run
+- n: 9
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T02:03:02Z"
+  attempt: 1
+  claim: |-
+    rows 2 and 7 are silent on text that holds only commas and blanks, and on what the form sends
+  evidence: client.js:847-849
+  action: departed
+  proposal: |-
+    ASSUMED: a value of only commas and blanks removes the folder's list like an empty one; the form sends its globs trimmed, blanks dropped and joined with ', ', and only when they differ from the stored ones.
+  options:
+  - "send the text as typed: a spacing-only edit is saved as a change"
+  lean: parse the same on both sides
+- n: 10
+  at: "2026-12-21T02:04:16Z"
+  review: |-
+    8 findings: 2 fixed (a moved check file is caught under its old path, p1#6; an aborted turn whose check files were edited records and sends nothing, p1#8), 3 logged (p1#7 the exit line and the retry stat, p1#9 the form's parsing, 0022 p0 for the shared listing), 3 already logged (p1#2-4); the README's guard section names Check files

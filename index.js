@@ -110,7 +110,7 @@ A thread's task
 - Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.
 - Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.
 - For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with ${CHECKLIST_TOOL} before you write its criteria.
-- The project's check command and its configuration and baseline files are the owner's: never list them in a thread's scope, and send back as rework any change a thread makes to them.
+- The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.
 - To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.
 - A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.
 
@@ -540,6 +540,8 @@ export function apply(ctx, config) {
     if (options.memory !== undefined) checkMemoryPath(project, options.memory)
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
     const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
+    const checkFiles = options.checkFiles === undefined && dirs === undefined ? undefined
+      : nextChecks(project, dirs ?? project.dirs, options.checkFiles, 'checkFiles', (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== ''))
     const budget = options.budget === undefined ? undefined : nextBudget(project, options.budget)
     const threadCap = options.maxThreadsPerDay
     if (threadCap !== undefined && threadCap !== null && !(Number.isInteger(threadCap) && threadCap >= 1)) {
@@ -579,6 +581,10 @@ export function apply(ctx, config) {
     if (checks !== undefined) {
       if (Object.keys(checks).length === 0) delete project.checks
       else project.checks = checks
+    }
+    if (checkFiles !== undefined) {
+      if (Object.keys(checkFiles).length === 0) delete project.checkFiles
+      else project.checkFiles = checkFiles
     }
     if (budget !== undefined) {
       if (Object.keys(budget).length === 0) delete project.budget
@@ -622,15 +628,16 @@ export function apply(ctx, config) {
   }
 
   /**
-   * The project's checks after an edit (0016 row 2): `changes` merged in, a blank command deleting its folder's
-   * check; a folder no longer among `dirs` loses its check, and a change naming one is refused.
+   * The project's checks, or check files (0034 row 2), after an edit (0016 row 2): `changes` merged in, a blank value
+   * deleting its folder's entry; a folder no longer among `dirs` loses its entry, and a change naming one is refused.
    */
-  function nextChecks(project, dirs, changes = {}) {
-    const next = Object.fromEntries(Object.entries(project.checks ?? {}).filter(([dir]) => dirs.includes(dir)))
-    for (const [dir, command] of Object.entries(changes)) {
+  function nextChecks(project, dirs, changes = {}, field = 'checks', parse = (text) => text.trim()) {
+    const next = Object.fromEntries(Object.entries(project[field] ?? {}).filter(([dir]) => dirs.includes(dir)))
+    for (const [dir, text] of Object.entries(changes)) {
       if (!dirs.includes(dir)) throw new Error(`${dir} is not a dir of project ${project.id}`)
-      if (command.trim() === '') delete next[dir]
-      else next[dir] = command.trim()
+      const value = parse(text)
+      if (value.length === 0) delete next[dir]
+      else next[dir] = value
     }
     return next
   }
@@ -2215,12 +2222,17 @@ export function apply(ctx, config) {
     let gate = gates.get(agent.id)
     if (gate?.turn !== turn) gates.set(agent.id, gate = { turn, runs: 0 })
     if (gate.runs > cfg.checkRetries) return
-    const result = await runCheck(agent, thread, command, signal)
+    // A change to the files the check depends on stops it before it runs (0034 row 3).
+    const edited = await checkFilesEdited(agent.id, thread)
+    // Stopped and aborted: nothing recorded or sent, as an aborted run (0034 p1#8).
+    if (edited !== undefined && signal?.aborted) return
+    const result = edited === undefined ? await runCheck(agent, thread, command, signal)
+      : { status: 'failed', command, edited, exit: '[not run: check files edited]', output: `Check files edited: ${edited.join(', ')}` }
     if (result === undefined) return
     gate.runs += 1
     gate.result = result
     if (result.status !== 'not-run') {
-      thread.check = { at: Date.now(), passed: result.status === 'passed', exitCode: result.exitCode }
+      thread.check = { at: Date.now(), passed: result.status === 'passed', exitCode: result.exitCode, ...(edited === undefined ? {} : { edited }) }
       store.save()
     }
     if (result.status === 'failed' && gate.runs <= cfg.checkRetries) {
@@ -2228,12 +2240,19 @@ export function apply(ctx, config) {
       lastText.delete(agent.id)
       count(store.data.projects[thread.projectId], 'checkRetries')
       store.save()
-      agent.steer(userMessage([
+      agent.steer(userMessage((edited !== undefined ? [
+        "sensencajo did not run this project's check: the change edits files the check depends on.",
+        `Files: ${edited.join(', ')}`,
+        // checkout of a file the thread created fails and restores none of the others (0034 p1#2).
+        `They are the owner's. Make them match the base commit again: git diff ${thread.baseCommit} -- ${edited.join(' ')} shows what changed; delete any of them that is new.`,
+        'Then end your turn with Status: done again.',
+        'If the task needs them changed, end your turn with Status: blocked and say why.',
+      ] : [
         "sensencajo ran this project's check, and it failed, so the task is not done yet.",
         `Command: ${command}`, `In: ${thread.worktree}`, result.exit, result.output,
         'Fix the cause, then end your turn with Status: done again.',
         'If the check contradicts the task, end your turn with Status: blocked and say what contradicts it.',
-      ].join('\n'), 'sensencajo-check'))
+      ]).join('\n'), 'sensencajo-check'))
     }
   })
 
@@ -2376,18 +2395,41 @@ export function apply(ctx, config) {
    */
   async function outsideScope(sessionId, thread) {
     try {
-      if (thread.baseCommit === undefined) throw new Error('no base commit')
-      const [diff, others] = await Promise.all([
-        // NUL-separated, so no path comes quoted; an untracked folder is one entry ending in '/'.
-        git('git', ['-C', thread.worktree, 'diff', '--name-only', '-z', thread.baseCommit], { timeout: 5000 }),
-        git('git', ['-C', thread.worktree, 'ls-files', '--others', '--exclude-standard', '--directory', '-z'], { timeout: 5000 }),
-      ])
-      const files = [...new Set(`${diff.stdout}\0${others.stdout}`.split('\0').filter((file) => file !== ''))]
-      // matchesGlob never lets * or ** reach a dot-leading segment; scope means an area, so they reach it here.
-      const undotted = (file) => file.replace(/(^|\/)\./g, '$1_')
-      return files.filter((file) => !thread.contract.scope.some((glob) => matchesGlob(file, glob) || matchesGlob(undotted(file), glob)))
+      return (await changedFiles(thread)).filter((file) => !matchesAny(file, thread.contract.scope))
     } catch (error) {
       ctx.logger?.warn?.(`sensencajo: scope of ${sessionId} not checked: ${error?.message ?? error}`)
+    }
+  }
+
+  /**
+   * Tracked changes since a thread's base commit and its untracked files, through git with fixed arguments and no shell.
+   * folders: an untracked folder is one entry ending in '/'; without, each file in it (0034 p1#4).
+   */
+  async function changedFiles(thread, folders = true) {
+    if (thread.baseCommit === undefined) throw new Error('no base commit')
+    const [diff, others] = await Promise.all([
+      // NUL-separated, so no path comes quoted; a moved file lists both its paths (0034 p1#6).
+      git('git', ['-C', thread.worktree, 'diff', '--name-only', '--no-renames', '-z', thread.baseCommit], { timeout: 5000 }),
+      git('git', ['-C', thread.worktree, 'ls-files', '--others', '--exclude-standard', ...(folders ? ['--directory'] : []), '-z'], { timeout: 5000 }),
+    ])
+    return [...new Set(`${diff.stdout}\0${others.stdout}`.split('\0').filter((file) => file !== ''))]
+  }
+
+  /** Whether a glob matches the file; matchesGlob never lets * or ** reach a dot-leading segment, and an area includes them. */
+  const matchesAny = (file, globs) => globs.some((glob) => matchesGlob(file, glob) || matchesGlob(file.replace(/(^|\/)\./g, '$1_'), glob))
+
+  /**
+   * The folder's check files a done thread changed and its contract's scope does not name (0034 row 3); undefined when
+   * there are none, or when they cannot be listed, which is logged and lets the check run as before (row 4).
+   */
+  async function checkFilesEdited(sessionId, thread) {
+    const globs = store.data.projects[thread.projectId]?.checkFiles?.[thread.dir]
+    if (!(globs?.length > 0)) return undefined
+    try {
+      const edited = (await changedFiles(thread, false)).filter((file) => matchesAny(file, globs) && !matchesAny(file, thread.contract?.scope ?? []))
+      return edited.length > 0 ? edited : undefined
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: check files of ${sessionId} not listed, the check runs as before: ${error?.message ?? error}`)
     }
   }
 
@@ -3452,7 +3494,7 @@ export function apply(ctx, config) {
       id: p.id,
       name: p.name,
       dirs: p.dirs,
-      checks: p.checks ?? {},
+      checks: p.checks ?? {}, checkFiles: p.checkFiles ?? {},
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
@@ -3569,7 +3611,7 @@ export function apply(ctx, config) {
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
     reviewerProvider: 'string', reviewerModel: 'string', reviewerEffort: 'string',
-    checks: 'object', budget: 'budget', rules: 'string',
+    checks: 'object', checkFiles: 'globs', budget: 'budget', rules: 'string',
     // Checked by editProject, which names the values each takes.
     maxThreadsPerDay: 'any', pauseAtBudget: 'any', pullRequests: 'any',
   }
@@ -3582,10 +3624,10 @@ export function apply(ctx, config) {
       if (type === undefined) throw new Error(`unknown change ${key}`)
       const record = typeof value === 'object' && value !== null && !Array.isArray(value)
       const ok = type === 'any' ? true : type === 'array' ? Array.isArray(value) && value.every((v) => typeof v === 'string')
-        : type === 'object' ? record && Object.values(value).every((v) => typeof v === 'string')
+        : type === 'object' || type === 'globs' ? record && Object.values(value).every((v) => typeof v === 'string')
           : type === 'budget' ? record
             : typeof value === type
-      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : type === 'object' ? 'an object of commands' : type === 'budget' ? '{ daily?, weekly? }' : 'a string'}`)
+      if (!ok) throw new Error(`${key} must be ${type === 'array' ? 'a list of paths' : type === 'object' ? 'an object of commands' : type === 'globs' ? 'an object of comma-separated globs' : type === 'budget' ? '{ daily?, weekly? }' : 'a string'}`)
     }
     return { id: body.id, options: body.changes }
   }

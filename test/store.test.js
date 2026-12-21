@@ -267,6 +267,7 @@ test('review: the brief from the stored contract, the reply read per criterion (
     'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.',
     "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
     "Then one line for each departure no criterion covers: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.",
+    "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
     'Finding nothing is a valid answer. Skip style.',
   ].join('\n'))
   assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract: { ...contract, spec: undefined } }).includes('Spec:'), 'no spec, no Spec line')
@@ -279,9 +280,11 @@ test('review: the brief from the stored contract, the reply read per criterion (
     'A9: broken — not a criterion of this thread',
     '**contradicts**: D1, src/api.js:3',
     '> omits: the docs page',
+    '- weakens: skips the parse test, test/parse.test.js:4',
     'adds nothing else',
   ].join('\n')
-  assert.deepEqual(parseReview(reply, contract.criteria), { held: ['A1'], broken: ['A2'], unproven: [], missing: ['A3'], departures: 2 })
+  // 0034 row 5: a weakens line is a departure.
+  assert.deepEqual(parseReview(reply, contract.criteria), { held: ['A1'], broken: ['A2'], unproven: [], missing: ['A3'], departures: 3 })
   assert.equal(parseReview('Looks good to me.', contract.criteria), undefined)
   // Ids are matched as the contract gives them: any character but whitespace, and exactly.
   assert.deepEqual(parseReview('A_1: held\n**x:1**: broken\na_1: broken', [{ id: 'A_1' }, { id: 'x:1' }]), { held: ['A_1'], broken: ['x:1'], unproven: [], missing: [], departures: 0 })

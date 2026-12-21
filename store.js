@@ -531,13 +531,14 @@ export function reviewBrief(thread) {
           "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
         ]),
     `${contract === undefined ? 'Answer one line for each departure from the task' : 'Then one line for each departure no criterion covers'}: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.`,
+    "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
     'Finding nothing is a valid answer. Skip style.',
   ].join('\n')
 }
 
 // A line's first word with the Markdown a reviewer may put around it: indent, quote, bullet or number, emphasis, code.
 const LEAD = String.raw`^[\s>]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?[*_\x60]*`
-const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|settles)[*_\x60]*[ \t]*:`, 'i')
+const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|settles|weakens)[*_\x60]*[ \t]*:`, 'i')
 
 /**
  * A reviewer's reply read line by line (0022 row 7): each criterion's verdict from the first line that names it, the
