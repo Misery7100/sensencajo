@@ -299,6 +299,8 @@ window.__ModuleLoader__.load({
       colContext: 'Coordinator context',
       colToday: 'Today',
       projNeed: '{n} need you',
+      watchingPulls: 'Watching {n} pull requests',
+      watchingPullsOne: 'Watching {n} pull request',
       projRules: '{n} rules proposed',
       projRulesOne: '{n} rule proposed',
       rulesTitle: 'Proposed rules',
@@ -2181,7 +2183,9 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
           line: limit > 0 ? limit : undefined, lineLabel: fill(t('rollsOverAt'), { limit: kilo(limit) }), nameOf: (p) => fill(t('turnN'), { n: p.i + 1 }),
         }),
         h('div', { className: 'sensencajo-caption' }, [history.length > 0 && fill(t('lastTurns'), { n: history.length }), plural(t, 'rolledOver', project.stats?.rollovers ?? 0),
-          fill(t('costToday'), { cost: money(project.coordinatorToday ?? 0) })].filter(Boolean).join(' · ')))
+          fill(t('costToday'), { cost: money(project.coordinatorToday ?? 0) }),
+          // sensencajo's own waits show here, since DSH lists no job for them (0041 row 6).
+          project.prWaits > 0 && plural(t, 'watchingPulls', project.prWaits)].filter(Boolean).join(' · ')))
     }
 
     /** The project's spend: today against its daily budget, the 7 days, and since it began, coordinator against threads (0028 row 16). */

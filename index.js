@@ -121,6 +121,7 @@ ${checked.length === 0 ? '' : `- These folders have a check command, which sense
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
+- A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.
 - done, unless the report says Review: none owed: call ${REVIEW_BRIEF_TOOL} for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call ${REVIEW_RECORD_TOOL} with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.
 - Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
@@ -210,7 +211,7 @@ Changed: the commits or files, or nothing
 Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none
 Questions: what you need answered, or none
 Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count
-- Use working when you stop mid-task, for example while subagents run.
+- Use working only while a subagent or background job you started still runs; it starts your next turn when it ends. When you wait for the coordinator or the owner, use question or blocked.
 - Report done only when every criterion's check passed; otherwise say under Verified which did not.`
 }
 
@@ -1016,10 +1017,16 @@ export function apply(ctx, config) {
       const task = e.args.task.replace(/\s+/g, ' ')
       return e.startsAt === undefined ? `- Queued: ${task} — start not checked yet` : `- Queued: ${task} — starts ${e.startsAt.slice(11, 16)} UTC, ${e.model} at ${e.factor}×`
     })
+    // What else is in flight, so a successor expects it (0041 row 5).
+    const waits = Object.entries(project.prWaits ?? {}).sort(([, a], [, b]) => a.at - b.at)
+      .map(([url, { at }]) => `- Watching ${url} since ${new Date(at).toISOString().slice(11, 16)} UTC; sensencajo tells you when it settles`)
+    const running = project.rollover === undefined ? 0 : runningChildren(project.rollover.from)
+    const children = running === 0 ? [] : [running === 1 ? "- 1 of the previous coordinator's subagents still runs; its answer comes to you"
+      : `- ${running} of the previous coordinator's subagents still run; their answers come to you`]
     const spend = project.budget === undefined ? undefined : projectSpend(project)
     const budget = [['daily', 'Today', 'today'], ['weekly', 'week', 'week']].filter(([period]) => project.budget?.[period] !== undefined)
       .map(([period, label, key]) => `${label} ${usd(spend[key].cost)} of ${usd(project.budget[period])}`)
-    return [...(threads.length === 0 ? ['(no open threads)'] : threads), ...queued, ...(budget.length === 0 ? [] : [`- ${budget.join(' · ')}`])].join('\n')
+    return [...(threads.length === 0 ? ['(no open threads)'] : threads), ...waits, ...children, ...queued, ...(budget.length === 0 ? [] : [`- ${budget.join(' · ')}`])].join('\n')
   }
 
   /**
@@ -2515,12 +2522,15 @@ export function apply(ctx, config) {
   /** Report one finished thread turn to its project's coordinator, at most once per turn. */
   async function wake(sessionId, thread, { turn, reason, stepCap }, summary, check) {
     const project = store.data.projects[thread.projectId]
+    // A thread mid-task reports when it ends a later turn, but only while something runs that starts that turn: a working turn
+    // with nothing in flight would wait forever unheard (0041 row 1, superseding 0015 row 10's hold). A turn the step cap
+    // stopped reports whatever it last said: only its coordinator's message starts it again (0026 row 10).
+    const said = reportStatus(summary)
+    const held = stepCap === undefined && (said === 'working' || said === 'unknown') && inFlight(sessionId) > 0
     // A round ends at its turn's first end that is not held: a clean done finishes it and wakes nobody; any other end hands the
     // thread to its coordinator with its report, as any thread's (0005 p2#10).
-    const roundSaid = reportStatus(summary)
-    const roundHeld = stepCap === undefined && (roundSaid === 'working' || (roundSaid === 'unknown' && runningChildren(sessionId) > 0))
-    const round = thread.pr?.round !== undefined && stepCap === undefined && roundSaid === 'done' && check?.status !== 'failed'
-    if (thread.pr?.round !== undefined && !round && !roundHeld) {
+    const round = thread.pr?.round !== undefined && stepCap === undefined && said === 'done' && check?.status !== 'failed'
+    if (thread.pr?.round !== undefined && !round && !held) {
       delete thread.pr.round
       store.save()
     }
@@ -2538,12 +2548,11 @@ export function apply(ctx, config) {
       return
     }
     if (turn <= (thread.lastReportedTurn ?? 0)) return
-    // A thread mid-task, by its own word or by its running subagents, reports when it ends a later turn (0015 row 10).
-    const said = reportStatus(summary)
-    // A turn the step cap stopped reports whatever it last said: only its coordinator's message starts it again (0026 row 10).
-    if (stepCap === undefined && (said === 'working' || (said === 'unknown' && runningChildren(sessionId) > 0))) {
+    if (held) {
       // Held, so not reported: what it spent so far may be a runaway (0019 row 8). It works on, whatever it said before (0028 p1#7).
       thread.lastStatus = 'working'
+      // A reload that kills what it waits on leaves this turn the last: start resumes it (0041 p1#6).
+      thread.heldTurn = turn
       store.save()
       catchUp(sessionId).then(() => alertRunaway(sessionId, thread))
       return
@@ -2580,6 +2589,7 @@ export function apply(ctx, config) {
     // Recorded with the turn, so a crash before the coordinator has it leaves the report to send at start (0015 row 12).
     const pending = { turn, id: `sensencajo-report-${sessionId}-${turn}`, text, at: Date.now() }
     thread.lastReportedTurn = turn
+    delete thread.heldTurn
     // What it said and when, for the panel's signal and its Needs you list (0028 row 19).
     thread.lastStatus = status
     // A round's done end is not a new done report for done today or the Quality card (0005 p3#9).
@@ -2622,6 +2632,17 @@ export function apply(ctx, config) {
   const delivering = new Set()
 
   /** Occupied subagent slots in a live session's tree; 0 when it is not loaded or DSH has no subagents. */
+  /** What will start a thread's next turn: its running subagents and its DSH background jobs not yet settled (0041 row 1). */
+  function inFlight(sessionId) {
+    let jobs = 0
+    try {
+      // list also returns unowned jobs: only the thread's own start its next turn (0041 p1#2).
+      jobs = ctx.get('jobs')?.list(sessionId)?.filter((job) => job.owner === sessionId && (job.status === 'running' || job.status === 'stopping')).length ?? 0
+    } catch {
+      jobs = 0
+    }
+    return runningChildren(sessionId) + jobs
+  }
   function runningChildren(sessionId) {
     const agent = ctx.agents.get(sessionId)
     try {
@@ -2990,7 +3011,8 @@ export function apply(ctx, config) {
           continue
         }
         const reason = end?.data?.reason
-        if (reason?.kind === 'aborted' && reason.reason?.kind === 'parent') stopped.push([id, cursor])
+        // A reload's stop reads disposed in DSH's log, a parent's stop parent (0041 row 4).
+        if (reason?.kind === 'aborted' && ['parent', 'disposed'].includes(reason.reason?.kind)) stopped.push([id, cursor])
       }
       if (stopped.length === 0) return
       const names = new Map()
@@ -3178,10 +3200,14 @@ export function apply(ctx, config) {
         // Disposed, or killed with no turn/end at all while nothing runs it now (p0#1).
         const killed = open !== undefined && ctx.agents.get(id)?.status !== 'running'
         const turn = killed ? open : end?.data?.turn
-        if (!killed && (end?.data?.reason?.kind !== 'aborted' || end.data.reason.reason?.kind !== 'disposed')) continue
+        // A held turn whose subagents or jobs the reload killed ended completed, and nothing will start the next (0041 p1#6).
+        const orphaned = !killed && key === 'resumedTurn' && turn !== undefined && record.heldTurn === turn && end?.data?.reason?.kind === 'completed'
+          && inFlight(id) === 0 && ctx.agents.get(id)?.status !== 'running'
+        if (!killed && !orphaned && (end?.data?.reason?.kind !== 'aborted' || end.data.reason.reason?.kind !== 'disposed')) continue
         if (record[key] === turn) continue
         if (key === 'resumedTurn' && turn <= (record.lastReportedTurn ?? 0)) continue
-        await followupTo(id, notice(project, 'A reload stopped your turn before it finished. Pick up where you left off.'))
+        await followupTo(id, notice(project, orphaned ? 'A reload stopped the subagents or background jobs your last turn waited on. Check what they finished, then go on.'
+          : 'A reload stopped your turn before it finished. Pick up where you left off.'))
         record[key] = turn
         store.save()
       } catch (error) {
@@ -3218,7 +3244,8 @@ export function apply(ctx, config) {
         const { end, text } = await lastTurn({ kind: 'subagent', parentSessionId: parent, childSessionId: id, mode: 'unknown' })
         const reason = end?.data?.reason
         // Never ended (p1#4), or stopped with its parent: 0031's notice covers the latter (row 3).
-        if (end === undefined || (reason?.kind === 'aborted' && reason.reason?.kind === 'parent')) { orphans.delete(id); continue }
+        // A coordinator's orphan a reload stopped (disposed) is 0031's too, so it is told once (0041 p1#3).
+        if (end === undefined || (reason?.kind === 'aborted' && (reason.reason?.kind === 'parent' || (home.coordinator && reason.reason?.kind === 'disposed')))) { orphans.delete(id); continue }
         let delivered = false
         let entry
         await scanBack({ kind: 'session', sessionId: parent }, (event) => {
@@ -3831,6 +3858,8 @@ export function apply(ctx, config) {
       name: p.name,
       dirs: p.dirs,
       checks: p.checks ?? {}, checkFiles: p.checkFiles ?? {}, reviewSkip: p.reviewSkip ?? {},
+      // How many pull requests sensencajo watches for the coordinator (0041 row 6).
+      prWaits: Object.keys(p.prWaits ?? {}).length,
       // Each named thread as its task, never its session id (0040 row 11).
       ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => store.data.threads[t]?.task).filter((task) => task) })),
       preset: p.preset,

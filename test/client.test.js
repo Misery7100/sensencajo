@@ -1264,6 +1264,13 @@ test('project page cards: Coordinator, Spend, then Threads, then Quality and Set
     await page.refresh()
     assert.equal(nodes(card('Coordinator')).find((n) => n.props.className === 'sensencajo-chart'), undefined)
     assert.ok(text(card('Coordinator')).endsWith('152k of 150k context rolled over 1 time · $1.25 today'), text(card('Coordinator')))
+    // 0041 row 6: the pull requests sensencajo watches, as DSH lists no job for them.
+    project.prWaits = 1
+    await page.refresh()
+    assert.ok(text(card('Coordinator')).endsWith('rolled over 1 time · $1.25 today · Watching 1 pull request'), text(card('Coordinator')))
+    project.prWaits = 3
+    await page.refresh()
+    assert.ok(text(card('Coordinator')).endsWith('$1.25 today · Watching 3 pull requests'), text(card('Coordinator')))
 
     // Red at the daily budget; the note without a check; no coordinator: its note and Start coordinator.
     Object.assign(project, { todayCost: 5, checks: {}, usage: { unpriced: ['p/m1'] } })

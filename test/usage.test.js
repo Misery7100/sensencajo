@@ -134,7 +134,10 @@ test('budget alerts: the coordinator told once at 80% and at the cap, and once o
   const archived = []
   let seq = 0
   const call = (time, tokens) => ({ type: 'event', event: { type: 'assistant/message', seq: ++seq, time, data: { message: { source: { provider: 'ds', model: 'pro' } }, usage: { inputTokens: tokens, outputTokens: 0 } } } })
+  let jobs = []
   const services = () => ({
+    // 0041 row 1: a background job in flight holds a working turn.
+    jobs: { list: (caller) => jobs.map((job) => ({ owner: caller, ...job })) },
     commands: { register: (def) => { command = def; return () => {} } },
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
     tools: {},
@@ -235,13 +238,15 @@ test('budget alerts: the coordinator told once at 80% and at the cap, and once o
   await spend('kid', 2100)
   assert.equal(told().length, 1, 'rearmed by the report')
   await report(3)
-  // A turn held as working has not reported: its spend is checked when it ends.
+  // A turn held as working, its job running, has not reported: its spend is checked when it ends.
   logs[loop].push(call(Date.now(), 2500))
   const event = (type, data) => ctx.listeners['session/event']({ id: loop }, { type, data })
+  jobs = [{ status: 'running' }]
   await event('turn/start', { turn: 4 })
   await event('assistant/message', { message: { content: [{ type: 'text', text: 'Still going.\nStatus: working' }] } })
   await event('turn/end', { turn: 4, reason: { kind: 'completed' } })
   await wait(20)
+  jobs = []
   assert.deepEqual(told(), [`Thread sensencajo/dot-1 (${loop}) has spent $2.50 since its last report without reporting. Check on it with sensencajo_message_thread; if it does not answer, ask the owner to stop it.`])
   // Off at 0, and never sent to an archived coordinator.
   await report(5)

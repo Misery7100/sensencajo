@@ -1,0 +1,106 @@
+# telltale: the log of phase 1 of spec 0041: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 41
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T21:54:11Z"
+  plan: |-
+    index.js: inFlight(sessionId) = runningChildren + running/stopping DSH jobs from ctx.get('jobs')?.list(sessionId), guarded; the wake hold at 2544 and the round hold at 2521 use (said working or unknown) && inFlight > 0 (row 1). Thread rules line 213 and the coordinator's Reports line after 123 (rows 2-3). checkStops counts inner reason parent or disposed (row 4). rolloverState adds prWaits lines (since HH:MM UTC from at) and, during a switch, the old coordinator's running subagent count via runningChildren(project.rollover.from) (row 5). State route prWaits count; client Coordinator card caption with plural strings (row 6). Tests: wake hold and report with a fake jobs service, protocol strings, a disposed stop told, brief lines, state and card. Unsettled: none load-bearing; the unknown-with-jobs hold is new but row 1 states it.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T22:09:23Z"
+  attempt: 1
+  claim: |-
+    DSH's jobs.list(caller) returns the caller's own jobs and every unowned job (docs/subsystems/jobs.md: 'List caller-owned and unowned jobs'), so one long-lived unowned job would hold every thread's working turn
+  evidence: index.js:2637
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes 0015 row 10's hold. At a thread's turn end with no step cap, a report whose status is working or unknown is held (no report, lastReportedTurn unchanged) only while the thread has work in flight: ctx.get('subagents')?.capacityOf(agent).running plus the ctx.get('jobs')?.list(sessionId) entries whose owner is the thread's session id and whose status is running or stopping. A thread not loaded, a missing service, or a call that throws counts 0. Otherwise the turn is reported as any other, with its status. A round's end (0005 p2#10) uses the same test.
+  options:
+  - "count every listed job: an unowned job holds every thread"
+  lean: "count the thread's own jobs only"
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T22:09:23Z"
+  attempt: 1
+  claim: |-
+    0032's orphan pass skips only a subagent stopped with inner reason parent, leaving the stop to 0031's notice; with row 4 counting disposed too, a coordinator's orphan ending disposed would get both notices
+  evidence: index.js:3239
+  action: decided
+  proposal: |-
+    ASSUMED: 0032's orphan pass also leaves to 0031's notice a coordinator's orphan whose last turn ended aborted with inner reason disposed; a thread's orphan ending so is still passed to its thread.
+  options:
+  - "leave the orphan pass as it is: two notices for one stop"
+  lean: "leave it to 0031's notice"
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T22:09:23Z"
+  attempt: 1
+  claim: |-
+    a turn the step cap stopped reports status working whatever runs (0026 row 10), so row 3's line would misdescribe it; such a report starts with a Stopped line
+  evidence: index.js:124
+  action: departed
+  proposal: |-
+    ASSUMED: The coordinator's Reports rules gain, right after the line listing the statuses: '- A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.'
+  options:
+  - "row 3 as written: step-capped reports read as stalls"
+  lean: except reports with a Stopped line
+- n: 5
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T22:09:23Z"
+  attempt: 1
+  claim: |-
+    row 6 does not say where on the Coordinator card the count goes, nor what a project with no coordinator shows
+  evidence: client.js:2188
+  action: departed
+  proposal: |-
+    ASSUMED: GET /sensencajo/state gives each project prWaits, the number of its pull request waits (0 when none); the Coordinator card adds 'Watching {n} pull requests' ('Watching 1 pull request') to the end of its bottom caption line, joined with ' · ', while it is more than 0; a project with no coordinator shows only 'No coordinator'.
+  options:
+  - "a separate caption line: one more line on the card"
+  lean: the end of the bottom caption
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T22:09:23Z"
+  attempt: 1
+  claim: |-
+    the review found a held working turn whose subagent or job a DSH reload kills never reports: the turn ended completed, resumeCutTurns resumes only turns that ended aborted with disposed, and a killed job starts no next turn
+  evidence: index.js:3184
+  action: decided
+  proposal: |-
+    ASSUMED: when sensencajo holds a thread's turn it stores thread.heldTurn = turn, cleared when a later turn reports; at start, a thread whose last turn is its heldTurn, which has nothing in flight and is not running, gets once (resumedTurn) the notice 'A reload stopped the subagents or background jobs your last turn waited on. Check what they finished, then go on.', which starts the turn that reports.
+  options:
+  - "leave it: the thread stays held until someone messages it"
+  - "report the held turn itself at start: its text is not stored"
+  lean: nudge the thread once
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T22:17:56Z"
+  attempt: 1
+  claim: |-
+    a working or unknown turn whose own background job never ends, such as a dev server, is held for as long as the job runs; the spec does not bound the hold
+  evidence: index.js:2636
+  action: decided
+  proposal: |-
+    ASSUMED: A thread's own background job holds a working or unknown turn for as long as it runs, with no time bound; the thread's rules tell it to use working only while what it started will end and start its next turn.
+  options:
+  - |-
+    bound the hold (e.g. report after 30 minutes held): a timer per thread for a case the rules already steer away from
+  lean: no bound
+- n: 8
+  at: "2026-12-21T22:17:56Z"
+  review: |-
+    8 findings: 5 fixed (own jobs only p1#2, one notice per disposed coordinator orphan p1#3, Stopped exception p1#4, held turn resumed after a reload p1#6, test gaps incl. round hold and the one-subagent line), 2 logged (p1#5 caption placement, p1#7 unbounded hold), 1 test-only

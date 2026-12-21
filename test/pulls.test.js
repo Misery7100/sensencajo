@@ -368,8 +368,11 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
       // A thread past the limit is summarized before its round (0035 row 2).
       tokenMeter: { contextPressure: () => ({ pressureTokens: pressure, contextWindow: 1000000 }) },
       compaction: { compactNow: (agent) => { compacted.push([agent.session.id, sent.length]); return Promise.resolve(null) } },
+      // 0041 row 1: the thread's background jobs.
+      jobs: { list: (caller) => roundJobs.map((job) => ({ owner: caller, ...job })) },
     }
     let pressure
+    let roundJobs = []
     const compacted = []
     const ctx = fakeCtx(services)
     apply(ctx, { root })
@@ -526,6 +529,11 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     await poll({ checksRollup: 'failure', checks: [], headSha: 'h3' })
     assert.equal(rounds().length, 3)
     assert.match(rounds().at(-1)[1].content[0].text, /^<pr-feedback pr="[^"]+" round="3" of="3">\nFailed checks:\n- lint: failure\nFix what is right and commit on your branch; do not push\.\n<\/pr-feedback>$/)
+    // 0041 row 1: a working end keeps the round while its job runs.
+    roundJobs = [{ status: 'running' }]
+    await say(a, 'Rebasing.\nStatus: working')
+    assert.equal((await thread(a)).pr.round?.k, 3)
+    roundJobs = []
     // p2#10: a failed push keeps its first line and ends the round.
     gh.answer({ default: branch })
     await say(a, 'Status: done')

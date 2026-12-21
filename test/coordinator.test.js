@@ -54,7 +54,10 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   const logs = new Map()
   let defaultsRoute
   let projectRoute
+  let jobsOf = () => []
   const ctx = fakeCtx({
+    // 0041 row 1: a background job in flight holds a working turn.
+    jobs: { list: (caller) => jobsOf().map((job) => ({ owner: caller, ...job })) },
     commands: { register: (def) => { command = def; return () => {} } },
     webServer: { register: (r) => { if (r.path === '/sensencajo/state') route = r; if (r.path === '/sensencajo/defaults') defaultsRoute = r; if (r.path === '/sensencajo/project') projectRoute = r; return () => {} } },
     modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm1' }, { id: 'm2', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
@@ -140,7 +143,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     'Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none',
     'Questions: what you need answered, or none',
     'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count',
-    '- Use working when you stop mid-task, for example while subagents run.',
+    // 0041 row 2.
+    '- Use working only while a subagent or background job you started still runs; it starts your next turn when it ends. When you wait for the coordinator or the owner, use question or blocked.',
     "- Report done only when every criterion's check passed; otherwise say under Verified which did not.",
   ]]) assert.ok(sections[0][1].text().includes(`\n${passage.join('\n')}`), passage[0])
   assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
@@ -177,6 +181,9 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
+  // 0041 row 3: what a working report asks of the coordinator, right after the statuses.
+  assert.ok(sections[1][1].text().includes('\n- Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.\n'
+    + '- A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.\n'))
   // 0040 rows 6-7: the proposal lines follow the memory line and end the rules.
   assert.ok(sections[1][1].text().endsWith('\nRecord lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress.\n'
     + "- When the reports of two or more threads show the same setup step, trap or fix that a standing rule would have saved them, call sensencajo_propose_rule: the rule in one or two sentences a thread can follow, the threads, and what happened. Propose only what every later thread in this project needs. Never propose a rule that skips, weakens or works around a check, a review or the owner's rules, and never edit rules.md yourself.\n"
@@ -455,10 +462,12 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await wait(0)
   const asked = await stateOf()
   assert.deepEqual([asked.lastStatus, asked.lastReportAt >= done.lastReportAt], ['question', true])
-  // 0028 p1#7: a later turn held as working replaces the question, keeping the report's time.
+  // 0028 p1#7: a later turn held as working, a job running, replaces the question, keeping the report's time.
+  jobsOf = () => [{ status: 'running' }]
   await event('assistant/message', { message: { content: [{ type: 'text', text: 'On it.\nStatus: working' }] } })
   await event('turn/end', { turn: 8, reason: { kind: 'completed' } })
   await wait(0)
+  jobsOf = () => []
   assert.deepEqual([(await stateOf()).lastStatus, (await stateOf()).lastReportAt], ['working', asked.lastReportAt])
   assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: unproven — no test ran' }), 'review of sensencajo/shop-2 recorded: 1 unproven')
   assert.equal(await record.execute({ thread: follow.sessionId, reply: 'A1: held — npm test passes' }), 'review of sensencajo/shop-2 recorded: 1 held')
@@ -687,6 +696,7 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
   let command
   const live = new Map()
   let running = 0
+  let jobs = []
   const log = new Map()
   const reads = []
   const hubArchive = []
@@ -713,6 +723,8 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
       get: (id) => live.get(id),
     },
     subagents: { capacityOf: () => ({ running, limit: 8 }) },
+    // 0041 row 1: a session's background jobs, as DSH's registry lists them.
+    jobs: { list: (caller) => (caller === undefined ? [] : jobs.map((job) => ({ owner: caller, ...job }))) },
     workspaceRegistry: { archivedSessionIds: hubArchive, create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
     sessionController: {
       resolveAgent: async (id) => resolveError !== undefined ? { error: resolveError } : ({ agent: live.get(id) ?? newAgent(id) }),
@@ -751,24 +763,44 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
     .push({ type: 'event', event: { type: 'assistant/message', seq, time: Date.UTC(2026, 11, 19), data: { message: { source: { provider: 'ds', model: 'pro' } }, usage } } })
   const usageOf = (message) => /\nUsage since the last report: .*/.exec(message.content[0].text)?.[0].trim()
 
-  // Held: the thread says it is working, or says nothing while its subagents run (0015 row 10).
+  // Held: the thread says it is working, or says nothing, while its background jobs or subagents run (0041 row 1).
   spend(1, { inputTokens: 100, cacheReadTokens: 900, outputTokens: 10 })
-  await turn(1, 'Delegated the search.\nStatus: working')
   running = 2
-  await turn(2, 'Waiting on two subagents.')
+  jobs = [{ status: 'completed' }]
+  await turn(1, 'Delegated the search.\nStatus: working')
+  running = 0
+  jobs = [{ status: 'killed' }, { status: 'running' }]
+  await turn(2, 'Waiting on the build.')
   assert.equal(hub.followups.length, 0)
   assert.equal(stored().lastReportedTurn, undefined, 'a held turn is not marked reported')
   // Sent: a plain turn with no children, and a done turn even while children run.
   spend(2, { inputTokens: 5, cacheWriteTokens: 5, outputTokens: 1 })
   await turn(3, 'Found it.\nStatus: done')
-  running = 0
+  jobs = []
   spend(3, { inputTokens: 1, outputTokens: 2 })
   await turn(4, 'Nothing else.')
   assert.deepEqual(hub.followups.map((m) => [m.id, /status="(\w+)"/.exec(m.content[0].text)[1]]), [[`sensencajo-report-${thread}-3`, 'done'], [`sensencajo-report-${thread}-4`, 'unknown']])
   // The held turns' calls reach the next report; each report counts only what came after the one before.
   assert.deepEqual(hub.followups.map(usageOf), ['Usage since the last report: 110 uncached, 900 cached, 11 out', 'Usage since the last report: 1 uncached, 0 cached, 2 out'])
   assert.equal(stored().lastReportedTurn, 4)
+  // 0041 row 1: working with nothing in flight would wait unheard, so it is reported; a stopping job still counts.
+  hub.followups.length = 0
+  jobs = [{ status: 'stopping' }]
+  await turn(5, 'Committed.\nStatus: working')
+  assert.equal(hub.followups.length, 0)
+  // 0041 p1#6: the held turn is kept, so a reload that kills the job can resume it, and cleared once a turn reports.
   ctx.dispose()
+  assert.equal(stored().heldTurn, 5)
+  ctx = fakeCtx(services())
+  apply(ctx, { root })
+  await wait(0)
+  // An unowned job, which DSH lists to every caller, starts no turn of the thread's (0041 p1#2).
+  jobs = [{ status: 'failed' }, { status: 'running', owner: undefined }]
+  await turn(6, 'Committed; waiting for your grant.\nStatus: working')
+  assert.deepEqual(hub.followups.map((m) => [m.id, /status="(\w+)"/.exec(m.content[0].text)[1]]), [[`sensencajo-report-${thread}-6`, 'working']])
+  assert.equal(stored().lastReportedTurn, 6)
+  ctx.dispose()
+  assert.equal(stored().heldTurn, undefined)
   assert.equal(stored().pendingReport, undefined, 'a delivered report is not left pending')
 
   // A crash between recording the turn and waking the coordinator leaves the report pending (0015 row 12).
@@ -1948,7 +1980,10 @@ test('pause: stops the project\'s running turns, holds every message that would 
     live.set(sessionId, agent)
     return agent
   }
+  let jobsOf = () => []
   const services = {
+    // 0041 row 1: a background job in flight holds a working turn.
+    jobs: { list: (caller) => jobsOf().map((job) => ({ owner: caller, ...job })) },
     commands: { register: (def) => { command = def; return () => {} } },
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
     agents: {
@@ -2060,11 +2095,13 @@ test('pause: stops the project\'s running turns, holds every message that would 
   await wait(300)
   assert.deepEqual([stored().threads[busy].lastStatus, typeof stored().threads[busy].lastReportAt], ['working', 'number'])
   assert.equal(await stepOf(busy), undefined)
-  // A later turn that says working is held as before; 0 turns the cap off, and a lower cap applies at once.
+  // A later turn that says working, a job running, is held as before; 0 turns the cap off, and a lower cap applies at once.
   const count = reports().length
+  jobsOf = () => [{ status: 'running' }]
   await event(busy, 'assistant/message', { message: { content: [{ type: 'text', text: 'Status: working' }] } })
   await event(busy, 'turn/end', { turn: 4, reason: { kind: 'completed' } })
   await wait(50)
+  jobsOf = () => []
   assert.equal(reports().length, count)
   assert.equal(stored().threads[busy].lastStatus, 'working', '0028 p1#7: a held turn says it works on')
   assert.equal((await post('/sensencajo/defaults', { changes: { maxStepsPerTurn: 0 } })).ok, true)
@@ -2327,13 +2364,18 @@ test('rollover: the old coordinator writes a handoff while its messages are held
       'queued-1': { projectId: 'dot', args: { task: 'later\n  job' }, by: 'command', startsAt: '2026-12-21T22:00:00.000Z', model: 'p/m', factor: 0.5 },
       'queued-2': { projectId: 'dot', args: { task: 'unchecked' }, by: 'command' },
     }
+    // 0041 row 5: the waits, oldest first, and the old coordinator's subagents that still run.
+    disk.projects.dot.prWaits = { 'https://x/pull/2': { at: Date.UTC(2026, 11, 21, 23, 5) }, 'https://x/pull/1': { at: Date.UTC(2026, 11, 21, 22, 40) } }
     writeFileSync(join(root, 'store.json'), JSON.stringify(disk))
+    live.get(fourth).children = 2
     ctx = fakeCtx({ ...services, worktrees: undefined })
     apply(ctx, { root })
     await minutes(1)
     const fifth = [...live.keys()].at(-1)
     assert.equal(live.get(fifth).followups[0].content[0].text.split('\n\n').slice(1, 3).join('\n\n'),
       `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}): resolved, last report done on turn 1, check failed\n`
+      + '- Watching https://x/pull/1 since 22:40 UTC; sensencajo tells you when it settles\n- Watching https://x/pull/2 since 23:05 UTC; sensencajo tells you when it settles\n'
+      + "- 2 of the previous coordinator's subagents still run; their answers come to you\n"
       + '- Queued: later job — starts 22:00 UTC, p/m at 0.5×\n- Queued: unchecked — start not checked yet\n- Today $0.00 of $5.00')
     await wait(300)
     dot = stored().projects.dot
@@ -2342,12 +2384,14 @@ test('rollover: the old coordinator writes a handoff while its messages are held
 
     // p2#8: a request that cannot be sent goes on at once, without a handoff; '(no open threads)' when none is open.
     archived.push(busy)
+    // 0041 row 5: one subagent of the old coordinator still runs.
+    live.get(fifth).children = 1
     const resolveAgent = services.sessionController.resolveAgent
     services.sessionController.resolveAgent = async (id) => (id === fifth ? { error: new Error('gone') } : resolveAgent(id))
     assert.equal(await run('project rollover dot'), 'project dot is rolling over to a fresh coordinator')
     await wait(50)
     const sixth = [...live.keys()].at(-1)
-    assert.match(live.get(sixth).followups[0].content[0].text, /\(the previous coordinator wrote no handoff\)\n\nProject state now:\n\(no open threads\)\n- Queued: later job/)
+    assert.match(live.get(sixth).followups[0].content[0].text, /\(the previous coordinator wrote no handoff\)\n\nProject state now:\n\(no open threads\)\n- Watching https:\/\/x\/pull\/1 since 22:40 UTC[^\n]*\n- Watching https:\/\/x\/pull\/2 [^\n]*\n- 1 of the previous coordinator's subagents still runs; its answer comes to you\n- Queued: later job/)
     services.sessionController.resolveAgent = resolveAgent
 
     // Row 15: a record whose successor is already made gets none again: what was held goes to it, and without the
@@ -2402,7 +2446,8 @@ test('a coordinator is told once which subagents a DSH reload stopped (0031 rows
       { type: 'subagent/catalog', data: { childId: 'stopped', name: 'rev', label: 'Review dot-1' } },
       { type: 'subagent/catalog', data: { childId: 'done', name: 'ci', label: 'Watch CI' } },
     ])],
-    ['stopped', end('aborted', 'parent')], ['done', end('completed')], ['cancelled', end('aborted', 'user')],
+    // 0041 row 4: a reload's stop reads disposed in DSH's log; a parent's stop parent.
+    ['stopped', end('aborted', 'disposed')], ['done', end('completed')], ['cancelled', end('aborted', 'user')],
     ['old', end('aborted', 'parent')], ['legacy', end('aborted', 'parent')], ['noticed', end('aborted', 'parent')], ['other', end('aborted', 'parent')],
     ['shelfChild', end('aborted', 'parent')], ['boxChild', end('aborted', 'parent')],
     ['prev', entries([{ type: 'subagent/catalog', data: { childId: 'prevChild', name: 'ci', label: 'Watch CI' } }])],
@@ -2493,6 +2538,8 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     threads: {
       cut: thread({ lastReportedTurn: 1 }), done: thread(), reported: thread({ lastReportedTurn: 2 }), again: thread({ resumedTurn: 3 }),
       killed: thread(), busy: thread(), failing: thread(), resolved: thread({ state: 'resolved', resolvedAt: Date.now() }), gone: thread({ removedAt: 1 }), nap: thread({ projectId: 'rest' }),
+      // 0041 p1#6: turns held as working, whose subagents or jobs the reload killed, or still run, or that a later turn followed.
+      held: thread({ lastReportedTurn: 1, heldTurn: 2 }), heldRuns: thread({ lastReportedTurn: 1, heldTurn: 2 }), heldPast: thread({ lastReportedTurn: 1, heldTurn: 2 }),
     },
   }))
   const entries = (list) => list.map((event, seq) => ({ type: 'event', event: { seq, time: seq, ...event } }))
@@ -2505,6 +2552,7 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     // p0#1: a kill left turn 2 open with no turn/end; one open while its agent runs is not cut off.
     ['killed', entries([...turn(1, 'completed'), { type: 'turn/start', data: { turn: 2 } }, said('half way')])],
     ['busy', entries([{ type: 'turn/start', data: { turn: 1 } }])],
+    ['held', entries([...turn(1, 'completed'), ...turn(2, 'completed')])], ['heldRuns', entries(turn(2, 'completed'))], ['heldPast', entries(turn(3, 'completed'))],
     ['reported', cutOff(2)], ['again', cutOff(3)], ['failing', cutOff(1)], ['resolved', cutOff(1)], ['gone', cutOff(1)], ['nap', cutOff(1)],
     ['nap-hub', cutOff(1)], ['rhub', cutOff(1)], ['hub', entries([...turn(5, 'aborted', 'disposed'),
       { type: 'user/message', data: { source: { kind: 'subagent-settled', senderSessionId: 'w4' } } }])],
@@ -2517,6 +2565,8 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     ['w5', entries(turn(1, 'aborted', 'parent'))], ['w6', entries(turn(1, 'completed', undefined, said('old')))], ['w8', entries(turn(1, 'completed', undefined, said('late')))],
     ['w9', entries(turn(1, 'completed', undefined, said('queued')))], ['w10', entries(turn(1, 'completed', undefined, said('resolved')))],
     ['w11', entries(turn(1, 'completed', undefined, said('boxed')))],
+    // 0041 p1#3: a reload's stop of a coordinator's orphan is 0031's to tell; a thread's is still passed on.
+    ['w12', entries(turn(1, 'aborted', 'disposed'))], ['w13', entries(turn(1, 'aborted', 'disposed'))],
   ])
   const live = new Map()
   const agent = (id, status = 'idle', header = {}) => {
@@ -2528,15 +2578,18 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     return made
   }
   const sub = (parent) => ({ origin: 'subagent', parentSession: parent })
-  for (const [id, parent] of [['w1', 'old'], ['w2', 'hub'], ['w3', 'cut'], ['w4', 'hub'], ['w5', 'hub'], ['w7', 'stranger'], ['w8', 'hub'], ['w9', 'old'], ['w10', 'resolved'], ['w11', 'boxhub']]) agent(id, 'running', sub(parent))
+  for (const [id, parent] of [['w1', 'old'], ['w2', 'hub'], ['w3', 'cut'], ['w4', 'hub'], ['w5', 'hub'], ['w7', 'stranger'], ['w8', 'hub'], ['w9', 'old'], ['w10', 'resolved'], ['w11', 'boxhub'], ['w12', 'hub'], ['w13', 'cut']]) agent(id, 'running', sub(parent))
   agent('w6', 'idle', sub('hub'))
   agent('busy', 'running')
+  // Loaded after a sensencajo-only reload, its subagent still running.
+  agent('heldRuns')
   let unreadable = true
   let failHub = 0
   const warned = []
   const ctx = fakeCtx({
     commands: { register: () => () => {} },
     agents: { get: (id) => live.get(id), list: () => [...live.values()] },
+    subagents: { capacityOf: (a) => ({ running: a.id === 'heldRuns' ? 1 : 0 }) },
     workspaceRegistry: { archivedSessionIds: ['boxhub'] },
     sessionController: {
       resolveAgent: async (id) => {
@@ -2563,6 +2616,8 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     assert.deepEqual(['killed', 'busy'].map((id) => texts(id).length), [1, 0])
     assert.deepEqual(['cut', 'hub', 'done', 'reported', 'again', 'resolved', 'gone', 'nap', 'nap-hub', 'rhub', 'boxhub'].map((id) => texts(id).length), [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
     assert.deepEqual(texts('cut'), [resume('Dot')])
+    // 0041 p1#6: only the held turn that is the last, with nothing in flight, is nudged.
+    assert.deepEqual(['held', 'heldRuns', 'heldPast'].map(texts), [['<sensencajo-notice project="Dot">\nA reload stopped the subagents or background jobs your last turn waited on. Check what they finished, then go on.\n</sensencajo-notice>'], [], []])
     await wait(300)
     const saved = stored()
     assert.deepEqual([saved.threads.cut.resumedTurn, saved.projects.dot.coordinatorResumedTurn, saved.threads.failing.resumedTurn, saved.threads.killed.resumedTurn], [2, 5, undefined, 2])
@@ -2572,7 +2627,7 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     mock.timers.tick(60000)
     await wait(50)
     assert.deepEqual(texts('hub'), [resume('Dot')])
-    for (const id of ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11']) live.get(id).status = 'idle'
+    for (const id of ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11', 'w12', 'w13']) live.get(id).status = 'idle'
     mock.timers.tick(60000)
     await wait(80)
     const pass = (text) => `<sensencajo-notice project="Dot">\n${text}\n</sensencajo-notice>`
@@ -2581,7 +2636,8 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
       pass('Your subagent w2 ended (error) after a sensencajo reload, so DSH could not hand over its result. It left no closing message.'),
     ], 'w4 delivered, w5 stopped with its parent, w6 idle at start, w7 not sensencajo\'s, w8 unreadable, w9 queued, w10 a resolved thread\'s, w11 an archived coordinator\'s')
     assert.deepEqual([texts('resolved'), texts('boxhub')], [[], []])
-    assert.deepEqual(texts('cut').slice(1), [pass('Your subagent w3 finished after a sensencajo reload, so DSH could not hand over its result. Its closing message:\ndone')])
+    assert.deepEqual(texts('cut').slice(1), [pass('Your subagent w3 finished after a sensencajo reload, so DSH could not hand over its result. Its closing message:\ndone'),
+      pass('Your subagent w13 ended (aborted) after a sensencajo reload, so DSH could not hand over its result. It left no closing message.')])
     assert.ok(warned.includes('sensencajo: result of subagent w8 not passed on, tried again at the next check: log unreadable'), warned.join('\n'))
     // Row 5: kept while its log or the send fails, then passed on once.
     unreadable = false
@@ -2595,7 +2651,7 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     mock.timers.tick(60000)
     await wait(80)
     assert.deepEqual(texts('hub').slice(3), [pass('Your subagent w8 finished after a sensencajo reload, so DSH could not hand over its result. Its closing message:\nlate')])
-    assert.equal(texts('cut').length, 2)
+    assert.equal(texts('cut').length, 3)
   } finally {
     ctx.dispose()
     mock.timers.reset()
@@ -3056,7 +3112,7 @@ test('an opened report names other threads by their tasks, the longest id first 
       s12: thread(12, `tidy ${'the module '.repeat(6)}`),
     },
     projects: {
-      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's12'], at: 1, by: 'hub' }] },
+      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, prWaits: { 'https://x/pull/1': { at: 1 }, 'https://x/pull/2': { at: 2 } }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's12'], at: 1, by: 'hub' }] },
     },
   }))
   const routes = {}
@@ -3068,5 +3124,7 @@ test('an opened report names other threads by their tasks, the longest id first 
   assert.equal(project.threads.find((t) => t.sessionId === 's1').lastReport,
     `Mine is sensencajo/dot-1 in /w/.wt/sensencajo/dot-1 (s1). Rebased on ${long} from ${long} at ${long}.`)
   assert.equal(project.ruleProposals[0].why, `"fix the parser" and ${long} both hit it.`)
+  // 0041 row 6: the panel gets how many pull requests sensencajo watches.
+  assert.equal(project.prWaits, 2)
   ctx.dispose()
 })
