@@ -1,0 +1,48 @@
+# telltale: the graded decision rows of spec 0034. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 34
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    P1: sensencajo matches check files only from project.checkFiles, which the owner sets through the owner-only project edit route (the project Settings modal); no tool a model can call sets, changes or supplies a check file, as 0016 row 1 keeps the check command the owner's.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    P1: project.checkFiles[dir] is an array of trimmed, non-empty globs, saved through POST /sensencajo/project as changes.checkFiles, an object of comma-separated strings by folder (EDITABLE.checkFiles: 'object'); an empty string removes the folder's list, a folder not the project's is refused, and a folder removed from the project drops its list, as checks does.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    P1: when a thread reports done and its folder has a check command and check files, sensencajo lists the files changed since thread.baseCommit plus untracked files (outsideScope's listing and dot rule); a file a check-files glob matches and no contract scope glob matches stops the check: it is not run, the run counts against checkRetries, thread.check becomes { at, passed: false, edited: [files] }, and while retries remain the thread is steered, kind sensencajo-check: 'sensencajo did not run this project's check: the change edits files the check depends on.\nFiles: {files, comma-separated}\nThey are the owner's. Restore them with: git checkout {baseCommit} -- {files, space-separated}\nThen end your turn with Status: done again.\nIf the task needs them changed, end your turn with Status: blocked and say why.'; once spent, the report carries the failed check with output 'Check files edited: {files}'.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    P1: with no base commit, or when the listing fails, sensencajo logs 'sensencajo: check files of {id} not listed, the check runs as before: {error}' and runs the check as 0016 does.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    P1: both review briefs (contract and task-only) gain, before 'Finding nothing is a valid answer. Skip style.', the line 'Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.', and DEPARTURE_LINE counts weakens lines as departures.
+  paths:
+  - store.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    P1: the coordinator rules line at index.js:113 reads '- The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    P1: project Settings' Checks group shows under each folder's check an input labelled 'Check files', placeholder 'vitest.config.*, test/baseline/**', hint 'Files the check depends on, as globs separated by commas. A thread that changes one is sent back before its check runs, unless its scope names the file.', showing the stored globs joined with ', '.
+  paths:
+  - client.js
