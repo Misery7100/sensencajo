@@ -1,6 +1,6 @@
 # Spec 0036 — The suite runs once per done report
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: when a folder has a check command, threads leave it to sensencajo's run at done, the coordinator names it as the suite criterion's check, the gate records the clean commit it tested, and the review brief tells the reviewer it passed on that commit; every thread and reviewer runs targeted tests first and the whole suite at most once. Next: the owner sets forze's check command (§5.5) and checks it live.
 - **Scope:** Each done report should run the project's whole test suite once.
   Today the thread runs it, often several times, and then the fresh reviewer runs
   it again.

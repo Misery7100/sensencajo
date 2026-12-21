@@ -41,3 +41,45 @@ decisions:
     Every review brief's line 'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.' gains ' Run the tests nearest the change first, and the whole suite at most once.'; a brief without a contract gains the same sentence after its task.
   paths:
   - store.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    the ran line names the folder's check command as it is stored when the brief is written; when the folder has no check command then, the brief carries no ran line, even after a passing run.
+  paths:
+  - index.js
+  from: p1#2
+- id: 8
+  grade: ASSUMED
+  text: |-
+    a check that is not run leaves thread.check as it was; a brief may cite an earlier turn's pass when HEAD is the same commit and the worktree is clean, since that run tested exactly what the reviewer reads.
+  paths:
+  - index.js
+  from: p1#3
+- id: 9
+  grade: ASSUMED
+  text: |-
+    the row 3 line in the message sent at spawn reflects the folder's check at spawn; only the system prompt section follows a later change. A thread told not to run a check that was since removed reports done without a full run, and the reviewer, whose brief then has no ran line, runs the suite once.
+  paths:
+  - index.js
+  from: p1#4
+- id: 10
+  grade: ASSUMED
+  text: |-
+    the gate records a head after every run it made, passed, failed or timed out; a check stopped because check files were edited ran nothing and records no head. git status --porcelain and git rev-parse HEAD run through execFile with no shell (as 0005 row 2), outside the thread's sandbox, 10 s each; a timeout counts as a failing git command.
+  paths:
+  - index.js
+  from: p1#5
+- id: 11
+  grade: ASSUMED
+  text: |-
+    /sensencajo/state carries thread.check with its head as stored; the panel shows no commit hash on any row (0028 row 13 keeps a row free of it).
+  paths:
+  - index.js
+  from: p1#6
+- id: 12
+  grade: ASSUMED
+  text: |-
+    the row 4 line sits under A thread's task right after the line about check files, its folders in the project's folder order (project.dirs); the row 3 line sits right after the row 2 line; a folder whose command is blank or only whitespace counts as having no check, as the gate already counts it.
+  paths:
+  - index.js
+  from: p1#7
