@@ -454,3 +454,47 @@ entries:
   evidence: |-
     `timeout 250 node --test --test-timeout=200000 test/client.test.js` ℹ fail 0
   action: decided
+- n: 43
+  decision: 13
+  grade: LOCKED
+  class: drift
+  at: "2026-12-21T04:37:03Z"
+  attempt: 1
+  claim: |-
+    a thread row's cost dash shows, on hover, 'No price for {models}' with each unpriced model's full provider/model id, so a row shows a model
+  evidence: client.js:1595-1599
+  action: halted
+  proposal: |-
+    LOCKED: No thread or coordinator row shows a model or effort, a session id, a branch or a worktree path, and there is no Message button anywhere in the panel; branch, path and session id are reached only by the Copy branch, Copy path and Copy ID buttons of an opened row. A cost dash's tooltip names no model: it reads 'No price for this thread's model; add one under Settings › Prices'.
+  options:
+  - |-
+    keep row 13: the tooltip says a price is missing without naming the model; one client string and a test
+  - |-
+    amend row 13 to allow the unpriced model names in the cost dash's tooltip, which tells the owner which price to add
+  lean: keep row 13 with a tooltip that names no model
+- n: 44
+  decision: 13
+  grade: LOCKED
+  class: drift
+  at: "2026-12-21T04:37:03Z"
+  attempt: 1
+  claim: |-
+    a row's Resolve error and pull request action error print the host's refusal as written, and those refusals name the thread's session id (for example 'thread {sessionId} is working; resolve it once its turn ends')
+  evidence: client.js:1606
+  action: halted
+  proposal: |-
+    LOCKED: No thread or coordinator row shows a model or effort, a session id, a branch or a worktree path, and there is no Message button anywhere in the panel; branch, path and session id are reached only by the Copy branch, Copy path and Copy ID buttons of an opened row. A host refusal shown on a row passes through the same scrub as a pull request error, which also reads the thread's session id as 'this thread'.
+  options:
+  - |-
+    keep row 13: the row's scrub also replaces the session id with 'this thread'; one client change and a test
+  - |-
+    amend row 13 to allow a host refusal as written on a row, as row 33 allows in the archive dialog
+  lean: keep row 13 and scrub the session id
+- n: 45
+  at: "2026-12-21T04:37:03Z"
+  audit: |-
+    4 LOCKED rows: 3 hold, 0 not built, 0 superseded, 1 contradict (row 13: the cost dash's tooltip names unpriced models, p0#42; row errors print the host's refusal with the session id, p0#43)
+- n: 46
+  at: "2026-12-21T04:37:16Z"
+  note: |-
+    Correction to p0#45: the row 13 contradictions are p0#43 (the cost dash's tooltip names unpriced models) and p0#44 (row errors print the host's refusal with the session id), not p0#42 and p0#43.

@@ -15,3 +15,6 @@ entries:
     row 1 is not built yet: the branch's index.js changes (0032's reload recovery, 0033's rollover wait) add no check-file code and no tool that sets one; phase 1 builds it
   evidence: "`grep -c checkFiles index.js` 0"
   action: decided
+- n: 2
+  at: "2026-12-21T04:34:33Z"
+  audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"

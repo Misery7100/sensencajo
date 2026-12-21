@@ -1191,3 +1191,7 @@ entries:
   at: "2026-12-21T02:21:23Z"
   audit: |-
     4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict (row 9 only keeps the coordinator, PR watching and budget out of 0001's own scope; 0002, 0005, 0006 and 0019 built them)
+- n: 132
+  at: "2026-12-21T04:35:59Z"
+  audit: |-
+    4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict (row 2 covers 0035's compactNow call: a DSH call, no new event type)
