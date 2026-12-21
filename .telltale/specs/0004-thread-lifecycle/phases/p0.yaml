@@ -417,3 +417,7 @@ entries:
   at: "2026-12-21T17:22:30Z"
   audit: |-
     row 1 holds: every worktree removal goes through DSH's registry.archiveSession; cleanupReport only reads cleanupOf and git status; no git call removes a worktree, deletes a branch or force-pushes; the only rmSync removes a project's rules.md (index.js:3287-3298, 3705-3728, 818)
+- n: 55
+  at: "2026-12-21T23:49:42Z"
+  audit: |-
+    At f9428f1: row 1 holds; archiving goes only through DSH's archiveSession, and sensencajo deletes no branch or worktree.

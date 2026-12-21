@@ -546,3 +546,25 @@ entries:
   options:
   - "replace them in the client: a second copy of 0040's replacement"
   lean: "on the server, with 0040's replacement"
+- n: 52
+  decision: 13
+  grade: LOCKED
+  class: discovery
+  at: "2026-12-21T23:49:33Z"
+  attempt: 1
+  claim: |-
+    a thread's task and criteria reach its row as the coordinator wrote them, so a row shows another thread's branch when they name it: 11 of 77 threads stored on 2026-12-22 have one in the task, 2 of those also in a criterion; row 54 covers only reports
+  evidence: client.js:1783-1788
+  action: halted
+  proposal: |-
+    ASSUMED: GET /sensencajo/state gives each thread's task and each criterion's text with every other stored thread's worktree path, branch and session id replaced as row 54 replaces them in lastReport, and the panel scrubs the thread's own from both as it does from a report; the coordinator, the thread and the store keep the text as written.
+  options:
+  - |-
+    replace the ids in tasks and criteria as reports do: a small change in the state route and the row
+  - |-
+    amend row 13 to allow ids inside text the coordinator wrote: no code change, and branches stay visible in tasks
+  lean: replace the ids in tasks and criteria as reports do
+- n: 53
+  at: "2026-12-21T23:49:43Z"
+  audit: |-
+    At f9428f1: rows 1, 2 and 3 hold. Row 13 is contradicted by task and criteria text that names another thread's branch, logged as p0#52 for the owner; the rest of row 13 holds. 0041's 'Watching {n} pull requests' caption breaks no row.
