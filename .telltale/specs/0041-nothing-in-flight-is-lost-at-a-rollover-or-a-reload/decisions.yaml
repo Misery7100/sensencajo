@@ -1,0 +1,43 @@
+# telltale: the graded decision rows of spec 0041. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 41
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Supersedes 0015 row 10's hold. At a thread's turn end with no step cap, a report whose status is working or unknown is held (no report, lastReportedTurn unchanged) only while the thread has work in flight: ctx.get('subagents')?.capacityOf(agent).running plus the count of ctx.get('jobs')?.list(sessionId) entries whose status is running or stopping. A thread not loaded, a missing service, or a call that throws counts 0. Otherwise the turn is reported as any other, with its status. A round's end (0005 p2#10) uses the same test.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The thread's rules replace 'Use working when you stop mid-task, for example while subagents run.' with 'Use working only while a subagent or background job you started still runs; it starts your next turn when it ends. When you wait for the coordinator or the owner, use question or blocked.'
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The coordinator's Reports rules gain, right after the line listing the statuses: '- A working report means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.'
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Supersedes 0031 row 10's reason test: a candidate subagent counts as stopped when its last turn/end reason is { kind: 'aborted' } with inner reason kind 'parent' or 'disposed'; the rest of 0031 rows 9-11 stands.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The rollover brief's Project state adds, after the threads and before queued starts, one line per entry of project.prWaits, oldest first: '- Watching {url} since {HH:MM} UTC; sensencajo tells you when it settles'; and, when the old coordinator's running subagents (capacityOf) are more than 0 at the switch, '- {n} of the previous coordinator's subagents still run; their answers come to you', or '- 1 of the previous coordinator's subagents still runs; its answer comes to you'.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state gives each project prWaits, the number of its pull request waits (0 when none); the Coordinator card shows the caption 'Watching {n} pull requests' ('Watching 1 pull request') while it is more than 0.
+  paths:
+  - index.js
+  - client.js
