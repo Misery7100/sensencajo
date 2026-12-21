@@ -1,6 +1,6 @@
 # Spec 0038 — Wait on a pull request without a subagent
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: the coordinator calls sensencajo_watch_pull_request and ends its turn; sensencajo follows the pull request through DSH's forge with no model and tells it once, when it settles, merges, closes or 2 hours pass; waits survive a reload, and the rules say never to start a subagent that waits. Next: the owner's live check on forze.
 - **Scope:** To learn when a pull request's checks and review bots are done,
   forze's coordinator starts a read-only subagent that sleeps and polls `gh` for
   up to 50 minutes. This spec gives the coordinator a tool instead:

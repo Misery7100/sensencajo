@@ -41,9 +41,16 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    coordinatorProtocol's 'Who does what' gains, after the subagent line: '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.'
+    coordinatorProtocol's 'Who does what' gains, after the subagent line: '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call sensencajo_watch_pull_request as A thread's task says, then end your turn.' (0038 row 8: no subagent waits, sleeps or polls.)
   paths:
   - index.js
+  history:
+  - at: "2026-12-21T05:52:26Z"
+    field: text
+    was: |-
+      coordinatorProtocol's 'Who does what' gains, after the subagent line: '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.'
+    why: |-
+      Owner, settling 0038 p1#2: a pull request's wait is sensencajo_watch_pull_request's, and no subagent waits, sleeps or polls (0038 row 6), so the polling subagent route is gone.
 - id: 5
   grade: ASSUMED
   text: |-

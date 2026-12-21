@@ -46,3 +46,66 @@ decisions:
     The report goes to the coordinator, never to a thread; 0005's rounds for pull requests sensencajo opened stay as they are.
   paths:
   - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    0030 row 4's line reads '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call sensencajo_watch_pull_request as A thread's task says, then end your turn.'; the background polling subagent is gone for every wait, a wait with no pull request included (threads push only through pull requests).
+  paths:
+  - index.js
+  from: p1#2
+- id: 9
+  grade: ASSUMED
+  text: |-
+    when forge.fetchChecks throws or times out, the report names the failed checks the snapshot lists and goes out; only a failed send keeps the entry and logs.
+  paths:
+  - index.js
+  from: p1#3
+- id: 10
+  grade: ASSUMED
+  text: |-
+    at start, a wait already 2 hours old reports at its first snapshot with the reason row 2's order gives: 'was merged' or 'was closed' when the pull request did, 'has settled' when it is settled, and only otherwise 'has not settled after 2 hours'.
+  paths:
+  - index.js
+  from: p1#4
+- id: 11
+  grade: ASSUMED
+  text: |-
+    at every snapshot, and again right before the send, a wait whose project is archived, has no coordinator, or whose coordinator DSH has archived (which drops what it is sent, as 0032 p1#8) is dropped without a message; the message goes to the coordinator current at the send.
+  paths:
+  - index.js
+  from: p1#5
+- id: 12
+  grade: ASSUMED
+  text: |-
+    at start, a stored wait whose URL forge.changeRequestFromUrl no longer reads is deleted without a message.
+  paths:
+  - index.js
+  from: p1#6
+- id: 13
+  grade: ASSUMED
+  text: |-
+    a failure rollup with no failed check named reads 'checks failure' with no '(failed: …)' part.
+  paths:
+  - index.js
+  from: p1#7
+- id: 14
+  grade: ASSUMED
+  text: |-
+    one look per wait runs at a time; a snapshot that arrives while one runs is skipped, and the next poll's snapshot is looked at.
+  paths:
+  - index.js
+  from: p1#8
+- id: 15
+  grade: ASSUMED
+  text: |-
+    the tool trims the URL and stores and quotes it trimmed; a URL that is not a string or is blank, or one on which changeRequestFromUrl throws, gets the refusal '{url} is not a pull request DSH's forge can read'.
+  paths:
+  - index.js
+  from: p1#9
+- id: 16
+  grade: ASSUMED
+  text: |-
+    a paused project's wait reports as any other: the message is handed over, the entry deleted, and the pause holds the message until the owner resumes.
+  paths:
+  - index.js
+  from: p1#10
