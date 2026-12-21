@@ -19,3 +19,7 @@ entries:
   at: "2026-12-21T06:59:59Z"
   note: |-
     Correction to the close-out above: setRules (index.js:812) has two callers, both the owner's: the project edit route's changes.rules (index.js:589) and the owner's slash command 'rules set' (index.js:3670). Row 1 still holds: no tool a model can call reaches either.
+- n: 3
+  at: "2026-12-21T17:30:06Z"
+  note: |-
+    Fix with 0028 p0#51: row 18's replacement now runs in one pass, longest id first, so a thread's branch sensencajo/dot-1 is no longer replaced inside sensencajo/dot-12; the same replacement now serves reports too. `node --test --test-name-pattern='longest id first' test/coordinator.test.js` ℹ pass 1 ℹ fail 0

@@ -541,6 +541,13 @@ decisions:
   paths:
   - client.js
   from: p3#5
+- id: 54
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state gives each thread's lastReport with every other stored thread's worktree path, branch and session id replaced by that thread's task in quotes (cut to 39 characters and '…'), the longest id first so one id is never replaced inside a longer one; the thread's own ids stay for the panel's scrub, and the coordinator still gets the report as written.
+  paths:
+  - index.js
+  from: p0#51
 declined:
 - from: p1#3
   at: "2026-12-18T10:31:03Z"

@@ -3045,3 +3045,28 @@ test('proposed rules: the coordinator proposes from two threads, only the owner 
   await assert.rejects(toolOf('sensencajo_propose_rule').execute({ rule: 'A new rule.', why, threads: [a, b] }), new RegExp(`^Error: ${a} is not a thread of project Dot$`))
   ctx.dispose()
 })
+
+test('an opened report names other threads by their tasks, the longest id first (0028 p0#51, 0040 row 18)', async () => {
+  const root = tmp()
+  const thread = (n, task, extra = {}) => ({ projectId: 'dot', dir: '/w', task, branch: `sensencajo/dot-${n}`, worktree: `/w/.wt/sensencajo/dot-${n}`, createdAt: n, ...extra })
+  writeFileSync(join(root, 'store.json'), JSON.stringify({
+    format: 1, defaults: {},
+    threads: {
+      s1: thread(1, 'fix the parser', { lastReport: 'Mine is sensencajo/dot-1 in /w/.wt/sensencajo/dot-1 (s1). Rebased on sensencajo/dot-12 from s12 at /w/.wt/sensencajo/dot-12.', lastReportedTurn: 2 }),
+      s12: thread(12, `tidy ${'the module '.repeat(6)}`),
+    },
+    projects: {
+      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's12'], at: 1, by: 'hub' }] },
+    },
+  }))
+  const routes = {}
+  const ctx = fakeCtx({ webServer: { register: (r) => { routes[r.path] = r; return () => {} } }, agents: { get: () => undefined } })
+  apply(ctx, { root })
+  const [project] = (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects
+  const long = `"tidy ${'the module '.repeat(6)}`.slice(0, 40) + '…"'
+  // The thread's own ids stay for the panel's scrub; another thread's read as its task, never cut inside a longer one.
+  assert.equal(project.threads.find((t) => t.sessionId === 's1').lastReport,
+    `Mine is sensencajo/dot-1 in /w/.wt/sensencajo/dot-1 (s1). Rebased on ${long} from ${long} at ${long}.`)
+  assert.equal(project.ruleProposals[0].why, `"fix the parser" and ${long} both hit it.`)
+  ctx.dispose()
+})

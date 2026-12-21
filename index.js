@@ -3795,6 +3795,7 @@ export function apply(ctx, config) {
       return summary && { ...summary, ...usageCost(store.data.defaults.prices, ...ledgers) }
     }
     const archived = archivedIds()
+    const named = threadNames()
     const threads = Object.entries(store.data.threads).filter(([, thread]) => thread.removedAt === undefined).map(([sessionId, thread]) => ({
       sessionId,
       projectId: thread.projectId,
@@ -3807,7 +3808,7 @@ export function apply(ctx, config) {
       ...(thread.check === undefined ? {} : { check: thread.check }),
       ...(thread.lastStatus === undefined ? {} : { lastStatus: thread.lastStatus, lastReportAt: thread.lastReportAt }),
       // For the opened row (0028 p1#4).
-      ...(thread.lastReport === undefined ? {} : { lastReport: thread.lastReport, turn: thread.lastReportedTurn }),
+      ...(thread.lastReport === undefined ? {} : { lastReport: named(thread.lastReport, sessionId), turn: thread.lastReportedTurn }),
       ...(thread.contract === undefined ? {} : {
         criteria: thread.contract.criteria.map((c) => ({ id: c.id, text: c.text, named: thread.lastNamed?.includes(c.id) ?? false })),
       }),
@@ -4007,17 +4008,19 @@ export function apply(ctx, config) {
   }
 
   /**
-   * Text a coordinator wrote, for the panel: each of the store's thread session ids, branches and worktree paths in it
-   * reads as that thread's task in quotes, so no id reaches a card (0040 row 11, p1#8).
+   * Text a model wrote, for the panel: each stored thread's worktree path, branch and session id in it reads as that
+   * thread's task in quotes, except the ids of `self`, which the panel's scrub words itself (0040 row 18, 0028 p0#51).
+   * One pass, longest id first, so sensencajo/x-1 is never replaced inside sensencajo/x-12.
    */
-  function named(text) {
-    let out = text
+  function threadNames() {
+    const names = new Map()
     for (const [sessionId, thread] of Object.entries(store.data.threads)) {
       const task = `"${(thread.task ?? '').length > 40 ? `${thread.task.slice(0, 39)}…` : thread.task ?? ''}"`
-      // The path first: it may hold the branch's name.
-      for (const id of [thread.worktree, thread.branch, sessionId]) if (id) out = out.split(id).join(task)
+      for (const id of [thread.worktree, thread.branch, sessionId]) if (id && !names.has(id)) names.set(id, { sessionId, task })
     }
-    return out
+    if (names.size === 0) return (text) => text
+    const pattern = new RegExp([...names.keys()].sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+    return (text, self) => text.replace(pattern, (id) => (names.get(id).sessionId === self ? id : names.get(id).task))
   }
 
   function projectIdRequest(body) {

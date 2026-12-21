@@ -531,3 +531,18 @@ entries:
   at: "2026-12-21T17:23:49Z"
   audit: |-
     rows 1, 2, 3, 13 hold: the view is kept in the panel module with one main slot and no URL routing; one opened row per Threads card; the dashboard header holds title, caption and Add project only; no row shows a model, session id, branch or path, and host errors and the opened report pass through scrub (client.js:1048, 1824, 2136-2143, 1705). Edges outside row 13's wording: scrub replaces only the opened thread's own ids, so another thread's id named in a report would show; a re-added project with the same id reopens its page
+- n: 51
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T17:28:25Z"
+  attempt: 1
+  claim: |-
+    the 0028 audit (p0#50) found that an opened row's report shows another thread's session id, branch or worktree path when the report names it, since the panel's scrub replaces only the opened thread's own; the owner asked in chat on 2026-12-21 for those to read as the other thread's task
+  evidence: client.js:1704-1706
+  action: decided
+  proposal: |-
+    ASSUMED: GET /sensencajo/state gives each thread's lastReport with every other stored thread's worktree path, branch and session id replaced by that thread's task in quotes (cut to 39 characters and '…'), the longest id first so one id is never replaced inside a longer one; the thread's own ids stay for the panel's scrub, and the coordinator still gets the report as written.
+  options:
+  - "replace them in the client: a second copy of 0040's replacement"
+  lean: "on the server, with 0040's replacement"
