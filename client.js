@@ -1710,7 +1710,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         thread.pr?.state === 'open' && thread.pr.error !== undefined && fill(t('pushFailed'), { error: scrub(thread.pr.error, thread) }),
       ].filter(Boolean)
       return h('div', { className: 'sensencajo-detail' },
-        h('pre', { className: 'sensencajo-report' }, reportBody(thread.lastReport) || t('noReport')),
+        // Scrubbed as a pull request error is: no worktree path or branch on a row (0028 row 13, p0#40).
+        h('pre', { className: 'sensencajo-report' }, scrub(reportBody(thread.lastReport), thread) || t('noReport')),
         (thread.criteria ?? []).length > 0 && h('ul', { className: 'sensencajo-criteria' },
           thread.criteria.map((c) => h('li', { key: c.id, 'data-named': String(c.named) },
             c.named ? h(CheckIcon) : h('span', { className: 'sensencajo-dash', 'aria-hidden': true }, '–'),

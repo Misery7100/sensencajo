@@ -443,3 +443,14 @@ entries:
   at: "2026-12-21T02:15:58Z"
   audit: |-
     4 LOCKED rows: 3 hold, 0 not built, 0 superseded, 1 contradict (row 13: the opened row's report body is not scrubbed, p0#40)
+- n: 42
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T02:17:41Z"
+  attempt: 1
+  claim: |-
+    fixed the audit's finding as the owner chose (p0#40 declined): the opened row's report passes through scrub, so its worktree path reads 'its worktree' and its branch 'its branch'; row 13 holds
+  evidence: |-
+    `timeout 250 node --test --test-timeout=200000 test/client.test.js` ℹ fail 0
+  action: decided

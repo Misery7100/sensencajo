@@ -757,7 +757,7 @@ test('project page: no project rows or column; an opened row\'s report, criteria
       thread('s1', 'busy', 'working', { step: 3 }),
       thread('s2', 'quiet', 'idle', {
         turn: 4, lastStatus: 'done', lastReportAt: now - 60000, usage: { total: 117000, cachedShare: 67, cost: 0.01 }, tokens: { used: 40000, window: 128000 },
-        lastReport: '<thread-report session="s2" turn="4">\nTask: quiet\n- **Status:** done\nDid the thing.\nTask: a line of its own\nVerified: A1\n\n \n\nMore.\n\nNot named under Verified: A2\nUsage since the last report: 1 uncached, 2 cached, 3 out\n</thread-report>',
+        lastReport: '<thread-report session="s2" turn="4">\nTask: quiet\n- **Status:** done\nDid the thing in /w/s2/src on sensencajo/s2.\nTask: a line of its own\nVerified: A1\n\n \n\nMore.\n\nNot named under Verified: A2\nUsage since the last report: 1 uncached, 2 cached, 3 out\n</thread-report>',
         criteria: [{ id: 'A1', text: 'it works', named: true }, { id: 'A2', text: 'it is fast', named: false }],
       }),
       thread('s3', 'done', 'resolved', { lastReportAt: now - 120000 }),
@@ -809,8 +809,8 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     toggle('quiet').props.onClick()
     page.render()
     const detail = () => page.find((n) => n.props.className === 'sensencajo-detail')
-    assert.equal(textOf(nodes(detail()).find((n) => n.type === 'pre')), 'Did the thing.\nTask: a line of its own\nVerified: A1\n\nMore.',
-      'any Status form the host reads goes; only the header Task line; not the lines sensencajo appends; one blank line at most')
+    assert.equal(textOf(nodes(detail()).find((n) => n.type === 'pre')), 'Did the thing in its worktree/src on its branch.\nTask: a line of its own\nVerified: A1\n\nMore.',
+      'any Status form the host reads goes; only the header Task line; not the lines sensencajo appends; one blank line at most; no worktree path or branch (0028 row 13)')
     assert.deepEqual(nodes(detail()).filter((n) => n.type === 'li').map((n) => [n.props['data-named'], textOf(n).trim()]),
       [['true', 'named A1 · it works'], ['false', '– notNamed A2 · it is fast']])
     assert.equal(textOf(nodes(detail()).find((n) => n.props.className === 'sensencajo-caption')), 'Turn 4 · 117k tokens · 67% cached · context 40k · no check command set')
