@@ -1,6 +1,6 @@
 # Spec 0041 — Nothing in flight is lost at a rollover or a reload
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-22: a working turn is held only while the thread's own subagents or background jobs run, and otherwise reported; subagents a reload stopped are told to the coordinator, and a held thread whose work a reload killed is nudged once; the rollover brief lists the watched pull requests and the old coordinator's running subagents, and the Coordinator card counts the watches. Next: the owner's live check on forze after a DSH restart.
 - **Scope:** After a rollover the owner sees threads that finished and sit idle,
   and a coordinator that thinks its watches and subagents died. Three causes,
   found in forze's logs, each fixed here:

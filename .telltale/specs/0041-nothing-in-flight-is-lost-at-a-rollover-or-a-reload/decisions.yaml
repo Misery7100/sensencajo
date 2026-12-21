@@ -7,9 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    Supersedes 0015 row 10's hold. At a thread's turn end with no step cap, a report whose status is working or unknown is held (no report, lastReportedTurn unchanged) only while the thread has work in flight: ctx.get('subagents')?.capacityOf(agent).running plus the count of ctx.get('jobs')?.list(sessionId) entries whose status is running or stopping. A thread not loaded, a missing service, or a call that throws counts 0. Otherwise the turn is reported as any other, with its status. A round's end (0005 p2#10) uses the same test.
+    Supersedes 0015 row 10's hold. At a thread's turn end with no step cap, a report whose status is working or unknown is held (no report, lastReportedTurn unchanged) only while the thread has work in flight: ctx.get('subagents')?.capacityOf(agent).running plus the ctx.get('jobs')?.list(sessionId) entries whose owner is the thread's session id and whose status is running or stopping. A thread not loaded, a missing service, or a call that throws counts 0. Otherwise the turn is reported as any other, with its status. A round's end (0005 p2#10) uses the same test.
   paths:
   - index.js
+  history:
+  - at: "2026-12-21T23:44:29Z"
+    field: text
+    was: |-
+      Supersedes 0015 row 10's hold. At a thread's turn end with no step cap, a report whose status is working or unknown is held (no report, lastReportedTurn unchanged) only while the thread has work in flight: ctx.get('subagents')?.capacityOf(agent).running plus the count of ctx.get('jobs')?.list(sessionId) entries whose status is running or stopping. A thread not loaded, a missing service, or a call that throws counts 0. Otherwise the turn is reported as any other, with its status. A round's end (0005 p2#10) uses the same test.
+    why: |-
+      Owner: count only the thread's own jobs; DSH's list also returns unowned ones, and one of those would hold every thread.
+    from: p1#2
 - id: 2
   grade: ASSUMED
   text: |-
@@ -19,9 +27,17 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    The coordinator's Reports rules gain, right after the line listing the statuses: '- A working report means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.'
+    The coordinator's Reports rules gain, right after the line listing the statuses: '- A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.'
   paths:
   - index.js
+  history:
+  - at: "2026-12-21T23:44:29Z"
+    field: text
+    was: |-
+      The coordinator's Reports rules gain, right after the line listing the statuses: '- A working report means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.'
+    why: |-
+      Owner: a step-capped turn reports working whatever runs, so the line leaves out reports with a Stopped line.
+    from: p1#4
 - id: 4
   grade: ASSUMED
   text: |-
@@ -37,7 +53,35 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    GET /sensencajo/state gives each project prWaits, the number of its pull request waits (0 when none); the Coordinator card shows the caption 'Watching {n} pull requests' ('Watching 1 pull request') while it is more than 0.
+    GET /sensencajo/state gives each project prWaits, the number of its pull request waits (0 when none); the Coordinator card adds 'Watching {n} pull requests' ('Watching 1 pull request') to the end of its bottom caption line, joined with ' · ', while it is more than 0; a project with no coordinator shows only 'No coordinator'.
   paths:
   - index.js
   - client.js
+  history:
+  - at: "2026-12-21T23:44:29Z"
+    field: text
+    was: |-
+      GET /sensencajo/state gives each project prWaits, the number of its pull request waits (0 when none); the Coordinator card shows the caption 'Watching {n} pull requests' ('Watching 1 pull request') while it is more than 0.
+    why: "Owner: state the place, the end of the card's bottom caption."
+    from: p1#5
+- id: 7
+  grade: ASSUMED
+  text: |-
+    0032's orphan pass also leaves to 0031's notice a coordinator's orphan whose last turn ended aborted with inner reason disposed; a thread's orphan ending so is still passed to its thread.
+  paths:
+  - index.js
+  from: p1#3
+- id: 8
+  grade: ASSUMED
+  text: |-
+    when sensencajo holds a thread's turn it stores thread.heldTurn = turn, cleared when a later turn reports; at start, a thread whose last turn is its heldTurn, which has nothing in flight and is not running, gets once (resumedTurn) the notice 'A reload stopped the subagents or background jobs your last turn waited on. Check what they finished, then go on.', which starts the turn that reports.
+  paths:
+  - index.js
+  from: p1#6
+- id: 9
+  grade: ASSUMED
+  text: |-
+    A thread's own background job holds a working or unknown turn for as long as it runs, with no time bound; the thread's rules tell it to use working only while what it started will end and start its next turn.
+  paths:
+  - index.js
+  from: p1#7
