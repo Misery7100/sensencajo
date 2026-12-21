@@ -1,0 +1,76 @@
+# telltale: the graded decision rows of spec 0040. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 40
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A proposed rule reaches rules.md only when the owner presses Add to rules on the project page, through the owner-only POST /sensencajo/rule; no tool a model can call writes, edits or appends to standing rules, as 0016 row 1 keeps the check command the owner's.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    sensencajo_propose_rule is registered on coordinators only, with rule (1 to 600 characters after trim, the rule as a thread should read it), threads (2 to 10 thread session ids of this project, open or archived) and why (1 to 1000 characters after trim, what happened in those threads).
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    sensencajo_propose_rule refuses with, in this order: '{id} is not a thread of project {name}'; 'a rule needs two or more threads that show it'; 'the standing rules already say this' when the normalized rule occurs in the normalized rules.md; 'this rule is already proposed' when a pending proposal has the same normalized text; 'the owner dismissed this rule' when its normalized text is in ruleDismissed; '5 rules already wait for the owner' when 5 are pending.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A rule's normalized text is its text in lower case, every run of whitespace one space, trimmed; the same normalizer reads rules.md for the already-say-this check.
+  paths:
+  - store.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    On success the tool appends { id, rule, why, threads, at, by } to project.ruleProposals, id counting up per project from 1 and by the coordinator's session id, counts stats rulesProposed, and returns 'Proposed rule {id}; the owner adds or dismisses it in the panel. Until then, keep giving threads what they need in their tasks.'
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The coordinator's rules gain, after the memory lines: '- When the reports of two or more threads show the same setup step, trap or fix that a standing rule would have saved them, call sensencajo_propose_rule: the rule in one or two sentences a thread can follow, the threads, and what happened. Propose only what every later thread in this project needs. Never propose a rule that skips, weakens or works around a check, a review or the owner's rules, and never edit rules.md yourself.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The rollover handoff prompt adds to what the handoff holds: 'rules worth proposing that two or more threads' reports support and you have not proposed, one line each with the threads'; the coordinator's rules add: 'If your handoff lists rules worth proposing, propose each.' The old coordinator still calls no tools.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The project page shows a Proposed rules card between the Coordinator and Spend row and Threads, only while a proposal waits; each proposal shows its rule pre-wrapped, 'Why: {why}', and 'Seen in:' with each thread's task cut to 60 characters (no session id, branch or path, as 0028 row 13), and two buttons with icon and text, Add to rules and Dismiss.
+  paths:
+  - client.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    POST /sensencajo/rule takes { projectId, id, action } from the owner only (403 otherwise). action 'add' appends the rule to rules.md, after a blank line when rules.md is not empty, removes the proposal and counts rulesAdded, refusing 'the standing rules would pass {max} characters; shorten them in Settings first' past rulesMaxChars; action 'dismiss' removes the proposal, adds its normalized text to project.ruleDismissed (the newest 100 kept) and counts rulesDismissed; an unknown id answers 'no proposed rule {id}'.
+  paths:
+  - index.js
+- id: 10
+  grade: OPEN
+  text: Whether and how the dashboard tells the owner a rule waits.
+  paths:
+  - client.js
+  options:
+  - |-
+    the project row's signal reads '{n} rule(s) proposed' after the signals that already outrank it: one line, seen on the dashboard
+  - "project page only: nothing to build, easy to miss"
+  lean: "the project row's signal"
+- id: 11
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state carries each project's ruleProposals as { id, rule, why, at, tasks }, tasks being each named thread's task in the order given, so no session id reaches the panel.
+  paths:
+  - index.js
