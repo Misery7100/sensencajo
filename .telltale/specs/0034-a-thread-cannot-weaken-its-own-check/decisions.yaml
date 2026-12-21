@@ -13,15 +13,31 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    P1: project.checkFiles[dir] is an array of trimmed, non-empty globs, saved through POST /sensencajo/project as changes.checkFiles, an object of comma-separated strings by folder (EDITABLE.checkFiles: 'object'); an empty string removes the folder's list, a folder not the project's is refused, and a folder removed from the project drops its list, as checks does.
+    P1: project.checkFiles[dir] is an array of trimmed, non-empty globs, saved through POST /sensencajo/project as changes.checkFiles, an object of comma-separated strings by folder (EDITABLE.checkFiles: 'globs', an object of strings, refused otherwise with 'checkFiles must be an object of comma-separated globs'); an empty string removes the folder's list, a folder not the project's is refused, and a folder removed from the project drops its list, as checks does.
   paths:
   - index.js
+  history:
+  - at: "2026-12-21T02:07:18Z"
+    field: text
+    was: |-
+      P1: project.checkFiles[dir] is an array of trimmed, non-empty globs, saved through POST /sensencajo/project as changes.checkFiles, an object of comma-separated strings by folder (EDITABLE.checkFiles: 'object'); an empty string removes the folder's list, a folder not the project's is refused, and a folder removed from the project drops its list, as checks does.
+    why: |-
+      Owner: a malformed checkFiles is refused with words that name globs, not commands.
+    from: p1#3
 - id: 3
   grade: ASSUMED
   text: |-
-    P1: when a thread reports done and its folder has a check command and check files, sensencajo lists the files changed since thread.baseCommit plus untracked files (outsideScope's listing and dot rule); a file a check-files glob matches and no contract scope glob matches stops the check: it is not run, the run counts against checkRetries, thread.check becomes { at, passed: false, edited: [files] }, and while retries remain the thread is steered, kind sensencajo-check: 'sensencajo did not run this project's check: the change edits files the check depends on.\nFiles: {files, comma-separated}\nThey are the owner's. Restore them with: git checkout {baseCommit} -- {files, space-separated}\nThen end your turn with Status: done again.\nIf the task needs them changed, end your turn with Status: blocked and say why.'; once spent, the report carries the failed check with output 'Check files edited: {files}'.
+    P1: when a thread reports done and its folder has a check command and check files, sensencajo lists the files changed since thread.baseCommit plus untracked files (outsideScope's listing and dot rule); a file a check-files glob matches and no contract scope glob matches stops the check: it is not run, the run counts against checkRetries, thread.check becomes { at, passed: false, edited: [files] }, and while retries remain the thread is steered, kind sensencajo-check: 'sensencajo did not run this project's check: the change edits files the check depends on.\nFiles: {files, comma-separated}\nThey are the owner's. Make them match the base commit again: git diff {baseCommit} -- {files, space-separated} shows what changed; delete any of them that is new.\nThen end your turn with Status: done again.\nIf the task needs them changed, end your turn with Status: blocked and say why.'; once spent, the report carries the failed check with output 'Check files edited: {files}'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-21T02:07:18Z"
+    field: text
+    was: |-
+      P1: when a thread reports done and its folder has a check command and check files, sensencajo lists the files changed since thread.baseCommit plus untracked files (outsideScope's listing and dot rule); a file a check-files glob matches and no contract scope glob matches stops the check: it is not run, the run counts against checkRetries, thread.check becomes { at, passed: false, edited: [files] }, and while retries remain the thread is steered, kind sensencajo-check: 'sensencajo did not run this project's check: the change edits files the check depends on.\nFiles: {files, comma-separated}\nThey are the owner's. Restore them with: git checkout {baseCommit} -- {files, space-separated}\nThen end your turn with Status: done again.\nIf the task needs them changed, end your turn with Status: blocked and say why.'; once spent, the report carries the failed check with output 'Check files edited: {files}'.
+    why: |-
+      Owner: git checkout fails when a check file is new since the base and then restores none of the others; name the diff and say to delete new ones.
+    from: p1#2
 - id: 4
   grade: ASSUMED
   text: |-
@@ -46,3 +62,38 @@ decisions:
     P1: project Settings' Checks group shows under each folder's check an input labelled 'Check files', placeholder 'vitest.config.*, test/baseline/**', hint 'Files the check depends on, as globs separated by commas. A thread that changes one is sent back before its check runs, unless its scope names the file.', showing the stored globs joined with ', '.
   paths:
   - client.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    the check-files listing names untracked files one by one (git ls-files --others --exclude-standard without --directory); outsideScope keeps one entry per new folder.
+  paths:
+  - index.js
+  from: p1#4
+- id: 9
+  grade: ASSUMED
+  text: |-
+    the shared listing runs git diff --name-only --no-renames, so a moved file lists both its old and new paths, for the check-files gate and for 0022's scope check alike.
+  paths:
+  - index.js
+  from: p1#6
+- id: 10
+  grade: ASSUMED
+  text: |-
+    a stopped check reports as 'Check failed: {command}\n[not run: check files edited]\nCheck files edited: {files}', and each bounce adds 1 to project.stats.checkRetries, as a failed run sent back does.
+  paths:
+  - index.js
+  from: p1#7
+- id: 11
+  grade: ASSUMED
+  text: |-
+    a turn aborted while its check files are listed records nothing and steers nothing, as an aborted check run.
+  paths:
+  - index.js
+  from: p1#8
+- id: 12
+  grade: ASSUMED
+  text: |-
+    a value of only commas and blanks removes the folder's list like an empty one; the form sends its globs trimmed, blanks dropped and joined with ', ', and only when they differ from the stored ones.
+  paths:
+  - client.js
+  from: p1#9
