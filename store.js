@@ -502,7 +502,9 @@ export function reportText(report, summary, max) {
     : check?.status === 'not-run' ? `\n\nCheck not run: ${check.reason}` : ''
   // Right after the opening tag, so the coordinator reads why the turn ended first (0026 row 10).
   const stopped = report.stepCap === undefined ? '' : `Stopped: the step cap of ${report.stepCap} model calls in one turn\n`
-  return `<thread-report ${head}>\n${stopped}Task: ${cut(report.task, max, 'task')}\n\n${body}${unnamed}${verdict}${usageLine(report.usage, report.prices)}\n</thread-report>`
+  // An earlier review that stands for this report (0037 row 5).
+  const review = report.reviewLine === undefined ? '' : `\n\n${report.reviewLine}`
+  return `<thread-report ${head}>\n${stopped}Task: ${cut(report.task, max, 'task')}\n\n${body}${unnamed}${verdict}${review}${usageLine(report.usage, report.prices)}\n</thread-report>`
 }
 
 /**
@@ -510,9 +512,16 @@ export function reportText(report, summary, max) {
  * and how to answer. Nothing of the thread's reports enters it.
  * @param {{ worktree: string, baseCommit: string, contract: { spec?: string, decisions?: readonly object[], scope?: readonly string[], criteria: readonly object[] } }} thread
  * @param {{ command: string, head: string }} [ran] sensencajo's passing check on the commit under review
+ * @param {{ head: string, held?: readonly string[], broken?: readonly string[] }} [last] the earlier review, when its commit is an ancestor of HEAD
  */
-export function reviewBrief(thread, ran) {
+export function reviewBrief(thread, ran, last) {
   const { worktree, baseCommit, contract, task } = thread
+  // A later review reads what changed since the last one first; only a review with criteria has verdicts to carry (0037 row 6).
+  const verdict = (id) => (last.held?.includes(id) ? 'held' : last.broken?.includes(id) ? 'broken' : 'unproven')
+  const delta = last === undefined || contract === undefined ? [] : [
+    `The last review saw ${last.head.slice(0, 7)} and found: ${contract.criteria.map((c) => `${c.id} ${verdict(c.id)}`).join(', ')}.`,
+    `Read first what changed since: git -C ${worktree} diff ${last.head}. A criterion that review held and the delta does not touch may be answered 'held: unchanged since ${last.head.slice(0, 7)}'. Check every broken or unproven criterion again.`,
+  ]
   // One full run of the suite per reviewer at most (0036 row 6).
   const targeted = 'Run the tests nearest the change first, and the whole suite at most once.'
   // A thread with no contract is reviewed against its task alone (0030 row 13).
@@ -524,6 +533,7 @@ export function reviewBrief(thread, ran) {
     `Worktree: ${worktree}`,
     `Base commit: ${baseCommit}`,
     `Read the change with: git -C ${worktree} diff ${baseCommit}, and git -C ${worktree} status for files not committed.`,
+    ...delta,
     // sensencajo's own passing run of the check on this commit (0036 row 5); never the thread's claim (0022 row 6).
     ...(ran === undefined ? [] : [`sensencajo ran the project's check on this commit (${ran.head.slice(0, 7)}) after the thread's last turn, and it passed: ${ran.command}. Do not run it again; a criterion whose check is the project check is held by that run.`]),
     ...(contract === undefined

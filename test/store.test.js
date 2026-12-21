@@ -96,6 +96,9 @@ test('reportText: structured attributes, task, and a summary cut at the bound', 
   const text = reportText(report, 'x'.repeat(30), 10)
   assert.match(text, /^<thread-report session="s1" project="dot" turn="3" reason="completed" status="unknown" dir="\/r" branch="sensencajo\/dot-1">\nTask: fix "it"\n\nx{10}\n\[summary cut at 10 characters\]\n<\/thread-report>$/)
   assert.match(reportText(report, '  ', 10), /\(the turn produced no assistant text\)/)
+  // 0037 row 5: a carried review's line, before the usage line.
+  assert.match(reportText({ ...report, reviewLine: 'Review: none owed, nothing changed since the review of abcdef0.', usage: { 'p/m': { d: { miss: 1, write: 0, hit: 0, out: 1 } } } }, 'done', 10),
+    /\n\nReview: none owed, nothing changed since the review of abcdef0\.\nUsage since the last report: 1 uncached/)
   // 0015 rows 4-5: the status comes from the block, and a long summary keeps its block whole.
   const block = '**Status:** done\nChanged: abc123\nDeviations: none\nQuestions: none\nVerified: npm test, 12 passed'
   const long = reportText(report, `${'y'.repeat(200)}\n${block}`, 120)
@@ -277,6 +280,17 @@ test('review: the brief from the stored contract, the reply read per criterion (
   assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }, { command: 'npm test', head: 'abcdef0123456789' })
     .includes(`status for files not committed.\n${ranLine}\nSpec: /s/x.md\n`))
   assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }).includes('sensencajo ran'), 'no run, no line')
+  // 0037 row 6: the earlier review's verdicts in the contract's order, a criterion it did not name as unproven, right after
+  // the read line and before the ran line; none without the earlier review, or without a contract.
+  const last = { head: '1234567890ab', held: ['A1'], broken: ['A2'], unproven: [], missing: ['A3'] }
+  assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }, { command: 'npm test', head: 'abcdef0123456789' }, last).includes([
+    'status for files not committed.',
+    'The last review saw 1234567 and found: A1 held, A2 broken, A3 unproven.',
+    "Read first what changed since: git -C /w/t diff 1234567890ab. A criterion that review held and the delta does not touch may be answered 'held: unchanged since 1234567'. Check every broken or unproven criterion again.",
+    "sensencajo ran the project's check on this commit (abcdef0)",
+  ].join('\n')))
+  assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }).includes('The last review saw'))
+  assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', task: 'tidy' }, undefined, last).includes('The last review saw'), 'no contract, no verdicts')
   // A brief without a contract: the sentence after its task (0036 row 6), and the ran line too.
   assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', task: 'tidy' }, { command: 'make', head: 'abcdef0123' })
     .includes("for files not committed.\nsensencajo ran the project's check on this commit (abcdef0) after the thread's last turn, and it passed: make. Do not run it again; a criterion whose check is the project check is held by that run.\nTask:\ntidy\nRun the tests nearest the change first, and the whole suite at most once.\n\nAnswer one line for each departure from the task: "))

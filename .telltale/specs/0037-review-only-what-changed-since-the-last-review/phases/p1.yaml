@@ -1,0 +1,187 @@
+# telltale: the log of phase 1 of spec 0037: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 37
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T05:55:21Z"
+  plan: |-
+    Files:
+    - index.js: EDITABLE.reviewSkip 'globs' and editProject's nextChecks for it, as checkFiles (rows 2-3); the state carries reviewSkip; the brief tool's one cleanHead call also stores thread.briefHead (row 1) and, when thread.review.head is an ancestor of HEAD, passes the earlier review to reviewBrief (row 6); the record copies briefHead to review.head (row 1); wake works out, before its last await, whether the earlier review carries (row 4): merge-base --is-ancestor, then changedFiles(thread, false, review.head), and passes the line to reportText (row 5); the rule line (row 7). changedFiles gains a base argument.
+    - store.js: reportText puts report.reviewLine before the usage line; reviewBrief(thread, ran, last) adds the delta lines (row 6).
+    - client.js: a Reviews group in the project Settings modal after Checks, one input per folder (row 3), saved as checkFiles is.
+    - tests: coordinator (real git: head recorded, nothing changed, only skipped files, other files with delta lines, rebase, route), client (the field), store (brief with and without the earlier review, report line).
+    LOCKED row 2: the only writer of reviewSkip is editProject through the owner-only route; the slash command's parser keeps its allow-list, and no tool takes a glob.
+    Unsettled, decided here and logged as they land: a criterion the earlier review did not name reads 'unproven' in {verdicts}; delta lines only in a brief with a contract (a task-only review has no verdicts); delta lines sit right after the read line, before 0036's ran line; files are listed one by one inside a new folder, as for check files; the Reviews group sits after Checks.
+- n: 2
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T05:59:02Z"
+  attempt: 1
+  claim: |-
+    row 2 held: project.reviewSkip is written only in editProject, reached through the owner-only /sensencajo/project route as EDITABLE.reviewSkip 'globs'; the slash command's allow-list does not take it; no tool's parameters name a skip glob, which the 0037 test asserts over every registered tool
+  evidence: |-
+    `node --test --test-name-pattern=0037 test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 3
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    row 6's {verdicts} comes 'from thread.review', which keeps held, broken and unproven lists and the criteria the reply did not name
+  evidence: store.js:518-523
+  action: departed
+  proposal: |-
+    ASSUMED: {verdicts} walks the thread's contract criteria in order, each as '{id} held', '{id} broken' or '{id} unproven'; a criterion the earlier review did not name, or one added since, reads unproven.
+  options:
+  - |-
+    name a missing criterion 'not named': a fourth word the reviewer's answer format does not use
+  lean: unproven
+- n: 4
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    row 6 does not say what a brief without a contract gets; such a review records departures only (0030 row 13), so it has no verdicts
+  evidence: store.js:521
+  action: departed
+  proposal: |-
+    ASSUMED: a brief without a contract gets no delta lines; its record still keeps review.head.
+  options:
+  - "the delta lines with an empty verdict list: 'and found: .'"
+  lean: no delta lines
+- n: 5
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    row 4 lists 'untracked files' without saying whether a new folder is one entry or its files
+  evidence: index.js:2425-2428
+  action: departed
+  proposal: |-
+    ASSUMED: the files changed since the review's commit list each file inside a new folder, so a skip glob such as docs/** matches docs/x.md, as check files do (0034 p1#4).
+  options:
+  - "one entry per new folder ('docs/'): docs/** would not match it"
+  lean: each file
+- n: 6
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    a review that found a criterion broken or unproven was carried when nothing changed, so a rework round that changed nothing became resolvable with the criterion still broken
+  evidence: index.js:2414-2418
+  action: departed
+  proposal: |-
+    ASSUMED: only a review in which every criterion held, and none went unnamed, carries to a later done report; after a broken or unproven verdict every done report owes a review, whose brief names the earlier verdicts.
+  options:
+  - |-
+    carry it and name the verdicts in the report line: the coordinator could still resolve over a broken criterion
+  lean: carry only all-held reviews
+- n: 7
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    row 1 does not say how long briefHead lives; kept after a record, a second record with no new brief took a commit its reviewer never saw
+  evidence: index.js:1762-1764
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_review_record copies thread.briefHead to review.head and then deletes briefHead, so one brief's commit serves one record; a record with no brief since keeps no head, and the next review reads the whole change.
+  options:
+  - |-
+    keep briefHead until the next brief: a stale commit can make a later report carry a review that never saw it
+  lean: one brief, one record
+- n: 8
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    the file listing awaits git; a review recorded meanwhile was the one whose turn moved, while the line named the older commit
+  evidence: index.js:2508-2510
+  action: departed
+  proposal: |-
+    ASSUMED: the carry applies only when thread.review is still the review the files were listed against; a review recorded meanwhile leaves the report owing a review.
+  options:
+  - |-
+    carry whichever review is current: the line can name a commit the current review did not see
+  lean: owe a review
+- n: 9
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    the 'Review: none owed' line sits in the report beside the thread's own summary, so a thread that writes it can make the coordinator skip the brief
+  evidence: store.js:506-507
+  action: departed
+  proposal: |-
+    ASSUMED: only sensencajo's reviewOwed gates resolve: a coordinator misled by a thread's own 'Review: none owed' is refused at resolve with 'owes a review', which names the brief tool; no extra marking.
+  options:
+  - |-
+    mark sensencajo's line apart from the summary: one more format for the coordinator to read
+  lean: "resolve's refusal is the guard"
+- n: 10
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    row 4 runs at a done report, but the ancestry check and the listing come before wake's repeat-turn check, as outsideScope's listing already does
+  evidence: index.js:2505-2511
+  action: departed
+  proposal: |-
+    ASSUMED: carriedReview runs before wake's repeat-turn check, beside the scope listing, so the code after the last await stays synchronous (0002 row 2); a repeat wake of a reported turn runs git once more and sends nothing.
+  options:
+  - |-
+    check the turn first: a second await after the check would break row 2's synchronous section
+  lean: list first, as the scope listing does
+- n: 11
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: |-
+    row 3 names a Reviews group and a hint, not where the group sits or where the hint goes
+  evidence: client.js:1208-1219
+  action: departed
+  proposal: |-
+    ASSUMED: the project Settings' Reviews group comes last, after Checks, with the hint on the group and one input per saved folder still in the form, as Checks has; a folder added in the same save gets its input once saved.
+  options:
+  - |-
+    the reviewer model and Skip review in one Reviews group: moves an existing field out of Models
+  lean: a new group after Checks
+- n: 12
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:06:07Z"
+  attempt: 1
+  claim: "row 5's {files} does not give their order"
+  evidence: index.js:2429-2430
+  action: departed
+  proposal: |-
+    ASSUMED: {files} lists tracked changes in git diff's order, then untracked files, the first 5 joined with ', ' and then ' and {n} more'.
+  options:
+  - "sorted by path: one more step for a list the coordinator only reads"
+  lean: "git's order"
+- n: 13
+  at: "2026-12-21T06:06:28Z"
+  review: |-
+    13 findings: 6 fixed (only an all-held review carries, delta lines only when a review is owed, briefHead spent by one record, a review recorded during the listing owes one, store tests of the brief with the earlier review, a resolve after a carried review), 10 logged (p1#3-12; three of them record the fixes)

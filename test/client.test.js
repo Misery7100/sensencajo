@@ -82,6 +82,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [], checks: { '/r': 'npm test', '/s': 'make' },
     checkFiles: { '/r': ['jest.config.js'], '/s': ['Makefile'] },
+    reviewSkip: { '/s': ['CHANGELOG.md'] },
     budget: { daily: 5, weekly: 3 }, spend: { today: { cost: 4.5, unpriced: ['q/x'] }, week: { cost: 4.5, unpriced: ['q/x'] } },
     rules: 'Never push.',
   }
@@ -105,7 +106,8 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     return reply(404, {})
   }
   try {
-    const t = (key) => key
+    // 0037 row 3's label carries its folder; every other key reads as itself.
+    const t = (key) => (key === 'reviewSkipLabel' ? 'reviewSkipLabel: {dir}' : key)
     const Page = registered.main.component
     runtime.render(Page, { t })
     await settle()
@@ -238,11 +240,18 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     filesInput('/s').props.onChange({ target: { value: ' Makefile , test/baseline/** ' } })
     tree = runtime.render(Page, { t })
+    // 0037 row 3: Skip review, one input per folder in a Reviews group, empty by default; sent as its globs once they differ.
+    const skipInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `reviewSkipLabel: ${dir}`)
+    assert.deepEqual([skipInput('/r').props.value, skipInput('/s').props.value, skipInput('/s').props.placeholder], ['', 'CHANGELOG.md', 'reviewSkipPlaceholder'])
+    skipInput('/r').props.onChange({ target: { value: 'README.md' } })
+    tree = runtime.render(Page, { t })
+    skipInput('/s').props.onChange({ target: { value: ' CHANGELOG.md , docs/** ' } })
+    tree = runtime.render(Page, { t })
     nodes(tree).find((n) => n.props['aria-label'] === 'removeDir').props.onClick()
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(nodes(tree).find((n) => n.props.role === 'dialog')).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, checkFiles: { '/s': 'Makefile, test/baseline/**' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, checkFiles: { '/s': 'Makefile, test/baseline/**' }, reviewSkip: { '/s': 'CHANGELOG.md, docs/**' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')

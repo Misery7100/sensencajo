@@ -149,6 +149,9 @@ window.__ModuleLoader__.load({
       checkFilesLabel: 'Check files',
       checkFilesHint: 'Files the check depends on, as globs separated by commas. A thread that changes one is sent back before its check runs, unless its scope names the file.',
       checkFilesPlaceholder: 'vitest.config.*, test/baseline/**',
+      reviewSkipLabel: 'Skip review: {dir}',
+      reviewSkipPlaceholder: 'CHANGELOG.md, docs/**',
+      reviewSkipHint: 'Files whose changes alone owe no new review once a thread has had one, as globs separated by commas.',
       dirPlaceholder: '/absolute/path/to/repository',
       addDir: 'Add',
       browse: 'Browse…',
@@ -850,6 +853,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const checkFiles = Object.fromEntries(Object.entries(form.checkFiles ?? {}).map(([dir, text]) => [dir, globs(text)])
         .filter(([dir, text]) => form.dirs.includes(dir) && text !== (project.checkFiles?.[dir] ?? []).join(', ')))
       if (Object.keys(checkFiles).length > 0) changes.checkFiles = checkFiles
+      // Skip review the same way (0037 row 3).
+      const reviewSkip = Object.fromEntries(Object.entries(form.reviewSkip ?? {}).map(([dir, text]) => [dir, globs(text)])
+        .filter(([dir, text]) => form.dirs.includes(dir) && text !== (project.reviewSkip?.[dir] ?? []).join(', ')))
+      if (Object.keys(reviewSkip).length > 0) changes.reviewSkip = reviewSkip
       // A changed budget goes as a number, a cleared one as null; text that is no number goes as typed, for the host to
       // refuse, so a typo never removes a budget (0019 row 3).
       const budget = Object.fromEntries(Object.entries(form.budget ?? {}).map(([period, text]) => [period, text.trim()])
@@ -1111,6 +1118,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, reviewerModel: project.reviewerModel ?? { provider: '', model: '', effort: '' }, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
         memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
         checkFiles: Object.fromEntries(Object.entries(project.checkFiles ?? {}).map(([dir, globs]) => [dir, globs.join(', ')])),
+        reviewSkip: Object.fromEntries(Object.entries(project.reviewSkip ?? {}).map(([dir, globs]) => [dir, globs.join(', ')])),
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
         maxThreadsPerDay: String(project.maxThreadsPerDay ?? ''), pauseAtBudget: project.pauseAtBudget === true,
         pullRequests: project.pullRequests === true,
@@ -1195,7 +1203,17 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
                 className: 'sensencajo-input', 'aria-label': `${t('checkFilesLabel')}: ${dir}`, placeholder: t('checkFilesPlaceholder'),
                 value: form.checkFiles[dir] ?? '', onChange: (event) => set({ checkFiles: { ...form.checkFiles, [dir]: event.target.value } }),
               })),
-          ])))
+          ])),
+        // Files whose changes alone owe no new review, per saved folder; empty by default (0037 row 3).
+        h(Group, { title: t('reviewsTitle'), hint: t('reviewSkipHint') },
+          project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => {
+            const label = fill(t('reviewSkipLabel'), { dir })
+            return h(Row, { key: dir, title: label },
+              h('input', {
+                className: 'sensencajo-input', 'aria-label': label, placeholder: t('reviewSkipPlaceholder'),
+                value: form.reviewSkip[dir] ?? '', onChange: (event) => set({ reviewSkip: { ...form.reviewSkip, [dir]: event.target.value } }),
+              }))
+          })))
     }
 
     /** Start a thread from the panel: a directory when the project has several, and the task. */

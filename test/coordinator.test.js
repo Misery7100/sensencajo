@@ -172,7 +172,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind\'s list with sensencajo_checklist before you write its criteria.',
     "- The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.",
   ], [
-    "- done: call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.",
+    // 0037 row 7: unless the earlier review carried.
+    "- done, unless the report says Review: none owed: call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
@@ -2754,4 +2755,156 @@ test('pull request waits: the coordinator hears once when a pull request settles
   await wait(300)
   assert.deepEqual([said().length, watched.has(10), stored().prWaits?.[url(10)]], [count, false, undefined])
   archiving.dispose()
+})
+
+test('carried reviews: a done report owes no new review when nothing changed since the last one, or only files Skip review lists; a later brief reads the delta first (0037 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q')
+  git('config', 'user.email', 't@t')
+  git('config', 'user.name', 't')
+  mkdirSync(join(repo, 'src'))
+  writeFileSync(join(repo, 'src', 'a.js'), 'a')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  const baseCommit = git('rev-parse', 'HEAD')
+  let command
+  const live = new Map()
+  const tools = []
+  const routes = {}
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    worktrees: { create: async (_a, { name }) => ({ path: repo, branch: name, baseCommit, repositoryRoot: repo }) },
+  })
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const edit = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  const stored = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')) }
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const toolOf = (name) => tools.find(([id, t]) => id === hub.id && t.name === name)[1]
+  const id = (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, task: 'edit a', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const briefPath = join(realpathSync(join(root, 'projects', 'dot')), 'reviews', `${id}.md`)
+  const brief = async () => { await toolOf('sensencajo_review_brief').execute({ thread: id }); return readFileSync(briefPath, 'utf8') }
+  const record = (reply) => toolOf('sensencajo_review_record').execute({ thread: id, reply })
+  let turn = 0
+  const report = async () => {
+    turn += 1
+    await ctx.listeners['session/event']({ id }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done\nVerified: A1 passed' }] } } })
+    await ctx.listeners['session/event']({ id }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+    await wait(100)
+    return hub.followups.at(-1).content[0].text
+  }
+  const thread = async () => (await state()).threads.find((t) => t.sessionId === id)
+  const commit = (file, text) => {
+    writeFileSync(join(repo, file), text)
+    git('add', '-A')
+    git('commit', '-qm', file)
+    return git('rev-parse', 'HEAD')
+  }
+
+  // Row 8: the first done report owes a review, and its brief reads the whole change.
+  const first = commit('src/a.js', 'b')
+  assert.doesNotMatch(await report(), /Review: none owed/)
+  assert.equal((await thread()).reviewOwed, true)
+  const firstBrief = await brief()
+  assert.ok(!firstBrief.includes('The last review saw'))
+  // Row 1: a clean worktree's HEAD is the commit the review saw, and the record keeps it.
+  assert.equal((await stored()).threads[id].briefHead, first)
+  await record('A1: held — it works')
+  assert.deepEqual([(await thread()).reviewOwed, (await thread()).review.head], [false, first])
+  assert.equal((await stored()).threads[id].briefHead, undefined, 'p1#7: one brief, one record')
+
+  // Row 4-5: nothing changed since: no review owed, the old one carries to this turn, resolve is not refused.
+  const carried = await report()
+  assert.ok(carried.includes(`\n\nReview: none owed, nothing changed since the review of ${first.slice(0, 7)}.\n`), carried)
+  assert.deepEqual([(await thread()).reviewOwed, (await thread()).review.turn], [false, turn])
+  assert.equal((await stored()).projects.dot.stats.reviewsCarried, 1)
+  // With no review owed, a brief reads the whole change (row 6).
+  assert.ok(!(await brief()).includes('The last review saw'))
+
+  // Rows 2-3: Skip review, through the owner's route only: the project's folders, trimmed, blank removes.
+  assert.equal((await edit({ reviewSkip: { [repo]: ['x'] } })).error, 'reviewSkip must be an object of comma-separated globs')
+  assert.equal((await edit({ reviewSkip: { '/elsewhere': 'x' } })).error, '/elsewhere is not a dir of project dot')
+  assert.equal((await edit({ reviewSkip: { [repo]: ' CHANGELOG.md, , docs/** ' } })).ok, true)
+  assert.deepEqual((await state()).reviewSkip, { [repo]: ['CHANGELOG.md', 'docs/**'] })
+  assert.ok(!/reviewSkip|skip glob/i.test(JSON.stringify(tools.map(([, t]) => t.parameters ?? {}))), 'row 2: no tool takes a skip glob')
+  // Only listed files changed, a new folder's files one by one: still no review owed.
+  commit('CHANGELOG.md', 'notes')
+  mkdirSync(join(repo, 'docs'))
+  writeFileSync(join(repo, 'docs', 'x.md'), 'new, not committed')
+  assert.ok((await report()).includes(`\n\nReview: none owed, only CHANGELOG.md, docs/x.md changed since the review of ${first.slice(0, 7)}, which Skip review lists.\n`))
+  assert.equal((await thread()).reviewOwed, false)
+
+  // Anything else owes a review; the brief reads the delta first, with the earlier verdicts (row 6).
+  rmSync(join(repo, 'docs'), { recursive: true })
+  const second = commit('src/a.js', 'c')
+  assert.doesNotMatch(await report(), /Review: none owed/)
+  assert.equal((await thread()).reviewOwed, true)
+  const delta = await brief()
+  assert.ok(delta.includes(`for files not committed.\nThe last review saw ${first.slice(0, 7)} and found: A1 held.\nRead first what changed since: git -C ${repo} diff ${first}. A criterion that review held and the delta does not touch may be answered 'held: unchanged since ${first.slice(0, 7)}'. Check every broken or unproven criterion again.\n`), delta)
+  await record('A1: broken — fails')
+  assert.equal((await thread()).review.head, second)
+  // A broken review never carries, even when nothing changed (p1#6); the next brief names its verdict.
+  assert.doesNotMatch(await report(), /Review: none owed/)
+  assert.equal((await thread()).reviewOwed, true)
+  assert.ok((await brief()).includes(`The last review saw ${second.slice(0, 7)} and found: A1 broken.\n`))
+  commit('src/a.js', 'd')
+  await report()
+  // A brief on a dirty worktree records no commit, so the next review is a full one.
+  writeFileSync(join(repo, 'src', 'a.js'), 'dirty')
+  await brief()
+  assert.equal((await stored()).threads[id].briefHead, undefined)
+  await record('A1: held — ok')
+  assert.equal((await thread()).review.head, undefined)
+  git('checkout', '--', 'src/a.js')
+  assert.doesNotMatch(await report(), /Review: none owed/)
+  assert.ok(!(await brief()).includes('The last review saw'))
+  await record('A1: held — ok')
+
+  // History rewritten: the commit the review saw is no ancestor of HEAD, so a review is owed and the brief reads it all.
+  const seen = (await thread()).review.head
+  git('commit', '--amend', '-qm', 'rewritten')
+  assert.notEqual(git('rev-parse', 'HEAD'), seen)
+  assert.doesNotMatch(await report(), /Review: none owed/)
+  assert.equal((await thread()).reviewOwed, true)
+  assert.ok(!(await brief()).includes('The last review saw'))
+
+  // A carried review lets the thread resolve.
+  await brief()
+  await record('A1: held — ok')
+  assert.match(await report(), /Review: none owed, nothing changed since the review of/)
+  assert.match(await toolOf('sensencajo_close_thread').execute({ thread: id, action: 'resolve' }), /resolved/)
+  // Blank removes the list.
+  await edit({ reviewSkip: { [repo]: ' ' } })
+  assert.deepEqual((await state()).reviewSkip, {})
+  ctx.dispose()
 })

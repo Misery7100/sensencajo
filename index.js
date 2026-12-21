@@ -120,7 +120,7 @@ ${checked.length === 0 ? '' : `- These folders have a check command, which sense
 
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
-- done: call ${REVIEW_BRIEF_TOOL} for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call ${REVIEW_RECORD_TOOL} with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.
+- done, unless the report says Review: none owed: call ${REVIEW_BRIEF_TOOL} for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call ${REVIEW_RECORD_TOOL} with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.
 - Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
@@ -555,6 +555,9 @@ export function apply(ctx, config) {
     const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
     const checkFiles = options.checkFiles === undefined && dirs === undefined ? undefined
       : nextChecks(project, dirs ?? project.dirs, options.checkFiles, 'checkFiles', (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== ''))
+    // Only the owner's route sets it; no tool a model can call takes a skip glob (0037 rows 2-3).
+    const reviewSkip = options.reviewSkip === undefined && dirs === undefined ? undefined
+      : nextChecks(project, dirs ?? project.dirs, options.reviewSkip, 'reviewSkip', (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== ''))
     const budget = options.budget === undefined ? undefined : nextBudget(project, options.budget)
     const threadCap = options.maxThreadsPerDay
     if (threadCap !== undefined && threadCap !== null && !(Number.isInteger(threadCap) && threadCap >= 1)) {
@@ -598,6 +601,10 @@ export function apply(ctx, config) {
     if (checkFiles !== undefined) {
       if (Object.keys(checkFiles).length === 0) delete project.checkFiles
       else project.checkFiles = checkFiles
+    }
+    if (reviewSkip !== undefined) {
+      if (Object.keys(reviewSkip).length === 0) delete project.reviewSkip
+      else project.reviewSkip = reviewSkip
     }
     if (budget !== undefined) {
       if (Object.keys(budget).length === 0) delete project.budget
@@ -1648,9 +1655,16 @@ export function apply(ctx, config) {
         // sensencajo's own passing run on this very commit, so the reviewer does not repeat it (0036 rows 5, 7: the
         // folder's command as it is now, since the record keeps none).
         const command = checkOf(projectOf(project.id), thread.dir)
-        const ran = thread.check?.passed === true && thread.check.head !== undefined && command !== undefined && await cleanHead(thread.worktree) === thread.check.head
+        const head = await cleanHead(thread.worktree)
+        const ran = thread.check?.passed === true && thread.check.head !== undefined && command !== undefined && head === thread.check.head
           ? { command, head: thread.check.head } : undefined
-        writeAtomic(path, `${reviewBrief(thread, ran)}\n`)
+        // The commit this review sees, when nothing uncommitted rides along (0037 row 1).
+        if (head === undefined) delete thread.briefHead
+        else thread.briefHead = head
+        store.save()
+        // A later review reads what changed since the last one first (0037 rows 6, 8); a first review reads it all.
+        const last = reviewOwed(thread) && thread.review?.head !== undefined && await isAncestor(thread.worktree, thread.review.head) ? thread.review : undefined
+        writeAtomic(path, `${reviewBrief(thread, ran, last)}\n`)
         // The project's reviewer model, else the one in Settings; neither names DSH's default subagent model (0031 rows 4, 17).
         const own = projectOf(project.id).reviewerDefaults
         const { provider, model, effort } = own?.model ? { provider: own.provider, model: own.model, effort: own.reasoningEffort } : globalDefaults().reviewerModel
@@ -1734,7 +1748,9 @@ export function apply(ctx, config) {
         if (thread.contract === undefined && (typeof reply !== 'string' || reply.trim() === '')) throw new Error(fromLog ? `subagent ${args.subagent}'s last turn gave no reply; start the review again` : "the reply is empty; pass the reviewer's reply as it is")
         const review = parseReview(typeof reply === 'string' ? reply : '', thread.contract?.criteria ?? [])
         if (review === undefined) throw new Error(fromLog ? `subagent ${args.subagent}'s reply names no criterion as held, broken or unproven; start the review again` : "no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is")
-        thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review }
+        thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review, ...(thread.briefHead === undefined ? {} : { head: thread.briefHead }) }
+        // One brief's commit for one record: a second record with no new brief keeps no commit (p1#7).
+        delete thread.briefHead
         const stored = projectOf(project.id)
         count(stored, 'reviews')
         count(stored, 'broken', review.broken.length)
@@ -2384,6 +2400,41 @@ export function apply(ctx, config) {
     }
   }
 
+  /** Whether a commit is HEAD or an ancestor of it in the worktree; a failing git counts as no (0037 row 4). */
+  async function isAncestor(worktree, commit) {
+    try {
+      await quiet('git', ['-C', worktree, 'merge-base', '--is-ancestor', commit, 'HEAD'], { timeout: 10_000 })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * The report line when a done report owes no new review: nothing changed since the commit the last review saw, or only
+   * files Skip review lists (0037 rows 4-5), with the review it stands on. Undefined when a review is owed, or when anything cannot be listed.
+   */
+  async function carriedReview(thread) {
+    const review = thread.review
+    const seen = review?.head
+    // Only a review that held every criterion stands for a later report; broken or unproven ones are reviewed again (p1#6).
+    if (seen === undefined || review.broken?.length || review.unproven?.length || review.missing?.length) return undefined
+    if (!await isAncestor(thread.worktree, seen)) return undefined
+    let files
+    try {
+      // Each file of a new folder, so a skip glob can match it (0037 p1#5, as 0034 p1#4).
+      files = await changedFiles(thread, false, seen)
+    } catch {
+      return undefined
+    }
+    const sha = seen.slice(0, 7)
+    if (files.length === 0) return { review, line: `Review: none owed, nothing changed since the review of ${sha}.` }
+    const skip = store.data.projects[thread.projectId]?.reviewSkip?.[thread.dir] ?? []
+    if (skip.length === 0 || !files.every((file) => matchesAny(file, skip))) return undefined
+    const listed = `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`
+    return { review, line: `Review: none owed, only ${listed} changed since the review of ${sha}, which Skip review lists.` }
+  }
+
   /** Report one finished thread turn to its project's coordinator, at most once per turn. */
   async function wake(sessionId, thread, { turn, reason, stepCap }, summary, check) {
     const project = store.data.projects[thread.projectId]
@@ -2429,10 +2480,14 @@ export function apply(ctx, config) {
     // A turn the step cap stopped is mid-task, whatever its last text said: its Status line came before more calls.
     const status = stepCap === undefined ? reportStatus(summary) : 'working'
     const outside = status === 'done' && thread.contract?.scope?.length > 0 ? await outsideScope(sessionId, thread) : undefined
+    // A done report that would owe a review carries the last one when nothing it must see changed (0037 row 4).
+    const carrying = !round && thread.contract !== undefined && status === 'done' && check?.status !== 'failed' ? await carriedReview(thread) : undefined
+    // A review recorded while git listed the files is not the one listed against: a review is owed (p1#8).
+    const carried = carrying !== undefined && carrying.review === thread.review ? carrying.line : undefined
     if (turn <= (thread.lastReportedTurn ?? 0)) return
     const text = reportText({
       sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check, contract: thread.contract,
-      outside, usage: thread.unreported, prices: storedPrices(), stepCap,
+      outside, usage: thread.unreported, prices: storedPrices(), stepCap, reviewLine: carried,
     }, summary, cfg.wakeSummaryChars)
     // Counted once, when the report is recorded, as a review is owed (0022 rows 8, 16): a re-send never counts again.
     if (!round && status === 'done') {
@@ -2454,7 +2509,14 @@ export function apply(ctx, config) {
     if (!round) thread.lastReportAt = pending.at
     if (!round && thread.contract !== undefined) thread.lastNamed = criteriaNamed(thread.contract.criteria, summary)
     // A done report with a contract and no failed check is owed a review until one is recorded (0022 row 8).
-    if (!round && thread.contract !== undefined && status === 'done' && check?.status !== 'failed') thread.reviewOwed = turn
+    if (!round && thread.contract !== undefined && status === 'done' && check?.status !== 'failed') {
+      if (carried === undefined) thread.reviewOwed = turn
+      else {
+        // The earlier review stands for this report (0037 row 4).
+        thread.review.turn = turn
+        count(project, 'reviewsCarried')
+      }
+    }
     // Kept for an escalation's handoff (0020 row 9).
     thread.lastReport = text
     // What this report counted is spent: the next counts from where each of the thread's logs stands now.
@@ -2508,11 +2570,11 @@ export function apply(ctx, config) {
    * Tracked changes since a thread's base commit and its untracked files, through git with fixed arguments and no shell.
    * folders: an untracked folder is one entry ending in '/'; without, each file in it (0034 p1#4).
    */
-  async function changedFiles(thread, folders = true) {
-    if (thread.baseCommit === undefined) throw new Error('no base commit')
+  async function changedFiles(thread, folders = true, base = thread.baseCommit) {
+    if (base === undefined) throw new Error('no base commit')
     const [diff, others] = await Promise.all([
       // NUL-separated, so no path comes quoted; a moved file lists both its paths (0034 p1#6).
-      git('git', ['-C', thread.worktree, 'diff', '--name-only', '--no-renames', '-z', thread.baseCommit], { timeout: 5000 }),
+      git('git', ['-C', thread.worktree, 'diff', '--name-only', '--no-renames', '-z', base], { timeout: 5000 }),
       git('git', ['-C', thread.worktree, 'ls-files', '--others', '--exclude-standard', ...(folders ? ['--directory'] : []), '-z'], { timeout: 5000 }),
     ])
     return [...new Set(`${diff.stdout}\0${others.stdout}`.split('\0').filter((file) => file !== ''))]
@@ -3690,7 +3752,7 @@ export function apply(ctx, config) {
       id: p.id,
       name: p.name,
       dirs: p.dirs,
-      checks: p.checks ?? {}, checkFiles: p.checkFiles ?? {},
+      checks: p.checks ?? {}, checkFiles: p.checkFiles ?? {}, reviewSkip: p.reviewSkip ?? {},
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
@@ -3807,7 +3869,7 @@ export function apply(ctx, config) {
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
     reviewerProvider: 'string', reviewerModel: 'string', reviewerEffort: 'string',
-    checks: 'object', checkFiles: 'globs', budget: 'budget', rules: 'string',
+    checks: 'object', checkFiles: 'globs', reviewSkip: 'globs', budget: 'budget', rules: 'string',
     // Checked by editProject, which names the values each takes.
     maxThreadsPerDay: 'any', pauseAtBudget: 'any', pullRequests: 'any',
   }
