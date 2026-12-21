@@ -1,6 +1,6 @@
 # Spec 0040 — Standing rules the coordinator proposes
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: the coordinator proposes a standing rule when two or more threads' reports show the same trap; it waits in a Proposed rules card on the project page and as a signal on the dashboard row, and only the owner's Add to rules writes it into rules.md, while Dismiss drops it for good; the rollover handoff lists rules worth proposing. Next: the owner's live check on forze after a DSH restart.
 - **Scope:** Threads keep rediscovering the same setup steps and traps. The
   coordinator learns them, but into its own memory, which threads see only as a
   one-line index. Standing rules reach every session, but only the owner writes

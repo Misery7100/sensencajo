@@ -67,18 +67,88 @@ decisions:
   paths:
   - index.js
 - id: 10
-  grade: OPEN
-  text: Whether and how the dashboard tells the owner a rule waits.
+  grade: ASSUMED
+  text: |-
+    the dashboard's Projects table shows '{n} rule proposed' or '{n} rules proposed' in the project's Threads cell after need you and in progress, and such projects sort with those that need the owner (needs plus rules); while a project is paused its paused text replaces the cell, as today.
   paths:
   - client.js
-  options:
-  - |-
-    the project row's signal reads '{n} rule(s) proposed' after the signals that already outrank it: one line, seen on the dashboard
-  - "project page only: nothing to build, easy to miss"
-  lean: "the project row's signal"
+  history:
+  - at: "2026-12-21T17:18:27Z"
+    field: grade
+    was: OPEN
+    why: |-
+      Owner: the dashboard's project row tells the owner a rule waits, as confirmed in chat on 2026-12-21.
+  - at: "2026-12-21T17:18:27Z"
+    field: options
+    was:
+    - |-
+      the project row's signal reads '{n} rule(s) proposed' after the signals that already outrank it: one line, seen on the dashboard
+    - "project page only: nothing to build, easy to miss"
+    why: |-
+      Owner: the dashboard's project row tells the owner a rule waits, as confirmed in chat on 2026-12-21.
+  - at: "2026-12-21T17:18:27Z"
+    field: lean
+    was: "the project row's signal"
+    why: |-
+      Owner: the dashboard's project row tells the owner a rule waits, as confirmed in chat on 2026-12-21.
+  - at: "2026-12-21T17:18:27Z"
+    field: text
+    was: Whether and how the dashboard tells the owner a rule waits.
+    why: |-
+      Owner: the dashboard's project row tells the owner a rule waits, as confirmed in chat on 2026-12-21.
+    from: p1#9
 - id: 11
   grade: ASSUMED
   text: |-
     GET /sensencajo/state carries each project's ruleProposals as { id, rule, why, at, tasks }, tasks being each named thread's task in the order given, so no session id reaches the panel.
   paths:
   - index.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    before row 3's refusals the tool refuses 'rule must be 1 to 600 characters' and 'why must be 1 to 1000 characters'; repeated thread ids count once, so [a, a] gets 'a rule needs two or more threads that show it'; more than 10 get 'name at most 10 threads', after the two-thread check.
+  paths:
+  - index.js
+  from: p1#2
+- id: 13
+  grade: ASSUMED
+  text: |-
+    project.ruleNext keeps the next proposal id (from 1, never reused); by is the project's coordinator session id when the tool runs; at is epoch milliseconds.
+  paths:
+  - index.js
+  from: p1#3
+- id: 14
+  grade: ASSUMED
+  text: |-
+    the successor's first message ends 'Propose with sensencajo_propose_rule each rule the handoff lists as worth proposing; then reply in one line that you are ready, and wait for the owner or a report.', besides row 7's line in its rules.
+  paths:
+  - index.js
+  from: p1#4
+- id: 15
+  grade: ASSUMED
+  text: |-
+    the Proposed rules card's caption reads 'The coordinator saw these in two or more threads. Added rules reach every new session.'; 'Seen in:' joins the tasks with '; ', each cut to 59 characters and '…'; a refused Add or Dismiss shows 'Not saved: {reason}' beside the buttons.
+  paths:
+  - client.js
+  from: p1#5
+- id: 16
+  grade: ASSUMED
+  text: |-
+    Add writes rules.md through the owner's setRules: the trimmed old text, a blank line, the rule, and a final newline; the route answers 'rule {id} added to the standing rules' or 'rule {id} dismissed', and refuses any other action with 'action must be add or dismiss'.
+  paths:
+  - index.js
+  from: p1#6
+- id: 17
+  grade: ASSUMED
+  text: |-
+    a thread counts as this project's only when its projectId matches and it has no removedAt, as other thread lookups require.
+  paths:
+  - index.js
+  from: p1#7
+- id: 18
+  grade: ASSUMED
+  text: |-
+    the state route gives a proposal's rule and why with each stored thread's worktree path, branch and session id replaced by its task in quotes (cut to 39 characters and '…'), and drops tasks of threads no longer in the store.
+  paths:
+  - index.js
+  from: p1#8
