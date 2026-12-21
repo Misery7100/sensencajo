@@ -21,3 +21,7 @@ entries:
 - n: 3
   at: "2026-12-21T06:10:18Z"
   audit: "1 LOCKED rows: 1 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 4
+  at: "2026-12-21T17:22:39Z"
+  audit: |-
+    row 1 holds: the gate reads checkFiles only from the stored project setting, written only by editProject through the owner's POST /sensencajo/project; no model tool, including the new sensencajo_propose_rule, takes or sets checkFiles (index.js:2668, 604-607, 3951)

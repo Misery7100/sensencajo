@@ -527,3 +527,7 @@ entries:
   - |-
     show the line without its hash: one more scrub for a line the owner can read off the row's state
   lean: leave the line out
+- n: 50
+  at: "2026-12-21T17:23:49Z"
+  audit: |-
+    rows 1, 2, 3, 13 hold: the view is kept in the panel module with one main slot and no URL routing; one opened row per Threads card; the dashboard header holds title, caption and Add project only; no row shows a model, session id, branch or path, and host errors and the opened report pass through scrub (client.js:1048, 1824, 2136-2143, 1705). Edges outside row 13's wording: scrub replaces only the opened thread's own ids, so another thread's id named in a report would show; a re-added project with the same id reopens its page

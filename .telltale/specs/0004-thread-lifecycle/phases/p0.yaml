@@ -413,3 +413,7 @@ entries:
 - n: 53
   at: "2026-12-21T06:10:28Z"
   audit: "1 LOCKED rows: 1 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 54
+  at: "2026-12-21T17:22:30Z"
+  audit: |-
+    row 1 holds: every worktree removal goes through DSH's registry.archiveSession; cleanupReport only reads cleanupOf and git status; no git call removes a worktree, deletes a branch or force-pushes; the only rmSync removes a project's rules.md (index.js:3287-3298, 3705-3728, 818)

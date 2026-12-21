@@ -206,3 +206,7 @@ entries:
 - n: 25
   at: "2026-12-21T06:11:05Z"
   audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 26
+  at: "2026-12-21T17:23:07Z"
+  audit: |-
+    rows 1-2 hold: the only push is pushBranch's 'push origin branch:branch' with no force, refusing a leading + or - and the default branch; no code merges, auto-merges or closes a pull request; every git and gh call is execFile with an argument array, model text reaching gh only as --title and the stdin body; no model tool supplies a remote, refspec or command (index.js:3321-3333, 3353, 53-59)

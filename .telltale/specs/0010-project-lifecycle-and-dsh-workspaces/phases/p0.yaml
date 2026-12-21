@@ -378,3 +378,7 @@ entries:
 - n: 50
   at: "2026-12-21T06:10:13Z"
   audit: "1 LOCKED rows: 1 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 51
+  at: "2026-12-21T17:22:21Z"
+  audit: |-
+    row 1 holds: sensencajo only creates or reuses workspaces (registry.create) and attaches the sessions it created; it never deletes, retitles or reorders a workspace and never calls archiveAllSessions; removeProject keeps workspaces (index.js:324, 342, 841-852)

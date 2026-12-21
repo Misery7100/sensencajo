@@ -885,3 +885,7 @@ entries:
 - n: 99
   at: "2026-12-21T06:12:26Z"
   audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 100
+  at: "2026-12-21T17:24:17Z"
+  audit: |-
+    rows 1-2 hold: threads and their subagents are denied session_send_message and get no sensencajo tools, reports go only to the project's coordinator; wake checks the turn after its last await, sets lastReportedTurn synchronously and flushes before the followup, and the start-up re-send sends only what the coordinator's log lacks (index.js:59, 2111, 2125, 2540-2613, 2697)

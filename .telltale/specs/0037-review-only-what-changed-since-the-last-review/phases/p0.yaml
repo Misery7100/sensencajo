@@ -34,3 +34,7 @@ entries:
 - n: 4
   at: "2026-12-21T06:14:38Z"
   audit: "1 LOCKED rows: 1 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 5
+  at: "2026-12-21T17:22:51Z"
+  audit: |-
+    row 2 holds: reviewSkip is written only by editProject through the owner's POST /sensencajo/project (the edit slash command cannot set it); no model tool takes a skip glob, which test/coordinator.test.js:2868 checks over every tool's parameters; carriedReview reads only the stored setting (index.js:561-563, 608-610, 2509-2510)
