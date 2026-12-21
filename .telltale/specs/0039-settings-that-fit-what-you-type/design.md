@@ -1,6 +1,6 @@
 # Spec 0039 — Settings that fit what you type
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: project Settings is 800 px wide; each folder has one card with its Check command in a multi-line monospace editor, and its Check files and Skip review one glob per line, newlines and commas both accepted. Next: the owner's look after a DSH restart.
 - **Scope:** The project Settings dialog is 560 px wide, and every text field
   sits beside its label at 240 px. A check command like forze's (about 400
   characters) or a list of globs cannot be read or edited there. This spec

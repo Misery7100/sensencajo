@@ -41,3 +41,17 @@ decisions:
     The project edit route splits checkFiles and reviewSkip text on commas and newlines, trims each glob and drops empty ones, so 'a\nb, c' stores ['a', 'b', 'c']; its refusals and the empty-removes rule are unchanged.
   paths:
   - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    the check command and glob fields grow by CSS field-sizing: content between a minimum of 3 (globs 2) and a maximum of 12 (globs 8) lines, padding and borders included; where a browser lacks field-sizing the field keeps its rows and scrolls, and the owner can drag it taller (resize: vertical).
+  paths:
+  - client.js
+  from: p1#2
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Check files and Skip review turn spellcheck, autocorrect and autocapitalize off too, as the check command does.
+  paths:
+  - client.js
+  from: p1#3
