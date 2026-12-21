@@ -119,7 +119,7 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    A row or project head shows "$<cost>" (two decimals; "<$0.01" below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the title of the figure reads "No price for <provider>/<model>, …".
+    A row or project head shows "$<cost>" (two decimals; "<$0.01" below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only, and on a thread row the dash's title reads "No price for this thread's model; add one under Settings › Prices", naming no model (0028 row 13).
   paths:
   - client.js
   history:
@@ -129,6 +129,13 @@ decisions:
       A row or project head shows '$<cost>' (two decimals; '</usr/bin/zsh.01' below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the figure's title reads 'No price for <provider>/<model>, …'.
     why: "Owner approved fixing the shell-mangled text; the meaning is unchanged."
     from: p1#4
+  - at: "2026-12-21T04:40:15Z"
+    field: text
+    was: |-
+      A row or project head shows "$<cost>" (two decimals; "<$0.01" below a cent) after its tokens only when every model in its ledger has a price; otherwise it shows tokens only and the title of the figure reads "No price for <provider>/<model>, …".
+    why: |-
+      Owner (settling 0028 row 13): keep models off thread rows; the cost dash's tooltip names no model and points to Settings › Prices.
+    from: p0#5
 - id: 10
   grade: ASSUMED
   text: |-

@@ -548,3 +548,11 @@ declined:
   at: "2026-12-21T02:17:07Z"
   why: |-
     Owner: keep row 13 as written; the opened row's report goes through the same scrub as a pull request error, so it never shows the worktree path or branch.
+- from: p0#43
+  at: "2026-12-21T04:38:58Z"
+  why: |-
+    Owner: keep row 13 as written; the cost dash's tooltip says a price is missing without naming the model, and points to Settings › Prices.
+- from: p0#44
+  at: "2026-12-21T04:38:58Z"
+  why: |-
+    Owner: keep row 13 as written; a host refusal shown on a row passes through the same scrub as a pull request error, which also reads the thread's session id as 'this thread'.

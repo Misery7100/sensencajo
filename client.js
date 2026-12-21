@@ -64,7 +64,7 @@ window.__ModuleLoader__.load({
       nameLabel: 'Name',
       add: 'Add',
       adding: 'Adding…',
-      unpriced: 'No price for {models}',
+      unpriced: 'No price for this thread\'s model; add one under Settings › Prices',
       pricesTitle: 'Prices',
       pricesHint: 'USD per 1M tokens, for the usage figures in the panel. A cache write costs a cache miss; the multiplier applies inside the hours.',
       noPrices: 'No prices yet: the panel shows tokens only.',
@@ -1591,11 +1591,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       return thread?.lastReportAt === undefined || state === 'idle' ? '' : ago(thread.lastReportAt, now, t)
     }
 
-    /** A thread's cost so far, or a dash with the unpriced models named (0006 row 9). */
+    /** A thread's cost so far, or a dash whose tooltip says a price is missing without naming the model (0028 row 13). */
     function costCell(thread, t) {
       const usage = thread?.usage
       if (usage?.cost !== undefined) return h('span', { className: 'sensencajo-cost' }, money(usage.cost))
-      return h('span', { className: 'sensencajo-cost', title: usage?.unpriced === undefined ? undefined : fill(t('unpriced'), { models: usage.unpriced.join(', ') }) }, '—')
+      return h('span', { className: 'sensencajo-cost', title: usage?.unpriced === undefined ? undefined : t('unpriced') }, '—')
     }
 
     /** Resolve and Archive for a thread that is not archived; Resolve only while it is open and not working. */
@@ -1603,7 +1603,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [state, save] = useSave('/sensencajo/thread/resolve')
       const resolve = async () => { if (await save({ sessionId: thread.sessionId }) !== undefined) reload() }
       return [
-        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('resolveFailed'), { reason: state.error })),
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert' }, fill(t('resolveFailed'), { reason: scrub(state.error, thread) })),
         thread.state !== 'resolved' && thread.state !== 'working' && h(Button, {
           key: 'resolve', size: 'sm', variant: 'outline', 'aria-label': fill(t('resolveOf'), { task: thread.task }), disabled: state.saving, onClick: resolve,
         }, t('resolve')),
@@ -1656,7 +1656,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [state, save] = useSave(url)
       const run = async () => { if (await save({ sessionId: thread.sessionId }) !== undefined) reload() }
       return [
-        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert', title: state.error }, fill(t('prActionFailed'), { reason: state.error })),
+        state.error !== undefined && h('span', { key: 'failed', className: 'sensencajo-failed', role: 'alert', title: scrub(state.error, thread) }, fill(t('prActionFailed'), { reason: scrub(state.error, thread) })),
         h(Button, { key: 'run', size: 'sm', variant: 'outline', 'aria-label': ariaLabel, disabled: state.saving, onClick: run }, label),
       ]
     }
@@ -1665,7 +1665,9 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     const pullAction = ({ state, thread }) => (state === 'prFailed' ? 'retry' : thread?.pr?.stuck !== undefined && STUCK[thread.pr.stuck] === state ? 'again'
       : PULL_STATES.has(state) && thread.pr.url !== undefined ? 'open' : undefined)
     /** A pull request's error as the panel shows it: no branch or worktree path (0028 row 13, 0005 p3#7). */
+    // No row shows a worktree path, a branch or a session id (0028 row 13): the host's text names them in its own words.
     const scrub = (text, thread) => (text ?? '').split(thread.worktree).join('its worktree').split(thread.branch).join('its branch')
+      .split(`thread ${thread.sessionId}`).join('this thread').split(thread.sessionId).join('this thread')
 
     /** A row's one action (0028 row 11). */
     function actionOf(row, ctx) {

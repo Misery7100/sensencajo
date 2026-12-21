@@ -585,7 +585,7 @@ test('dashboard: stat cards, then Threads with Needs you in order, then Projects
         thread('r1', 'review me', { reviewOwed: true, lastStatus: 'done', lastReportAt: now - 4 * min, usage: { total: 117000, cachedShare: 67, cost: 0.01 }, model: 'p/m1' }),
         thread('r2', 'failed check', { lastStatus: 'done', lastReportAt: now - 3 * min, check: { at: now - 2 * min, passed: false, exitCode: 1 } }),
         thread('r3', 'busy', { state: 'working', step: 14 }),
-        thread('r4', 'quiet', { lastStatus: 'done', lastReportAt: now - 2 * 86400000 }),
+        thread('r4', 'quiet', { lastStatus: 'done', lastReportAt: now - 2 * 86400000, usage: { unpriced: ['q/secret-model'] } }),
         thread('r5', 'closed', { state: 'resolved', lastStatus: 'done', lastReportAt: now - 5 * min }),
       ],
       queued: [{ id: 'q1', task: 'later', startsAt: new Date(now + 60 * min).toISOString(), model: 'q/flash', factor: 0.5 }],
@@ -670,6 +670,8 @@ test('dashboard: stat cards, then Threads with Needs you in order, then Projects
     assert.equal(cell('Coordinator context 152k, past Roll over at 150k', 'sensencajo-signal'), 'Idle 40 min ago')
     assert.match(cell('later', 'sensencajo-signal'), /^Starts \d\d:\d\d · 0\.5×$/)
     assert.deepEqual([cell('review me', 'sensencajo-col-project'), cell('review me', 'sensencajo-cost'), cell('quiet', 'sensencajo-cost')], ['alpha', '$0.01', '—'])
+    // Row 13: the dash's tooltip names no model.
+    assert.equal(nodes(rowOf('quiet')).find((n) => n.props.className === 'sensencajo-cost').props.title, 'unpriced')
     assert.deepEqual(['review me', 'failed check', 'busy', 'later'].map((task) => nodes(rowOf(task)).find((n) => n.props.className === 'sensencajo-state').props['data-tone']),
       ['red', 'amber', 'blue', 'grey'])
     assert.equal(nodes(rowOf('later')).find((n) => n.props.className === 'sensencajo-dot').props['data-ring'], '', 'a queued start has a ringed dot')
@@ -835,7 +837,8 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     assert.ok(!textOf(detail()).includes('no check command set'))
     refuse = 'thread s2 is working; resolve it once its turn ends'
     await page.click('Resolve quiet')
-    assert.equal(textOf(page.find((n) => n.props.role === 'alert')), 'Not resolved: thread s2 is working; resolve it once its turn ends')
+    // Row 13: the host's refusal names no session id.
+    assert.equal(textOf(page.find((n) => n.props.role === 'alert')), 'Not resolved: this thread is working; resolve it once its turn ends')
     refuse = false
 
     // Opening busy closes quiet; a working thread offers Archive, not Resolve.
@@ -1315,7 +1318,8 @@ test('pull request rows: states in their groups, number, signals and actions; th
     assert.deepEqual(page.posted.at(-1), ['/sensencajo/thread/pr/again', { sessionId: 'r2' }])
     await page.click('Retry the pull request of failed')
     assert.deepEqual(page.posted.at(-1), ['/sensencajo/thread/pr', { sessionId: 'r4' }])
-    assert.equal(textOf(nodes(row('failed')).find((n) => n.props.role === 'alert')), 'Not done: thread r4 is not resolved')
+    const failedAlert = nodes(row('failed')).find((n) => n.props.role === 'alert')
+    assert.deepEqual([textOf(failedAlert), failedAlert.props.title], ['Not done: this thread is not resolved', 'this thread is not resolved'])
     assert.ok(nodes(row('asking')).some((n) => n.props['aria-label'] === 'Open the session of asking'))
     // An opened row: Open PR when the row's own action is not Open PR; a failed push's line.
     const open = (task) => { nodes(row(task)).find((n) => n.type === 'button' && n.props.className === 'sensencajo-task').props.onClick(); page.render() }
