@@ -15,3 +15,7 @@ entries:
     row 1 holds before 0040 is built: index.js writes rules.md only in the owner's project edit (index.js:813, from changes.rules on the owner-only route); no tool a model can call writes it, and sensencajo_propose_rule does not exist yet
   evidence: "`node --test --test-name-pattern=rules test/` ℹ pass 7 ℹ fail 0"
   action: decided
+- n: 2
+  at: "2026-12-21T06:59:59Z"
+  note: |-
+    Correction to the close-out above: setRules (index.js:812) has two callers, both the owner's: the project edit route's changes.rules (index.js:589) and the owner's slash command 'rules set' (index.js:3670). Row 1 still holds: no tool a model can call reaches either.
