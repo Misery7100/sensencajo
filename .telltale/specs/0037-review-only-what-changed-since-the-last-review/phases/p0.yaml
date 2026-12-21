@@ -31,3 +31,6 @@ entries:
   evidence: |-
     `grep -c reviewSkip index.js client.js store.js` index.js:0 client.js:0 store.js:0
   action: decided
+- n: 4
+  at: "2026-12-21T06:14:38Z"
+  audit: "1 LOCKED rows: 1 hold, 0 not built, 0 superseded, 0 contradict"
