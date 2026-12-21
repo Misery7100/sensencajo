@@ -665,7 +665,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
             if (!response.ok) throw new Error(`HTTP ${response.status}`)
             const data = await response.json()
             delay = data.refreshMs || delay
-            setState({ data })
+            setState({ data: scrubOwn(data) })
           } catch (error) {
             if (stopped) return
             setState((previous) => ({ ...previous, loading: false, error: String(error?.message ?? error) }))
@@ -1706,6 +1706,14 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
     // No row shows a worktree path, a branch or a session id (0028 row 13): the host's text names them in its own words.
     const scrub = (text, thread) => (text ?? '').split(thread.worktree).join('its worktree').split(thread.branch).join('its branch')
       .split(`thread ${thread.sessionId}`).join('this thread').split(thread.sessionId).join('this thread')
+    /** Word each thread's own ids in its task and criteria, in the state just read, for every place that shows them (0028 row 55). */
+    const scrubOwn = (data) => {
+      for (const thread of (data.projects ?? []).flatMap((p) => p.threads ?? [])) {
+        thread.task = scrub(thread.task, thread)
+        for (const c of thread.criteria ?? []) c.text = scrub(c.text, thread)
+      }
+      return data
+    }
 
     /** A row's one action (0028 row 11). */
     function actionOf(row, ctx) {

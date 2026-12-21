@@ -963,6 +963,30 @@ test('project page: no project rows or column; an opened row\'s report, criteria
   }
 })
 
+test("a thread's own branch, path and id in its task and criteria are worded, as in its report (0028 row 55)", async () => {
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/dot'], preset: '', checks: {}, threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    threads: [{
+      sessionId: 's-own', task: 'push sensencajo/s-own', state: 'idle', live: true, branch: 'sensencajo/s-own', worktree: '/w/s-own', dir: '/w/dot', createdAt: Date.now(),
+      criteria: [{ id: 'A1', text: 'built in /w/s-own by thread s-own', named: false }],
+    }],
+    queued: [],
+  }
+  const page = await mountPage({ projects: [project] }, {})
+  try {
+    page.find((n) => n.props.className === 'sensencajo-link' && textOf(n) === 'Dot').props.onClick()
+    await page.refresh()
+    const task = page.find((n) => n.type === 'button' && n.props.className === 'sensencajo-task')
+    assert.deepEqual([textOf(task), task.props.title], ['push its branch', 'push its branch'])
+    task.props.onClick()
+    page.render()
+    const detail = page.find((n) => n.props.className === 'sensencajo-detail')
+    assert.deepEqual(nodes(detail).filter((n) => n.type === 'li').map((n) => textOf(n).trim()), ['– notNamed A1 · built in its worktree by this thread'])
+  } finally {
+    page.unmount()
+  }
+})
+
 test('project page: Pause and Resume, New thread, Settings with Archive and Delete, Start coordinator and Roll over; Unarchive alone; Add project on the dashboard (0028 P2)', async () => {
   const base = { preset: '', memory: 'MEMORY.md', threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' } }
   const projects = [

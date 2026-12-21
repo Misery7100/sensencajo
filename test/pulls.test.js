@@ -577,6 +577,8 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
     saved.threads[a].pr = { ...saved.threads[a].pr, state: 'open', round: { k: 5, threads: {}, at: 1 } }
     delete saved.threads[a].state
+    // 0028 row 55: the Pull requests card shows no id a task names.
+    saved.threads[a].task = `Task 1 of ${a}`
     writeFileSync(join(root, 'store.json'), JSON.stringify(saved))
     apply(fakeCtx(services), { root })
     assert.deepEqual([(await thread(a)).state, (await thread(a)).pr.round], ['resolved', undefined])
@@ -594,7 +596,7 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     assert.deepEqual(await pulls('dot'), {
       items: [
         { number: 20, url: 'https://github.com/o/r/pull/20', title: 'T20', author: 'me', draft: false, checks: 'success', review: 'approved' },
-        { number: 7, url: 'https://github.com/o/r/pull/7', title: 'T7', author: 'me', draft: false, checks: 'success', review: 'approved', thread: { sessionId: a, task: 'Task 1' } },
+        { number: 7, url: 'https://github.com/o/r/pull/7', title: 'T7', author: 'me', draft: false, checks: 'success', review: 'approved', thread: { sessionId: a, task: 'Task 1 of "Task 1 of a thread"' } },
       ],
     }, 'listed by both reads, shown once')
     refuse = true

@@ -3830,14 +3830,15 @@ export function apply(ctx, config) {
       dir: thread.dir,
       branch: thread.branch,
       worktree: thread.worktree,
-      task: thread.task,
+      // Model-written text names other threads by their tasks, as a report does (0028 row 55).
+      task: named(thread.task, sessionId),
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
       ...(thread.lastStatus === undefined ? {} : { lastStatus: thread.lastStatus, lastReportAt: thread.lastReportAt }),
       // For the opened row (0028 p1#4).
       ...(thread.lastReport === undefined ? {} : { lastReport: named(thread.lastReport, sessionId), turn: thread.lastReportedTurn }),
       ...(thread.contract === undefined ? {} : {
-        criteria: thread.contract.criteria.map((c) => ({ id: c.id, text: c.text, named: thread.lastNamed?.includes(c.id) ?? false })),
+        criteria: thread.contract.criteria.map((c) => ({ id: c.id, text: named(c.text, sessionId), named: thread.lastNamed?.includes(c.id) ?? false })),
       }),
       ...(liveSteps.has(sessionId) ? { step: liveSteps.get(sessionId) } : {}),
       // Nothing is owed by a thread already closed.
@@ -3861,7 +3862,7 @@ export function apply(ctx, config) {
       // How many pull requests sensencajo watches for the coordinator (0041 row 6).
       prWaits: Object.keys(p.prWaits ?? {}).length,
       // Each named thread as its task, never its session id (0040 row 11).
-      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => store.data.threads[t]?.task).filter((task) => task) })),
+      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => named(store.data.threads[t]?.task)).filter((task) => task) })),
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
@@ -3883,7 +3884,7 @@ export function apply(ctx, config) {
         .filter((t) => t.projectId === p.id && t.removedAt === undefined).map((t) => t.usage)),
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
       queued: Object.entries(store.data.queued ?? {}).filter(([, e]) => e.projectId === p.id)
-        .map(([id, e]) => ({ id, task: e.args.task, startsAt: e.startsAt, model: e.model, factor: e.factor }))
+        .map(([id, e]) => ({ id, task: named(e.args.task), startsAt: e.startsAt, model: e.model, factor: e.factor }))
         .sort((a, b) => (a.startsAt ?? '~').localeCompare(b.startsAt ?? '~')),
       maxOpenThreads: openThreadCap(cfg),
       budget: p.budget ?? {},
@@ -3932,8 +3933,9 @@ export function apply(ctx, config) {
         if (found !== undefined) repos.set(`${found.host}/${found.owner}/${found.name}`, found)
       }
     }
+    const named = threadNames()
     const threads = new Map(Object.entries(store.data.threads)
-      .filter(([, t]) => t.projectId === project.id && t.pr?.url !== undefined).map(([sessionId, t]) => [t.pr.url, { sessionId, task: t.task }]))
+      .filter(([, t]) => t.projectId === project.id && t.pr?.url !== undefined).map(([sessionId, t]) => [t.pr.url, { sessionId, task: named(t.task) }]))
     const items = new Map()
     const errors = []
     await Promise.all([...repos.values()].flatMap((repo) => ['authored', 'review-requested'].map(async (filter) => {
@@ -4044,12 +4046,16 @@ export function apply(ctx, config) {
   function threadNames() {
     const names = new Map()
     for (const [sessionId, thread] of Object.entries(store.data.threads)) {
-      const task = `"${(thread.task ?? '').length > 40 ? `${thread.task.slice(0, 39)}…` : thread.task ?? ''}"`
-      for (const id of [thread.worktree, thread.branch, sessionId]) if (id && !names.has(id)) names.set(id, { sessionId, task })
+      for (const id of [thread.worktree, thread.branch, sessionId]) if (id && !names.has(id)) names.set(id, sessionId)
     }
     if (names.size === 0) return (text) => text
     const pattern = new RegExp([...names.keys()].sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
-    return (text, self) => text.replace(pattern, (id) => (names.get(id).sessionId === self ? id : names.get(id).task))
+    // A quoted task may itself name a thread: its ids read 'a thread' (0028 row 55).
+    const quoted = new Map(Object.entries(store.data.threads).map(([sessionId, thread]) => {
+      const task = (thread.task ?? '').replace(pattern, 'a thread')
+      return [sessionId, `"${task.length > 40 ? `${task.slice(0, 39)}…` : task}"`]
+    }))
+    return (text, self) => text?.replace(pattern, (id) => (names.get(id) === self ? id : quoted.get(names.get(id))))
   }
 
   function projectIdRequest(body) {

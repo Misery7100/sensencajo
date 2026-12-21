@@ -548,6 +548,21 @@ decisions:
   paths:
   - index.js
   from: p0#51
+- id: 55
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state gives each thread's task, each criterion's text, each queued start's task and each proposed rule's thread tasks, and GET /sensencajo/pulls gives its threads' tasks, with every other stored thread's worktree path, branch and session id replaced as row 54 replaces them in lastReport; the panel words a thread's own ids in its task and criteria as it does in its report ('its worktree', 'its branch', 'this thread'), once, where it takes the state in. An id inside a task quoted this way, here and in row 54, reads 'a thread', before the cut. The store, the coordinator and the thread keep the text as written.
+  paths:
+  - index.js
+  - client.js
+  from: p0#52
+  history:
+  - at: "2026-12-21T23:53:57Z"
+    field: text
+    was: |-
+      GET /sensencajo/state gives each thread's task, each criterion's text, each queued start's task and each proposed rule's thread tasks, and GET /sensencajo/pulls gives its threads' tasks, with every other stored thread's worktree path, branch and session id replaced as row 54 replaces them in lastReport; the panel words a thread's own ids in its task and criteria as it does in its report ('its worktree', 'its branch', 'this thread'), once, where it takes the state in. The store, the coordinator and the thread keep the text as written.
+    why: |-
+      Building it showed that a quoted task can itself start with a branch, which would put the branch back on the row.
 declined:
 - from: p1#3
   at: "2026-12-18T10:31:03Z"

@@ -3110,9 +3110,12 @@ test('an opened report names other threads by their tasks, the longest id first 
     threads: {
       s1: thread(1, 'fix the parser', { lastReport: 'Mine is sensencajo/dot-1 in /w/.wt/sensencajo/dot-1 (s1). Rebased on sensencajo/dot-12 from s12 at /w/.wt/sensencajo/dot-12.', lastReportedTurn: 2 }),
       s12: thread(12, `tidy ${'the module '.repeat(6)}`),
+      // 0028 row 55: a task and a criterion that name another thread, and the thread's own branch.
+      s3: thread(3, 'Rebase sensencajo/dot-3 on sensencajo/dot-1 (s12).', { contract: { criteria: [{ id: 'A1', text: 'merges with sensencajo/dot-12 and /w/.wt/sensencajo/dot-1', check: 'x' }] } }),
     },
+    queued: { 'queued-1': { projectId: 'dot', args: { task: 'after sensencajo/dot-1 and s3' }, by: 'command' } },
     projects: {
-      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, prWaits: { 'https://x/pull/1': { at: 1 }, 'https://x/pull/2': { at: 2 } }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's12'], at: 1, by: 'hub' }] },
+      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, prWaits: { 'https://x/pull/1': { at: 1 }, 'https://x/pull/2': { at: 2 } }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's3'], at: 1, by: 'hub' }] },
     },
   }))
   const routes = {}
@@ -3124,6 +3127,14 @@ test('an opened report names other threads by their tasks, the longest id first 
   assert.equal(project.threads.find((t) => t.sessionId === 's1').lastReport,
     `Mine is sensencajo/dot-1 in /w/.wt/sensencajo/dot-1 (s1). Rebased on ${long} from ${long} at ${long}.`)
   assert.equal(project.ruleProposals[0].why, `"fix the parser" and ${long} both hit it.`)
+  // 0028 row 55: tasks and criteria read the same way, in rows and queued starts; the store keeps the text as written.
+  const s3 = project.threads.find((t) => t.sessionId === 's3')
+  assert.equal(s3.task, `Rebase sensencajo/dot-3 on "fix the parser" (${long}).`)
+  assert.deepEqual(s3.criteria.map((c) => c.text), [`merges with ${long} and "fix the parser"`])
+  // A quoted task that names threads itself brings no id back.
+  assert.deepEqual(project.queued.map((q) => q.task), ['after "fix the parser" and "Rebase a thread on a thread (a thread)."'])
+  assert.deepEqual(project.ruleProposals[0].tasks, ['fix the parser', `Rebase "Rebase a thread on a thread (a thread)." on "fix the parser" (${long}).`])
+  assert.equal(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads.s3.task, 'Rebase sensencajo/dot-3 on sensencajo/dot-1 (s12).')
   // 0041 row 6: the panel gets how many pull requests sensencajo watches.
   assert.equal(project.prWaits, 2)
   ctx.dispose()
