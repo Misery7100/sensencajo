@@ -1,6 +1,6 @@
 # Spec 0037 — Review only what changed since the last review
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: the brief tool records the commit a review sees; a done report that changed nothing since an all-held review, or only files the owner lists under Skip review, carries that review and owes none; a later review reads what changed since first, with the earlier verdicts. Next: the owner's live check on forze.
 - **Scope:** Every done report from a thread with a contract owes a fresh review
   (0022 row 8). Every review reads the whole change since the thread's base
   commit. This spec makes a second or later review cheaper:
