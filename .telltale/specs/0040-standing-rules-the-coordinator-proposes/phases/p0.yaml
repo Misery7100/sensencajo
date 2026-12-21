@@ -1,0 +1,17 @@
+# telltale: the log of spec 0040 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 40
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T06:59:50Z"
+  attempt: 1
+  claim: |-
+    row 1 holds before 0040 is built: index.js writes rules.md only in the owner's project edit (index.js:813, from changes.rules on the owner-only route); no tool a model can call writes it, and sensencajo_propose_rule does not exist yet
+  evidence: "`node --test --test-name-pattern=rules test/` ℹ pass 7 ℹ fail 0"
+  action: decided
