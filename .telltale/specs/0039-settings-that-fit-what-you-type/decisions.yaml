@@ -1,0 +1,43 @@
+# telltale: the graded decision rows of spec 0039. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 39
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    The Modal component takes wide; a wide dialog is width: min(800px, 100%), every other dialog stays min(560px, 100%); only project Settings passes wide.
+  paths:
+  - client.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Project Settings replaces the Checks group and the Reviews group with one group 'Checks and reviews', where Checks sits today, hint 'What sensencajo runs and skips in each folder. Only you set these.'; one card per saved folder still in the form, in the project's folder order, headed by the folder path in monospace; a folder added in this save gets its card once saved. Supersedes the layout parts of 0016 row 7, 0034 row 7 and 0037 rows 3 and 17.
+  paths:
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Each folder card holds, in order, Check command, Check files and Skip review, each with its label and hint above it and the field at the card's full width, aria-label '{label}: {dir}'. Hints: 'Runs in a thread's worktree when the thread reports done. It must exit 0; with several lines, the last line's exit code counts.'; 'Files the check depends on, one glob per line. A thread that changes one is sent back before its check runs, unless its scope names the file.'; 'Files whose changes alone owe no new review once a thread has had one, one glob per line.'
+  paths:
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The check command field is a monospace (--dsw-font-mono) textarea, 3 rows growing with its text to 12 then scrolling, long lines wrapped, spellcheck, autocorrect and autocapitalize off, placeholder 'npm test'; inner newlines are kept and sent; the route stores the command trimmed at both ends, newlines inside unchanged, and the shell runs it as written.
+  paths:
+  - client.js
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Check files and Skip review are monospace textareas, 2 rows growing to 8, showing the stored globs one per line, placeholders 'vitest.config.*\ntest/baseline/**' and 'CHANGELOG.md\ndocs/**'; the form splits the text on commas and newlines, trims, drops blanks, and sends the globs joined with ', ' only when they differ from the stored list.
+  paths:
+  - client.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The project edit route splits checkFiles and reviewSkip text on commas and newlines, trims each glob and drops empty ones, so 'a\nb, c' stores ['a', 'b', 'c']; its refusals and the empty-removes rule are unchanged.
+  paths:
+  - index.js
