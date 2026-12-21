@@ -365,7 +365,12 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
       workspaceRegistry: { archivedSessionIds: [], archiveSession: async () => {} },
       forgeSession: { track: () => {} },
       forge,
+      // A thread past the limit is summarized before its round (0035 row 2).
+      tokenMeter: { contextPressure: () => ({ pressureTokens: pressure, contextWindow: 1000000 }) },
+      compaction: { compactNow: (agent) => { compacted.push([agent.session.id, sent.length]); return Promise.resolve(null) } },
     }
+    let pressure
+    const compacted = []
     const ctx = fakeCtx(services)
     apply(ctx, { root })
     const run = (raw) => command.handler({ agent: { id: 'user' }, rawInput: raw })
@@ -445,6 +450,7 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
         { id: 'PRRT_done', path: 'src/c.js', current: null, original: null, resolved: true, comments: [{ author: null, body: 'ok', pending: false }] },
       ],
     }
+    pressure = 160000
     await poll({
       checksRollup: 'failure', mergeability: 'conflicting', unresolvedThreads: 2,
       checks: [{ name: 'test', workflow: 'CI', state: 'failure', url: 'https://ci/1' }, { name: 'build', workflow: 'CI', state: 'success', url: null }],
@@ -453,7 +459,11 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     await until(async () => rounds().length === 1)
     assert.equal(rounds().length, 1)
     assert.equal(sent[0][1].source.kind, 'sensencajo-pr-feedback')
+    assert.deepEqual(compacted, [[a, 0]], 'compacted before the round was sent')
+    pressure = undefined
     assert.equal(sent[0][1].content[0].text, [
+      'Your earlier work in this session was summarized to save context; read files again before you edit them.',
+      '',
       '<pr-feedback pr="https://github.com/o/r/pull/7" round="1" of="3">',
       'Failed checks:',
       '- test (CI): failure, https://ci/1',

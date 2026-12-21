@@ -279,7 +279,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
       { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 }, reviewOwed: false, review: { turn: 1, held: ['A1'], broken: ['A2', 'A3'], unproven: [], missing: [], departures: 0 }, usage: { total: 999600, cachedShare: 0, cost: 0.004 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
     ],
   }
-  const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '' }
+  const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '', threadCompactTokens: 120000 }
   let modelsDown = false
   const posted = []
   const saved = [globalThis.fetch, globalThis.document]
@@ -393,6 +393,15 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     posted.length = 0
     await save().props.onClick()
     assert.deepEqual(posted, [{ changes: { rolloverTokens: 200000 } }])
+    tree = runtime.render(Section, { t })
+    // Compact a thread at (0035 row 1): under Roll over at, prefilled with the default, sent as a number.
+    const compactAt = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'compactLabel')
+    assert.equal(compactAt().props.value, '120000', 'the stored value')
+    compactAt().props.onChange({ target: { value: ' 0 ' } })
+    tree = runtime.render(Section, { t })
+    posted.length = 0
+    await save().props.onClick()
+    assert.deepEqual(posted, [{ changes: { threadCompactTokens: 0 } }])
     tree = runtime.render(Section, { t })
     const steps = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'stepsLabel')
     assert.equal(steps().props.value, '100')

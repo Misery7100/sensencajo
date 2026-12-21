@@ -398,6 +398,8 @@ export function apply(ctx, config) {
       maxStepsPerTurn: stored.maxStepsPerTurn ?? 100,
       // A coordinator past this many tokens of context is due a rollover; 0 is never (0027 row 2).
       rolloverTokens: stored.rolloverTokens ?? 150000,
+      // An idle thread past this many tokens of context is summarized before its next message; 0 is never (0035 row 1).
+      threadCompactTokens: stored.threadCompactTokens ?? 150000,
       // The rungs an escalation climbs, in order (0020 row 4).
       ladder: stored.ladder ?? [],
     }
@@ -455,7 +457,7 @@ export function apply(ctx, config) {
         next.runawayUsd = value
         continue
       }
-      if (key === 'maxStepsPerTurn' || key === 'rolloverTokens') {
+      if (key === 'maxStepsPerTurn' || key === 'rolloverTokens' || key === 'threadCompactTokens') {
         if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a whole number >= 0, 0 for off`)
         next[key] = value
         continue
@@ -875,6 +877,51 @@ export function apply(ctx, config) {
     const resolved = await ctx.get('sessionController')?.resolveAgent(sessionId)
     if (resolved?.agent === undefined) throw resolved?.error ?? new Error('it could not be resolved')
     resolved.agent.followup(message)
+  }
+
+  // Compaction between rounds (0035): an idle thread past threadCompactTokens is summarized before its next message.
+  const COMPACTED_LINE = 'Your earlier work in this session was summarized to save context; read files again before you edit them.'
+  /**
+   * Start DSH's compaction of an idle thread past the limit, without waiting for it: DSH holds a message sent meanwhile
+   * until it settles (0035 rows 2-3). Returns the context it started from, or undefined when nothing was started.
+   */
+  function startCompaction(sessionId, agent, project) {
+    const limit = store.data.defaults.threadCompactTokens ?? 150000
+    const compaction = ctx.get('compaction')
+    if (limit <= 0 || typeof compaction?.compactNow !== 'function' || ctx.agents.get(sessionId)?.status === 'running') return undefined
+    let used
+    try {
+      used = ctx.get('tokenMeter')?.contextPressure(agent.session)?.pressureTokens
+    } catch {
+      // A meter that fails gives no figure, and no figure compacts nothing (0035 row 2).
+    }
+    if (!Number.isFinite(used) || used < limit) return undefined
+    const failed = (error) => ctx.logger?.warn?.(`sensencajo: thread ${sessionId} not compacted, its message was delivered as it is: ${error?.message ?? error}`)
+    let running
+    try {
+      // DSH's compactNow throws at once when the agent is busy (0035 row 5).
+      running = compaction.compactNow(agent, AbortSignal.timeout(180000))
+    } catch (error) {
+      failed(error)
+      return undefined
+    }
+    Promise.resolve(running).then((result) => {
+      if (result === null || result === undefined) return
+      // A project removed meanwhile counts nothing.
+      const stored = store.data.projects[project.id]
+      if (stored === undefined) return
+      count(stored, 'compactions')
+      store.save()
+    }, failed)
+    return used
+  }
+
+  /** A round's message to its thread, summarizing the thread first when it is past the limit (0035 row 2). */
+  async function followupThread(sessionId, project, text, kind) {
+    const resolved = await ctx.get('sessionController')?.resolveAgent(sessionId)
+    if (resolved?.agent === undefined) throw resolved?.error ?? new Error('it could not be resolved')
+    const used = startCompaction(sessionId, resolved.agent, project)
+    resolved.agent.followup(userMessage(used === undefined ? text : `${COMPACTED_LINE}\n\n${text}`, kind))
   }
 
   // Rollover (0027 P2): the old coordinator writes a handoff, a fresh one starts from it and the project's state.
@@ -1868,13 +1915,16 @@ export function apply(ctx, config) {
         if (resolved.error !== undefined) throw resolved.error
         // Archived while it was being resumed: DSH's own message tool checks again here too.
         if (archivedIds().has(id)) throw new Error(archived)
+        const used = startCompaction(id, resolved.agent, project)
+        const sent = `Your coordinator sent a message:\n${args.text.trim()}`
         resolved.agent.steer(Object.freeze({
           id: randomUUID(),
           role: 'user',
-          content: [{ type: 'text', text: `Your coordinator sent a message:\n${args.text.trim()}` }],
+          content: [{ type: 'text', text: used === undefined ? sent : `${COMPACTED_LINE}\n\n${sent}` }],
           source: { kind: 'agent-message', form: 'relay', senderSessionId: exec?.agent?.id ?? project.coordinatorSessionId },
         }))
-        return `message sent to thread ${id}`
+        // Not waited for: the message waits in DSH's queue until the summary is done (0035 row 4).
+        return used === undefined ? `message sent to thread ${id}` : `message sent to thread ${id}; its context (${kTokens(used)} tokens) is being summarized first`
       },
     }
   }
@@ -3252,7 +3302,7 @@ export function apply(ctx, config) {
       store.flush()
       const text = roundText({ url: pr.url, round: k, limit: pr.limit ?? 3, checks, base: conflict ? snapshot.baseBranch : undefined, threads: listed })
       try {
-        await followupTo(sessionId, userMessage(text, 'sensencajo-pr-feedback'))
+        await followupThread(sessionId, project, text, 'sensencajo-pr-feedback')
       } catch (error) {
         pr.rounds = k - 1
         delete pr.round

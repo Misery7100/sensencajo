@@ -1,0 +1,77 @@
+# telltale: the log of phase 1 of spec 0035: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 35
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T04:11:07Z"
+  plan: |-
+    Files: index.js (getDefaults/setDefaults gain threadCompactTokens, row 1; a helper startCompaction(id, agent, project) that checks rows 2's conditions, calls compaction.compactNow(agent, AbortSignal.timeout(180000)) without awaiting, warns on a synchronous throw or a rejection and counts stats.compactions on a non-null result, rows 3, 5, 6, 7; the message tool prefixes the line and returns the row 4 text when compaction started; considerRound's followup goes through a followupThread helper that does the same for rounds, row 2). client.js (field under Roll over at, locale strings, form value, whole-number save, row 1). README (the setting, if Settings are listed). Tests: coordinator.test.js (message tool: over, under, running, off, synchronous throw, rejection, counter), pulls.test.js (a round over the limit compacts first), routes.test.js (defaults state and refusals), client.test.js (field and save). Unsettled: (a) compactNow throws synchronously when busy (dsh-compaction-basic compactNow is not async), so the prefix line and the 'being summarized' return appear only when the call returned a promise; (b) the agent passed is sessionController.resolveAgent's agent, which compactNow drives through runMaintenance; a live check confirms it is the loop agent; (c) the running check reads ctx.agents.get(id)?.status as row 2 says.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T04:19:45Z"
+  attempt: 1
+  claim: |-
+    row 4 does not say what a message gets when compactNow throws at once (busy): DSH's compactNow is not async, so nothing was started
+  evidence: index.js:898-904
+  action: departed
+  proposal: |-
+    ASSUMED: when compactNow throws synchronously nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'; only a call that returned a promise adds the line and the 'being summarized first' return.
+  options:
+  - |-
+    add the line anyway: it would tell the thread about a summary that never happened
+  lean: no line when nothing started
+- n: 3
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T04:19:45Z"
+  attempt: 1
+  claim: |-
+    a token meter that throws was not covered by row 2; unguarded, it failed the message tool and rolled back a pull request round instead of delivering
+  evidence: index.js:891-897
+  action: departed
+  proposal: |-
+    ASSUMED: a tokenMeter.contextPressure call that throws counts as no figure: nothing is compacted and the message is delivered as it is.
+  options:
+  - |-
+    let the throw fail the send: the coordinator's message or the round is lost for a meter fault
+  lean: no figure, no compaction
+- n: 4
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T04:19:45Z"
+  attempt: 1
+  claim: |-
+    row 6 counts a non-null result; a fulfilment with undefined, and one for a project removed while compacting, were unsettled
+  evidence: index.js:905-912
+  action: departed
+  proposal: |-
+    ASSUMED: stats.compactions counts a compactNow result that is neither null nor undefined, for a project still in the store; a project removed meanwhile counts nothing and raises nothing.
+  options:
+  - |-
+    count undefined as a compaction: DSH documents null for no-op, and undefined is not a CompactionResult
+  lean: count only a real result
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T04:19:45Z"
+  attempt: 1
+  claim: |-
+    row 5's {error} does not say whether it is the error object or its message
+  evidence: index.js:899
+  action: departed
+  proposal: |-
+    ASSUMED: {error} in 'sensencajo: thread {id} not compacted, its message was delivered as it is: {error}' is error.message when the error has one, else the value as a string, as sensencajo's other warnings print errors.
+  options:
+  - "print the whole error object: a stack trace in a one-line warning"
+  lean: error.message
+- n: 6
+  at: "2026-12-21T04:19:51Z"
+  review: |-
+    7 findings: 3 fixed (a throwing meter counts as no figure, a removed project counts nothing, tests for 200000 and the stored value), 4 logged (p1#2-5)

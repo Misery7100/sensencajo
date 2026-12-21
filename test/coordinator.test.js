@@ -556,6 +556,120 @@ test('message tool: the coordinator steers its own threads; others, removed and 
   assert.deepEqual(retired.sort(), [hub, mine].sort())
 })
 
+test('compaction between rounds: an idle thread past the limit is summarized before its message (0035 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const registered = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, steers: [],
+      followup: () => {}, steer(m) { this.steers.push(m) },
+      ctx: {
+        effect: (fn) => fn(),
+        inject: (_names, fn) => { fn({ systemPrompt: { section: () => {} } }); return { dispose: () => {} } },
+        tools: { register: (tool) => { registered.push([sessionId, tool]); return () => {} }, restrict: () => () => {} },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const routes = {}
+  const pressure = new Map()
+  const compactions = []
+  let compactNow = (agent, signal) => {
+    compactions.push([agent.id, signal instanceof AbortSignal, live.get(agent.id).steers.length])
+    return Promise.resolve({ kind: 'compacted' })
+  }
+  const warnings = []
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }), pinSession: async () => {} },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'd'.repeat(40), repositoryRoot: repo }) },
+    tokenMeter: {
+      contextPressure: (session) => {
+        if (pressure.get(session.id) === 'throw') throw new Error('meter down')
+        return { pressureTokens: pressure.get(session.id), contextWindow: 1000000 }
+      },
+    },
+    compaction: { compactNow: (...args) => compactNow(...args) },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+  })
+  ctx.logger = { warn: (line) => warnings.push(line), info: () => {} }
+  apply(ctx, { root })
+  const run = async (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = registered[0][0]
+  const tool = registered.find(([, t]) => t.name === 'sensencajo_message_thread')[1]
+  const mine = (await run('thread dot first task')).text.split(' ')[1]
+  const send = (text) => tool.execute({ thread: mine, text }, { agent: live.get(hub) })
+  const lastText = () => live.get(mine).steers.at(-1).content[0].text
+  const line = 'Your earlier work in this session was summarized to save context; read files again before you edit them.'
+  // The store writes 250 ms after a change.
+  const stats = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot.stats?.compactions }
+
+  // Past the default 150000: compacted before the steer, not waited for, and the message says so (rows 2-4).
+  pressure.set(mine, 160000)
+  assert.equal(await send('fix the review'), `message sent to thread ${mine}; its context (160K tokens) is being summarized first`)
+  assert.deepEqual(compactions, [[mine, true, 0]], 'compactNow started before the message was steered')
+  assert.equal(lastText(), `${line}\n\nYour coordinator sent a message:\nfix the review`)
+  assert.equal(await stats(), 1, 'a compaction with a result is counted (row 6)')
+
+  // Below the limit, a running thread, and a limit of 0: nothing is compacted (rows 2, 7).
+  pressure.set(mine, 140000)
+  assert.equal(await send('a'), `message sent to thread ${mine}`)
+  assert.equal(lastText(), 'Your coordinator sent a message:\na')
+  pressure.set(mine, 160000)
+  live.get(mine).status = 'running'
+  assert.equal(await send('b'), `message sent to thread ${mine}`)
+  live.get(mine).status = 'idle'
+  const post = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/defaults'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.status
+  }
+  assert.equal(await post({ threadCompactTokens: 0 }), 200)
+  assert.equal(await send('c'), `message sent to thread ${mine}`)
+  assert.equal(await post({ threadCompactTokens: 150000 }), 200)
+  // A meter with no figure, or one that throws, compacts nothing.
+  pressure.set(mine, undefined)
+  assert.equal(await send('d'), `message sent to thread ${mine}`)
+  pressure.set(mine, 'throw')
+  assert.equal(await send('d2'), `message sent to thread ${mine}`)
+  assert.equal(compactions.length, 1)
+
+  // A null result is not counted; a rejection and a synchronous throw warn, and the message still goes (row 5).
+  pressure.set(mine, 200000)
+  compactNow = () => Promise.resolve(null)
+  await send('e')
+  assert.equal(await stats(), 1)
+  compactNow = () => Promise.reject(new Error('summarizer down'))
+  await send('f')
+  await wait(20)
+  assert.equal(lastText(), `${line}\n\nYour coordinator sent a message:\nf`)
+  compactNow = () => { throw new Error('manual compaction requires an idle agent with no waking queued work') }
+  assert.equal(await send('g'), `message sent to thread ${mine}`)
+  assert.equal(lastText(), 'Your coordinator sent a message:\ng', 'nothing started: no line')
+  assert.deepEqual(warnings.filter((w) => w.includes('not compacted')), [
+    `sensencajo: thread ${mine} not compacted, its message was delivered as it is: summarizer down`,
+    `sensencajo: thread ${mine} not compacted, its message was delivered as it is: manual compaction requires an idle agent with no waking queued work`,
+  ])
+  assert.equal(await stats(), 1)
+})
+
 test('report discipline: mid-task turns are held; a report a crash left pending is sent at start only when the coordinator never got it', async () => {
   const root = tmp()
   const repo = tmp()

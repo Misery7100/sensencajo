@@ -141,6 +141,8 @@ window.__ModuleLoader__.load({
       stepsHint: 'Stop a thread\'s turn after this many model calls; it goes on when its coordinator messages it. 0 for no limit.',
       rolloverLabel: 'Roll over at (tokens)',
       rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 10 minutes. 0 for never.',
+      compactLabel: 'Compact a thread at (tokens)',
+      compactHint: 'Before an idle thread past this many tokens of context gets a new message, DSH summarizes its history. 0 for never.',
       checksLabel: 'Checks',
       checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
       checkPlaceholder: 'npm test',
@@ -1251,8 +1253,11 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           (data) => {
             // The Prices group saves on its own (0006 row 7): the page's form leaves the list out. The runaway amount
             // edits as text (0019 row 8).
-            const { prices, ladder, runawayUsd, maxStepsPerTurn, rolloverTokens, ...rest } = data.defaults
-            const defaults = { ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100), rolloverTokens: String(rolloverTokens ?? 150000) }
+            const { prices, ladder, runawayUsd, maxStepsPerTurn, rolloverTokens, threadCompactTokens, ...rest } = data.defaults
+            const defaults = {
+              ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100),
+              rolloverTokens: String(rolloverTokens ?? 150000), threadCompactTokens: String(threadCompactTokens ?? 150000),
+            }
             setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [] })
             setForm(defaults)
           },
@@ -1266,7 +1271,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         // A number goes as one; text that is no number goes as typed, for the host to refuse.
         const number = (text) => text !== '' && Number.isFinite(Number(text)) ? Number(text) : text
         const body = { ...changes }
-        for (const key of ['runawayUsd', 'maxStepsPerTurn', 'rolloverTokens']) if (changes[key] !== undefined) body[key] = number(changes[key].trim())
+        for (const key of ['runawayUsd', 'maxStepsPerTurn', 'rolloverTokens', 'threadCompactTokens']) if (changes[key] !== undefined) body[key] = number(changes[key].trim())
         if (await save({ changes: body }) !== undefined) setLoaded((previous) => ({ ...previous, defaults: saved }))
       }
       return h('div', { className: 'sensencajo-section' },
@@ -1291,7 +1296,10 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(Row, { title: t('stepsLabel'), hint: t('stepsHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('stepsLabel'), inputMode: 'numeric', value: form.maxStepsPerTurn, onChange: (event) => set({ maxStepsPerTurn: event.target.value }) })),
           h(Row, { title: t('rolloverLabel'), hint: t('rolloverHint') },
-            h('input', { className: 'sensencajo-input', 'aria-label': t('rolloverLabel'), inputMode: 'numeric', value: form.rolloverTokens, onChange: (event) => set({ rolloverTokens: event.target.value }) }))),
+            h('input', { className: 'sensencajo-input', 'aria-label': t('rolloverLabel'), inputMode: 'numeric', value: form.rolloverTokens, onChange: (event) => set({ rolloverTokens: event.target.value }) })),
+          // Under Roll over at: the same problem for threads, solved by DSH's summary (0035 row 1).
+          h(Row, { title: t('compactLabel'), hint: t('compactHint') },
+            h('input', { className: 'sensencajo-input', 'aria-label': t('compactLabel'), inputMode: 'numeric', value: form.threadCompactTokens, onChange: (event) => set({ threadCompactTokens: event.target.value }) }))),
         form !== undefined && h(LadderGroup, { initial: loaded.ladder, models, t }),
         form !== undefined && h(PricesGroup, { initial: loaded.prices, models, t }),
         form !== undefined && h('div', { className: 'sensencajo-footer' },
