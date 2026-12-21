@@ -899,6 +899,10 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   assert.deepEqual((await state()).checks, { [repoA]: 'npm test', [repoB]: 'make' })
   assert.equal((await edit({ checks: { [repoB]: 'make check' } })).ok, true)
   assert.deepEqual((await state()).checks, { [repoA]: 'npm test', [repoB]: 'make check' }, 'a command changes')
+  // 0039 row 4: trimmed at the ends, its inner newline kept.
+  assert.equal((await edit({ checks: { [repoB]: '\n make\nmake lint \n' } })).ok, true)
+  assert.equal((await state()).checks[repoB], 'make\nmake lint')
+  assert.equal((await edit({ checks: { [repoB]: 'make check' } })).ok, true)
   await edit({ checks: { [repoB]: '  ' } })
   assert.deepEqual((await state()).checks, { [repoA]: 'npm test' })
 
@@ -2903,6 +2907,9 @@ test('carried reviews: a done report owes no new review when nothing changed sin
   await record('A1: held — ok')
   assert.match(await report(), /Review: none owed, nothing changed since the review of/)
   assert.match(await toolOf('sensencajo_close_thread').execute({ thread: id, action: 'resolve' }), /resolved/)
+  // 0039 row 6: newlines separate globs as commas do, for both lists.
+  await edit({ reviewSkip: { [repo]: 'a\nb, c\n' }, checkFiles: { [repo]: ' x \n\ny, z' } })
+  assert.deepEqual([(await state()).reviewSkip, (await state()).checkFiles], [{ [repo]: ['a', 'b', 'c'] }, { [repo]: ['x', 'y', 'z'] }])
   // Blank removes the list.
   await edit({ reviewSkip: { [repo]: ' ' } })
   assert.deepEqual((await state()).reviewSkip, {})

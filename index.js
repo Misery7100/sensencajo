@@ -554,10 +554,10 @@ export function apply(ctx, config) {
     const dirs = options.dirs === undefined ? undefined : checkedDirs(options.dirs)
     const checks = options.checks === undefined && dirs === undefined ? undefined : nextChecks(project, dirs ?? project.dirs, options.checks)
     const checkFiles = options.checkFiles === undefined && dirs === undefined ? undefined
-      : nextChecks(project, dirs ?? project.dirs, options.checkFiles, 'checkFiles', (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== ''))
+      : nextChecks(project, dirs ?? project.dirs, options.checkFiles, 'checkFiles', globList)
     // Only the owner's route sets it; no tool a model can call takes a skip glob (0037 rows 2-3).
     const reviewSkip = options.reviewSkip === undefined && dirs === undefined ? undefined
-      : nextChecks(project, dirs ?? project.dirs, options.reviewSkip, 'reviewSkip', (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== ''))
+      : nextChecks(project, dirs ?? project.dirs, options.reviewSkip, 'reviewSkip', globList)
     const budget = options.budget === undefined ? undefined : nextBudget(project, options.budget)
     const threadCap = options.maxThreadsPerDay
     if (threadCap !== undefined && threadCap !== null && !(Number.isInteger(threadCap) && threadCap >= 1)) {
@@ -651,6 +651,9 @@ export function apply(ctx, config) {
    * The project's checks, or check files (0034 row 2), after an edit (0016 row 2): `changes` merged in, a blank value
    * deleting its folder's entry; a folder no longer among `dirs` loses its entry, and a change naming one is refused.
    */
+  /** Globs separated by commas or newlines, trimmed, blanks dropped (0039 row 6). */
+  const globList = (text) => text.split(/[,\n]/).map((glob) => glob.trim()).filter((glob) => glob !== '')
+
   function nextChecks(project, dirs, changes = {}, field = 'checks', parse = (text) => text.trim()) {
     const next = Object.fromEntries(Object.entries(project[field] ?? {}).filter(([dir]) => dirs.includes(dir)))
     for (const [dir, text] of Object.entries(changes)) {

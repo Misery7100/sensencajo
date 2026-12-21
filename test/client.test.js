@@ -82,7 +82,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     id: 'dot', name: 'Dot', dirs: ['/r', '/s'], preset: 'implement', memory: 'MEMORY.md', model: 'p/m1', home: '/h/dot',
     threadModel: { provider: 'p', model: 'm1' }, coordinatorModel: { provider: '', model: '' }, threads: [], checks: { '/r': 'npm test', '/s': 'make' },
     checkFiles: { '/r': ['jest.config.js'], '/s': ['Makefile'] },
-    reviewSkip: { '/s': ['CHANGELOG.md'] },
+    reviewSkip: { '/s': ['CHANGELOG.md', 'NEWS.md'] },
     budget: { daily: 5, weekly: 3 }, spend: { today: { cost: 4.5, unpriced: ['q/x'] }, week: { cost: 4.5, unpriced: ['q/x'] } },
     rules: 'Never push.',
   }
@@ -107,7 +107,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
   }
   try {
     // 0037 row 3's label carries its folder; every other key reads as itself.
-    const t = (key) => (key === 'reviewSkipLabel' ? 'reviewSkipLabel: {dir}' : key)
+    const t = (key) => key
     const Page = registered.main.component
     runtime.render(Page, { t })
     await settle()
@@ -124,7 +124,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     const dialog = nodes(tree).find((n) => n.props.role === 'dialog')
     assert.equal(dialog.props['aria-modal'], 'true')
     const text = textOf(dialog)
-    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'projectFolder', 'projectFolderHint', '/h/dot', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir', 'checksLabel', 'checksHint']) {
+    for (const expected of ['models', 'projectGroup', 'threadModel', 'coordinatorModel', 'presetLabel', 'coordinatorPresetLabel', 'projectFolder', 'projectFolderHint', '/h/dot', 'memoryPath', 'memoryHint', 'dirsLabel', '/r', '/s', 'remove', 'addDir', 'checksReviewsTitle', 'checksReviewsHint', 'checksHint']) {
       assert.ok(text.includes(expected), expected)
     }
     assert.ok(text.includes('presetsUnavailable'), 'an unavailable preset list falls back to a text field')
@@ -226,32 +226,43 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     assert.equal(rulesField().props.value, 'Never push.')
     rulesField().props.onChange({ target: { value: 'Never push.\nRun tests first.\n' } })
     tree = runtime.render(Page, { t })
-    // Checks: one prefilled input per folder; an edit to /r is dropped with the folder, a padded edit to /s is trimmed.
-    const checkInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `checksLabel: ${dir}`)
+    // 0039 rows 1-3: a wide dialog; one card per folder, headed by its path, holding command, check files and skip review.
+    assert.equal(nodes(tree).find((n) => n.props.role === 'dialog').props['data-wide'], '')
+    const cards = nodes(tree).filter((n) => n.props.className === 'sensencajo-card sensencajo-folder')
+    assert.deepEqual(cards.map((card) => [textOf(nodes(card).find((n) => n.props.className === 'sensencajo-folder-path')),
+      ...nodes(card).filter((n) => n.type === 'textarea').map((n) => [n.props['aria-label'], n.props['data-code'], n.props.rows, n.props.spellCheck])]), [
+      ['/r', ['checkCommandLabel: /r', 'command', 3, false], ['checkFilesLabel: /r', 'globs', 2, false], ['reviewSkipLabel: /r', 'globs', 2, false]],
+      ['/s', ['checkCommandLabel: /s', 'command', 3, false], ['checkFilesLabel: /s', 'globs', 2, false], ['reviewSkipLabel: /s', 'globs', 2, false]],
+    ])
+    // Checks: one prefilled field per folder; an edit to /r is dropped with the folder, a padded multi-line edit to /s is
+    // trimmed at the ends and keeps its inner newline (0039 row 4).
+    const checkInput = (dir) => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === `checkCommandLabel: ${dir}`)
     assert.deepEqual([checkInput('/r').props.value, checkInput('/s').props.value], ['npm test', 'make'])
     checkInput('/r').props.onChange({ target: { value: 'npm run lint' } })
     tree = runtime.render(Page, { t })
-    checkInput('/s').props.onChange({ target: { value: ' make check ' } })
+    checkInput('/s').props.onChange({ target: { value: ' make check\nmake lint \n' } })
     tree = runtime.render(Page, { t })
-    // 0034 row 7: check files under each check, the stored globs joined; sent as its globs once they differ (p1#9).
-    const filesInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `checkFilesLabel: ${dir}`)
+    // 0034 row 7: check files under each check, the stored globs one per line (0039 row 5); sent as its globs once they differ (p1#9).
+    const filesInput = (dir) => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === `checkFilesLabel: ${dir}`)
     assert.deepEqual([filesInput('/r').props.value, filesInput('/s').props.value, filesInput('/s').props.placeholder], ['jest.config.js', 'Makefile', 'checkFilesPlaceholder'])
     filesInput('/r').props.onChange({ target: { value: '' } })
     tree = runtime.render(Page, { t })
-    filesInput('/s').props.onChange({ target: { value: ' Makefile , test/baseline/** ' } })
+    filesInput('/s').props.onChange({ target: { value: ' Makefile\n\n test/baseline/** \n' } })
     tree = runtime.render(Page, { t })
-    // 0037 row 3: Skip review, one input per folder in a Reviews group, empty by default; sent as its globs once they differ.
-    const skipInput = (dir) => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === `reviewSkipLabel: ${dir}`)
-    assert.deepEqual([skipInput('/r').props.value, skipInput('/s').props.value, skipInput('/s').props.placeholder], ['', 'CHANGELOG.md', 'reviewSkipPlaceholder'])
+    // 0037 row 3: Skip review, one field per folder, empty by default, the stored globs one per line; sent as its globs once
+    // they differ, commas and newlines alike.
+    const skipInput = (dir) => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === `reviewSkipLabel: ${dir}`)
+    assert.deepEqual([skipInput('/r').props.value, skipInput('/s').props.value, skipInput('/s').props.placeholder], ['', 'CHANGELOG.md\nNEWS.md', 'reviewSkipPlaceholder'])
     skipInput('/r').props.onChange({ target: { value: 'README.md' } })
     tree = runtime.render(Page, { t })
-    skipInput('/s').props.onChange({ target: { value: ' CHANGELOG.md , docs/** ' } })
+    // Only spacing and separators change: nothing is sent for /s (0039 row 5).
+    skipInput('/s').props.onChange({ target: { value: ' CHANGELOG.md ,\n\nNEWS.md,' } })
     tree = runtime.render(Page, { t })
     nodes(tree).find((n) => n.props['aria-label'] === 'removeDir').props.onClick()
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(nodes(tree).find((n) => n.props.role === 'dialog')).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check' }, checkFiles: { '/s': 'Makefile, test/baseline/**' }, reviewSkip: { '/s': 'CHANGELOG.md, docs/**' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check\nmake lint' }, checkFiles: { '/s': 'Makefile, test/baseline/**' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -859,6 +870,7 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     await page.click('Archive busy')
     const dialog = () => page.find((n) => n.props.role === 'dialog')
     assert.ok(textOf(dialog()).includes('Archive busy? branch sensencajo/s1 kept'))
+    assert.equal(dialog().props['data-wide'], undefined, '0039 row 1: the archive dialog keeps its width')
     const buttons = () => nodes(dialog()).filter((n) => n.type === 'button' && n.props.className !== 'sensencajo-modal-close').map(textOf)
     assert.deepEqual(buttons(), ['cancel', 'stopAndArchive', 'archive'])
     await nodes(dialog()).find((n) => n.type === 'button' && textOf(n) === 'stopAndArchive').props.onClick()
@@ -997,6 +1009,7 @@ test('project page: Pause and Resume, New thread, Settings with Archive and Dele
 
     // Add project: name and dirs, Add disabled until both; Browse… opens DSH's folder picker when the host has one (0014).
     await page.click('addProject')
+    assert.equal(dialog().props['data-wide'], undefined, '0039 row 1: only project Settings is wide')
     assert.equal(primary().props.disabled, true)
     nodes(dialog()).find((n) => n.props['aria-label'] === 'nameLabel').props.onChange({ target: { value: 'New' } })
     page.render()

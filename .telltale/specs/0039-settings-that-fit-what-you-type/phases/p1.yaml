@@ -1,0 +1,50 @@
+# telltale: the log of phase 1 of spec 0039: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 39
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T06:51:05Z"
+  plan: |-
+    client.js: Modal takes wide and marks .sensencajo-modal data-wide, CSS min(800px,100%) for it (row 1); SettingsModal replaces the Checks and Reviews groups with one 'Checks and reviews' group, one card per saved folder in form order, headed by the path in monospace (row 2); each card has three column rows with label and hint above a full-width textarea, aria-label '{label}: {dir}' (row 3); the command textarea is monospace, 3 to 12 lines, wraps, spellcheck/autocorrect/autocapitalize off (row 4); glob textareas show one per line, the form's globs() splits on commas and newlines and sends ', '-joined only when changed (row 5); strings checksReviewsTitle/Hint, checkCommandLabel, hints say one glob per line, reviewSkipLabel loses {dir}. index.js: one shared globs parser splitting on /[,\n]/ for checkFiles and reviewSkip (row 6). Tests: client modal width and card layout, glob newline round trip, multi-line command sent trimmed; route split of 'a\nb, c'. Unsettled, decided here: growth by CSS field-sizing: content with min-height/max-height in lh units, falling back to the rows attribute and vertical resize where unsupported (no JS measuring); the card is a bordered sensencajo-card per folder inside the group; reviewsTitle stays for the Sensencajo settings page.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:58:48Z"
+  attempt: 1
+  claim: |-
+    rows 4-5 say the fields grow with their text but not how; CSS field-sizing is not in every engine DSH's web client can run in
+  evidence: client.js:532
+  action: departed
+  proposal: |-
+    ASSUMED: the check command and glob fields grow by CSS field-sizing: content between a minimum of 3 (globs 2) and a maximum of 12 (globs 8) lines, padding and borders included; where a browser lacks field-sizing the field keeps its rows and scrolls, and the owner can drag it taller (resize: vertical).
+  options:
+  - |-
+    measure scrollHeight in JS on each change: code for what CSS does in Chromium
+  lean: CSS only
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:58:48Z"
+  attempt: 1
+  claim: |-
+    row 4 turns spellcheck, autocorrect and autocapitalize off for the check command only; glob fields hold paths, which a spell checker underlines and a phone keyboard capitalizes
+  evidence: client.js:1214
+  action: departed
+  proposal: |-
+    ASSUMED: Check files and Skip review turn spellcheck, autocorrect and autocapitalize off too, as the check command does.
+  options:
+  - |-
+    leave them on: paths underlined red, a first letter capitalized on touch keyboards
+  lean: "off"
+- n: 4
+  at: "2026-12-21T06:58:48Z"
+  note: |-
+    §5.4: the Check command hint keeps the key checksHint with row 3's new text, and the unused checksLabel string was removed; no new key was needed for the hint.
+- n: 5
+  at: "2026-12-21T06:58:48Z"
+  review: |-
+    11 findings: 8 fixed (a bordered card per folder, the folder path as a heading, max heights counting borders, route test of a command's inner newline, a spacing-only glob edit sends nothing, the archive dialog keeps its width, a comma in the route's checkFiles split, README says one glob per line; checksLabel removed), 2 logged (p1#2-3), 1 noted (p1#4)

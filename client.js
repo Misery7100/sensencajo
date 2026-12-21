@@ -143,15 +143,17 @@ window.__ModuleLoader__.load({
       rolloverHint: 'Start a fresh coordinator session once its context passes this many tokens and it has been idle 10 minutes. 0 for never.',
       compactLabel: 'Compact a thread at (tokens)',
       compactHint: 'Before an idle thread past this many tokens of context gets a new message, DSH summarizes its history. 0 for never.',
-      checksLabel: 'Checks',
-      checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0.',
+      checksHint: 'Runs in a thread\'s worktree when the thread reports done. It must exit 0; with several lines, the last line\'s exit code counts.',
+      checksReviewsTitle: 'Checks and reviews',
+      checksReviewsHint: 'What sensencajo runs and skips in each folder. Only you set these.',
+      checkCommandLabel: 'Check command',
       checkPlaceholder: 'npm test',
       checkFilesLabel: 'Check files',
-      checkFilesHint: 'Files the check depends on, as globs separated by commas. A thread that changes one is sent back before its check runs, unless its scope names the file.',
-      checkFilesPlaceholder: 'vitest.config.*, test/baseline/**',
-      reviewSkipLabel: 'Skip review: {dir}',
-      reviewSkipPlaceholder: 'CHANGELOG.md, docs/**',
-      reviewSkipHint: 'Files whose changes alone owe no new review once a thread has had one, as globs separated by commas.',
+      checkFilesHint: 'Files the check depends on, one glob per line. A thread that changes one is sent back before its check runs, unless its scope names the file.',
+      checkFilesPlaceholder: 'vitest.config.*\ntest/baseline/**',
+      reviewSkipLabel: 'Skip review',
+      reviewSkipPlaceholder: 'CHANGELOG.md\ndocs/**',
+      reviewSkipHint: 'Files whose changes alone owe no new review once a thread has had one, one glob per line.',
       dirPlaceholder: '/absolute/path/to/repository',
       addDir: 'Add',
       browse: 'Browse…',
@@ -524,6 +526,12 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-modal-mask { position: absolute; inset: 0; backdrop-filter: var(--dsw-mask-blur); }
 .sensencajo-modal-mask::after { content: ''; position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); }
 .sensencajo-modal { box-sizing: border-box; position: relative; z-index: 1; display: flex; flex-direction: column; gap: 20px; width: min(560px, 100%); max-height: 100%; padding: 0 0 24px; overflow: hidden; border-radius: var(--dsw-radius-panel); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent); animation: sensencajo-enter 0.15s ease-in-out; }
+.sensencajo-modal[data-wide] { width: min(800px, 100%); }
+.sensencajo-folder { display: flex; flex-direction: column; }
+.sensencajo-folder-path { margin: 0; padding: 16px 0 0; font-weight: 400; font-family: var(--dsw-font-mono, monospace); font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+textarea.sensencajo-input[data-code] { min-height: auto; font-family: var(--dsw-font-mono, monospace); font-size: 13px; line-height: 20px; field-sizing: content; }
+textarea.sensencajo-input[data-code='command'] { min-height: calc(3lh + 17px); max-height: calc(12lh + 17px); }
+textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max-height: calc(8lh + 17px); }
 @keyframes sensencajo-enter { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sensencajo-modal { animation: none; } }
 .sensencajo-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 24px 0; }
@@ -670,7 +678,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), textarea:not([disabled])'
 
     /** Modal.tsx: title row with a close button, content, footer; focus moves in and back, Tab stays inside, Escape or the mask closes it. */
-    function Modal({ title, onClose, footer, children, t }) {
+    function Modal({ title, onClose, footer, wide = false, children, t }) {
       const dialog = React.useRef(null)
       React.useEffect(() => {
         const opener = document.activeElement
@@ -702,7 +710,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       }
       return h('div', { className: 'sensencajo-modal-root', role: 'presentation', onKeyDown },
         h('div', { className: 'sensencajo-modal-mask', 'aria-hidden': true, onClick: onClose }),
-        h('div', { className: 'sensencajo-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, ref: dialog },
+        h('div', { className: 'sensencajo-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, ref: dialog, ...(wide ? { 'data-wide': '' } : {}) },
           h('div', { className: 'sensencajo-modal-header' },
             h('h2', { className: 'sensencajo-modal-title' }, title),
             h('button', { type: 'button', className: 'sensencajo-modal-close', 'aria-label': t('close'), onClick: onClose }, h(CloseIcon))),
@@ -849,7 +857,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
         .filter(([dir, command]) => form.dirs.includes(dir) && command !== (project.checks?.[dir] ?? '')))
       if (Object.keys(checks).length > 0) changes.checks = checks
       // Check files the same way, compared as their globs (0034 row 7).
-      const globs = (text) => text.split(',').map((glob) => glob.trim()).filter((glob) => glob !== '').join(', ')
+      // One glob per line or comma (0039 row 5).
+      const globs = (text) => text.split(/[,\n]/).map((glob) => glob.trim()).filter((glob) => glob !== '').join(', ')
       const checkFiles = Object.fromEntries(Object.entries(form.checkFiles ?? {}).map(([dir, text]) => [dir, globs(text)])
         .filter(([dir, text]) => form.dirs.includes(dir) && text !== (project.checkFiles?.[dir] ?? []).join(', ')))
       if (Object.keys(checkFiles).length > 0) changes.checkFiles = checkFiles
@@ -1117,8 +1126,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, reviewerModel: project.reviewerModel ?? { provider: '', model: '', effort: '' }, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
         memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
-        checkFiles: Object.fromEntries(Object.entries(project.checkFiles ?? {}).map(([dir, globs]) => [dir, globs.join(', ')])),
-        reviewSkip: Object.fromEntries(Object.entries(project.reviewSkip ?? {}).map(([dir, globs]) => [dir, globs.join(', ')])),
+        checkFiles: Object.fromEntries(Object.entries(project.checkFiles ?? {}).map(([dir, globs]) => [dir, globs.join('\n')])),
+        reviewSkip: Object.fromEntries(Object.entries(project.reviewSkip ?? {}).map(([dir, globs]) => [dir, globs.join('\n')])),
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
         maxThreadsPerDay: String(project.maxThreadsPerDay ?? ''), pauseAtBudget: project.pauseAtBudget === true,
         pullRequests: project.pullRequests === true,
@@ -1149,7 +1158,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
           h(Button, { variant: 'outline', 'data-danger': true, 'aria-haspopup': 'dialog', onClick: () => onDialog('delete') }, t('deleteProject'))),
         ...footerOf({ state: unarchiving.error !== undefined ? unarchiving : state, onClose, onSubmit: onSave, idle: t('save'), busy: t('saving'), t }),
       ]
-      return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, t },
+      return h(Modal, { title: fill(t('settingsOf'), { name: project.name }), onClose, footer, wide: true, t },
         h(Group, { title: t('models') },
           h(ModelField, { label: t('threadModel'), value: form.threadModel, models, effort: true, onChange: (threadModel) => set({ threadModel }), t }),
           h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, effort: true, onChange: (coordinatorModel) => set({ coordinatorModel }), t }),
@@ -1189,30 +1198,27 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
               type: 'checkbox', 'aria-label': t('pullRequests'), checked: form.pullRequests, disabled: !forge && !form.pullRequests,
               onChange: (event) => set({ pullRequests: event.target.checked }),
             }))),
-        // One check per saved folder; a folder added in this save gets its row once saved.
-        h(Group, { title: t('checksLabel'), hint: t('checksHint') },
-          project.dirs.filter((dir) => form.dirs.includes(dir)).flatMap((dir) => [
-            h(Row, { key: dir, title: dir },
-              h('input', {
-                className: 'sensencajo-input', 'aria-label': `${t('checksLabel')}: ${dir}`, placeholder: t('checkPlaceholder'),
-                value: form.checks[dir] ?? '', onChange: (event) => set({ checks: { ...form.checks, [dir]: event.target.value } }),
-              })),
-            // The files that check depends on (0034 row 7).
-            h(Row, { key: `${dir} files`, title: t('checkFilesLabel'), hint: t('checkFilesHint') },
-              h('input', {
-                className: 'sensencajo-input', 'aria-label': `${t('checkFilesLabel')}: ${dir}`, placeholder: t('checkFilesPlaceholder'),
-                value: form.checkFiles[dir] ?? '', onChange: (event) => set({ checkFiles: { ...form.checkFiles, [dir]: event.target.value } }),
-              })),
-          ])),
-        // Files whose changes alone owe no new review, per saved folder; empty by default (0037 row 3).
-        h(Group, { title: t('reviewsTitle'), hint: t('reviewSkipHint') },
+        // One card per saved folder: what runs and what is skipped there; a folder added in this save gets its card once
+        // saved (0039 rows 2-5).
+        // Group's own markup, with a card per folder in place of its one card (0039 row 2).
+        h('section', { className: 'sensencajo-group' },
+          h('h3', { className: 'sensencajo-group-title' }, t('checksReviewsTitle')),
+          h('p', { className: 'sensencajo-hint' }, t('checksReviewsHint')),
           project.dirs.filter((dir) => form.dirs.includes(dir)).map((dir) => {
-            const label = fill(t('reviewSkipLabel'), { dir })
-            return h(Row, { key: dir, title: label },
-              h('input', {
-                className: 'sensencajo-input', 'aria-label': label, placeholder: t('reviewSkipPlaceholder'),
-                value: form.reviewSkip[dir] ?? '', onChange: (event) => set({ reviewSkip: { ...form.reviewSkip, [dir]: event.target.value } }),
+            const field = (key, label, hint, code, placeholder, rows) => h('div', { className: 'sensencajo-srow', 'data-column': '' },
+              h('div', { className: 'sensencajo-srow-text' },
+                h('div', { className: 'sensencajo-srow-title' }, t(label)),
+                h('p', { className: 'sensencajo-srow-desc' }, t(hint))),
+              h('textarea', {
+                className: 'sensencajo-input', 'data-code': code, rows, 'aria-label': `${t(label)}: ${dir}`, placeholder: t(placeholder),
+                spellCheck: false, autoCorrect: 'off', autoCapitalize: 'off',
+                value: form[key][dir] ?? '', onChange: (event) => set({ [key]: { ...form[key], [dir]: event.target.value } }),
               }))
+            return h('div', { key: dir, className: 'sensencajo-card sensencajo-folder' },
+              h('h4', { className: 'sensencajo-folder-path' }, dir),
+              field('checks', 'checkCommandLabel', 'checksHint', 'command', 'checkPlaceholder', 3),
+              field('checkFiles', 'checkFilesLabel', 'checkFilesHint', 'globs', 'checkFilesPlaceholder', 2),
+              field('reviewSkip', 'reviewSkipLabel', 'reviewSkipHint', 'globs', 'reviewSkipPlaceholder', 2))
           })))
     }
 
