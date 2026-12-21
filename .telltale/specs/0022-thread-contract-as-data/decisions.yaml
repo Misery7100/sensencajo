@@ -200,7 +200,7 @@ decisions:
 - id: 18
   grade: ASSUMED
   text: |-
-    The scope check lists the files a thread changed with 'git -C <worktree> diff --name-only <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard', through execFile with fixed arguments and no shell, as index.js:1777 already runs 'git status --porcelain' when a thread is closed. 0016 row 1 (LOCKED) governs check commands from project.checks, not sensencajo's own git calls whose arguments carry no model text.
+    The scope check lists the files a thread changed with 'git -C <worktree> diff --name-only --no-renames <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard --directory', through execFile with fixed arguments and no shell, so a moved file lists both its old and new paths (0034 p1#6), as index.js:1777 already runs 'git status --porcelain' when a thread is closed. 0016 row 1 (LOCKED) governs check commands from project.checks, not sensencajo's own git calls whose arguments carry no model text.
   paths:
   - index.js
   history:
@@ -231,6 +231,13 @@ decisions:
     was: git through execFile
     why: |-
       The owner agreed: the git calls take fixed arguments with no model text, and sensencajo already runs git status this way when a thread is closed (index.js:1777).
+  - at: "2026-12-21T02:10:25Z"
+    field: text
+    was: |-
+      The scope check lists the files a thread changed with 'git -C <worktree> diff --name-only <baseCommit>' plus 'git -C <worktree> ls-files --others --exclude-standard', through execFile with fixed arguments and no shell, as index.js:1777 already runs 'git status --porcelain' when a thread is closed. 0016 row 1 (LOCKED) governs check commands from project.checks, not sensencajo's own git calls whose arguments carry no model text.
+    why: |-
+      Owner: a file moved out of an area must be flagged by where it came from too; the scope check shares 0034's listing.
+    from: p0#10
 - id: 19
   grade: ASSUMED
   text: |-
