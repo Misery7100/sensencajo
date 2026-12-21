@@ -421,3 +421,25 @@ entries:
 - n: 39
   at: "2026-12-21T01:45:51Z"
   audit: "4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 40
+  decision: 13
+  grade: LOCKED
+  class: drift
+  at: "2026-12-21T02:15:58Z"
+  attempt: 1
+  claim: |-
+    the opened row prints the stored report body unscrubbed, and a failed check's raw output in it often holds the thread's absolute worktree path, so a row can show a worktree path; only pull request errors go through scrub
+  evidence: client.js:1713
+  action: halted
+  proposal: |-
+    LOCKED: No thread or coordinator row shows a model or effort, a session id, a branch or a worktree path, and there is no Message button anywhere in the panel; branch, path and session id are reached only by the Copy branch, Copy path and Copy ID buttons of an opened row. The report an opened row shows passes through the same scrub as a pull request error: its worktree path reads 'its worktree' and its branch 'its branch'.
+  options:
+  - |-
+    keep row 13 and scrub the report body in the opened row: one call to the existing scrub, a client change built in a phase or a p0 fix
+  - |-
+    amend row 13 to allow report text as written: the opened row may show what a thread or its check printed, paths included
+  lean: scrub the report body
+- n: 41
+  at: "2026-12-21T02:15:58Z"
+  audit: |-
+    4 LOCKED rows: 3 hold, 0 not built, 0 superseded, 1 contradict (row 13: the opened row's report body is not scrubbed, p0#40)
