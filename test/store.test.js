@@ -264,13 +264,22 @@ test('review: the brief from the stored contract, the reply read per criterion (
     'Decisions:', 'D1 LOCKED: keep the API', 'Change only: src/**',
     'Acceptance criteria (name each under Verified):', 'A1: parses; check: npm test', 'A2: renders; check: npm run e2e', 'A3: logs; check: grep',
     '',
-    'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.',
+    // 0036 row 6: one full run at most.
+    'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it. Run the tests nearest the change first, and the whole suite at most once.',
     "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
     "Then one line for each departure no criterion covers: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.",
     "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
     'Finding nothing is a valid answer. Skip style.',
   ].join('\n'))
   assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract: { ...contract, spec: undefined } }).includes('Spec:'), 'no spec, no Spec line')
+  // 0036 row 5: sensencajo's passing run, right after the line that says how to read the change.
+  const ranLine = "sensencajo ran the project's check on this commit (abcdef0) after the thread's last turn, and it passed: npm test. Do not run it again; a criterion whose check is the project check is held by that run."
+  assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }, { command: 'npm test', head: 'abcdef0123456789' })
+    .includes(`status for files not committed.\n${ranLine}\nSpec: /s/x.md\n`))
+  assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }).includes('sensencajo ran'), 'no run, no line')
+  // A brief without a contract: the sentence after its task (0036 row 6), and the ran line too.
+  assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', task: 'tidy' }, { command: 'make', head: 'abcdef0123' })
+    .includes("for files not committed.\nsensencajo ran the project's check on this commit (abcdef0) after the thread's last turn, and it passed: make. Do not run it again; a criterion whose check is the project check is held by that run.\nTask:\ntidy\nRun the tests nearest the change first, and the whole suite at most once.\n\nAnswer one line for each departure from the task: "))
 
   const reply = [
     'Findings:',

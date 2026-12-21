@@ -129,6 +129,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.',
     '- The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.',
     '- Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.',
+    // 0036 row 2, in every thread; row 3 only where the folder has a check, and Shop has none.
+    '- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.',
     '- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.',
     '- You may use subagents for read-only lookups: spawn them, never fork.',
     // 0031 row 2: a thread reads a pull request's feedback itself.
@@ -143,6 +145,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   ]]) assert.ok(sections[0][1].text().includes(`\n${passage.join('\n')}`), passage[0])
   assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
   assert.doesNotMatch(sections[0][1].text(), /stop and ask rather than guess/)
+  assert.doesNotMatch(sections[0][1].text(), /sensencajo runs this project's check/)
+  assert.doesNotMatch(sections[1][1].text(), /These folders have a check command/, '0036 row 4: no check, no line')
   assert.match(sections[1][1].text(), /^You coordinate the sensencajo project Shop for the owner\./)
   for (const rule of [/\n- When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts\.\n/, /spawn one, never fork\. A lookup of three tool calls or fewer you do yourself\. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate\.\n/, /specs\/<slug>\.md/, /sensencajo_message_thread, at most two rounds/, /\n- Merge, release/, /never more than 5 open at once; resolved and archived threads do not count/,
     /Close what you are done with, using sensencajo_close_thread\. Resolve a thread once you accept its work/, /only the owner can unarchive it/,
@@ -370,7 +374,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await brief.execute({ thread: lone })
   const loneBrief = readFileSync(briefPath(lone), 'utf8')
   assert.ok(loneBrief.startsWith('Review one change against its task. You are read-only: change nothing.\nWorktree: /w/sensencajo/shop-1\n'), loneBrief)
-  assert.ok(loneBrief.includes('\nTask:\nscaffold\n\nAnswer one line for each departure from the task: '))
+  assert.ok(loneBrief.includes('\nTask:\nscaffold\nRun the tests nearest the change first, and the whole suite at most once.\n\nAnswer one line for each departure from the task: '))
   assert.ok(!/criterion|Acceptance/.test(loneBrief.split('Answer one line')[0]), 'no criteria or decisions')
   assert.ok(loneBrief.includes("\nAlso one line for each change that weakens a test or check: "), '0034 row 5: the task-only brief asks too')
   assert.equal(await record.execute({ thread: lone, reply: 'weakens: deletes a test, test/x.test.js:1' }), 'review of sensencajo/shop-1 recorded: 1 departures')
@@ -1598,6 +1602,140 @@ test('check files: the owner names them per folder; a done thread that changed o
   await done(unlisted, 1)
   assert.equal(runs.length, 3)
   assert.ok(warned.some((line) => line.startsWith(`sensencajo: check files of ${unlisted} not listed, the check runs as before: `)), warned.join('\n'))
+  ctx.dispose()
+})
+
+test('one run of the suite: the gate records the commit it tested, the protocols defer to it, and the brief cites it (0036 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q')
+  git('config', 'user.email', 't@t')
+  git('config', 'user.name', 't')
+  writeFileSync(join(repo, 'a.js'), 'a')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  const baseCommit = git('rev-parse', 'HEAD')
+  let command
+  const live = new Map()
+  const tools = []
+  const sections = []
+  const routes = {}
+  const runs = []
+  const ok = { exitCode: 0, signal: null, timedOut: false, aborted: false, timeoutMs: 600000, stdout: { text: '' }, stderr: { text: '' } }
+  let result = ok
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      ctx: {
+        effect: (fn) => fn(),
+        tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} },
+        inject: (_keys, fn) => { fn({ systemPrompt: { section: (section) => sections.push([sessionId, section]) } }); return { dispose() {} } },
+      },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    shell: { resolve: (request) => request, execute: async (spec) => { runs.push(spec); return { result: async () => result } } },
+    worktrees: { create: async (_a, { name }) => ({ path: repo, branch: name, baseCommit, repositoryRoot: repo }) },
+  })
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const edit = async (changes) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ id: 'dot', changes })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/project'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  const checkOf = async (id) => (await state()).threads.find((t) => t.sessionId === id).check
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const rules = () => sections.find(([id]) => id === hub.id)[1].text()
+  const spawn = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
+  const brief = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_review_brief')[1]
+  const start = async () => (await spawn.execute({ dir: repo, task: 'edit a', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const protocol = (id) => sections.find(([sid]) => sid === id)[1].text()
+  let turn = 0
+  const done = async (id) => {
+    await ctx.listeners['session/event']({ id }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done\nVerified: A1 passed' }] } } })
+    await ctx.listeners['agent/turn-stopping']({ agent: live.get(id), turn: ++turn, signal: new AbortController().signal })
+  }
+  const briefOf = async (id) => {
+    await brief.execute({ thread: id })
+    return readFileSync(join(realpathSync(join(root, 'projects', 'dot')), 'reviews', `${id}.md`), 'utf8')
+  }
+  const ranLine = (head) => `sensencajo ran the project's check on this commit (${head.slice(0, 7)}) after the thread's last turn, and it passed: npm test. Do not run it again; a criterion whose check is the project check is held by that run.`
+  const deferLine = "- sensencajo runs this project's check when you report done and sends a failure back to you: do not run it yourself. Under Verified, write 'the project check' for a criterion whose check it is."
+
+  // No check: no gate run, no thread line, no coordinator line, no ran line (rows 3-5).
+  const bare = await start()
+  assert.ok(protocol(bare).includes('\n- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.\n- Ask, with Status: question,'), 'row 2')
+  assert.ok(!protocol(bare).includes(deferLine))
+  assert.ok(!rules().includes('These folders have a check command'))
+  await done(bare)
+  assert.equal(runs.length, 0)
+  assert.ok(!(await briefOf(bare)).includes('sensencajo ran'))
+
+  // A check on the folder: the thread defers to it and the coordinator names it, both read live (rows 3-4).
+  assert.equal((await edit({ checks: { [repo]: 'npm test' } })).ok, true)
+  assert.ok(protocol(bare).includes(`\n- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.\n${deferLine}\n- Ask, with Status: question,`))
+  assert.ok(rules().includes(`and send back as rework any other change a thread makes to them.\n- These folders have a check command, which sensencajo runs when a thread reports done: ${repo}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.\n- To have a thread answer`))
+
+  // Row 1: a passing run on a clean worktree records HEAD, and the brief cites it (row 5).
+  const thread = await start()
+  writeFileSync(join(repo, 'a.js'), 'b')
+  git('commit', '-qam', 'work')
+  const head = git('rev-parse', 'HEAD')
+  await done(thread)
+  assert.equal(runs.length, 1)
+  assert.deepEqual([(await checkOf(thread)).passed, (await checkOf(thread)).head], [true, head])
+  assert.ok((await briefOf(thread)).includes(`for files not committed.\n${ranLine(head)}\n`))
+  // Uncommitted work now: the run no longer covers what the reviewer reads.
+  writeFileSync(join(repo, 'b.js'), 'new')
+  assert.ok(!(await briefOf(thread)).includes('sensencajo ran'), 'dirty worktree at brief time')
+  // A new commit after the run.
+  git('add', '-A')
+  git('commit', '-qm', 'more')
+  assert.ok(!(await briefOf(thread)).includes('sensencajo ran'), 'HEAD moved on')
+
+  // A dirty worktree at the run records no head, and no brief cites it.
+  writeFileSync(join(repo, 'c.js'), 'dirty')
+  await done(thread)
+  assert.deepEqual([(await checkOf(thread)).passed, (await checkOf(thread)).head], [true, undefined])
+  rmSync(join(repo, 'c.js'))
+  assert.ok(!(await briefOf(thread)).includes('sensencajo ran'))
+
+  // A failed run on a clean commit records its head too, but the brief cites only a pass.
+  result = { ...ok, exitCode: 1, stdout: { text: 'not ok 1' } }
+  await done(thread)
+  assert.deepEqual([(await checkOf(thread)).passed, (await checkOf(thread)).head], [false, git('rev-parse', 'HEAD')])
+  assert.ok(!(await briefOf(thread)).includes('sensencajo ran'))
+
+  // The check removed after a pass: the brief names no command it cannot cite (p1 plan).
+  result = ok
+  await done(thread)
+  assert.equal((await checkOf(thread)).head, git('rev-parse', 'HEAD'))
+  assert.ok((await briefOf(thread)).includes(ranLine(git('rev-parse', 'HEAD'))))
+  await edit({ checks: { [repo]: ' ' } })
+  assert.ok(!(await briefOf(thread)).includes('sensencajo ran'))
+  assert.ok(!rules().includes('These folders have a check command'))
+  assert.ok(!protocol(thread).includes(deferLine))
   ctx.dispose()
 })
 

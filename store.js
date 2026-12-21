@@ -509,9 +509,12 @@ export function reportText(report, summary, max) {
  * The review brief for a thread with a contract (0022 row 6): where the change is, the contract as the thread got it,
  * and how to answer. Nothing of the thread's reports enters it.
  * @param {{ worktree: string, baseCommit: string, contract: { spec?: string, decisions?: readonly object[], scope?: readonly string[], criteria: readonly object[] } }} thread
+ * @param {{ command: string, head: string }} [ran] sensencajo's passing check on the commit under review
  */
-export function reviewBrief(thread) {
+export function reviewBrief(thread, ran) {
   const { worktree, baseCommit, contract, task } = thread
+  // One full run of the suite per reviewer at most (0036 row 6).
+  const targeted = 'Run the tests nearest the change first, and the whole suite at most once.'
   // A thread with no contract is reviewed against its task alone (0030 row 13).
   const against = contract === undefined
     ? ['Review one change against its task. You are read-only: change nothing.']
@@ -521,13 +524,15 @@ export function reviewBrief(thread) {
     `Worktree: ${worktree}`,
     `Base commit: ${baseCommit}`,
     `Read the change with: git -C ${worktree} diff ${baseCommit}, and git -C ${worktree} status for files not committed.`,
+    // sensencajo's own passing run of the check on this commit (0036 row 5); never the thread's claim (0022 row 6).
+    ...(ran === undefined ? [] : [`sensencajo ran the project's check on this commit (${ran.head.slice(0, 7)}) after the thread's last turn, and it passed: ${ran.command}. Do not run it again; a criterion whose check is the project check is held by that run.`]),
     ...(contract === undefined
-      ? [`Task:\n${task}`, '']
+      ? [`Task:\n${task}`, targeted, '']
       : [
           ...(contract.spec ? [`Spec: ${contract.spec}`] : []),
           contractText({ ...contract, spec: undefined }),
           '',
-          'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.',
+          `Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it. ${targeted}`,
           "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
         ]),
     `${contract === undefined ? 'Answer one line for each departure from the task' : 'Then one line for each departure no criterion covers'}: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.`,

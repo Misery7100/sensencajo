@@ -1,0 +1,117 @@
+# telltale: the log of phase 1 of spec 0036: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 36
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T04:49:17Z"
+  plan: |-
+    Files:
+    - index.js: checkOf(project, dir), one helper for 'this folder has a check' used by the gate (unchanged 0016 row 1 test), threadProtocol and coordinatorProtocol; threadProtocol gains the row 2 line after the never-edit-a-test line and the row 3 line when checkOf is set; coordinatorProtocol gains the row 4 line under A thread's task, after the line about check files (both are live text() sections, so a check set later shows at the next turn); the gate records thread.check.head through cleanHead(worktree), git status --porcelain then rev-parse HEAD via quiet() with a 10 s timeout, only when the check actually ran (row 1; a check stopped for edited check files ran nothing); reviewBriefTool works out ran (row 5) with the same cleanHead and passes it to reviewBrief.
+    - store.js: reviewBrief(thread, ran) adds the ran line after the Read-the-change line (row 5) and the targeted-tests sentence to the Treat line, and after the task in a brief without a contract (row 6).
+    - README.md: the check section's sentence (§5.6).
+    - test/store.test.js: the brief with and without ran, and the no-contract brief.
+    - test/coordinator.test.js: the protocol passages (row 2 line in place), a new 0036 test on a real git repo: head on a clean worktree and none on a dirty one, the thread and coordinator lines with and without a check, the brief's ran line after a pass on an unchanged clean commit and not after a new commit, a dirty worktree, a failed check or no check; the task-only brief's sentence.
+    Unsettled, decided here: the ran line names the folder's check command as it is when the brief is written (thread.check stores no command, and the contract change is head only); a folder with no command then gets no ran line. Head is recorded after a failed run too, as row 1 reads; row 5 needs passed.
+- n: 2
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T04:56:45Z"
+  attempt: 1
+  claim: |-
+    row 5 gives ran = { command, head } without saying where command comes from; thread.check keeps no command
+  evidence: index.js:1646-1650
+  action: departed
+  proposal: |-
+    ASSUMED: the ran line names the folder's check command as it is stored when the brief is written; when the folder has no check command then, the brief carries no ran line, even after a passing run.
+  options:
+  - |-
+    store the command in thread.check at each run: a second contract change, and the line could cite a command the owner has since replaced
+  lean: the command as stored now
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T04:56:46Z"
+  attempt: 1
+  claim: |-
+    a done turn whose check is not run (no shell service) keeps the previous record, so a brief on the same clean commit cites a pass from an earlier turn while the line says 'after the thread's last turn'
+  evidence: index.js:2298
+  action: departed
+  proposal: |-
+    ASSUMED: a check that is not run leaves thread.check as it was; a brief may cite an earlier turn's pass when HEAD is the same commit and the worktree is clean, since that run tested exactly what the reviewer reads.
+  options:
+  - |-
+    drop the head when a run is not run: the reviewer reruns a suite that already passed on this commit
+  lean: "keep the record: same commit, same code"
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T04:56:46Z"
+  attempt: 1
+  claim: |-
+    the rules message sent once at spawn is a snapshot: a check set after spawn reaches only a thread that keeps the system section, and a check removed after spawn leaves the do-not-run line in that message
+  evidence: index.js:1458
+  action: departed
+  proposal: |-
+    ASSUMED: the row 3 line in the message sent at spawn reflects the folder's check at spawn; only the system prompt section follows a later change. A thread told not to run a check that was since removed reports done without a full run, and the reviewer, whose brief then has no ran line, runs the suite once.
+  options:
+  - |-
+    re-send the rules when a check changes: a message into every open thread of the folder for a settings edit
+  lean: snapshot at spawn, as every rule in that message
+- n: 5
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T04:56:46Z"
+  attempt: 1
+  claim: |-
+    row 1 says 'after a check run' without saying which runs record a head or how git is run
+  evidence: index.js:2298-2302
+  action: departed
+  proposal: |-
+    ASSUMED: the gate records a head after every run it made, passed, failed or timed out; a check stopped because check files were edited ran nothing and records no head. git status --porcelain and git rev-parse HEAD run through execFile with no shell (as 0005 row 2), outside the thread's sandbox, 10 s each; a timeout counts as a failing git command.
+  options:
+  - "record a head only after a pass: a failed record's head is never read"
+  - |-
+    run git through DSH's shell under the sandbox: a second shell call per gate for two read-only commands
+  lean: "every run; execFile with 10 s timeouts"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:56:46Z"
+  attempt: 1
+  claim: |-
+    the state endpoint passes thread.check whole, so the panel's state now carries check.head, a commit hash; no row shows it
+  evidence: index.js:3548
+  action: decided
+  proposal: |-
+    ASSUMED: /sensencajo/state carries thread.check with its head as stored; the panel shows no commit hash on any row (0028 row 13 keeps a row free of it).
+  options:
+  - |-
+    strip head from the state: one more field rule for data the client never renders
+  lean: pass it as stored
+- n: 7
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T04:56:46Z"
+  attempt: 1
+  claim: |-
+    rows 3-4 give neither the lines' positions nor the order of {dirs}, and 'set' leaves a blank command open
+  evidence: index.js:89-91
+  action: departed
+  proposal: |-
+    ASSUMED: the row 4 line sits under A thread's task right after the line about check files, its folders in the project's folder order (project.dirs); the row 3 line sits right after the row 2 line; a folder whose command is blank or only whitespace counts as having no check, as the gate already counts it.
+  options:
+  - |-
+    the order of the keys in project.checks: the order settings were saved, not the project's
+  lean: "the project's folder order (fixed in this phase)"
+- n: 8
+  at: "2026-12-21T04:57:01Z"
+  review: |-
+    10 findings: 1 fixed (row 4's folders in the project's folder order), 9 logged in 6 entries (p1#2-7)

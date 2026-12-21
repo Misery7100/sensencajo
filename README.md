@@ -11,6 +11,10 @@ goes into the thread's report to the coordinator, which counts a done report onl
 when its check passed or no check ran. Only the command you set ever runs; no model
 can set or change one.
 
+The check is the one full run of the suite for a done report: threads and the fresh
+reviewer rely on it instead of running the suite themselves, so keep it fast enough
+to finish within `checkTimeoutMs`.
+
 ### What the command gets
 
 - Its working directory is the thread's worktree.
