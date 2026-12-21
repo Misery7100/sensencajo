@@ -508,3 +508,22 @@ entries:
     row 13 held as the owner settled it (p0#43, p0#44 declined): a thread row's cost dash tooltip reads 'No price for this thread's model; add one under Settings › Prices', and a row's Resolve or pull request error passes through scrub, which now also reads 'thread {id}' and the bare session id as 'this thread'; the client tests assert both, and reverting either change fails them
   evidence: "`node --test test/client.test.js` ℹ pass 10 ℹ fail 0"
   action: decided
+- n: 48
+  at: "2026-12-21T06:11:55Z"
+  audit: "4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 49
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T06:13:15Z"
+  attempt: 1
+  claim: |-
+    row 12 lists the lines sensencajo appends that an opened row leaves out; 0037 added a third, 'Review: none owed, …', which names a commit no row may show (0036 row 11)
+  evidence: client.js:1717
+  action: departed
+  proposal: |-
+    ASSUMED: row 12 as written, with the opened row also leaving out the 'Review: none owed, …' line sensencajo appends (0037 row 5), so no row shows the reviewed commit's hash (0036 row 11).
+  options:
+  - |-
+    show the line without its hash: one more scrub for a line the owner can read off the row's state
+  lean: leave the line out

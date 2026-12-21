@@ -203,3 +203,6 @@ entries:
 - n: 24
   at: "2026-12-21T04:34:37Z"
   audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 25
+  at: "2026-12-21T06:11:05Z"
+  audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"

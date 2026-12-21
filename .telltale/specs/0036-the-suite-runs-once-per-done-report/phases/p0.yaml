@@ -1,0 +1,17 @@
+# telltale: the log of spec 0036 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 36
+phase: 0
+entries:
+- n: 1
+  decision: 11
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-21T06:13:15Z"
+  attempt: 1
+  claim: |-
+    0037 P1's carried-review line 'Review: none owed, … since the review of {sha7}' went into the stored report, and the opened thread row showed it with the short commit hash; the row now leaves the line out, as it leaves out the Usage line
+  evidence: client.js:1717
+  action: departed

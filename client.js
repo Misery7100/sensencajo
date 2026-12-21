@@ -1713,7 +1713,8 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
     // store.js STATUS_LINE: every form of the Status line the host reads.
     const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/i
     // store.js appends these to a report; the opened row shows the same as its criteria and caption.
-    const APPENDED = /^(Not named under Verified|Usage since the last report): /
+    // 0037's carried-review line names a commit, which no row shows (0036 row 11).
+    const APPENDED = /^(Not named under Verified: |Usage since the last report: |Review: none owed, )/
     /**
      * The last report as the owner reads it: no tag lines, not the header's Task line (the row shows it), no Status line,
      * no lines sensencajo appended, one blank line at most between paragraphs (0028 row 12).
