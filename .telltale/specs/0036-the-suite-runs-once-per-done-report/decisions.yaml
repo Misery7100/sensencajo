@@ -1,0 +1,43 @@
+# telltale: the graded decision rows of spec 0036. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 36
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    After a check run, the done gate records thread.check.head = the output of git -C <worktree> rev-parse HEAD only when git -C <worktree> status --porcelain prints nothing; a dirty worktree or a failing git command records no head.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Every thread's protocol gains, after the line about never editing a test: '- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.'
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A thread whose folder has a check command (project.checks[thread.dir] set) also gets: '- sensencajo runs this project's check when you report done and sends a failure back to you: do not run it yourself. Under Verified, write 'the project check' for a criterion whose check it is.'
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    When at least one folder of the project has a check command, the coordinator's rules under 'A thread's task' gain: '- These folders have a check command, which sensencajo runs when a thread reports done: {dirs}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.', {dirs} the folders joined with ', '.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    reviewBrief(thread, ran) adds, after its 'Read the change with' line, 'sensencajo ran the project's check on this commit ({head7}) after the thread's last turn, and it passed: {command}. Do not run it again; a criterion whose check is the project check is held by that run.' The brief tool passes ran = { command, head } only when thread.check.passed is true, thread.check.head is set, the worktree's HEAD is still that commit and its status --porcelain is empty; otherwise undefined.
+  paths:
+  - index.js
+  - store.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Every review brief's line 'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it.' gains ' Run the tests nearest the change first, and the whole suite at most once.'; a brief without a contract gains the same sentence after its task.
+  paths:
+  - store.js

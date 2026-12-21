@@ -1,0 +1,48 @@
+# telltale: the graded decision rows of spec 0038. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 38
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Coordinators get the tool sensencajo_watch_pull_request({ url }), description 'Have sensencajo watch one pull request and tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass. Costs no model calls; end your turn after calling it.' It refuses, in order: without the forge service, 'watching a pull request needs DSH's Change requests & worktrees plugin; ask the owner to turn it on'; when forge.changeRequestFromUrl(url) is undefined, '{url} is not a pull request DSH's forge can read'. A url already in project.prWaits returns 'already watching {url}'. Otherwise it stores project.prWaits[url] = { at: Date.now() }, starts the watch, counts prWaits, and returns 'watching {url}: sensencajo will tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass'.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The watch is forge.watch(ref, …); on each update.snapshot it reports when, first: snapshot.state is not 'open'; or snapshot.checksRollup is not 'pending' and Date.now() - Date.parse(snapshot.updatedAt) >= QUIET_MS (5 minutes, the constant 0005 uses); or 2 hours have passed since prWaits[url].at. No model is called while it waits.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The report is one followupTo(project.coordinatorSessionId, userMessage(text, 'sensencajo-pr-wait')) with text 'Pull request #{number} ({url}) {why}: checks {rollup}{failed}, {k} unresolved review threads, review {reviewDecision}, {mergeability}, head {sha7}.', {why} one of 'has settled', 'was merged', 'was closed', 'has not settled after 2 hours'; {failed} is ' (failed: {names})' on a failure rollup, up to 5 names of checks in state failure or cancelled joined with ', ' then 'and {n} more', from snapshot.checks or, when that is empty or truncated, forge.fetchChecks.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Once the report is handed over, the watch stops and prWaits[url] is deleted. A failed send keeps the entry and logs 'sensencajo: pull request {url} not reported to the coordinator, tried again at the next poll: {error}'. An archived project, or one with no coordinator, drops the entry without a message.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    At start, once the forge service is available, every project.prWaits entry is watched again; one already 2 hours old reports 'has not settled after 2 hours' on its first snapshot.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The coordinator's rules under 'A thread's task' gain, right after the pull request line that ends 'Start a subagent first only to decide whether a round is needed…': '- To wait for a pull request's checks or reviews, call sensencajo_watch_pull_request with its URL and end your turn; sensencajo tells you once it settles. Never start a subagent that waits, sleeps or polls.'
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The report goes to the coordinator, never to a thread; 0005's rounds for pull requests sensencajo opened stay as they are.
+  paths:
+  - index.js

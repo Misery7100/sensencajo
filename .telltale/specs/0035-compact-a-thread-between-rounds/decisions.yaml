@@ -1,0 +1,49 @@
+# telltale: the graded decision rows of spec 0035. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 35
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    A global setting threadCompactTokens in store.data.defaults: a whole number, default 150000, 0 for never; setDefaults refuses anything else as it does rolloverTokens. Settings › Sensencajo, Alerts group, under Roll over at: label 'Compact a thread at (tokens)', hint 'Before an idle thread past this many tokens of context gets a new message, DSH summarizes its history. 0 for never.'
+  paths:
+  - index.js
+  - client.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    sensencajo compacts a thread only just before it hands that thread a message from sensencajo_message_thread or a pull request round (0005), and only when, after resolveAgent, the thread is not running, threadCompactTokens > 0, ctx.get('tokenMeter')?.contextPressure(agent.session).pressureTokens is finite and >= threadCompactTokens, and ctx.get('compaction')?.compactNow is a function. A message joining a running turn, the done gate's steer (0016), the reload resume (0032) and coordinators are never compacted.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Compaction is compaction.compactNow(agent, AbortSignal.timeout(180000)), started before the message is delivered and not awaited: the message is then delivered as today (steer for the message tool, followup for a round), and DSH holds it until the compaction settles.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A message whose thread is being compacted starts with the line 'Your earlier work in this session was summarized to save context; read files again before you edit them.' and the message tool returns 'message sent to thread {id}; its context ({k} tokens) is being summarized first', {k} being kTokens(pressureTokens).
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A compactNow that throws or rejects logs 'sensencajo: thread {id} not compacted, its message was delivered as it is: {error}' and the message is delivered anyway; a result of null does nothing.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    A compaction that fulfils with a non-null result adds 1 to the project's stats.compactions.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    No thread is ever compacted while running: compaction happens only between turns, from the paths row 2 names.
+  paths:
+  - index.js

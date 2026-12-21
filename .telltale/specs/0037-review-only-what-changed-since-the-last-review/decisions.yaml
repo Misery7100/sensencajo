@@ -1,0 +1,58 @@
+# telltale: the graded decision rows of spec 0037. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 37
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    sensencajo_review_brief runs git -C <worktree> rev-parse HEAD and git -C <worktree> status --porcelain when it writes a brief: a clean worktree stores thread.briefHead = HEAD; a dirty one or a failing command deletes thread.briefHead. sensencajo_review_record stores thread.review.head = thread.briefHead when it is set.
+  paths:
+  - index.js
+- id: 2
+  grade: LOCKED
+  text: |-
+    sensencajo skips a review only by project.reviewSkip, which the owner sets through the owner-only project edit route (the project Settings modal); no tool a model can call sets, changes or supplies a skip glob, as 0034 row 1 keeps check files the owner's.
+  paths:
+  - index.js
+  - client.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Skip review is per project folder: project.reviewSkip[dir], an array of trimmed non-empty globs, saved as changes.reviewSkip with EDITABLE type 'globs' and the same refusals and empty-removes rule as checkFiles; project Settings, Reviews group, one input per folder, label 'Skip review: {dir}', placeholder 'CHANGELOG.md, docs/**', hint 'Files whose changes alone owe no new review once a thread has had one, as globs separated by commas.' Empty by default.
+  paths:
+  - index.js
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    At a done report that would set reviewOwed, when thread.review.head is set and git merge-base --is-ancestor <review.head> HEAD succeeds in the worktree, sensencajo lists the files changed since review.head (changedFiles with review.head as base: the working tree against it, plus untracked files); when the list is empty, or every file matches reviewSkip[thread.dir] with matchesAny, no review is owed: reviewOwed is not set, thread.review.turn becomes this turn, and the project counts reviewsCarried. Anything else, or any git command failing, owes a review as before.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A report whose review carried over gains, before its usage line, 'Review: none owed, nothing changed since the review of {sha7}.' or 'Review: none owed, only {files} changed since the review of {sha7}, which Skip review lists.', {files} at most 5 paths joined with ', ' then 'and {n} more'.
+  paths:
+  - store.js
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    When a review is owed and thread.review.head is an ancestor of HEAD, the brief adds after its read line: 'The last review saw {sha7} and found: {verdicts}.' and 'Read first what changed since: git -C {worktree} diff {head}. A criterion that review held and the delta does not touch may be answered 'held: unchanged since {sha7}'. Check every broken or unproven criterion again.', {verdicts} each criterion id with its verdict from thread.review, joined with ', '.
+  paths:
+  - store.js
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The coordinator's rule 'done: call sensencajo_review_brief for the thread …' starts instead with 'done, unless the report says Review: none owed:'.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A thread's first review always reads the whole change since its base commit: with no thread.review.head, no review is carried and the brief has no delta lines.
+  paths:
+  - index.js
