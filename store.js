@@ -68,6 +68,9 @@ export function openStore(root) {
 
 /** DeepSeek's peak windows, in UTC: the default peak hours (0006 row 5). */
 export const DEFAULT_PEAK_HOURS = 'Mon-Fri 01:00-04:00, 06:00-10:00'
+
+/** A standing rule's text as compared: lower case, every run of whitespace one space, trimmed (0040 row 4). */
+export const normalizeRule = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 /**

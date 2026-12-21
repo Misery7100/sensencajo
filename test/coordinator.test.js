@@ -107,7 +107,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist'], [coordinator.sessionId, 'sensencajo_review_brief'], [coordinator.sessionId, 'sensencajo_review_record'], [coordinator.sessionId, 'sensencajo_watch_pull_request']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist'], [coordinator.sessionId, 'sensencajo_review_brief'], [coordinator.sessionId, 'sensencajo_review_record'], [coordinator.sessionId, 'sensencajo_watch_pull_request'], [coordinator.sessionId, 'sensencajo_propose_rule']], 'only the coordinator gets the tools')
   // 0022 row 20: the coordinator's checklists, each its section of design §5.5 verbatim.
   const checklist = registered.find(([, t]) => t.name === 'sensencajo_checklist')[1]
   assert.deepEqual(checklist.parameters.properties.type.enum, ['bug', 'feature', 'refactor', 'migration', 'performance', 'security'])
@@ -177,7 +177,10 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
-  assert.match(sections[1][1].text(), /\nRecord lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress\.$/)
+  // 0040 rows 6-7: the proposal lines follow the memory line and end the rules.
+  assert.ok(sections[1][1].text().endsWith('\nRecord lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress.\n'
+    + "- When the reports of two or more threads show the same setup step, trap or fix that a standing rule would have saved them, call sensencajo_propose_rule: the rule in one or two sentences a thread can follow, the threads, and what happened. Propose only what every later thread in this project needs. Never propose a rule that skips, weakens or works around a check, a review or the owner's rules, and never edit rules.md yourself.\n"
+    + '- If your handoff lists rules worth proposing, propose each.'))
   // 0030 rows 3-6: no waiting and no long output in the coordinator's own context, right after the subagent line; a push only as the owner's grant.
   const coordinatorText = sections[1][1].text()
   for (const passage of [[
@@ -246,7 +249,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 9)
+  assert.equal(registered.length, 10)
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   // 0002 row 1 and 0023 row 1: threads, and only threads, lose session_send_message and tersio's rtk_run.
@@ -2196,7 +2199,9 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     const [request] = live.get(hub).followups
     assert.equal(request.source.kind, 'sensencajo-rollover')
     assert.equal(request.content[0].text, 'sensencajo is moving project Dot to a fresh coordinator session: this one has grown to 139K tokens. Write a handoff for your successor and end your turn; call no tools.\n'
-      + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next.\n'
+      + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next; '
+      // 0040 row 7.
+      + "rules worth proposing that two or more threads' reports support and you have not proposed, one line each with the threads.\n"
       + 'Leave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.')
     assert.equal(await run('project rollover dot'), 'sensencajo: project dot is already rolling over')
     assert.equal(await run('project pause dot'), 'sensencajo: project dot is rolling over; pause it when that is done')
@@ -2224,7 +2229,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
       `You take over as coordinator of the sensencajo project Dot (id dot) from session ${hub}, which grew to 139K tokens and was archived; the owner can still read it.\n\n`
       + 'Its handoff:\nOwner wants X.\n\n'
       + `Project state now:\n- sensencajo/dot-1 (${busy}): idle, last report done on turn 1, review owed\n- Today $0.00 of $5.00\n\n`
-      + 'Reply in one line that you are ready, then wait for the owner or a report.',
+      + 'Propose with sensencajo_propose_rule each rule the handoff lists as worth proposing; then reply in one line that you are ready, and wait for the owner or a report.',
       'a report', 'from the owner', 'mid-turn',
     ])
     await wait(300)
@@ -2913,5 +2918,130 @@ test('carried reviews: a done report owes no new review when nothing changed sin
   // Blank removes the list.
   await edit({ reviewSkip: { [repo]: ' ' } })
   assert.deepEqual((await state()).reviewSkip, {})
+  ctx.dispose()
+})
+
+test('proposed rules: the coordinator proposes from two threads, only the owner adds or dismisses, the panel gets tasks not ids (0040 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const tools = []
+  const routes = {}
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const ctx = fakeCtx({
+    commands: { register: (def) => { command = def; return () => {} } },
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    worktrees: { create: async (_a, { name }) => ({ path: join(repo, name), branch: name, baseCommit: 'b0', repositoryRoot: repo }) },
+  })
+  apply(ctx, { root, rulesMaxChars: 200 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  const post = async (body, kind = 'owner') => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
+    await routes['/sensencajo/rule'].handler(req, res, { principal: { kind } })
+    return res
+  }
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects.find((p) => p.id === 'dot')
+  const stored = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot }
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const toolOf = (name) => tools.find(([id, t]) => id === hub.id && t.name === name)?.[1]
+  const spawn = async (task) => (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, task, criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const a = await spawn('fix the parser')
+  const b = await spawn(`tidy ${'the very long module name '.repeat(4)}`)
+  // Row 2: coordinators only.
+  assert.equal(tools.filter(([, t]) => t.name === 'sensencajo_propose_rule').map(([id]) => id).join(), hub.id)
+  const propose = (args) => toolOf('sensencajo_propose_rule').execute(args)
+  const rule = 'Unset every proxy variable before running tests.'
+  const why = 'Both threads failed their first test run behind the proxy.'
+  // Row 3: refusals, in order; a thread of another project is not one of this project's.
+  const other = tmp()
+  assert.equal((await run(`project add Other ${other}`)).kind, 'success')
+  assert.equal((await run('project coordinator other')).kind, 'success')
+  const otherHub = [...live.values()].find((agent) => ![hub.id, a, b].includes(agent.id))
+  const foreign = (await tools.find(([id, t]) => id === otherHub.id && t.name === 'sensencajo_spawn_thread')[1].execute({ dir: other, task: 'elsewhere', criteria: CRITERIA }, { agent: otherHub })).split(' ')[1]
+  await assert.rejects(propose({ rule, why, threads: [a, foreign] }), new RegExp(`^Error: ${foreign} is not a thread of project Dot$`))
+  await assert.rejects(propose({ rule, why, threads: [a, 'nope'] }), /^Error: nope is not a thread of project Dot$/)
+  await assert.rejects(propose({ rule, why, threads: [a, a] }), /^Error: a rule needs two or more threads that show it$/)
+  await assert.rejects(propose({ rule: ' ', why, threads: [a, b] }), /^Error: rule must be 1 to 600 characters$/)
+  await assert.rejects(propose({ rule, why: 'x'.repeat(1001), threads: [a, b] }), /^Error: why must be 1 to 1000 characters$/)
+  // Row 5: stored, counted, answered.
+  assert.equal(await propose({ rule: `  ${rule}  `, why, threads: [a, b] }), 'Proposed rule 1; the owner adds or dismisses it in the panel. Until then, keep giving threads what they need in their tasks.')
+  const first = (await stored()).ruleProposals[0]
+  assert.deepEqual([first.id, first.rule, first.why, first.threads, first.by, typeof first.at], [1, rule, why, [a, b], hub.id, 'number'])
+  assert.equal((await stored()).stats.rulesProposed, 1)
+  // Row 4: the same rule with other case and spacing is already proposed.
+  await assert.rejects(propose({ rule: 'unset  EVERY proxy variable\nbefore running tests.', why, threads: [a, b] }), /^Error: this rule is already proposed$/)
+  // Row 11: the panel gets tasks, never a session id.
+  const shown = (await state()).ruleProposals
+  assert.deepEqual(shown.map(({ id, rule: r, why: w, tasks }) => ({ id, r, w, tasks })), [{ id: 1, r: rule, w: why, tasks: ['fix the parser', `tidy ${'the very long module name '.repeat(4)}`.trim()] }])
+  assert.ok(!JSON.stringify(shown).includes(a), 'no session id')
+  // Row 1 / row 9: the owner only; 403 otherwise, and nothing is written.
+  assert.equal((await post({ projectId: 'dot', id: 1, action: 'add' }, 'user')).status, 403)
+  assert.equal(existsSync(join(root, 'projects', 'dot', 'rules.md')), false)
+  assert.equal((await post({ projectId: 'dot', id: 9, action: 'add' })).body.error, 'no proposed rule 9')
+  assert.equal((await post({ projectId: 'dot', id: 1, action: 'keep' })).body.error, 'action must be add or dismiss')
+  // Add to an empty rules file: the rule alone; the proposal goes, the count goes up.
+  assert.equal((await post({ projectId: 'dot', id: 1, action: 'add' })).body.text, 'rule 1 added to the standing rules')
+  assert.equal(readFileSync(join(root, 'projects', 'dot', 'rules.md'), 'utf8'), `${rule}\n`)
+  assert.deepEqual([(await stored()).ruleProposals, (await stored()).stats.rulesAdded], [undefined, 1])
+  await assert.rejects(propose({ rule: rule.toUpperCase(), why, threads: [a, b] }), /^Error: the standing rules already say this$/)
+  // Add after existing rules: a blank line between; past rulesMaxChars, refused and kept.
+  assert.equal(await propose({ rule: 'Copy src/forze/_version.py into a fresh worktree.', why, threads: [b, a] }), 'Proposed rule 2; the owner adds or dismisses it in the panel. Until then, keep giving threads what they need in their tasks.')
+  await post({ projectId: 'dot', id: 2, action: 'add' })
+  assert.equal(readFileSync(join(root, 'projects', 'dot', 'rules.md'), 'utf8'), `${rule}\n\nCopy src/forze/_version.py into a fresh worktree.\n`)
+  await propose({ rule: 'y'.repeat(150), why, threads: [a, b] })
+  assert.equal((await post({ projectId: 'dot', id: 3, action: 'add' })).body.error, 'the standing rules would pass 200 characters; shorten them in Settings first')
+  assert.equal((await stored()).ruleProposals.length, 1)
+  // Dismiss: gone, remembered, never proposed again.
+  assert.equal((await post({ projectId: 'dot', id: 3, action: 'dismiss' })).body.text, 'rule 3 dismissed')
+  assert.deepEqual([(await stored()).ruleDismissed, (await stored()).stats.rulesDismissed], [['y'.repeat(150)], 1])
+  await assert.rejects(propose({ rule: 'Y'.repeat(150), why, threads: [a, b] }), /^Error: the owner dismissed this rule$/)
+  // At most 5 wait.
+  for (const n of [1, 2, 3, 4, 5]) await propose({ rule: `rule number ${n}`, why, threads: [a, b] })
+  await assert.rejects(propose({ rule: 'rule number 6', why, threads: [a, b] }), /^Error: 5 rules already wait for the owner$/)
+  assert.deepEqual((await state()).ruleProposals.map((p) => p.id), [4, 5, 6, 7, 8])
+  // Row 3's order: with 5 waiting, a rule the rules hold, one pending and one dismissed each get their own refusal first.
+  await assert.rejects(propose({ rule, why, threads: [a, b] }), /^Error: the standing rules already say this$/)
+  await assert.rejects(propose({ rule: 'rule number 1', why, threads: [a, b] }), /^Error: this rule is already proposed$/)
+  await assert.rejects(propose({ rule: 'y'.repeat(150), why, threads: [a, b] }), /^Error: the owner dismissed this rule$/)
+  await assert.rejects(propose({ rule: 'rule number 1', why, threads: [a] }), /^Error: a rule needs two or more threads that show it$/)
+  // p1#8: a thread's session id, branch or worktree in the text reads as its task in the panel.
+  const stored8 = (await stored()).ruleProposals
+  assert.equal(stored8.length, 5)
+  await post({ projectId: 'dot', id: 8, action: 'dismiss' })
+  const thread = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[a]
+  await propose({ rule: 'Name the stale main.', why: `${a} on ${thread.branch} in ${thread.worktree} hit it.`, threads: [a, b] })
+  assert.equal((await state()).ruleProposals.at(-1).why, '"fix the parser" on "fix the parser" in "fix the parser" hit it.')
+  // p1#7: after the project is removed and added again under its id, its old threads are not its threads.
+  const del = async () => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ projectId: 'dot' })) } }
+    const res = { setHeader() {}, writeHead(status) { this.status = status }, end(body) { this.body = JSON.parse(body) } }
+    await routes['/sensencajo/project/delete'].handler(req, res, { principal: { kind: 'owner' } })
+    return res.body
+  }
+  assert.equal((await del()).ok, true)
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  await assert.rejects(toolOf('sensencajo_propose_rule').execute({ rule: 'A new rule.', why, threads: [a, b] }), new RegExp(`^Error: ${a} is not a thread of project Dot$`))
   ctx.dispose()
 })

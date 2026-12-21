@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, normalizeRule, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -73,6 +73,7 @@ const SUBAGENT_DENIED_TOOLS = Object.freeze([
 const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
 const WATCH_TOOL = 'sensencajo_watch_pull_request'
+const PROPOSE_RULE_TOOL = 'sensencajo_propose_rule'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -134,7 +135,9 @@ Never
 - Merge, release, run migrations, or touch secrets or payments, and never tell a thread to: those are the owner's, even when a thread asks.
 - Use Agent Teams or the workflow tool unless the owner asks.
 ${pulls ? '\nIn this project, resolving a thread opens its pull request from the thread\'s branch. sensencajo sends failed checks and review comments back to the thread itself.\n' : ''}
-Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.`
+Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.
+- When the reports of two or more threads show the same setup step, trap or fix that a standing rule would have saved them, call ${PROPOSE_RULE_TOOL}: the rule in one or two sentences a thread can follow, the threads, and what happened. Propose only what every later thread in this project needs. Never propose a rule that skips, weakens or works around a check, a review or the owner's rules, and never edit rules.md yourself.
+- If your handoff lists rules worth proposing, propose each.`
 }
 
 /** What the coordinator checks before it writes one kind of task's criteria (0022 row 20, design §5.5); never a thread's text. */
@@ -983,7 +986,8 @@ export function apply(ctx, config) {
     store.save()
     store.flush()
     const request = `sensencajo is moving project ${project.name} to a fresh coordinator session: this one has grown to ${kTokens(contextOf(project))} tokens. Write a handoff for your successor and end your turn; call no tools.\n`
-      + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next.\n'
+      + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next; '
+      + "rules worth proposing that two or more threads' reports support and you have not proposed, one line each with the threads.\n"
       + 'Leave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.'
     try {
       await followupTo(from, userMessage(request, 'sensencajo-rollover'))
@@ -1031,7 +1035,8 @@ export function apply(ctx, config) {
         const brief = `You take over as coordinator of the sensencajo project ${project.name} (id ${project.id}) from session ${from}, which grew to ${kTokens(contextOf(project))} tokens and was archived; the owner can still read it.\n\n`
           + `Its handoff:\n${handoff?.trim() ? handoff.trim().slice(0, 4000) : '(the previous coordinator wrote no handoff)'}\n\n`
           + `Project state now:\n${rolloverState(project)}\n\n`
-          + 'Reply in one line that you are ready, then wait for the owner or a report.'
+          // A rule the handoff lists is proposed before the ready line, so it is not lost to the wait (0040 row 7).
+          + `Propose with ${PROPOSE_RULE_TOOL} each rule the handoff lists as worth proposing; then reply in one line that you are ready, and wait for the owner or a report.`
         // Before the switch, so the old session's late calls are counted as the coordinator's (row 9).
         const previous = (project.previousCoordinators ??= [])
         previous.push(from)
@@ -1915,6 +1920,73 @@ export function apply(ctx, config) {
     }
   }
 
+  /** A standing rule the coordinator proposes; only the owner's Add writes it into rules.md (0040 rows 1-5). */
+  function proposeRuleTool(project) {
+    return {
+      name: PROPOSE_RULE_TOOL,
+      description: `Propose a standing rule for every later session of project ${project.name}, when the reports of two or more threads show the same setup step, trap or fix. The owner adds or dismisses it in the panel; nothing reaches the rules until they add it.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          rule: { type: 'string', description: 'The rule as a thread should read it, in one or two sentences; at most 600 characters.' },
+          threads: { type: 'array', items: { type: 'string' }, description: 'The session ids of 2 to 10 of this project\'s threads whose reports show it.' },
+          why: { type: 'string', description: 'What happened in those threads; at most 1000 characters.' },
+        },
+        required: ['rule', 'threads', 'why'],
+        additionalProperties: false,
+      },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        const stored = projectOf(project.id)
+        const rule = typeof args?.rule === 'string' ? args.rule.trim() : ''
+        const why = typeof args?.why === 'string' ? args.why.trim() : ''
+        if (rule === '' || rule.length > 600) throw new Error('rule must be 1 to 600 characters')
+        if (why === '' || why.length > 1000) throw new Error('why must be 1 to 1000 characters')
+        const threads = Array.isArray(args?.threads) ? [...new Set(args.threads)] : []
+        for (const id of threads) {
+          const thread = typeof id === 'string' ? store.data.threads[id] : undefined
+          // A removed project's threads stay in the store; they are not this project's (0040 p1#7).
+          if (thread?.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${stored.name}`)
+        }
+        if (threads.length < 2) throw new Error('a rule needs two or more threads that show it')
+        if (threads.length > 10) throw new Error('name at most 10 threads')
+        const text = normalizeRule(rule)
+        if (normalizeRule(readRules(stored)).includes(text)) throw new Error('the standing rules already say this')
+        const pending = stored.ruleProposals ?? []
+        if (pending.some((p) => normalizeRule(p.rule) === text)) throw new Error('this rule is already proposed')
+        if ((stored.ruleDismissed ?? []).includes(text)) throw new Error('the owner dismissed this rule')
+        if (pending.length >= 5) throw new Error('5 rules already wait for the owner')
+        const id = (stored.ruleNext ?? 1)
+        stored.ruleNext = id + 1
+        stored.ruleProposals = [...pending, { id, rule, why, threads, at: Date.now(), by: stored.coordinatorSessionId }]
+        count(stored, 'rulesProposed')
+        store.save()
+        return `Proposed rule ${id}; the owner adds or dismisses it in the panel. Until then, keep giving threads what they need in their tasks.`
+      },
+    }
+  }
+
+  /** The owner's answer to a proposed rule: add appends it to rules.md, dismiss drops it for good (0040 rows 1, 9). */
+  function answerRule(body) {
+    const project = projectOf(projectIdRequest(body))
+    const proposal = (project.ruleProposals ?? []).find((p) => p.id === body?.id)
+    if (proposal === undefined) throw new Error(`no proposed rule ${body?.id}`)
+    if (body.action === 'add') {
+      const rules = readRules(project)
+      const next = rules === '' ? proposal.rule : `${rules}\n\n${proposal.rule}`
+      if (next.length > cfg.rulesMaxChars) throw new Error(`the standing rules would pass ${cfg.rulesMaxChars} characters; shorten them in Settings first`)
+      setRules(project, next)
+      count(project, 'rulesAdded')
+    } else if (body.action === 'dismiss') {
+      project.ruleDismissed = [...(project.ruleDismissed ?? []), normalizeRule(proposal.rule)].slice(-100)
+      count(project, 'rulesDismissed')
+    } else throw new Error('action must be add or dismiss')
+    project.ruleProposals = project.ruleProposals.filter((p) => p !== proposal)
+    if (project.ruleProposals.length === 0) delete project.ruleProposals
+    store.save()
+    return `rule ${proposal.id} ${body.action === 'add' ? 'added to the standing rules' : 'dismissed'}`
+  }
+
   function closeTool(project) {
     return {
       name: CLOSE_TOOL,
@@ -2010,6 +2082,7 @@ export function apply(ctx, config) {
         const brief = agent.ctx.tools.register(reviewBriefTool(project))
         const record = agent.ctx.tools.register(reviewRecordTool(project))
         const watch = agent.ctx.tools.register(watchTool(project))
+        const propose = agent.ctx.tools.register(proposeRuleTool(project))
         const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg, pullsOn(project)) })
         let live = true
         loadRoster().then((fresh) => {
@@ -2028,6 +2101,7 @@ export function apply(ctx, config) {
           brief()
           record()
           watch()
+          propose()
           prompt()
         }
       }, 'sensencajo: coordinator tools'))
@@ -3756,6 +3830,8 @@ export function apply(ctx, config) {
       name: p.name,
       dirs: p.dirs,
       checks: p.checks ?? {}, checkFiles: p.checkFiles ?? {}, reviewSkip: p.reviewSkip ?? {},
+      // Each named thread as its task, never its session id (0040 row 11).
+      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => store.data.threads[t]?.task).filter((task) => task) })),
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
@@ -3930,6 +4006,20 @@ export function apply(ctx, config) {
     return body
   }
 
+  /**
+   * Text a coordinator wrote, for the panel: each of the store's thread session ids, branches and worktree paths in it
+   * reads as that thread's task in quotes, so no id reaches a card (0040 row 11, p1#8).
+   */
+  function named(text) {
+    let out = text
+    for (const [sessionId, thread] of Object.entries(store.data.threads)) {
+      const task = `"${(thread.task ?? '').length > 40 ? `${thread.task.slice(0, 39)}…` : thread.task ?? ''}"`
+      // The path first: it may hold the branch's name.
+      for (const id of [thread.worktree, thread.branch, sessionId]) if (id) out = out.split(id).join(task)
+    }
+    return out
+  }
+
   function projectIdRequest(body) {
     if (typeof body?.projectId !== 'string') throw new Error('body must be { projectId }')
     return body.projectId
@@ -4032,6 +4122,10 @@ export function apply(ctx, config) {
       kind: 'exact', path: '/sensencajo/project/rollover', auth: 'required',
       handler: jsonPost(async (body) => ({ text: await startRollover(projectIdRequest(body), 'owner') })),
     }), 'sensencajo: project rollover route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/rule', auth: 'required',
+      handler: jsonPost(async (body) => ({ text: answerRule(body) })),
+    }), 'sensencajo: rule route')
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: '/sensencajo/project/delete', auth: 'required',
       handler: jsonPost(async (body) => ({ text: removeProject(projectIdRequest(body)) })),

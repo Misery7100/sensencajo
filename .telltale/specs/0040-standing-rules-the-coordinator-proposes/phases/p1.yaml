@@ -1,0 +1,164 @@
+# telltale: the log of phase 1 of spec 0040: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 40
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T07:04:37Z"
+  plan: |-
+    store.js: normalizeRule (row 4). index.js: PROPOSE_RULE_TOOL proposeRuleTool(project) registered and disposed with the other coordinator tools (rows 2, 3, 5); the coordinator rule line after 'Record lasting facts' (row 6); the handoff request's extra item and a protocol line, plus the successor's brief asking it to propose each listed rule before its one-line reply (row 7); POST /sensencajo/rule via jsonPost owner-only with projectIdRequest, add appends through setRules' file write and checks rulesMaxChars, dismiss keeps the newest 100 (rows 1, 9); state route ruleProposals with tasks (row 11). client.js: a ProposedRules card on the project page between the Coordinator/Spend pair and Threads, only when proposals wait, rule pre-wrapped, Why, Seen in tasks cut at 60, Add to rules and Dismiss buttons with icons through useSave (row 8); the dashboard Threads cell adds '{n} rule(s) proposed' after need/progress, and those projects sort with the ones that need the owner (row 10, owner confirmed the lean in chat). Tests: coordinator tool refusals and success, rules line, handoff item, route add/dismiss/403/limit/unknown id, state shape; client card and dashboard signal. Unsettled, decided here: archived threads count as the project's threads when they are still in the store; the add keeps rules.md's text and appends '\n\n' + rule to its trimmed text; the card's buttons reuse existing icons (CheckIcon / CloseIcon if present).
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    row 2 gives the tool's limits but not their refusals, nor what repeated thread ids count as
+  evidence: index.js:1943
+  action: departed
+  proposal: |-
+    ASSUMED: before row 3's refusals the tool refuses 'rule must be 1 to 600 characters' and 'why must be 1 to 1000 characters'; repeated thread ids count once, so [a, a] gets 'a rule needs two or more threads that show it'; more than 10 get 'name at most 10 threads', after the two-thread check.
+  options:
+  - "store the ids as given: one thread named twice passes as two"
+  lean: count each thread once
+- n: 3
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    row 5's id counts up per project, but proposals are removed when answered, so the next id needs its own counter; row 5 does not say whose session id 'by' is
+  evidence: index.js:1960
+  action: departed
+  proposal: |-
+    ASSUMED: project.ruleNext keeps the next proposal id (from 1, never reused); by is the project's coordinator session id when the tool runs; at is epoch milliseconds.
+  options:
+  - |-
+    derive the id from the highest pending id: an answered proposal's id comes back
+  lean: a stored counter
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    the successor's first message tells it to reply in one line and wait, which would leave the handoff's rules unproposed until some later turn
+  evidence: index.js:1039
+  action: departed
+  proposal: |-
+    ASSUMED: the successor's first message ends 'Propose with sensencajo_propose_rule each rule the handoff lists as worth proposing; then reply in one line that you are ready, and wait for the owner or a report.', besides row 7's line in its rules.
+  options:
+  - |-
+    the rules line alone: the first message's 'reply in one line' wins and the rules wait
+  lean: say it in the first message too
+- n: 5
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    row 8 names the card's parts but not its caption, a refused answer, or how the tasks are joined and cut
+  evidence: client.js:2209
+  action: departed
+  proposal: |-
+    ASSUMED: the Proposed rules card's caption reads 'The coordinator saw these in two or more threads. Added rules reach every new session.'; 'Seen in:' joins the tasks with '; ', each cut to 59 characters and '…'; a refused Add or Dismiss shows 'Not saved: {reason}' beside the buttons.
+  options:
+  - "no caption: the card does not say where rules come from"
+  lean: caption
+- n: 6
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    row 9 does not say how the file is written or what the route answers on success or a bad action
+  evidence: index.js:1970
+  action: departed
+  proposal: |-
+    ASSUMED: Add writes rules.md through the owner's setRules: the trimmed old text, a blank line, the rule, and a final newline; the route answers 'rule {id} added to the standing rules' or 'rule {id} dismissed', and refuses any other action with 'action must be add or dismiss'.
+  options:
+  - "append bytes to the file as it is: leading or trailing blank lines kept"
+  lean: through setRules
+- n: 7
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    the review found a removed project's threads still counted as the project's when it was added again under the same id
+  evidence: index.js:1948
+  action: departed
+  proposal: |-
+    ASSUMED: a thread counts as this project's only when its projectId matches and it has no removedAt, as other thread lookups require.
+  options:
+  - "projectId alone: a removed project's old threads back a new proposal"
+  lean: leave out removed threads
+- n: 8
+  decision: 11
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T07:14:58Z"
+  attempt: 1
+  claim: |-
+    the coordinator names threads by session id or branch, so a proposal's why carried ids to the card although row 11 keeps them out
+  evidence: index.js:4013
+  action: departed
+  proposal: |-
+    ASSUMED: the state route gives a proposal's rule and why with each stored thread's worktree path, branch and session id replaced by its task in quotes (cut to 39 characters and '…'), and drops tasks of threads no longer in the store.
+  options:
+  - "show the text as written: long session ids on the card"
+  lean: replace them with the task
+- n: 9
+  decision: 10
+  grade: OPEN
+  class: spec-gap
+  at: "2026-12-21T07:15:06Z"
+  attempt: 1
+  claim: "row 10 is OPEN; the owner confirmed its lean in chat on 2026-12-21"
+  evidence: client.js:2079
+  action: decided
+  proposal: |-
+    ASSUMED: the dashboard's Projects table shows '{n} rule proposed' or '{n} rules proposed' in the project's Threads cell after need you and in progress, and such projects sort with those that need the owner (needs plus rules); while a project is paused its paused text replaces the cell, as today.
+  options:
+  - "project page only: easy to miss"
+  lean: "the project row's signal"
+- n: 10
+  decision: 1
+  grade: LOCKED
+  class: spec-gap
+  at: "2026-12-21T07:15:22Z"
+  attempt: 1
+  claim: |-
+    row 1 says no tool a model can call writes standing rules, but coordinators and threads keep DSH's own write and edit tools (only subagents are denied them), which can write projects/<id>/rules.md; 0011 row 12 records this and 0040 §4 leaves it unguarded, so the row's text claims more than the code holds
+  evidence: index.js:59-63
+  action: halted
+  proposal: |-
+    LOCKED: A proposed rule reaches rules.md only when the owner presses Add to rules on the project page, through the owner-only POST /sensencajo/rule; no sensencajo tool a model can call writes, edits or appends to standing rules, as 0016 row 1 keeps the check command the owner's. DSH's own file tools can still reach rules.md (0011 row 12); the coordinator's rules forbid it.
+  options:
+  - |-
+    amend row 1 to 'no sensencajo tool', as 0011 row 12 frames it: no code change
+  - |-
+    deny DSH's write and edit tools to coordinators, as subagents are: the coordinator never edits files itself, but its shell could still write the file
+  lean: "amend row 1 to 'no sensencajo tool'"
+- n: 11
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T17:15:20Z"
+  attempt: 1
+  claim: |-
+    amended row 1 holds: sensencajo_propose_rule only stores a proposal; rules.md is written only by answerRule through the owner-only /sensencajo/rule (403 to anyone else, nothing written), or by the owner's own Settings and rules set; a break that made the tool write rules.md, and one that dropped the owner check, each failed this test
+  evidence: |-
+    `node --test --test-name-pattern=0040 test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 12
+  at: "2026-12-21T17:15:38Z"
+  review: |-
+    14 findings: 3 fixed (a removed project's threads refused, ids in a proposal's text shown as the thread's task, tests pinning the refusal order), 9 logged (p1#2-9), 1 halt answered by the owner (p1#10, row 1 amended to 'no sensencajo tool'), 1 already in the plan (setRules rewrite, logged as p1#6)

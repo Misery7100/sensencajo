@@ -299,6 +299,15 @@ window.__ModuleLoader__.load({
       colContext: 'Coordinator context',
       colToday: 'Today',
       projNeed: '{n} need you',
+      projRules: '{n} rules proposed',
+      projRulesOne: '{n} rule proposed',
+      rulesTitle: 'Proposed rules',
+      rulesCaption: 'The coordinator saw these in two or more threads. Added rules reach every new session.',
+      ruleWhy: 'Why: {why}',
+      ruleSeenIn: 'Seen in:',
+      ruleAdd: 'Add to rules',
+      ruleDismiss: 'Dismiss',
+      ruleFailed: 'Not saved: {reason}',
       projProgress: '{n} in progress',
       projNone: 'no open threads',
       noCoordinatorShort: 'no coordinator',
@@ -445,6 +454,9 @@ button.sensencajo-task { cursor: pointer; }
 .sensencajo-cost { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary); }
 .sensencajo-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
 .sensencajo-detail { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; cursor: auto; }
+.sensencajo-rule { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
+.sensencajo-rule + .sensencajo-rule { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.sensencajo-rule-text { margin: 0; white-space: pre-wrap; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); }
 .sensencajo-report { max-height: 240px; overflow: auto; margin: 0; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .sensencajo-criteria { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .sensencajo-criteria li { display: flex; align-items: center; gap: 8px; }
@@ -2052,16 +2064,19 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       const [page, setPage] = React.useState(0)
       const counted = projects.filter((p) => (p.archivedAt !== undefined) === archived).map((p) => {
         const { needs, progress } = threadRows([p], { history: false, projectRows: true })
-        return { p, needs: needs.length, progress: progress.length }
-      }).sort((a, b) => b.needs - a.needs || a.p.name.localeCompare(b.p.name))
+        // A proposed rule waits for the owner too, so it sorts with what needs them (0040 row 10).
+        const rules = p.ruleProposals?.length ?? 0
+        return { p, needs: needs.length, progress: progress.length, rules }
+      }).sort((a, b) => b.needs + b.rules - a.needs - a.rules || a.p.name.localeCompare(b.p.name))
       const pages = Math.max(1, Math.ceil(counted.length / 4))
       const at = Math.min(page, pages - 1)
       const shown = counted.slice(at * 4, at * 4 + 4)
       const archivedCount = projects.filter((p) => p.archivedAt !== undefined).length
       const limit = rolloverLimit(defaults)
-      const threadsCell = ({ p, needs, progress }) => (p.pausedAt !== undefined
+      const threadsCell = ({ p, needs, progress, rules }) => (p.pausedAt !== undefined
         ? h('span', { className: 'sensencajo-paused-text' }, pausedText(p, t))
-        : h('span', null, [needs > 0 && fill(t('projNeed'), { n: needs }), progress > 0 && fill(t('projProgress'), { n: progress })].filter(Boolean).join(' · ') || t('projNone')))
+        : h('span', null, [needs > 0 && fill(t('projNeed'), { n: needs }), progress > 0 && fill(t('projProgress'), { n: progress }),
+          rules > 0 && plural(t, 'projRules', rules)].filter(Boolean).join(' · ') || t('projNone')))
       const contextCell = (p) => {
         const used = contextOf(p.coordinator)
         if (p.coordinator === undefined) return h('span', { className: 'sensencajo-caption' }, t('noCoordinatorShort'))
@@ -2190,6 +2205,29 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
     }
 
     /** The project's last 8 done reports, first-try passes, criteria and reviews (0028 row 17). */
+    /** One proposed rule: its text, why, the threads' tasks, and the owner's Add to rules and Dismiss (0040 row 8). */
+    function ProposedRule({ project, proposal, reload, t }) {
+      const [state, save] = useSave('/sensencajo/rule')
+      const answer = async (action) => { if (await save({ projectId: project.id, id: proposal.id, action }) !== undefined) reload() }
+      return h('div', { className: 'sensencajo-rule' },
+        h('p', { className: 'sensencajo-rule-text' }, proposal.rule),
+        h('p', { className: 'sensencajo-caption' }, fill(t('ruleWhy'), { why: proposal.why })),
+        h('p', { className: 'sensencajo-caption' }, `${t('ruleSeenIn')} ${proposal.tasks.map((task) => (task.length > 60 ? `${task.slice(0, 59)}…` : task)).join('; ')}`),
+        h('div', { className: 'sensencajo-card-row' },
+          h(Button, { size: 'sm', variant: 'outline', disabled: state.saving, onClick: () => answer('add') }, h(CheckIcon), t('ruleAdd')),
+          h(Button, { size: 'sm', disabled: state.saving, onClick: () => answer('dismiss') }, h(CloseIcon), t('ruleDismiss')),
+          state.error !== undefined && h('span', { className: 'sensencajo-failed', role: 'alert' }, fill(t('ruleFailed'), { reason: state.error }))))
+    }
+
+    /** The coordinator's proposed standing rules, only while one waits (0040 row 8). */
+    function RulesCard({ project, reload, t }) {
+      const proposals = project.ruleProposals ?? []
+      if (proposals.length === 0) return null
+      return h('section', { className: 'sensencajo-panel-card', 'aria-label': t('rulesTitle') },
+        cardHead(t('rulesTitle'), h('span', { className: 'sensencajo-caption' }, t('rulesCaption'))),
+        proposals.map((proposal) => h(ProposedRule, { key: proposal.id, project, proposal, reload, t })))
+    }
+
     function QualityCard({ project, t }) {
       const stats = project.stats ?? {}
       const done = project.threads.filter((th) => th.lastStatus === 'done' && th.lastReportAt !== undefined)
@@ -2268,6 +2306,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         h('div', { key: 'top', className: 'sensencajo-pair' },
           h(CoordinatorCard, { project, data, now, openSession, reload, t }),
           h(SpendCard, { project, t })),
+        h(RulesCard, { key: 'rules', project, reload, t }),
         h(ThreadsCard, { key: 'threads', projects: [project], dashboard: false, now, defaults: data.defaults, openSession, reload, onArchive, t }),
         // Below Threads, only while DSH's forge is there (0005 row 16).
         data.forge === true && h(PullRequestsCard, { key: 'pulls', project, t }),

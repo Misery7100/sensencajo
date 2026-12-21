@@ -1546,3 +1546,45 @@ test('archiving resolved threads: Archive on a resolved History row, and Archive
     page.unmount()
   }
 })
+
+test('proposed rules: a card on the project page with Add to rules and Dismiss, and a signal on the dashboard row (0040 P1)', async () => {
+  const now = Date.now()
+  const base = (id, name, extra = {}) => ({ id, name, dirs: [`/w/${id}`], preset: '', threads: [], days: weekOf(now, [0, 0, 0, 0, 0, 0, 0]), todayCost: 0, ...extra })
+  const proposal = (id, rule) => ({ id, rule, why: 'Both threads hit it.', at: now, tasks: ['fix the parser', 'x'.repeat(80)] })
+  const projects = [
+    base('aaa', 'Aaa'),
+    base('dot', 'Dot', { ruleProposals: [proposal(1, 'Unset every proxy variable\nbefore tests.'), proposal(2, 'Copy _version.py.')] }),
+    base('one', 'One', { ruleProposals: [proposal(1, 'One rule.')] }),
+  ]
+  const page = await mountPage({ projects }, { t: 'en' })
+  try {
+    const rows = () => page.all((n) => n.props.className === 'sensencajo-prow')
+    const text = (node) => textOf(node).replace(/\s+/g, ' ').trim()
+    // Row 10: '{n} rule(s) proposed' in the Threads cell, and those projects sort with what needs the owner.
+    assert.deepEqual(rows().map((r) => text(nodes(r).filter((n) => n.props.role === 'cell')[1])), ['2 rules proposed', '1 rule proposed', 'no open threads'])
+    await page.click('Open Dot')
+    // Row 8: between Coordinator/Spend and Threads; the rule pre-wrapped, why, the tasks cut at 60, no session id.
+    const titles = page.all((n) => n.props.className === 'sensencajo-card-title').map(textOf)
+    assert.deepEqual(titles.slice(0, 4), ['Coordinator', 'Spend', 'Proposed rules', 'Threads'])
+    const rules = page.all((n) => n.props.className === 'sensencajo-rule')
+    assert.deepEqual(rules.map((r) => textOf(nodes(r).find((n) => n.props.className === 'sensencajo-rule-text'))), ['Unset every proxy variable\nbefore tests.', 'Copy _version.py.'])
+    assert.ok(text(rules[0]).includes(`Why: Both threads hit it. Seen in: fix the parser; ${'x'.repeat(59)}…`), text(rules[0]))
+    // Each button has an icon and its text, and posts its action.
+    const button = (rule, label) => nodes(rule).find((n) => n.type === 'button' && textOf(n).trim() === label)
+    assert.ok(nodes(button(rules[0], 'Add to rules')).some((n) => n.type === 'svg'))
+    assert.ok(nodes(button(rules[1], 'Dismiss')).some((n) => n.type === 'svg'))
+    await button(rules[0], 'Add to rules').props.onClick()
+    await button(rules[1], 'Dismiss').props.onClick()
+    assert.deepEqual(page.posted, [['/sensencajo/rule', { projectId: 'dot', id: 1, action: 'add' }], ['/sensencajo/rule', { projectId: 'dot', id: 2, action: 'dismiss' }]])
+  } finally {
+    page.unmount()
+  }
+  // No proposal, no card.
+  const quiet = await mountPage({ projects: [base('dot', 'Dot')] }, { t: 'en' })
+  try {
+    await quiet.click('Open Dot')
+    assert.equal(quiet.find((n) => n.props['aria-label'] === 'Proposed rules'), undefined)
+  } finally {
+    quiet.unmount()
+  }
+})
