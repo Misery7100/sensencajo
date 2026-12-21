@@ -83,3 +83,8 @@ decisions:
   paths:
   - index.js
   from: p1#7
+declined:
+- from: p0#1
+  at: "2026-12-21T06:20:04Z"
+  why: |-
+    Owner: keep row 11 as written; no row shows a commit hash, and the opened row hides 0037's carried-review line (fixed in 3efd89e, 0028 row 12).
