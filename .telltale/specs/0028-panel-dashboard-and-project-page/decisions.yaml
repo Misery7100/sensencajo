@@ -122,7 +122,7 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its <thread-report> tag lines, its first 'Task: ' line (the row shows the task), and its Status line in any form the host reads (store.js STATUS_LINE), without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its <thread-report> tag lines, its first 'Task: ' line (the row shows the task), and its Status line in any form the host reads (store.js STATUS_LINE), without the 'Not named under Verified', 'Review: none owed' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
   paths:
   - client.js
   history:
@@ -151,6 +151,13 @@ decisions:
     why: |-
       Owner approved as built: the envelope and the repeated task add nothing to the opened row.
     from: p2#19
+  - at: "2026-12-21T06:19:42Z"
+    field: text
+    was: |-
+      An opened row has no background of its own; every thread and project row that a click opens is highlighted on hover (--dsw-alias-interactive-bg-hover) while closed, and a click anywhere on a thread row outside its buttons and its opened part opens or closes it, so reading or selecting the report does not close it. An opened row has a bolder task and, under the task column: the last report's text without its <thread-report> tag lines, its first 'Task: ' line (the row shows the task), and its Status line in any form the host reads (store.js STATUS_LINE), without the 'Not named under Verified' and 'Usage since the last report' lines sensencajo appends, and with runs of blank lines folded to one; each criterion with a green check when named or a grey dash; a caption 'Turn <n> · <tokens> tokens · <share>% cached · context <k>' plus 'no check command set' when there is none; then Open session unless the row's own action already opens the session (Review, Open session), quiet Copy branch, Copy path and Copy ID, and on the right Resolve and Archive.
+    why: |-
+      Owner: the opened row also hides 0037's carried-review line, which names the reviewed commit, so no row shows a commit hash (0036 row 11).
+    from: p0#49
 - id: 13
   grade: LOCKED
   text: |-
