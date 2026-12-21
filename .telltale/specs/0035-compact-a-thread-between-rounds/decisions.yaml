@@ -47,3 +47,31 @@ decisions:
     No thread is ever compacted while running: compaction happens only between turns, from the paths row 2 names.
   paths:
   - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    when compactNow throws synchronously nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'; only a call that returned a promise adds the line and the 'being summarized first' return.
+  paths:
+  - index.js
+  from: p1#2
+- id: 9
+  grade: ASSUMED
+  text: |-
+    a tokenMeter.contextPressure call that throws counts as no figure: nothing is compacted and the message is delivered as it is.
+  paths:
+  - index.js
+  from: p1#3
+- id: 10
+  grade: ASSUMED
+  text: |-
+    stats.compactions counts a compactNow result that is neither null nor undefined, for a project still in the store; a project removed meanwhile counts nothing and raises nothing.
+  paths:
+  - index.js
+  from: p1#4
+- id: 11
+  grade: ASSUMED
+  text: |-
+    {error} in 'sensencajo: thread {id} not compacted, its message was delivered as it is: {error}' is error.message when the error has one, else the value as a string, as sensencajo's other warnings print errors.
+  paths:
+  - index.js
+  from: p1#5

@@ -1,6 +1,6 @@
 # Spec 0035 — Compact a thread between rounds
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: before the coordinator or a pull request round sends a new message to an idle thread past Compact a thread at (default 150,000 tokens), sensencajo starts DSH's compaction without waiting, and DSH holds the message until the summary is done. Next: the owner's live check on forze.
 - **Scope:** A thread keeps one session for its whole life, through rework, review
   answers and pull request rounds, so its context only grows. This spec has DSH
   summarize an idle thread's history before sensencajo hands it a new message, once
