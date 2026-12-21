@@ -107,7 +107,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(made.text, new RegExp(`created for project shop in ${shopHome};`))
   assert.match((await run('project coordinator shop model=x')).text, /already has coordinator .*; model not applied$/)
   assert.equal(created.at(-1), coordinator)
-  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist'], [coordinator.sessionId, 'sensencajo_review_brief'], [coordinator.sessionId, 'sensencajo_review_record']], 'only the coordinator gets the tools')
+  assert.deepEqual(registered.map(([id, tool]) => [id, tool.name]), [[coordinator.sessionId, 'sensencajo_spawn_thread'], [coordinator.sessionId, 'sensencajo_memory_append'], [coordinator.sessionId, 'sensencajo_memory_rewrite'], [coordinator.sessionId, 'sensencajo_message_thread'], [coordinator.sessionId, 'sensencajo_close_thread'], [coordinator.sessionId, 'sensencajo_checklist'], [coordinator.sessionId, 'sensencajo_review_brief'], [coordinator.sessionId, 'sensencajo_review_record'], [coordinator.sessionId, 'sensencajo_watch_pull_request']], 'only the coordinator gets the tools')
   // 0022 row 20: the coordinator's checklists, each its section of design §5.5 verbatim.
   const checklist = registered.find(([, t]) => t.name === 'sensencajo_checklist')[1]
   assert.deepEqual(checklist.parameters.properties.type.enum, ['bug', 'feature', 'refactor', 'migration', 'performance', 'security'])
@@ -181,13 +181,16 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   const coordinatorText = sections[1][1].text()
   for (const passage of [[
     'message sessions or delegate.',
-    '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.',
+    // 0038 p1#2: a pull request's wait is the tool's, never a polling subagent.
+    "- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call sensencajo_watch_pull_request as A thread's task says, then end your turn.",
     "- Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.",
     "- Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.",
   ], [
     "send back as rework any other change a thread makes to them.",
     // 0031 row 1: a thread reads its pull request's feedback itself, just before the push grant.
     "- To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.",
+    // 0038 row 6.
+    "- To wait for a pull request's checks or reviews, call sensencajo_watch_pull_request with its URL and end your turn; sensencajo tells you once it settles. Never start a subagent that waits, sleeps or polls.",
     "- A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.",
     '',
     'Reports',
@@ -242,7 +245,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
-  assert.equal(registered.length, 8)
+  assert.equal(registered.length, 9)
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   // 0002 row 1 and 0023 row 1: threads, and only threads, lose session_send_message and tersio's rtk_run.
@@ -1727,7 +1730,7 @@ test('one run of the suite: the gate records the commit it tested, the protocols
   assert.deepEqual([(await checkOf(thread)).passed, (await checkOf(thread)).head], [false, git('rev-parse', 'HEAD')])
   assert.ok(!(await briefOf(thread)).includes('sensencajo ran'))
 
-  // The check removed after a pass: the brief names no command it cannot cite (p1 plan).
+  // The check removed after a pass: the brief names no command it cannot cite (0036 row 7).
   result = ok
   await done(thread)
   assert.equal((await checkOf(thread)).head, git('rev-parse', 'HEAD'))
@@ -2587,4 +2590,168 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
     ctx.dispose()
     mock.timers.reset()
   }
+})
+
+test('pull request waits: the coordinator hears once when a pull request settles, merges, closes or 2 hours pass, and no model waits (0038 P1)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  const live = new Map()
+  const tools = []
+  const warned = []
+  const watched = new Map()
+  const stopped = []
+  let fullChecks = []
+  const repository = { forge: 'github', host: 'github.com', owner: 'o', name: 'r' }
+  const forge = {
+    changeRequestFromUrl: (url) => (/^https:\/\/github\.com\/o\/r\/pull\/\d+$/.test(url) ? { repository, number: Number(url.split('/').at(-1)) } : undefined),
+    watch: (ref, fn) => { watched.set(ref.number, fn); return () => { stopped.push(ref.number); watched.delete(ref.number) } },
+    fetchChecks: async () => { if (fullChecks === 'throw') throw new Error('forge down'); return { checks: fullChecks } },
+  }
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
+      followup(m) { if (this.refuse) throw new Error('send refused'); this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id),
+    },
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    workspaceRegistry: { archivedSessionIds: [], archiveSession: async (id) => { services.workspaceRegistry.archivedSessionIds.push(id) } },
+  }
+  const ctx = fakeCtx(services)
+  ctx.logger.warn = (text) => warned.push(text)
+  apply(ctx, { root })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const tool = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_watch_pull_request')[1]
+  const url = (n) => `https://github.com/o/r/pull/${n}`
+  const minutesAgo = (m) => new Date(Date.now() - m * 60_000).toISOString()
+  const snapshot = (over) => ({ state: 'open', checksRollup: 'success', checks: [], updatedAt: minutesAgo(6), unresolvedThreads: 2, reviewDecision: 'review-required', mergeability: 'mergeable', headSha: 'abcdef1234567', ...over })
+  const poll = async (n, over) => { watched.get(n)?.({ snapshot: snapshot(over) }); await wait(20) }
+  const said = () => hub.followups.filter((m) => m.source.kind !== 'user').map((m) => [m.source.kind, m.content[0].text])
+  const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
+
+  // Row 1: the refusals, in order.
+  assert.equal(tool.description, 'Have sensencajo watch one pull request and tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass. Costs no model calls; end your turn after calling it.')
+  await assert.rejects(tool.execute({ url: url(1) }), /^Error: watching a pull request needs DSH's Change requests & worktrees plugin; ask the owner to turn it on$/)
+  services.forge = forge
+  await assert.rejects(tool.execute({ url: 'https://example.com/x' }), /^Error: https:\/\/example\.com\/x is not a pull request DSH's forge can read$/)
+  assert.equal(await tool.execute({ url: url(1) }), `watching ${url(1)}: sensencajo will tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass`)
+  assert.equal(await tool.execute({ url: url(1) }), `already watching ${url(1)}`)
+  assert.deepEqual([...watched.keys()], [1])
+
+  // Row 2: pending checks, or a change 2 minutes old, say nothing.
+  await poll(1, { checksRollup: 'pending' })
+  await poll(1, { updatedAt: minutesAgo(2) })
+  assert.deepEqual(said(), [])
+  // Settled: one message, then the watch stops and the entry goes (rows 3-4).
+  await poll(1)
+  assert.deepEqual(said(), [['sensencajo-pr-wait', `Pull request #1 (${url(1)}) has settled: checks success, 2 unresolved review threads, review review-required, mergeable, head abcdef1.`]])
+  assert.deepEqual([stopped, watched.has(1)], [[1], false])
+  await wait(300)
+  assert.deepEqual([stored().prWaits, stored().stats.prWaits], [undefined, 1])
+
+  // Failed checks named from the snapshot, up to 5 then 'and n more'; a truncated list asks the forge (row 3).
+  await tool.execute({ url: url(2) })
+  const check = (name, state) => ({ name, state })
+  await poll(2, { checksRollup: 'failure', checks: [check('lint', 'failure'), check('unit', 'success'), check('e2e', 'cancelled')] })
+  assert.match(said().at(-1)[1], /^Pull request #2 \(\S+\) has settled: checks failure \(failed: lint, e2e\), 2 unresolved/)
+  await tool.execute({ url: url(3) })
+  fullChecks = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => check(n, 'failure'))
+  await poll(3, { checksRollup: 'failure', checks: [check('a', 'failure')], checksTruncated: true })
+  assert.match(said().at(-1)[1], /checks failure \(failed: a, b, c, d, e and 2 more\), /)
+  // A forge that cannot list them leaves the snapshot's names and still reports (p1#3); with none, no '(failed: …)' part.
+  fullChecks = 'throw'
+  await tool.execute({ url: url(12) })
+  await poll(12, { checksRollup: 'failure', checks: [check('lint', 'failure')], checksTruncated: true })
+  assert.match(said().at(-1)[1], /^Pull request #12 \(\S+\) has settled: checks failure \(failed: lint\), /)
+  await tool.execute({ url: url(13) })
+  await poll(13, { checksRollup: 'failure' })
+  assert.match(said().at(-1)[1], /^Pull request #13 \(\S+\) has settled: checks failure, 2 unresolved/)
+  fullChecks = []
+
+  // Merged and closed report at once, quiet or not.
+  await tool.execute({ url: url(4) })
+  await poll(4, { state: 'merged', checksRollup: 'pending', updatedAt: minutesAgo(0) })
+  assert.match(said().at(-1)[1], /^Pull request #4 \(\S+\) was merged: checks pending, /)
+  await tool.execute({ url: url(5) })
+  await poll(5, { state: 'closed', updatedAt: minutesAgo(0) })
+  assert.match(said().at(-1)[1], /^Pull request #5 \(\S+\) was closed: /)
+
+  // Two hours with checks still pending.
+  await tool.execute({ url: url(6) })
+  await poll(6, { checksRollup: 'pending' })
+  const real = Date.now()
+  mock.method(Date, 'now', () => real + 2 * 3600_000)
+  try {
+    await poll(6, { checksRollup: 'pending', updatedAt: new Date(real).toISOString() })
+  } finally {
+    mock.restoreAll()
+  }
+  assert.match(said().at(-1)[1], /^Pull request #6 \(\S+\) has not settled after 2 hours: checks pending, /)
+
+  // Row 4: a failed send keeps the entry and the watch, logs, and tries again at the next poll.
+  await tool.execute({ url: url(7) })
+  hub.refuse = true
+  await poll(7)
+  assert.ok(warned.includes(`sensencajo: pull request ${url(7)} not reported to the coordinator, tried again at the next poll: send refused`), warned.join('\n'))
+  assert.equal(watched.has(7), true)
+  hub.refuse = false
+  await poll(7)
+  assert.match(said().at(-1)[1], /^Pull request #7 /)
+  // A coordinator archived in DSH drops the wait without a message (p1#5).
+  await tool.execute({ url: url(8) })
+  services.workspaceRegistry.archivedSessionIds.push(hub.id)
+  const before = said().length
+  await poll(8)
+  assert.deepEqual([said().length, watched.has(8)], [before, false])
+  services.workspaceRegistry.archivedSessionIds.length = 0
+
+  // Row 5: after a reload each stored wait is watched again; one 2 hours old reports at its first snapshot.
+  await tool.execute({ url: url(9) })
+  const real2 = Date.now()
+  mock.method(Date, 'now', () => real2 - 30 * 60_000)
+  try { await tool.execute({ url: url(10) }) } finally { mock.restoreAll() }
+  mock.method(Date, 'now', () => real2 - 3 * 3600_000)
+  try { await tool.execute({ url: url(11) }) } finally { mock.restoreAll() }
+  await wait(300)
+  ctx.dispose()
+  assert.deepEqual(Object.keys(stored().prWaits).sort(), [url(10), url(11), url(9)].sort())
+  watched.clear()
+  const again = fakeCtx({ ...services, forge, commands: { register: () => () => {} } })
+  apply(again, { root })
+  assert.deepEqual([...watched.keys()].sort((a, b) => a - b), [9, 10, 11])
+  watched.get(11)({ snapshot: snapshot({ checksRollup: 'pending' }) })
+  watched.get(10)({ snapshot: snapshot({ checksRollup: 'pending' }) })
+  await wait(20)
+  assert.match(said().at(-1)[1], /^Pull request #11 \(\S+\) has not settled after 2 hours: /)
+  assert.equal(said().filter(([, text]) => text.startsWith('Pull request #10 ')).length, 0, '30 minutes old: still waiting')
+  // Row 4: an archived project drops the wait without a message, even with its coordinator not archived in DSH.
+  let command2
+  const archiving = fakeCtx({ ...services, forge, commands: { register: (def) => { command2 = def; return () => {} } } })
+  again.dispose()
+  watched.clear()
+  apply(archiving, { root })
+  assert.match((await command2.handler({ agent: { id: 'user' }, rawInput: 'project archive dot' })).text, /^project dot archived/)
+  services.workspaceRegistry.archivedSessionIds.length = 0
+  const count = said().length
+  watched.get(10)({ snapshot: snapshot() })
+  await wait(300)
+  assert.deepEqual([said().length, watched.has(10), stored().prWaits?.[url(10)]], [count, false, undefined])
+  archiving.dispose()
 })

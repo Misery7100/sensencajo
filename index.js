@@ -72,6 +72,7 @@ const SUBAGENT_DENIED_TOOLS = Object.freeze([
 ])
 const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
+const WATCH_TOOL = 'sensencajo_watch_pull_request'
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -93,7 +94,7 @@ function coordinatorProtocol(project, cfg, pulls = false) {
 Who does what
 - Work that changes files goes to a thread: ${SPAWN_TOOL} starts one on its own branch in a git worktree. One thread per repository a change touches; never two threads on the same files.
 - Read-only work whose answer you need (finding code, gathering facts, critiquing a draft, reviewing a thread's change at its worktree path, reading test output) goes to a subagent: spawn one, never fork. A lookup of three tool calls or fewer you do yourself. Your subagents are read-only: they cannot write files, run commands that write, message sessions or delegate.
-- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on one, start a background subagent on the cheapest model its tool offers that polls and replies with one line, then end your turn; its reply wakes you.
+- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call ${WATCH_TOOL} as A thread's task says, then end your turn.
 - Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.
 - Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.
 - When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts.
@@ -114,6 +115,7 @@ A thread's task
 - For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with ${CHECKLIST_TOOL} before you write its criteria.
 - The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.
 ${checked.length === 0 ? '' : `- These folders have a check command, which sensencajo runs when a thread reports done: ${checked.join(', ')}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.\n`}- To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.
+- To wait for a pull request's checks or reviews, call ${WATCH_TOOL} with its URL and end your turn; sensencajo tells you once it settles. Never start a subagent that waits, sleeps or polls.
 - A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.
 
 Reports
@@ -1643,7 +1645,7 @@ export function apply(ctx, config) {
         const folder = join(homeOf(project), 'reviews')
         mkdirSync(folder, { recursive: true })
         const path = join(folder, `${args.thread}.md`)
-        // sensencajo's own passing run on this very commit, so the reviewer does not repeat it (0036 row 5, p1 plan: the
+        // sensencajo's own passing run on this very commit, so the reviewer does not repeat it (0036 rows 5, 7: the
         // folder's command as it is now, since the record keeps none).
         const command = checkOf(projectOf(project.id), thread.dir)
         const ran = thread.check?.passed === true && thread.check.head !== undefined && command !== undefined && await cleanHead(thread.worktree) === thread.check.head
@@ -1871,6 +1873,29 @@ export function apply(ctx, config) {
   }
 
   /** The coordinator's way to resolve or archive its own threads, through the owner's paths (0017 rows 1-6, 10). */
+  /** The coordinator's wait on a pull request, kept by sensencajo through DSH's forge with no model (0038 row 1). */
+  function watchTool(project) {
+    return {
+      name: WATCH_TOOL,
+      description: 'Have sensencajo watch one pull request and tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass. Costs no model calls; end your turn after calling it.',
+      parameters: { type: 'object', properties: { url: { type: 'string', description: "The pull request's URL." } }, required: ['url'], additionalProperties: false },
+      output: STRING_OUTPUT,
+      async execute(args) {
+        const forge = ctx.get('forge')
+        if (forge === undefined) throw new Error("watching a pull request needs DSH's Change requests & worktrees plugin; ask the owner to turn it on")
+        const url = typeof args?.url === 'string' ? args.url.trim() : ''
+        if (refOf(forge, url) === undefined) throw new Error(`${url} is not a pull request DSH's forge can read`)
+        const stored = projectOf(project.id)
+        if (stored.prWaits?.[url] !== undefined) return `already watching ${url}`
+        ;(stored.prWaits ??= {})[url] = { at: Date.now() }
+        count(stored, 'prWaits')
+        store.save()
+        waitOn(project.id, url)
+        return `watching ${url}: sensencajo will tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass`
+      },
+    }
+  }
+
   function closeTool(project) {
     return {
       name: CLOSE_TOOL,
@@ -1965,6 +1990,7 @@ export function apply(ctx, config) {
         const checklist = agent.ctx.tools.register(checklistTool())
         const brief = agent.ctx.tools.register(reviewBriefTool(project))
         const record = agent.ctx.tools.register(reviewRecordTool(project))
+        const watch = agent.ctx.tools.register(watchTool(project))
         const prompt = promptSection(agent, { name: 'sensencajo-coordinator', order: 9500, text: () => coordinatorProtocol(project, cfg, pullsOn(project)) })
         let live = true
         loadRoster().then((fresh) => {
@@ -1982,6 +2008,7 @@ export function apply(ctx, config) {
           checklist()
           brief()
           record()
+          watch()
           prompt()
         }
       }, 'sensencajo: coordinator tools'))
@@ -3146,6 +3173,10 @@ export function apply(ctx, config) {
   function pullsOn(project) { return project?.pullRequests === true && ctx.get('forge') !== undefined }
   /** Watched pull requests by thread: the forge's ref and the watch's disposer. */
   const prWatches = new Map()
+  // The coordinator's pull request waits (0038): declared here, as the forge's start-up re-arm runs before the code below.
+  const PR_WAIT_MS = 2 * 3600_000
+  /** Running waits by `${projectId} ${url}`: the forge watch's stop, and whether a look is in flight. */
+  const waits = new Map()
 
   /** Push a thread's own branch to origin: never forced, never the default branch (0005 row 1). Returns origin's repository. */
   async function pushBranch(thread) {
@@ -3425,6 +3456,8 @@ export function apply(ctx, config) {
   ctx.effect(() => () => {
     for (const watch of prWatches.values()) watch.stop?.()
     prWatches.clear()
+    for (const wait of waits.values()) wait.stop?.()
+    waits.clear()
     for (const timer of archiveRetries.values()) clearTimeout(timer)
     archiveRetries.clear()
   }, 'sensencajo: pull request watches')
@@ -3440,7 +3473,94 @@ export function apply(ctx, config) {
   ctx.inject(['forge'], () => {
     prWatches.clear()
     for (const [sessionId, thread] of Object.entries(store.data.threads)) if (thread.pr?.state === 'open') watchPullRequest(sessionId)
+    // The coordinator's waits too; one already 2 hours old reports at its first snapshot (0038 row 5).
+    waits.clear()
+    for (const [id, project] of Object.entries(store.data.projects)) for (const url of Object.keys(project.prWaits ?? {})) waitOn(id, url)
   })
+
+  // Pull request waits (0038): one message to the coordinator when a pull request settles, merges, closes or 2 hours pass.
+  /** The forge's ref for a pull request URL, or undefined when it cannot read one. */
+  function refOf(forge, url) {
+    try {
+      return url === '' ? undefined : forge.changeRequestFromUrl(url)
+    } catch {
+      return undefined
+    }
+  }
+  /** Follow one stored wait through forge.watch; no model runs while it waits (0038 rows 2, 5). */
+  function waitOn(projectId, url) {
+    const forge = ctx.get('forge')
+    const key = `${projectId} ${url}`
+    if (forge === undefined || waits.has(key)) return
+    const ref = refOf(forge, url)
+    // A stored URL the forge no longer reads would wait forever: dropped without a message (0038 p1#6).
+    if (ref === undefined) return dropWait(projectId, url)
+    const wait = { busy: false, done: false }
+    waits.set(key, wait)
+    const end = () => {
+      wait.done = true
+      wait.stop?.()
+      waits.delete(key)
+    }
+    wait.stop = forge.watch(ref, (update) => {
+      if (update.snapshot === undefined || wait.busy || wait.done) return
+      wait.busy = true
+      lookAtWait(projectId, url, ref, update.snapshot, end)
+        .catch((error) => ctx.logger?.warn?.(`sensencajo: pull request ${url} not reported to the coordinator, tried again at the next poll: ${error?.message ?? error}`))
+        .finally(() => { wait.busy = false })
+    })
+    // A watch that reported from inside forge.watch stops now that its stop is known.
+    if (wait.done) wait.stop?.()
+  }
+  function dropWait(projectId, url) {
+    const project = store.data.projects[projectId]
+    if (project?.prWaits?.[url] === undefined) return
+    delete project.prWaits[url]
+    if (Object.keys(project.prWaits).length === 0) delete project.prWaits
+    store.save()
+  }
+  /** Report a wait once its pull request merges, closes, settles or times out (0038 rows 2-4). */
+  async function lookAtWait(projectId, url, ref, snapshot, end) {
+    const project = store.data.projects[projectId]
+    const entry = project?.prWaits?.[url]
+    if (entry === undefined) return end()
+    // No one to tell: an archived project, no coordinator, or one archived in DSH, which drops what it is sent (0038 row 4, p1#5).
+    const nobody = () => project.archivedAt !== undefined || project.coordinatorSessionId === undefined || archivedIds().has(project.coordinatorSessionId)
+    if (nobody()) {
+      dropWait(projectId, url)
+      return end()
+    }
+    const why = snapshot.state === 'merged' ? 'was merged'
+      : snapshot.state !== 'open' ? 'was closed'
+      : snapshot.checksRollup !== 'pending' && Date.now() - Date.parse(snapshot.updatedAt) >= QUIET_MS ? 'has settled'
+      : Date.now() - entry.at >= PR_WAIT_MS ? 'has not settled after 2 hours'
+      : undefined
+    if (why === undefined) return
+    let failed = ''
+    if (snapshot.checksRollup === 'failure') {
+      const failing = (c) => c.state === 'failure' || c.state === 'cancelled'
+      let checks = (snapshot.checks ?? []).filter(failing)
+      if (checks.length === 0 || snapshot.checksTruncated) {
+        // A forge that cannot list them leaves the snapshot's names, rather than holding the report (p1#3).
+        const full = await ctx.get('forge')?.fetchChecks(ref, AbortSignal.timeout(60_000)).catch(() => undefined)
+        if (full?.checks !== undefined) checks = full.checks.filter(failing)
+      }
+      const names = checks.map((c) => c.name)
+      // A failure with no check to name says only 'failure' (0038 p1#7).
+      if (names.length > 0) failed = ` (failed: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''})`
+    }
+    const head = (snapshot.headSha ?? '').slice(0, 7)
+    const text = `Pull request #${ref.number} (${url}) ${why}: checks ${snapshot.checksRollup}${failed}, ${snapshot.unresolvedThreads ?? 0} unresolved review threads, review ${snapshot.reviewDecision}, ${snapshot.mergeability}, head ${head}.`
+    // Looked again after the await: a wait dropped or reported meanwhile sends nothing, and the coordinator is the current one.
+    if (project.prWaits?.[url] !== entry) return end()
+    if (nobody()) {
+      dropWait(projectId, url)
+      return end()
+    }
+    await followupTo(project.coordinatorSessionId, userMessage(text, 'sensencajo-pr-wait'))
+    dropWait(projectId, url)
+    end()
+  }
 
   /** What DSH's archive cleanup did with the thread's worktree, waiting up to 10 s for it to settle. */
   async function cleanupReport(sessionId, thread) {

@@ -1,0 +1,166 @@
+# telltale: the log of phase 1 of spec 0038: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 38
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-21T05:00:08Z"
+  plan: |-
+    Files:
+    - index.js: WATCH_TOOL and PR_WAIT_MS (2 h) constants; watchTool(project) registered on coordinators beside the review tools (row 1), refusals as thrown errors like every sensencajo tool; waitOn(projectId, url) per project and URL through forge.watch, one look in flight at a time, stopped on report (rows 2, 4); reportWait builds the line (row 3) with failed names from snapshot.checks, else forge.fetchChecks, as considerRound does; a stats counter prWaits; start-up re-arm in the existing ctx.inject(['forge']) block (row 5); the effect that stops 0005's watches also stops these; the row 6 rule line after the pull request line under A thread's task.
+    - test/coordinator.test.js: a new 0038 test with a fake forge covering §6 items 1-9; the registered tool list and the rules passages of the first test.
+    Unsettled, decided here and logged:
+    - 0030 row 4's 'Never wait inside your turn' line tells the coordinator to start a background subagent that polls, which row 6's 'Never start a subagent that waits, sleeps or polls' contradicts; the old line keeps its first sentence and points pull request waits at the tool, dropping the polling-subagent advice (load-bearing, one).
+    - A coordinator archived in DSH counts as no coordinator (as 0032 p1#8): the entry is dropped without a message.
+    - A stored URL the forge cannot read at start is dropped without a message.
+    - A failure rollup with no check named carries no '(failed: …)' part.
+    - A paused project gets no special case: the message goes out as any followupTo.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T05:09:01Z"
+  attempt: 1
+  claim: |-
+    0030 row 4's rule line tells the coordinator to wait through a background subagent that polls, which row 6's 'Never start a subagent that waits, sleeps or polls' contradicts; §3 says the rules say nothing about waiting
+  evidence: index.js:97
+  action: decided
+  proposal: |-
+    ASSUMED: 0030 row 4's line reads '- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call sensencajo_watch_pull_request as A thread's task says, then end your turn.'; the background polling subagent is gone for every wait, a wait with no pull request included (threads push only through pull requests).
+  options:
+  - |-
+    keep the polling subagent for waits with no pull request: row 6's 'Never start a subagent that waits' would need narrowing to pull requests
+  - |-
+    leave 0030's line as it is: the coordinator reads two rules that contradict each other
+  lean: "rewrite 0030's line; no polling subagent at all"
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T05:09:01Z"
+  attempt: 1
+  claim: |-
+    forge.fetchChecks can throw or time out after 60 s; unguarded, it held the report and logged the failed-send warning on every poll
+  evidence: index.js:3543-3547
+  action: departed
+  proposal: |-
+    ASSUMED: when forge.fetchChecks throws or times out, the report names the failed checks the snapshot lists and goes out; only a failed send keeps the entry and logs.
+  options:
+  - |-
+    hold the report until the forge lists them: a forge outage holds the coordinator's news
+  lean: "report with the snapshot's names"
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:01Z"
+  attempt: 1
+  claim: |-
+    row 5 says an entry 2 hours old reports 'has not settled after 2 hours' on its first snapshot, while row 2 checks the timeout last
+  evidence: index.js:3533-3537
+  action: departed
+  proposal: |-
+    ASSUMED: at start, a wait already 2 hours old reports at its first snapshot with the reason row 2's order gives: 'was merged' or 'was closed' when the pull request did, 'has settled' when it is settled, and only otherwise 'has not settled after 2 hours'.
+  options:
+  - |-
+    always 'has not settled after 2 hours' at the first snapshot of an old entry: hides a merge or close that happened meanwhile
+  lean: "row 2's order"
+- n: 5
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:01Z"
+  attempt: 1
+  claim: |-
+    row 4 drops an archived project's or a coordinator-less project's wait without saying when, and does not cover a coordinator archived in DSH or a rollover during the look
+  evidence: index.js:3528-3532
+  action: departed
+  proposal: |-
+    ASSUMED: at every snapshot, and again right before the send, a wait whose project is archived, has no coordinator, or whose coordinator DSH has archived (which drops what it is sent, as 0032 p1#8) is dropped without a message; the message goes to the coordinator current at the send.
+  options:
+  - |-
+    check only when a report is due: an archived project's watch would keep polling until its pull request settles
+  lean: check at every snapshot and before the send
+- n: 6
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:02Z"
+  attempt: 1
+  claim: |-
+    row 5 re-arms every stored wait at start, but says nothing of a URL the forge can no longer read
+  evidence: index.js:3497
+  action: departed
+  proposal: |-
+    ASSUMED: at start, a stored wait whose URL forge.changeRequestFromUrl no longer reads is deleted without a message.
+  options:
+  - |-
+    keep it until the forge reads it again: it waits with no watch and blocks a new watch of the same URL
+  lean: delete it
+- n: 7
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:02Z"
+  attempt: 1
+  claim: |-
+    row 3 gives '(failed: {names})' on a failure rollup, but says nothing when neither the snapshot nor fetchChecks names a failed check
+  evidence: index.js:3550
+  action: departed
+  proposal: |-
+    ASSUMED: a failure rollup with no failed check named reads 'checks failure' with no '(failed: …)' part.
+  options:
+  - |-
+    a placeholder name 'checks', as 0005's rounds use: reads as a check that is literally named checks
+  lean: leave the part out
+- n: 8
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:02Z"
+  attempt: 1
+  claim: |-
+    row 2 looks at each update.snapshot, but a look can take up to 60 s (fetchChecks) or a send
+  evidence: index.js:3506
+  action: departed
+  proposal: |-
+    ASSUMED: one look per wait runs at a time; a snapshot that arrives while one runs is skipped, and the next poll's snapshot is looked at.
+  options:
+  - "queue snapshots: two reports could go out for one wait"
+  lean: skip while busy
+- n: 9
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:02Z"
+  attempt: 1
+  claim: |-
+    row 1 refuses a URL the forge cannot read, but says nothing of spacing, a URL that is not a string, or a forge that throws on it
+  evidence: index.js:1886-1887
+  action: departed
+  proposal: |-
+    ASSUMED: the tool trims the URL and stores and quotes it trimmed; a URL that is not a string or is blank, or one on which changeRequestFromUrl throws, gets the refusal '{url} is not a pull request DSH's forge can read'.
+  options:
+  - |-
+    store the URL as given: ' https://…' and 'https://…' would be two waits on one pull request
+  lean: trim
+- n: 10
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T05:09:02Z"
+  attempt: 1
+  claim: "§5.3 does not say what a paused project's wait does"
+  evidence: index.js:3560
+  action: departed
+  proposal: |-
+    ASSUMED: a paused project's wait reports as any other: the message is handed over, the entry deleted, and the pause holds the message until the owner resumes.
+  options:
+  - |-
+    keep waiting while paused: a merge or close during the pause is reported only after Resume, as a later poll
+  lean: no special case
+- n: 11
+  at: "2026-12-21T05:09:21Z"
+  review: |-
+    12 findings: 3 fixed (fetchChecks failure no longer holds the report, the coordinator is re-read before the send, tests for an archived project and a failure with no names), 9 logged (p1#2-10)
