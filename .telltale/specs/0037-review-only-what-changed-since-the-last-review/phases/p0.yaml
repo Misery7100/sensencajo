@@ -1,0 +1,18 @@
+# telltale: the log of spec 0037 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 37
+phase: 0
+entries:
+- n: 1
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T04:03:23Z"
+  attempt: 1
+  claim: |-
+    row 2 is new with this draft and nothing of it is built: no code reads or writes reviewSkip, so no tool can set it; this branch's client.js and index.js changes (0034 check files, 0028 report scrub) do not touch review skipping
+  evidence: |-
+    `grep -c reviewSkip index.js client.js store.js` index.js:0 client.js:0 store.js:0
+  action: decided
