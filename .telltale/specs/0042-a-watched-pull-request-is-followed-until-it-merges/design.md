@@ -1,6 +1,6 @@
 # Spec 0042 — A watched pull request is followed until it merges
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-22: one call follows a pull request until it merges or closes, telling the coordinator each settled change once and naming the merged branch's thread; a merge seen at a bad moment is still told, and stored watches survive a DSH restart. Next: the owner's live check on forze, with U3's pull request.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-22: one call follows a pull request until it merges or closes, telling the coordinator each settled change once and naming the merged branch's thread; a merge seen at a bad moment is still told, and stored watches survive a DSH restart. Seen live on forze the same day: #1212 and #1214.
 - **Scope:** A pull request watch (0038) ends with its first report, even when
   that report says only that the checks are done. The owner merges later, and
   nobody hears. The watch now lasts until the pull request merges or closes.

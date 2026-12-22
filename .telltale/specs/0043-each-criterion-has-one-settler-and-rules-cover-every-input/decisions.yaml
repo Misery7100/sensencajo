@@ -65,9 +65,17 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    Supersedes 0022 row 4's 'an id counts when it appears there as a whole word'. criteriaNamed counts a criterion when the Verified section gives a result for it: the text from its id to the next criterion id has a letter or digit besides the words and, to, and does not contain 'not run' ('not-run') in any case. An id followed by none takes the answer of the id after it; the last id then has none. A section whose text starts with 'not run' counts nothing. An id named twice counts when either place does.
+    Supersedes 0022 row 4's 'an id counts when it appears there as a whole word'. criteriaNamed counts a criterion when the Verified section gives a result for it: an id's answer is the text after it up to the next id, each backquoted command read as one word, cut into clauses at ';', a line break, or a '.' before a space or the end. It gives no result when it has no letter or digit besides the words and, to; or when its first clause says 'not run', 'not-run' or 'cannot run', or a later clause opens with one of them, 'was not run', 'did not run' or 'could not run', unless the first clause names 'project check', which sensencajo runs. Other wordings count as a result: the count is a hint and gates nothing. An id followed by no answer takes the one of the id after it, and the last id then has none; a section that opens with 'not run' counts nothing; an id named twice counts when either place gives a result.
   paths:
   - store.js
+  history:
+  - at: "2026-12-22T16:22:29Z"
+    field: text
+    was: |-
+      Supersedes 0022 row 4's 'an id counts when it appears there as a whole word'. criteriaNamed counts a criterion when the Verified section gives a result for it: the text from its id to the next criterion id has a letter or digit besides the words and, to, and does not contain 'not run' ('not-run') in any case. An id followed by none takes the answer of the id after it; the last id then has none. A section whose text starts with 'not run' counts nothing. An id named twice counts when either place does.
+    why: |-
+      Owner: judge a criterion by its first clause and let the project check stand; the row as written dropped criteria with a result on real forze reports.
+    from: p1#9
 - id: 10
   grade: ASSUMED
   text: |-
@@ -118,3 +126,34 @@ decisions:
     The security checklist's item 5 (0022 row 20) reads: "State each security property as a test or a scanner rule, never as a reminder in prose; one that must hold for any input says 'for every X, Y', and its test generates the inputs."
   paths:
   - index.js
+- id: 18
+  grade: ASSUMED
+  text: |-
+    Rows 13 and 15 read as built: the spec format line's criterion is 'A1: <what must hold>; check: <test or command>', then "then '; by: ci' or '; by: owner' when the reviewer cannot settle it, with the baseline and the target when it is a number"; and the Reports line reads "- When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y', with a check as A thread's task says."
+  paths:
+  - index.js
+  from: p1#6
+- id: 19
+  grade: ASSUMED
+  text: |-
+    Changes 0021 row 13: the thread's last rule reads '- Report done only when the check of every criterion passed, except those settled by CI or the owner; otherwise say under Verified which did not.' The contract's heading 'Acceptance criteria (name each under Verified):' stays as 0022 row 2 has it.
+  paths:
+  - index.js
+  from: p1#4
+- id: 20
+  grade: ASSUMED
+  text: |-
+    On a criterion with by, parseReview skips a held or unproven line as if it were not there: a later broken line on it still counts, and a reply that names no other criterion is refused as one that names none (0022 row 7).
+  paths:
+  - store.js
+  from: p1#7
+declined:
+- from: p1#3
+  at: "2026-12-22T16:22:29Z"
+  why: Replaced by p1#9, which the owner accepted into row 9.
+- from: p1#5
+  at: "2026-12-22T16:22:29Z"
+  why: Replaced by p1#9, which the owner accepted into row 9.
+- from: p1#2
+  at: "2026-12-22T16:22:29Z"
+  why: Replaced by p1#6, which the owner accepted as a row.
