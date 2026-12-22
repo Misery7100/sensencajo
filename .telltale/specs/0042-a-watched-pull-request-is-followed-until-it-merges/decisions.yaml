@@ -13,9 +13,17 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    A look reports 'has settled' or 'has not settled after 2 hours' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; mergeability 'unknown' counts as not conflicting.
+    A look reports 'has settled' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. It reports 'has not settled after 2 hours' only when the state differs from told and told is not ''; handing that over sets told to '', so it is told once until a settled state is told, and the next settled state always is. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; while mergeability is 'unknown' the last part is the one in told when told names the same headSha, else false.
   paths:
   - index.js
+  history:
+  - at: "2026-12-22T01:20:40Z"
+    field: text
+    was: |-
+      A look reports 'has settled' or 'has not settled after 2 hours' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; mergeability 'unknown' counts as not conflicting.
+    why: |-
+      Owner: tell a pull request's state only when it changed, the 2 hours once per unsettled stretch, and keep the conflict told of the same commit while GitHub computes.
+    from: p1#9
 - id: 3
   grade: ASSUMED
   text: |-
@@ -52,3 +60,45 @@ decisions:
     Supersedes 0041 row 5's line for a wait: '- Watching {url} since {HH:MM} UTC; sensencajo tells you of each change once it settles, and when it merges or closes'.
   paths:
   - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    Supersedes 0038 row 14, and row 4 for a merge or close. The newest snapshot that arrives while a look runs is looked at as soon as that look ends. When a look fails, sensencajo looks again at the newest snapshot not yet looked at, or at the failed one when it says merged or closed, once a minute until it is handed over; a failed look at an open pull request with no newer snapshot waits for the next poll.
+  paths:
+  - index.js
+  from: p1#3
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Supersedes 0038 row 12. A stored wait whose URL no forge provider reads is kept, not deleted. sensencajo starts the watches that are missing, the waits and 0005's open pull requests, when the forge service arrives and at each DSH event 'forge/providers-changed'.
+  paths:
+  - index.js
+  from: p1#6
+- id: 11
+  grade: ASSUMED
+  text: |-
+    A wait ends when the plugin is disposed or the forge service is replaced, and a look of an ended wait sends nothing and writes nothing after its next await; when the wait ended while the message was being sent, the state is not stored, so the next instance may tell it once more.
+  paths:
+  - index.js
+  from: p1#7
+- id: 12
+  grade: ASSUMED
+  text: |-
+    When a wait starts, sensencajo also looks at once at forge.latest(ref), the snapshot DSH already holds, when there is one.
+  paths:
+  - index.js
+  from: p1#8
+- id: 13
+  grade: ASSUMED
+  text: |-
+    Changes 0038 row 16: a paused project's wait reports as any other and the pause holds each message until the owner resumes; its entry is deleted only after a merge or close, as row 1 says.
+  paths:
+  - index.js
+  from: p1#5
+declined:
+- from: p1#2
+  at: "2026-12-22T01:20:40Z"
+  why: "Owner: replaced by p1#9, which row 2 now states."
+- from: p1#4
+  at: "2026-12-22T01:20:40Z"
+  why: "Owner: replaced by p1#9, which row 2 now states."
