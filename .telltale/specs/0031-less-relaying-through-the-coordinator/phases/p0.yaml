@@ -9,3 +9,44 @@ entries:
   at: "2026-12-20T04:52:31Z"
   note: |-
     Live checks of phases 1 and 2: the owner reported both good on 2026-12-20 ('All good'): the review brief went to a file and its reviewer ran on the reviewer model, recorded by name; the project reviewer model saved; the notice after a reload.
+- n: 2
+  at: "2026-12-22T21:29:19Z"
+  note: |-
+    Outside any phase: sensencajo warns when DSH does not allow the reviewer model for subagents. On forze the coordinator's three reviewer calls on the configured model were refused (MODEL_ROUTE_NOT_ALLOWED, 2026-12-20 and 2026-12-21) and it substituted a model of another account; the owner asked for a warning in Settings and in the review brief.
+- n: 3
+  decision: 17
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:29:19Z"
+  attempt: 1
+  claim: |-
+    sensencajo_review_brief names the reviewer model although DSH's subagent setting may refuse it: DSH checks a named model against Models agents may choose, and refuses one not listed, so the coordinator picks another model on its own
+  evidence: index.js:1688-1693
+  action: departed
+  proposal: |-
+    ASSUMED: When DSH does not allow the reviewer model for subagents, sensencajo_review_brief's reply names no model and ends: 'DSH does not let subagents run on the reviewer model {provider}/{model}, so name no provider or model: DSH's default subagent model reviews this time. Tell the owner to allow it in DSH under Plugins, Subagent.' DSH's answer is read at each brief from its subagentModelSelection service: a listed model is allowed; with the switch off only the coordinator's own live model is; without the service nothing is said and the model is named as before.
+  options:
+  - |-
+    Name the model anyway and add the warning: DSH refuses the call, and the coordinator picks a substitute on its own, as it did on forze
+  - |-
+    Refuse to write the brief until the owner allows the model: every review of the project stops, overnight too
+  lean: |-
+    name no model, so DSH's default subagent model reviews, and tell the owner
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T21:29:19Z"
+  attempt: 1
+  claim: |-
+    Settings accepts a reviewer model the model catalog lists even when DSH refuses it for subagents, and shows nothing
+  evidence: client.js:1330-1332
+  action: decided
+  proposal: |-
+    ASSUMED: Under both Reviewer model fields (Settings and a project's Settings) a red line shows as soon as the chosen model is one DSH refuses for subagents, before saving, and saving still works: 'DSH does not let subagents run on this model, so reviews will use its default subagent model. Allow it in Plugins, Subagent.' With DSH's switch off it reads 'DSH lets agents choose no subagent model, so a review can run on this one only when it is the coordinator's own. Turn the choice on in Plugins, Subagent.' The state route sends subagentModels: the allowed models as 'provider/model', null with the switch off, left out when DSH has no such setting.
+  options:
+  - |-
+    Refuse to save such a model: the owner must change DSH first, and a later change in DSH still breaks it silently
+  - |-
+    Warn only after saving: a model DSH stops allowing later would show nothing
+  lean: a live line under the field that does not block saving

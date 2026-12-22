@@ -1659,6 +1659,21 @@ export function apply(ctx, config) {
 
   const threadParameter = { type: 'string', description: 'The thread\'s session id, as its <thread-report session="…"> gives it.' }
 
+  /**
+   * The models DSH lets an agent name for a subagent, as 'provider/model' (0031 p0#3): null with its switch off, when an
+   * agent may name only its own model; undefined when this DSH has no such setting.
+   */
+  function subagentModels() {
+    const setting = ctx.get('subagentModelSelection')
+    if (typeof setting?.allowedRoutes !== 'function') return undefined
+    try {
+      return setting.allowedRoutes()?.map((route) => `${route.provider}/${route.model}`) ?? null
+    } catch {
+      // DSH throws on a list it cannot use, and then refuses every named model.
+      return []
+    }
+  }
+
   /** The brief a fresh reviewer gets, printed from the stored contract, never the thread's account (0022 row 6). */
   function reviewBriefTool(project) {
     return {
@@ -1666,7 +1681,7 @@ export function apply(ctx, config) {
       description: `Write the brief for reviewing a thread of project ${project.name} that reported done to a file, and say how to start the subagent that reviews it.`,
       parameters: { type: 'object', properties: { thread: threadParameter }, required: ['thread'], additionalProperties: false },
       output: STRING_OUTPUT,
-      async execute(args) {
+      async execute(args, exec) {
         const thread = projectThread(project, args?.thread)
         if (thread.baseCommit === undefined) throw new Error(`thread ${args.thread} has no base commit; review it from its task`)
         // The brief goes to a file the reviewer reads, so the coordinator never copies it (0031 row 3).
@@ -1689,8 +1704,13 @@ export function apply(ctx, config) {
         // The project's reviewer model, else the one in Settings; neither names DSH's default subagent model (0031 rows 4, 17).
         const own = projectOf(project.id).reviewerDefaults
         const { provider, model, effort } = own?.model ? { provider: own.provider, model: own.model, effort: own.reasoningEffort } : globalDefaults().reviewerModel
-        const on = model === '' ? '' : `, with provider "${provider}" and model "${model}"${effort ? ` and reasoning_effort "${effort}"` : ''},`
-        return `The brief for ${thread.branch} is in ${path}. Start one fresh read-only subagent (spawn, never fork)${on} with exactly this prompt: Read ${path} and do what it says. When it finishes, call ${REVIEW_RECORD_TOOL} with thread "${args.thread}" and subagent set to the name you gave it.`
+        // DSH refuses a model its subagent setting does not allow, so such a model is not named (0031 p0#3).
+        const lead = exec?.agent?.model.current() ?? ctx.get('agentDefaultModel')?.currentSelection()
+        const allowed = subagentModels()
+        const refused = model !== '' && allowed !== undefined && !(allowed ?? [`${lead?.provider}/${lead?.model}`]).includes(`${provider}/${model}`)
+        const warning = refused ? ` DSH does not let subagents run on the reviewer model ${provider}/${model}, so name no provider or model: DSH's default subagent model reviews this time. Tell the owner to allow it in DSH under Plugins, Subagent.` : ''
+        const on = model === '' || refused ? '' : `, with provider "${provider}" and model "${model}"${effort ? ` and reasoning_effort "${effort}"` : ''},`
+        return `The brief for ${thread.branch} is in ${path}. Start one fresh read-only subagent (spawn, never fork)${on} with exactly this prompt: Read ${path} and do what it says. When it finishes, call ${REVIEW_RECORD_TOOL} with thread "${args.thread}" and subagent set to the name you gave it.${warning}`
       },
     }
   }
@@ -3961,7 +3981,8 @@ export function apply(ctx, config) {
       coordinatorToday: pricedCost(storedPrices(), p.coordinatorSpend?.[periodDays(Date.now()).today]).cost,
       contextHistory: p.contextHistory ?? [],
     }))
-    return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), forge: ctx.get('forge') !== undefined, projects }
+    // Left out of the JSON when undefined.
+    return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), forge: ctx.get('forge') !== undefined, subagentModels: subagentModels(), projects }
   }
 
   const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })

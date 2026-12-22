@@ -93,7 +93,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
   globalThis.document = { activeElement: null }
   globalThis.fetch = async (url, init) => {
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
-    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, forge: true, projects: [project] })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, forge: true, subagentModels: ['p/m1', 'q/flash'], projects: [project] })
     if (url === '/sensencajo/models') return reply(200, [{ provider: 'p', model: 'm1' }, { provider: 'p', model: 'flash', efforts: ['high', 'max'] }])
     if (url === '/sensencajo/presets') return reply(503, { error: 'no preset registry is available' })
     if (url === '/sensencajo/pulls?project=dot') return reply(200, { items: [] })
@@ -187,10 +187,18 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
 
     // The project's reviewer model (0031 row 17), with its effort, goes as reviewerProvider, reviewerModel, reviewerEffort.
+    assert.ok(!textOf(tree).includes('reviewerRefused'), 'no model, no warning')
+    pills(tree)[4].props.onClick(pillClick)
+    tree = runtime.render(Page, { t })
+    menuItems(tree)[1].props.onClick()
+    tree = runtime.render(Page, { t })
+    assert.ok(!textOf(tree).includes('reviewerRefused'), 'a model DSH allows shows no warning')
     pills(tree)[4].props.onClick(pillClick)
     tree = runtime.render(Page, { t })
     menuItems(tree)[2].props.onClick()
     tree = runtime.render(Page, { t })
+    // A model DSH refuses for subagents says so before it is saved (0031 p0#4).
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert')), 'reviewerRefused')
     pills(tree)[5].props.onClick(pillClick)
     tree = runtime.render(Page, { t })
     menuItems(tree).find((n) => textOf(n).trim() === 'high').props.onClick()
@@ -266,7 +274,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
-    assert.match(textOf(nodes(tree).find((n) => n.props.role === 'alert')), /savedWithWarning/)
+    assert.match(textOf(nodes(tree).find((n) => n.props.role === 'alert' && !textOf(n).startsWith('reviewer'))), /savedWithWarning/)
     await nodes(nodes(tree).find((n) => n.props.role === 'dialog')).find((n) => n.props['data-variant'] === 'primary').props.onClick()
     assert.deepEqual(posted, [change, change])
     tree = runtime.render(Page, { t })
@@ -301,12 +309,13 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
   }
   const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '', threadCompactTokens: 120000 }
   let modelsDown = false
+  let subagentModels = null
   const posted = []
   const saved = [globalThis.fetch, globalThis.document]
   globalThis.document = { activeElement: null }
   globalThis.fetch = async (url, init) => {
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
-    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults, projects: [project] })
+    if (url === '/sensencajo/state') return reply(200, { refreshMs: 60000, defaults, subagentModels, projects: [project] })
     if (url === '/sensencajo/models') {
       return modelsDown ? reply(503, { error: 'no model catalog' }) : reply(200, [{ provider: 'p', model: 'm1', efforts: [] }, { provider: 'p', model: 'flash', efforts: ['high', 'max'] }])
     }
@@ -381,10 +390,14 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     // Reviewer model (0031 row 12): its own group after the defaults, saved as reviewerModel with its effort.
     assert.ok(textOf(tree).includes('reviewsTitle') && textOf(tree).includes('reviewerHint'))
     const reviewer = () => pills(tree).findIndex((n) => n.props['aria-label'].startsWith('reviewerModel: '))
+    const alerts = () => nodes(tree).filter((n) => n.props.role === 'alert').map(textOf)
+    assert.deepEqual(alerts(), [])
     pills(tree)[reviewer()].props.onClick(pillClick)
     tree = runtime.render(Section, { t })
     menuItems(tree).find((n) => textOf(n).includes('p / flash')).props.onClick()
     tree = runtime.render(Section, { t })
+    // DSH's switch is off: shown at once, and saving still works (0031 p0#4).
+    assert.deepEqual(alerts(), ['reviewerSwitchOff'])
     pills(tree)[reviewer() + 1].props.onClick(pillClick)
     tree = runtime.render(Section, { t })
     menuItems(tree).find((n) => textOf(n).trim() === 'high').props.onClick()
@@ -462,7 +475,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     tree = runtime.render(Section, { t })
     await nodes(tree).find((n) => n.props['data-variant'] === 'primary' && !n.props.disabled).props.onClick()
     tree = runtime.render(Section, { t })
-    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert')), 'saveFailed')
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert' && !textOf(n).startsWith('reviewer'))), 'saveFailed')
     assert.equal(posted.at(-1).changes.prices[0].hit, null, 'an emptied field goes as null')
     click('cancel')
     posted.length = 0
@@ -520,6 +533,17 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     posted.length = 0
     await save().props.onClick()
     assert.deepEqual(posted, [{ changes: { defaultCoordinatorModel: { provider: 'p', model: 'flash', effort: 'max' } } }])
+
+    // A DSH that does not say which models it allows gets no warning; a stored model it refuses shows one on load (0031 p0#4).
+    defaults.reviewerModel = { provider: 'p', model: 'flash', effort: '' }
+    for (const [allowed, shown] of [[undefined, []], [['p/m1'], ['reviewerRefused']]]) {
+      runtime.unmount()
+      subagentModels = allowed
+      runtime.render(Section, { t })
+      await settle()
+      tree = runtime.render(Section, { t })
+      assert.deepEqual(alerts(), shown)
+    }
   } finally {
     runtime.unmount()
     ;[globalThis.fetch, globalThis.document] = saved

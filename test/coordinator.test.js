@@ -55,7 +55,9 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   let defaultsRoute
   let projectRoute
   let jobsOf = () => []
+  let subagentSetting
   const ctx = fakeCtx({
+    get subagentModelSelection() { return subagentSetting },
     // 0041 row 1: a background job in flight holds a working turn.
     jobs: { list: (caller) => jobsOf().map((job) => ({ owner: caller, ...job })) },
     commands: { register: (def) => { command = def; return () => {} } },
@@ -456,8 +458,32 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.equal(await onModel(), ', with provider "p" and model "m2" and reasoning_effort "high",')
   assert.equal((await editShop({ reviewerProvider: '', reviewerModel: '', reviewerEffort: '' })).status, 200)
   assert.equal(await onModel(), ', with provider "p" and model "m1",')
+  // 0031 p0#3: a reviewer model DSH refuses for subagents is not named, and the reply says so; DSH's answer is read at each brief.
+  const stateBody = async () => (await route.resource(new Request('http://x/sensencajo/state'))).json()
+  assert.equal('subagentModels' in await stateBody(), false, 'a DSH without the setting says nothing')
+  const onLead = (current) => brief.execute({ thread: follow.sessionId }, { agent: { model: { current: () => current } } })
+  const refusal = `with thread "${follow.sessionId}" and subagent set to the name you gave it. DSH does not let subagents run on the reviewer model p/m1, so name no provider or model: DSH's default subagent model reviews this time. Tell the owner to allow it in DSH under Plugins, Subagent.`
+  const check = async (reply, isRefused, why) => {
+    assert.equal(reply.includes(', with provider "p" and model "m1", with exactly this prompt'), !isRefused, why)
+    assert.equal(reply.includes('(spawn, never fork) with exactly this prompt'), isRefused, why)
+    assert.equal(reply.endsWith(isRefused ? refusal : 'subagent set to the name you gave it.'), true, why)
+  }
+  for (const [allowedRoutes, sent, lead, isRefused, why] of [
+    [() => [{ provider: 'q', model: 'm1' }, { provider: 'p', model: 'm2' }], ['q/m1', 'p/m2'], undefined, true, 'neither the provider nor the model alone allows it'],
+    [() => [{ provider: 'q', model: 'x' }, { provider: 'p', model: 'm1' }], ['q/x', 'p/m1'], undefined, false, 'a listed model is named'],
+    [() => { throw new Error('no route') }, [], undefined, true, 'a list DSH cannot use allows nothing'],
+    [() => undefined, null, { provider: 'p', model: 'm1' }, false, "switch off: the coordinator's own model is allowed"],
+    [() => undefined, null, { provider: 'p', model: 'm2' }, true, 'switch off: any other is not'],
+    [() => undefined, null, undefined, true, 'switch off, with no model known for the coordinator'],
+  ]) {
+    subagentSetting = { allowedRoutes }
+    assert.deepEqual((await stateBody()).subagentModels, sent, why)
+    await check(await onLead(lead), isRefused, why)
+  }
   await setDefaults({ reviewerModel: { provider: '', model: '' } })
   assert.equal(await onModel(), '')
+  assert.ok(!(await onLead(undefined)).includes('DSH does not let'), 'no reviewer model set: nothing to refuse')
+  subagentSetting = undefined
   assert.equal(readFileSync(briefPath(follow.sessionId), 'utf8'), text)
   const reviewed = await stateOf()
   assert.deepEqual([reviewed.reviewOwed, reviewed.review.turn, reviewed.review.broken], [false, 4, ['A1']])

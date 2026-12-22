@@ -108,6 +108,8 @@ window.__ModuleLoader__.load({
       reviewsTitle: 'Reviews',
       reviewerModel: 'Reviewer model',
       reviewerHint: "The model a thread's fresh review runs on, for projects that set none of their own. Empty: DSH's default subagent model.",
+      reviewerRefused: "DSH does not let subagents run on this model, so reviews will use its default subagent model. Allow it in Plugins, Subagent.",
+      reviewerSwitchOff: "DSH lets agents choose no subagent model, so a review can run on this one only when it is the coordinator's own. Turn the choice on in Plugins, Subagent.",
       ladderTitle: 'Escalation ladder',
       ladderHint: 'When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.',
       noRungs: 'No rungs',
@@ -835,6 +837,12 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         h(Dropdown, { label: effortLabel, value: chosen, options: effortOptions, disabled: current === '', onChange: (id) => onChange({ ...value, effort: id }) }))]
     }
 
+    /** Under a reviewer model DSH refuses for subagents (0031 p0#4); `allowed` is the state's subagentModels, null with DSH's switch off. */
+    function ReviewerWarning({ value, allowed, t }) {
+      if (!value?.model || allowed === undefined || allowed?.includes(`${value.provider}/${value.model}`)) return null
+      return h('p', { className: 'sensencajo-failed', role: 'alert' }, t(allowed === null ? 'reviewerSwitchOff' : 'reviewerRefused'))
+    }
+
     /** A preset dropdown, 'Default preset' first; `locked` (a hint) shows the value as text instead (0012 row 4). */
     function PresetField({ label, value, presets, onChange, locked, t }) {
       const listed = Array.isArray(presets) ? presets : []
@@ -1135,7 +1143,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       return null
     }
 
-    function SettingsModal({ project: polled, forge = false, onClose, onSaved, onDialog, t }) {
+    function SettingsModal({ project: polled, forge = false, subagentModels, onClose, onSaved, onDialog, t }) {
       // The project as the modal opened: a later poll must not turn an edit made elsewhere into a change of ours.
       const [project] = React.useState(polled)
       const { models, presets } = useChoices()
@@ -1179,7 +1187,8 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
           h(ModelField, { label: t('threadModel'), value: form.threadModel, models, effort: true, onChange: (threadModel) => set({ threadModel }), t }),
           h(ModelField, { label: t('coordinatorModel'), value: form.coordinatorModel, models, effort: true, onChange: (coordinatorModel) => set({ coordinatorModel }), t }),
           // Empty: the reviewer model in Settings (0031 row 17).
-          h(ModelField, { label: t('reviewerModel'), value: form.reviewerModel, models, effort: true, onChange: (reviewerModel) => set({ reviewerModel }), t })),
+          h(ModelField, { label: t('reviewerModel'), value: form.reviewerModel, models, effort: true, onChange: (reviewerModel) => set({ reviewerModel }), t }),
+          h(ReviewerWarning, { value: form.reviewerModel, allowed: subagentModels, t })),
         h(Group, { title: t('projectGroup') },
           h(PresetField, { label: t('presetLabel'), value: form.preset, presets, onChange: (preset) => set({ preset }), t }),
           h(PresetField, {
@@ -1298,7 +1307,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
               ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100),
               rolloverTokens: String(rolloverTokens ?? 150000), threadCompactTokens: String(threadCompactTokens ?? 150000),
             }
-            setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [] })
+            setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [], subagentModels: data.subagentModels })
             setForm(defaults)
           },
           (e) => setLoaded({ error: String(e?.message ?? e) }))
@@ -1329,7 +1338,8 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
           })),
         // Read at each review brief, never copied into projects (0031 row 12).
         form !== undefined && h(Group, { title: t('reviewsTitle'), hint: t('reviewerHint') },
-          h(ModelField, { label: t('reviewerModel'), value: form.reviewerModel ?? { provider: '', model: '', effort: '' }, models, effort: true, onChange: (reviewerModel) => set({ reviewerModel }), t })),
+          h(ModelField, { label: t('reviewerModel'), value: form.reviewerModel ?? { provider: '', model: '', effort: '' }, models, effort: true, onChange: (reviewerModel) => set({ reviewerModel }), t }),
+          h(ReviewerWarning, { value: form.reviewerModel, allowed: loaded.subagentModels, t })),
         form !== undefined && h(Group, { title: t('alertsTitle') },
           h(Row, { title: t('runawayLabel'), hint: t('runawayHint') },
             h('input', { className: 'sensencajo-input', 'aria-label': t('runawayLabel'), inputMode: 'decimal', value: form.runawayUsd, onChange: (event) => set({ runawayUsd: event.target.value }) })),
@@ -2329,7 +2339,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
           h(QualityCard, { project, t }),
           h(SetupCard, { project, data, onEdit: () => setDialog('settings'), t })),
         // Archive project runs in `kept`, like a thread's archive, so DSH unmounting the page keeps it (0028 row 29).
-        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, forge: data.forge === true, onClose: close, onSaved: reload, t,
+        dialog === 'settings' && h(SettingsModal, { key: 'settings', project, forge: data.forge === true, subagentModels: data.subagentModels, onClose: close, onSaved: reload, t,
           onDialog: (name) => (name === 'archive' ? (close(), setProjectArchive({ projectId: project.id })) : setDialog(name)) }),
         dialog === 'delete' && h(DeleteProjectModal, { key: 'delete', project, onClose: close, onSaved: reload, t }),
         dialog === 'thread' && h(NewThreadModal, { key: 'thread', project, onClose: close, onSaved: reload, t }),
