@@ -133,6 +133,10 @@ settled state is reported, as before.
 - **More reports.** A busy review tells each settled change. Five quiet minutes
   come first, so a burst is one report.
 
-## 9. Phasing
+## 9. Decisions
+
+The decision rows are in [decisions.yaml](decisions.yaml).
+
+## 10. Phasing
 
 - **P1:** all of it.

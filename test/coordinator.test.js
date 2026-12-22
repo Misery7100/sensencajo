@@ -201,7 +201,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     // 0031 row 1: a thread reads its pull request's feedback itself, just before the push grant.
     "- To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.",
     // 0038 row 6.
-    "- To wait for a pull request's checks or reviews, call sensencajo_watch_pull_request with its URL and end your turn; sensencajo tells you once it settles. Never start a subagent that waits, sleeps or polls.",
+    "- To follow a pull request, call sensencajo_watch_pull_request once with its URL and end your turn; sensencajo tells you when it settles, again after each later change, and when it merges or closes, so do not call it again for the same one. Never start a subagent that waits, sleeps or polls.",
     "- A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.",
     '',
     'Reports',
@@ -2374,7 +2374,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     const fifth = [...live.keys()].at(-1)
     assert.equal(live.get(fifth).followups[0].content[0].text.split('\n\n').slice(1, 3).join('\n\n'),
       `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}): resolved, last report done on turn 1, check failed\n`
-      + '- Watching https://x/pull/1 since 22:40 UTC; sensencajo tells you when it settles\n- Watching https://x/pull/2 since 23:05 UTC; sensencajo tells you when it settles\n'
+      + '- Watching https://x/pull/1 since 22:40 UTC; sensencajo tells you of each change once it settles, and when it merges or closes\n- Watching https://x/pull/2 since 23:05 UTC; sensencajo tells you of each change once it settles, and when it merges or closes\n'
       + "- 2 of the previous coordinator's subagents still run; their answers come to you\n"
       + '- Queued: later job — starts 22:00 UTC, p/m at 0.5×\n- Queued: unchecked — start not checked yet\n- Today $0.00 of $5.00')
     await wait(300)
@@ -2659,6 +2659,7 @@ test('after a sensencajo reload, cut-off turns are resumed and orphaned subagent
 })
 
 test('pull request waits: the coordinator hears once when a pull request settles, merges, closes or 2 hours pass, and no model waits (0038 P1)', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
   const root = tmp()
   const repo = tmp()
   let command
@@ -2667,12 +2668,18 @@ test('pull request waits: the coordinator hears once when a pull request settles
   const warned = []
   const watched = new Map()
   const stopped = []
+  const started = []
+  const latest = new Map()
+  let readable = true
+  let slow
+  let sending
   let fullChecks = []
   const repository = { forge: 'github', host: 'github.com', owner: 'o', name: 'r' }
   const forge = {
-    changeRequestFromUrl: (url) => (/^https:\/\/github\.com\/o\/r\/pull\/\d+$/.test(url) ? { repository, number: Number(url.split('/').at(-1)) } : undefined),
-    watch: (ref, fn) => { watched.set(ref.number, fn); return () => { stopped.push(ref.number); watched.delete(ref.number) } },
-    fetchChecks: async () => { if (fullChecks === 'throw') throw new Error('forge down'); return { checks: fullChecks } },
+    changeRequestFromUrl: (url) => (readable && /^https:\/\/github\.com\/o\/r\/pull\/\d+$/.test(url) ? { repository, number: Number(url.split('/').at(-1)) } : undefined),
+    watch: (ref, fn) => { started.push(ref.number); watched.set(ref.number, fn); return () => { stopped.push(ref.number); watched.delete(ref.number) } },
+    fetchChecks: async () => { if (fullChecks === 'throw') throw new Error('forge down'); await slow; return { checks: fullChecks } },
+    latest: (ref) => latest.get(ref.number),
   }
   const newAgent = (sessionId) => {
     const agent = {
@@ -2694,7 +2701,7 @@ test('pull request waits: the coordinator hears once when a pull request settles
       },
       get: (id) => live.get(id),
     },
-    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }) },
+    sessionController: { resolveAgent: async (id) => { await sending; return { agent: live.get(id) ?? newAgent(id) } } },
     workspaceRegistry: { archivedSessionIds: [], archiveSession: async (id) => { services.workspaceRegistry.archivedSessionIds.push(id) } },
   }
   const ctx = fakeCtx(services)
@@ -2713,24 +2720,24 @@ test('pull request waits: the coordinator hears once when a pull request settles
   const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
 
   // Row 1: the refusals, in order.
-  assert.equal(tool.description, 'Have sensencajo watch one pull request and tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass. Costs no model calls; end your turn after calling it.')
+  assert.equal(tool.description, 'Have sensencajo follow one pull request until it merges or closes. It tells you once the checks are done and it has been quiet for 5 minutes, again after each later change, once if it has not settled after 2 hours, and when it merges or closes. One call per pull request is enough. Costs no model calls; end your turn after calling it.')
   await assert.rejects(tool.execute({ url: url(1) }), /^Error: watching a pull request needs DSH's Change requests & worktrees plugin; ask the owner to turn it on$/)
   services.forge = forge
   await assert.rejects(tool.execute({ url: 'https://example.com/x' }), /^Error: https:\/\/example\.com\/x is not a pull request DSH's forge can read$/)
-  assert.equal(await tool.execute({ url: url(1) }), `watching ${url(1)}: sensencajo will tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass`)
-  assert.equal(await tool.execute({ url: url(1) }), `already watching ${url(1)}`)
+  assert.equal(await tool.execute({ url: url(1) }), `watching ${url(1)} until it merges or closes: sensencajo tells you once its checks are done and it has been quiet for 5 minutes, again after each later change, and when it merges or closes`)
+  assert.equal(await tool.execute({ url: url(1) }), `already watching ${url(1)} until it merges or closes; no new call is needed`)
   assert.deepEqual([...watched.keys()], [1])
 
   // Row 2: pending checks, or a change 2 minutes old, say nothing.
   await poll(1, { checksRollup: 'pending' })
   await poll(1, { updatedAt: minutesAgo(2) })
   assert.deepEqual(said(), [])
-  // Settled: one message, then the watch stops and the entry goes (rows 3-4).
+  // Settled: one message, and the watch and its entry stay (0042 rows 1, 4).
   await poll(1)
-  assert.deepEqual(said(), [['sensencajo-pr-wait', `Pull request #1 (${url(1)}) has settled: checks success, 2 unresolved review threads, review review-required, mergeable, head abcdef1.`]])
-  assert.deepEqual([stopped, watched.has(1)], [[1], false])
+  assert.deepEqual(said(), [['sensencajo-pr-wait', `Pull request #1 (${url(1)}) has settled: checks success, 2 unresolved review threads, review review-required, mergeable, head abcdef1. Still watching: you hear of its next change once it settles, and when it merges or closes.`]])
+  assert.deepEqual([stopped, watched.has(1)], [[], true])
   await wait(300)
-  assert.deepEqual([stored().prWaits, stored().stats.prWaits], [undefined, 1])
+  assert.deepEqual([Object.keys(stored().prWaits), stored().stats.prWaits], [[url(1)], 1])
 
   // Failed checks named from the snapshot, up to 5 then 'and n more'; a truncated list asks the forge (row 3).
   await tool.execute({ url: url(2) })
@@ -2788,6 +2795,102 @@ test('pull request waits: the coordinator hears once when a pull request settles
   assert.deepEqual([said().length, watched.has(8)], [before, false])
   services.workspaceRegistry.archivedSessionIds.length = 0
 
+  // 0042: one call follows the pull request to its merge. #1209 on 2026-12-22: told green, watched again, and still the merge is heard.
+  const told = async (n, over) => { const from = said().length; await poll(n, over); return said().slice(from).map(([, text]) => /\) (.*?): checks (\w+)/.exec(text).slice(1).join(' ')) }
+  await tool.execute({ url: url(20) })
+  assert.deepEqual(await told(20), ['has settled success'])
+  assert.equal(await tool.execute({ url: url(20) }), `already watching ${url(20)} until it merges or closes; no new call is needed`)
+  assert.equal(started.filter((n) => n === 20).length, 1, 'no second watch')
+  // Row 2: the same state is never told twice, nor is a mergeability the host is still computing.
+  for (const over of [{}, { mergeability: 'unknown' }, {}, { updatedAt: minutesAgo(60) }]) assert.deepEqual(await told(20, over), [], JSON.stringify(over))
+  // Each change is told once it settles, and once.
+  let now = {}
+  for (const change of [{ headSha: 'b'.repeat(40) }, { unresolvedThreads: 0 }, { reviewDecision: 'approved' }, { mergeability: 'conflicting' }, { checksRollup: 'failure' }]) {
+    now = { ...now, ...change }
+    assert.deepEqual(await told(20, { ...now, updatedAt: minutesAgo(1) }), [], 'not quiet yet')
+    assert.deepEqual(await told(20, now), [`has settled ${now.checksRollup ?? 'success'}`], JSON.stringify(change))
+    assert.deepEqual(await told(20, now), [])
+    assert.deepEqual([...await told(20, { ...now, mergeability: 'unknown' }), ...await told(20, now)], [], 'a conflict stays told while the host computes')
+  }
+  // Row 3: the 2 hours start when it stops being settled, not at the call; told once a stretch, and the settled state after it always (p1#2).
+  const start = Date.now()
+  const at = async (hours, over) => {
+    mock.method(Date, 'now', () => start + hours * 3600_000)
+    try { return await told(20, over) } finally { mock.restoreAll() }
+  }
+  const pending = { ...now, checksRollup: 'pending' }
+  assert.deepEqual(await at(10, pending), [])
+  assert.deepEqual(await at(11.9, pending), [])
+  assert.deepEqual(await at(12, pending), ['has not settled after 2 hours pending'])
+  assert.deepEqual(await at(12.1, { ...pending, unresolvedThreads: 5 }), [])
+  assert.deepEqual(await at(20, pending), [])
+  assert.deepEqual(await at(20.1, now), ['has settled failure'], 'the state told before the stretch, told again after it')
+  assert.deepEqual(await at(21, pending), [])
+  assert.deepEqual(await at(23, pending), ['has not settled after 2 hours pending'], 'a new stretch has its own 2 hours')
+  assert.deepEqual(await at(23.1, now), ['has settled failure'])
+  // Comments keep it busy for hours with nothing changed: no news.
+  const busyAt = (hours) => ({ ...now, updatedAt: new Date(start + hours * 3600_000).toISOString() })
+  assert.deepEqual([...await at(24, busyAt(24)), ...await at(27, busyAt(27))], [])
+  // After a late report, a settled look whose send fails and a new commit: the commit has its own 2 hours (p1#4).
+  assert.deepEqual([...await at(28, pending), ...await at(30, pending)], ['has not settled after 2 hours pending'])
+  hub.refuse = true
+  assert.deepEqual(await at(30.1, now), [])
+  hub.refuse = false
+  assert.deepEqual(await at(30.2, { ...pending, headSha: 'd'.repeat(40) }), [])
+  assert.deepEqual(await at(30.3, now), ['has settled failure'])
+  // A change whose send fails is told at the next poll, not before.
+  hub.refuse = true
+  assert.deepEqual(await told(20, { ...now, headSha: 'c'.repeat(40) }), [])
+  hub.refuse = false
+  const minute = async () => { const from = said().length; mock.timers.tick(60000); await wait(20); return said().slice(from).map(([, text]) => /\) (.*?): /.exec(text)[1]) }
+  assert.deepEqual(await minute(), [])
+  assert.deepEqual(await told(20, { ...now, headSha: 'c'.repeat(40) }), ['has settled failure'])
+  // DSH reads a merged pull request no more (p1#3): a merge seen while a look runs is told after it, and one whose send fails each minute until it goes.
+  await tool.execute({ url: url(30) })
+  let release
+  slow = new Promise((resolve) => { release = resolve })
+  fullChecks = [{ name: 'lint', state: 'failure' }]
+  assert.deepEqual(await told(30, { checksRollup: 'failure', checksTruncated: true }), [])
+  assert.deepEqual([...await told(30, { headSha: 'e'.repeat(40) }), ...await told(30, { state: 'merged' }), ...await minute()], [], 'one look at a time')
+  const from = said().length
+  hub.refuse = true
+  release()
+  await wait(20)
+  hub.refuse = false
+  assert.deepEqual([said().length, watched.has(30)], [from, true])
+  assert.deepEqual([await minute(), await minute(), watched.has(30)], [['was merged'], [], false])
+  slow = undefined
+  fullChecks = []
+  await tool.execute({ url: url(31) })
+  hub.refuse = true
+  assert.deepEqual([...await told(31, { state: 'merged' }), ...await minute()], [])
+  hub.refuse = false
+  assert.deepEqual([await minute(), await minute(), watched.has(31)], [['was merged'], [], false])
+  // A close whose send fails gives way to the reopened pull request seen meanwhile.
+  await tool.execute({ url: url(33) })
+  slow = new Promise((resolve) => { release = resolve })
+  fullChecks = [{ name: 'lint', state: 'failure' }]
+  await told(33, { state: 'closed', checksRollup: 'failure', checksTruncated: true })
+  await told(33, {})
+  hub.refuse = true
+  release()
+  await wait(20)
+  hub.refuse = false
+  assert.deepEqual([await minute(), watched.has(33)], [['has settled'], true])
+  // And with the send working: both looks are told, in order.
+  await tool.execute({ url: url(32) })
+  slow = new Promise((resolve) => { release = resolve })
+  await told(32, { checksRollup: 'failure', checksTruncated: true })
+  await told(32, { state: 'merged' })
+  const before32 = said().length
+  release()
+  await wait(20)
+  assert.deepEqual(said().slice(before32).map(([, text]) => /\) (.*?): /.exec(text)[1]), ['has settled', 'was merged'])
+  slow = undefined
+  // A merge or a close ends each of the others, once (row 1).
+  for (const n of [...watched.keys()].filter((n) => n !== 20)) assert.deepEqual(await told(n, { state: n % 2 ? 'merged' : 'closed' }), [`${n % 2 ? 'was merged' : 'was closed'} success`])
+  assert.deepEqual([...watched.keys()], [20])
+
   // Row 5: after a reload each stored wait is watched again; one 2 hours old reports at its first snapshot.
   await tool.execute({ url: url(9) })
   const real2 = Date.now()
@@ -2797,20 +2900,98 @@ test('pull request waits: the coordinator hears once when a pull request settles
   try { await tool.execute({ url: url(11) }) } finally { mock.restoreAll() }
   await wait(300)
   ctx.dispose()
-  assert.deepEqual(Object.keys(stored().prWaits).sort(), [url(10), url(11), url(9)].sort())
+  assert.deepEqual(Object.keys(stored().prWaits).sort(), [url(10), url(11), url(20), url(9)].sort())
+  // 0042 row 5: threads whose branch a merged or closed pull request can name.
+  const file = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  const branchOf = (n, extra = {}) => ({ projectId: 'dot', dir: repo, task: 't', branch: `sensencajo/dot-${n}`, worktree: join(repo, `w${n}`), createdAt: n, state: 'resolved', resolvedAt: Date.now(), ...extra })
+  file.threads = { mine: branchOf(1), gone: branchOf(2, { removedAt: 1 }), shelved: branchOf(3), foreign: branchOf(4, { projectId: 'other' }), opened: branchOf(5, { pr: { state: 'open', url: url(40) } }) }
+  writeFileSync(join(root, 'store.json'), JSON.stringify(file))
+  services.workspaceRegistry.archivedSessionIds.push('shelved')
   watched.clear()
   const again = fakeCtx({ ...services, forge, commands: { register: () => () => {} } })
+  const arrivals = []
+  const { inject } = again
+  again.inject = (names, fn) => { if (names.includes('forge')) arrivals.push(() => fn(again)); return inject(names, fn) }
+  // 0042 p1#6: at a DSH start the forge is there before the provider that reads its URLs; the waits are kept and start with it.
+  readable = false
   apply(again, { root })
-  assert.deepEqual([...watched.keys()].sort((a, b) => a - b), [9, 10, 11])
+  assert.deepEqual([...watched.keys()], [])
+  await wait(300)
+  assert.deepEqual(Object.keys(stored().prWaits).sort(), [url(10), url(11), url(20), url(9)].sort())
+  readable = true
+  await again.listeners['forge/providers-changed']('github')
+  assert.deepEqual([...watched.keys()].sort((a, b) => a - b), [9, 10, 11, 20, 40], "a thread's open pull request too")
+  const startedOnce = started.length
+  await again.listeners['forge/providers-changed']('gitlab')
+  assert.equal(started.length, startedOnce, 'one watch each')
+  // 0042: a state told before the reload is not told again; the merge is, names its thread, and ends the watch.
+  assert.deepEqual(await told(20, { ...now, headSha: 'c'.repeat(40) }), [])
+  assert.deepEqual(await told(20, { state: 'merged', headBranch: 'sensencajo/dot-1' }), ['was merged success'])
+  assert.ok(said().at(-1)[1].endsWith(', head abcdef1. Its thread is sensencajo/dot-1 (mine). Archive it once nothing more is asked of it.'), said().at(-1)[1])
+  assert.equal(watched.has(20), false)
+  const again2 = tools.filter(([id, t]) => id === hub.id && t.name === 'sensencajo_watch_pull_request').at(-1)[1]
+  for (const [n, headBranch, tail] of [[21, 'sensencajo/dot-1', ' Its thread is sensencajo/dot-1 (mine).'], [22, 'sensencajo/dot-2', ''], [23, 'sensencajo/dot-3', ''], [24, 'sensencajo/dot-4', ''], [25, undefined, '']]) {
+    await again2.execute({ url: url(n) })
+    assert.deepEqual(await told(n, { state: 'closed', headBranch }), ['was closed success'])
+    assert.ok(said().at(-1)[1].endsWith(`, head abcdef1.${tail}`), said().at(-1)[1])
+  }
   watched.get(11)({ snapshot: snapshot({ checksRollup: 'pending' }) })
   watched.get(10)({ snapshot: snapshot({ checksRollup: 'pending' }) })
   await wait(20)
   assert.match(said().at(-1)[1], /^Pull request #11 \(\S+\) has not settled after 2 hours: /)
   assert.equal(said().filter(([, text]) => text.startsWith('Pull request #10 ')).length, 0, '30 minutes old: still waiting')
+  // 0042 p1#8: a merge DSH's own panel already saw is told at once, as no poll comes for it.
+  latest.set(26, { snapshot: snapshot({ state: 'merged' }) })
+  const from26 = said().length
+  await again2.execute({ url: url(26) })
+  await wait(20)
+  assert.deepEqual([said().slice(from26).map(([, text]) => /^Pull request (#26) .*? (was merged)/.exec(text)?.slice(1)), watched.has(26)], [[['#26', 'was merged']], false])
+  // p1#9: a conflict told of one commit says nothing of the next.
+  await again2.execute({ url: url(27) })
+  assert.equal((await told(27, { mergeability: 'conflicting' })).length, 1)
+  assert.equal((await told(27, { headSha: 'f'.repeat(40), mergeability: 'unknown' })).length, 1)
+  assert.equal((await told(27, { headSha: 'f'.repeat(40), mergeability: 'conflicting' })).length, 1)
+  // p1#7: a forge that comes back during a look ends the old wait; the new one tells it, once.
+  const slowly = () => { slow = new Promise((resolve) => { release = resolve }); fullChecks = [{ name: 'lint', state: 'failure' }] }
+  const failing = { headSha: '1'.repeat(40), checksRollup: 'failure', checksTruncated: true }
+  slowly()
+  const from27 = said().length
+  await told(27, failing)
+  for (const arrive of arrivals) arrive()
+  await told(27, failing)
+  release()
+  await wait(20)
+  assert.equal(said().length, from27 + 1, 'told once')
+  const running = (n) => started.filter((x) => x === n).length - stopped.filter((x) => x === n).length
+  assert.deepEqual([running(27), running(40)], [1, 1], 'the old watches stopped, a thread\'s pull request too')
+  assert.equal(watched.has(27), true)
+  assert.deepEqual(await told(27, { state: 'closed' }), ['was closed success'], 'and still followed')
+  // The forge comes back while a message is on its way: the old look ends there and stores nothing; the new wait goes on.
+  await again2.execute({ url: url(29) })
+  let send
+  sending = new Promise((resolve) => { send = resolve })
+  await told(29, {})
+  for (const arrive of arrivals) arrive()
+  send()
+  await wait(20)
+  sending = undefined
+  await wait(300)
+  assert.equal(stored().prWaits[url(29)].told, undefined)
+  assert.deepEqual(await told(29, { state: 'merged' }), ['was merged success'])
+  // A look that runs when the plugin is disposed sends and stores nothing.
+  await again2.execute({ url: url(28) })
+  slowly()
+  await told(28, failing)
+  const from28 = said().length
+  again.dispose()
+  const kept = readFileSync(join(root, 'store.json'), 'utf8')
+  release()
+  await wait(400)
+  slow = undefined
+  assert.deepEqual([said().length, readFileSync(join(root, 'store.json'), 'utf8') === kept, stored().prWaits[url(28)].told], [from28, true, undefined])
   // Row 4: an archived project drops the wait without a message, even with its coordinator not archived in DSH.
   let command2
   const archiving = fakeCtx({ ...services, forge, commands: { register: (def) => { command2 = def; return () => {} } } })
-  again.dispose()
   watched.clear()
   apply(archiving, { root })
   assert.match((await command2.handler({ agent: { id: 'user' }, rawInput: 'project archive dot' })).text, /^project dot archived/)
@@ -2820,6 +3001,7 @@ test('pull request waits: the coordinator hears once when a pull request settles
   await wait(300)
   assert.deepEqual([said().length, watched.has(10), stored().prWaits?.[url(10)]], [count, false, undefined])
   archiving.dispose()
+  mock.timers.reset()
 })
 
 test('carried reviews: a done report owes no new review when nothing changed since the last one, or only files Skip review lists; a later brief reads the delta first (0037 P1)', async () => {

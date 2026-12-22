@@ -1,0 +1,143 @@
+# telltale: the log of phase 1 of spec 0042: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 42
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-22T00:41:29Z"
+  plan: |-
+    index.js only. stateOf(snapshot) string (row 2); lookAtWait: ended = merged/closed; settled; since kept or set (row 3); a due report whose state equals entry.told returns; text gains the tail (rows 4-5, thread by project, headBranch, not removed, not archived); after followupTo: ended drops and stops, else entry.told = state and save (row 1). waitTool texts and the 'already watching' reply (row 6), the rule line at 119 (row 7), rolloverState's line (row 8). Old entries { at } need no migration. Tests: the 0038 test keeps its cases with the watch going on; a new 0042 test for repeats, each change, merge naming the thread, the 2 hours after a settled state, reload and failed send. Nothing unsettled.
+- n: 2
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T00:42:56Z"
+  attempt: 1
+  claim: |-
+    with told compared and set for the 2 hours' report too, a pull request unsettled past 2 hours reports again at every new comment or commit, and one that then settles in the state that report named says nothing
+  evidence: index.js:3720
+  action: departed
+  proposal: |-
+    ASSUMED: A look reports 'has settled' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. 'has not settled after 2 hours' is reported once per unsettled stretch: handing it over sets entry.late and deletes entry.told, so the next settled state is always told; a look that finds the pull request settled deletes late with since. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; mergeability 'unknown' counts as not conflicting.
+  options:
+  - "row 2 as written: repeated 2-hour reports, and a silent settle after one"
+  lean: once per unsettled stretch
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T00:54:00Z"
+  attempt: 1
+  claim: |-
+    DSH's forge never polls a merged pull request again, so a merge snapshot skipped because a look was running (0038 row 14), or one whose report failed to send (0038 row 4), is lost until a restart
+  evidence: index.js:3673
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes 0038 row 14, and row 4 for a merge or close. The newest snapshot that arrives while a look runs is looked at as soon as that look ends. When a look fails, sensencajo looks again at the newest snapshot not yet looked at, or at the failed one when it says merged or closed, once a minute until it is handed over; a failed look at an open pull request with no newer snapshot waits for the next poll.
+  options:
+  - "leave it to the next poll: there is none after a merge"
+  - |-
+    forge.refresh after a failure: another call to the code host for a state already known
+  lean: keep the newest snapshot, and try again each minute
+- n: 4
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T00:54:00Z"
+  attempt: 1
+  claim: |-
+    the review found p1#2's version still wrong in three cases: a conflicting pull request is told twice when the host reports mergeability unknown for a moment; one told settled and then kept busy by comments is told late with nothing changed; and after a late report and a failed send, a new commit reads as 2 hours late at once
+  evidence: index.js:3690
+  action: departed
+  proposal: |-
+    ASSUMED: In place of p1#2's proposal. A look reports 'has settled' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. It reports 'has not settled after 2 hours' only when the state differs from told and told is not ''; handing that over sets told to '', so it is told once until a settled state is told, and the next settled state always is. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; while mergeability is 'unknown' the last part is the one in told, or false when told has none.
+  options:
+  - "p1#2's version with a stored late flag"
+  lean: "told '' after a late report, and unknown keeps the last answer"
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T00:54:00Z"
+  attempt: 1
+  claim: |-
+    0038 row 16 says a paused project's wait is handed over and its entry deleted; with row 1 the entry stays after a settled or 2 hours' report
+  evidence: index.js:3753
+  action: decided
+  proposal: |-
+    ASSUMED: Changes 0038 row 16: a paused project's wait reports as any other and the pause holds each message until the owner resumes; its entry is deleted only after a merge or close, as row 1 says.
+  options:
+  - keep silent while paused and report once on resume
+  lean: report as any other
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T01:04:56Z"
+  attempt: 1
+  claim: |-
+    at a DSH start the forge service is there before its GitHub provider registers, so changeRequestFromUrl reads no URL yet and 0038 row 12 deletes every stored wait; 3 of 3 boots in a scratch home lost theirs, and 0005's watches of open pull requests are not started either
+  evidence: index.js:3672
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes 0038 row 12. A stored wait whose URL no forge provider reads is kept, not deleted. sensencajo starts the watches that are missing, the waits and 0005's open pull requests, when the forge service arrives and at each DSH event 'forge/providers-changed'.
+  options:
+  - "delete it, as 0038 row 12: every restart loses every watch"
+  - "wait a fixed time after the start: a slow boot still loses them"
+  lean: keep it, and start it when a provider arrives
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T01:04:56Z"
+  attempt: 1
+  claim: |-
+    a look waiting on fetchChecks goes on after the plugin is disposed or the forge service is replaced: it sends its report, writes its old copy of the store, and the new instance reports the same again
+  evidence: index.js:3764
+  action: decided
+  proposal: |-
+    ASSUMED: A wait ends when the plugin is disposed or the forge service is replaced, and a look of an ended wait sends nothing and writes nothing after its next await; when the wait ended while the message was being sent, the state is not stored, so the next instance may tell it once more.
+  options:
+  - |-
+    finish the look: a second report and an old store written over the new one
+  lean: stop at the next await
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T01:04:56Z"
+  attempt: 1
+  claim: |-
+    DSH's forge starts no poll for a pull request another watcher, such as its own panel, already saw merged, so a wait started after that hears nothing
+  evidence: index.js:3699
+  action: decided
+  proposal: |-
+    ASSUMED: When a wait starts, sensencajo also looks at once at forge.latest(ref), the snapshot DSH already holds, when there is one.
+  options:
+  - |-
+    forge.refresh at the start: a call to the code host for a state already held
+  lean: read forge.latest
+- n: 9
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T01:04:56Z"
+  attempt: 1
+  claim: |-
+    with p1#4's version, a pull request told as conflicting whose next commit settles while mergeability is unknown is never told to conflict
+  evidence: index.js:3711
+  action: departed
+  proposal: |-
+    ASSUMED: In place of p1#2's and p1#4's proposals. A look reports 'has settled' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. It reports 'has not settled after 2 hours' only when the state differs from told and told is not ''; handing that over sets told to '', so it is told once until a settled state is told, and the next settled state always is. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; while mergeability is 'unknown' the last part is the one in told when told names the same headSha, else false.
+  options:
+  - "p1#4's version, which keeps the old commit's answer"
+  lean: keep the answer for the same commit only
+- n: 10
+  at: "2026-12-22T01:13:51Z"
+  note: |-
+    Left as they are, from the last check: when the forge service is replaced while a report is being sent, the new watch may tell that state once more (p1#7); and watchPullRequest (0005) does not read forge.latest, so a merge of a thread's own pull request that another watcher saw before sensencajo started is not archived.
+- n: 11
+  at: "2026-12-22T01:13:51Z"
+  review: |-
+    3 rounds, 16 findings: 11 fixed (lost merge p1#3, repeats and false 2-hour reports p1#4, waits deleted at a DSH start p1#6, a look after disposal p1#7, a merge already seen p1#8, a conflict on a new commit p1#9, a 0005 watch started twice, the second-watch test), the rest logged (p1#2-5, p1#7 and the note). Real DSH start: the stored wait survived 3 of 3.

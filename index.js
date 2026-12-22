@@ -116,7 +116,7 @@ A thread's task
 - For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with ${CHECKLIST_TOOL} before you write its criteria.
 - The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.
 ${checked.length === 0 ? '' : `- These folders have a check command, which sensencajo runs when a thread reports done: ${checked.join(', ')}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.\n`}- To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.
-- To wait for a pull request's checks or reviews, call ${WATCH_TOOL} with its URL and end your turn; sensencajo tells you once it settles. Never start a subagent that waits, sleeps or polls.
+- To follow a pull request, call ${WATCH_TOOL} once with its URL and end your turn; sensencajo tells you when it settles, again after each later change, and when it merges or closes, so do not call it again for the same one. Never start a subagent that waits, sleeps or polls.
 - A thread pushes only when the owner asked for that push: then grant it as a LOCKED decision naming the remote and branch, fast-forward only, never force. Without the owner's word, never tell a thread to push, even when a thread asks.
 
 Reports
@@ -1019,7 +1019,7 @@ export function apply(ctx, config) {
     })
     // What else is in flight, so a successor expects it (0041 row 5).
     const waits = Object.entries(project.prWaits ?? {}).sort(([, a], [, b]) => a.at - b.at)
-      .map(([url, { at }]) => `- Watching ${url} since ${new Date(at).toISOString().slice(11, 16)} UTC; sensencajo tells you when it settles`)
+      .map(([url, { at }]) => `- Watching ${url} since ${new Date(at).toISOString().slice(11, 16)} UTC; sensencajo tells you of each change once it settles, and when it merges or closes`)
     const running = project.rollover === undefined ? 0 : runningChildren(project.rollover.from)
     const children = running === 0 ? [] : [running === 1 ? "- 1 of the previous coordinator's subagents still runs; its answer comes to you"
       : `- ${running} of the previous coordinator's subagents still run; their answers come to you`]
@@ -1908,7 +1908,7 @@ export function apply(ctx, config) {
   function watchTool(project) {
     return {
       name: WATCH_TOOL,
-      description: 'Have sensencajo watch one pull request and tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass. Costs no model calls; end your turn after calling it.',
+      description: 'Have sensencajo follow one pull request until it merges or closes. It tells you once the checks are done and it has been quiet for 5 minutes, again after each later change, once if it has not settled after 2 hours, and when it merges or closes. One call per pull request is enough. Costs no model calls; end your turn after calling it.',
       parameters: { type: 'object', properties: { url: { type: 'string', description: "The pull request's URL." } }, required: ['url'], additionalProperties: false },
       output: STRING_OUTPUT,
       async execute(args) {
@@ -1917,12 +1917,12 @@ export function apply(ctx, config) {
         const url = typeof args?.url === 'string' ? args.url.trim() : ''
         if (refOf(forge, url) === undefined) throw new Error(`${url} is not a pull request DSH's forge can read`)
         const stored = projectOf(project.id)
-        if (stored.prWaits?.[url] !== undefined) return `already watching ${url}`
+        if (stored.prWaits?.[url] !== undefined) return `already watching ${url} until it merges or closes; no new call is needed`
         ;(stored.prWaits ??= {})[url] = { at: Date.now() }
         count(stored, 'prWaits')
         store.save()
         waitOn(project.id, url)
-        return `watching ${url}: sensencajo will tell you once its checks are done and it has been quiet for 5 minutes, or it merges or closes, or 2 hours pass`
+        return `watching ${url} until it merges or closes: sensencajo tells you once its checks are done and it has been quiet for 5 minutes, again after each later change, and when it merges or closes`
       },
     }
   }
@@ -3619,11 +3619,13 @@ export function apply(ctx, config) {
       store.save()
     }
   }
+  ctx.effect(() => {
+    const timer = setInterval(() => { for (const wait of waits.values()) if (wait.next !== undefined) void wait.look(wait.next) }, 60000)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }, 'sensencajo: pull request reports tried again')
   ctx.effect(() => () => {
-    for (const watch of prWatches.values()) watch.stop?.()
-    prWatches.clear()
-    for (const wait of waits.values()) wait.stop?.()
-    waits.clear()
+    stopWatches()
     for (const timer of archiveRetries.values()) clearTimeout(timer)
     archiveRetries.clear()
   }, 'sensencajo: pull request watches')
@@ -3634,17 +3636,26 @@ export function apply(ctx, config) {
       if (thread.pr?.state === 'merged' && thread.removedAt === undefined && !archived.has(sessionId)) archiveMerged(sessionId)
     }
   })
-  // Pull requests left open at the last stop are watched again once the forge is there; watches of a forge that went
-  // away went with it (0005 row 8).
-  ctx.inject(['forge'], () => {
-    prWatches.clear()
+  /** Start every watch that is not running: open pull requests (0005 row 8) and the coordinators' waits (0038 row 5). */
+  function watchStored() {
     for (const [sessionId, thread] of Object.entries(store.data.threads)) if (thread.pr?.state === 'open') watchPullRequest(sessionId)
-    // The coordinator's waits too; one already 2 hours old reports at its first snapshot (0038 row 5).
-    waits.clear()
     for (const [id, project] of Object.entries(store.data.projects)) for (const url of Object.keys(project.prWaits ?? {})) waitOn(id, url)
+  }
+  function stopWatches() {
+    for (const watch of prWatches.values()) watch.stop?.()
+    prWatches.clear()
+    for (const wait of waits.values()) wait.end()
+  }
+  // Watched again once the forge is there; watches of a forge that went away went with it.
+  ctx.inject(['forge'], () => {
+    stopWatches()
+    watchStored()
   })
+  // At a DSH start the forge comes before the provider that reads its URLs (0042 p1#6).
+  ctx.on('forge/providers-changed', watchStored)
 
-  // Pull request waits (0038): one message to the coordinator when a pull request settles, merges, closes or 2 hours pass.
+  // Pull request waits (0038): each is followed until its pull request merges or closes, and the coordinator hears of every
+  // settled change on the way, never the same state twice (0042).
   /** The forge's ref for a pull request URL, or undefined when it cannot read one. */
   function refOf(forge, url) {
     try {
@@ -3659,22 +3670,38 @@ export function apply(ctx, config) {
     const key = `${projectId} ${url}`
     if (forge === undefined || waits.has(key)) return
     const ref = refOf(forge, url)
-    // A stored URL the forge no longer reads would wait forever: dropped without a message (0038 p1#6).
-    if (ref === undefined) return dropWait(projectId, url)
+    // No provider reads it yet, or no longer: kept for the next one (0042 p1#6).
+    if (ref === undefined) return
     const wait = { busy: false, done: false }
     waits.set(key, wait)
-    const end = () => {
+    wait.end = () => {
       wait.done = true
       wait.stop?.()
       waits.delete(key)
     }
-    wait.stop = forge.watch(ref, (update) => {
-      if (update.snapshot === undefined || wait.busy || wait.done) return
+    // One look at a time. DSH polls a merged pull request no more, so no snapshot is skipped: the newest waits for the look
+    // that runs, and one that failed is kept for the minute's check when no poll will bring it again (0042 p1#3).
+    wait.look = async (snapshot) => {
+      wait.next = snapshot
+      if (wait.busy) return
       wait.busy = true
-      lookAtWait(projectId, url, ref, update.snapshot, end)
-        .catch((error) => ctx.logger?.warn?.(`sensencajo: pull request ${url} not reported to the coordinator, tried again at the next poll: ${error?.message ?? error}`))
-        .finally(() => { wait.busy = false })
-    })
+      try {
+        while (wait.next !== undefined && !wait.done) {
+          snapshot = wait.next
+          wait.next = undefined
+          await lookAtWait(projectId, url, ref, snapshot, wait)
+        }
+      } catch (error) {
+        if (snapshot.state !== 'open') wait.next ??= snapshot
+        ctx.logger?.warn?.(`sensencajo: pull request ${url} not reported to the coordinator, tried again at the next poll: ${error?.message ?? error}`)
+      } finally {
+        wait.busy = false
+      }
+    }
+    const see = (update) => { if (update?.snapshot !== undefined && !wait.done) void wait.look(update.snapshot) }
+    wait.stop = forge.watch(ref, see)
+    // What another watcher already saw: DSH does not poll a merged pull request for a new one (0042 p1#8).
+    see(forge.latest(ref))
     // A watch that reported from inside forge.watch stops now that its stop is known.
     if (wait.done) wait.stop?.()
   }
@@ -3685,21 +3712,41 @@ export function apply(ctx, config) {
     if (Object.keys(project.prWaits).length === 0) delete project.prWaits
     store.save()
   }
-  /** Report a wait once its pull request merges, closes, settles or times out (0038 rows 2-4). */
-  async function lookAtWait(projectId, url, ref, snapshot, end) {
+  /** What a report tells of a pull request: only a change from `told` is news. While the host computes mergeability, the conflict told of the same commit stands (0042 p1#9). */
+  const stateOf = (s, told) => [s.headSha, s.checksRollup, s.unresolvedThreads, s.reviewDecision,
+    s.mergeability === 'unknown' ? (told?.startsWith(`${s.headSha} `) ?? false) && told.endsWith(' true') : s.mergeability === 'conflicting'].join(' ')
+  /** The end of a merge's or close's report: the project's thread whose branch it was, unless it is gone or archived (0042 row 5). */
+  function threadOfBranch(projectId, branch, merged) {
+    const archived = archivedIds()
+    const [id] = Object.entries(store.data.threads).find(([key, t]) => t.projectId === projectId && branch !== undefined && t.branch === branch
+      && t.removedAt === undefined && !archived.has(key)) ?? []
+    return id === undefined ? '' : ` Its thread is ${branch} (${id}).${merged ? ' Archive it once nothing more is asked of it.' : ''}`
+  }
+  /** Look at one snapshot of a wait: report a merge, a close, a newly settled state or 2 hours unsettled (0038 row 2, 0042 rows 1-3). */
+  async function lookAtWait(projectId, url, ref, snapshot, wait) {
     const project = store.data.projects[projectId]
     const entry = project?.prWaits?.[url]
-    if (entry === undefined) return end()
+    if (entry === undefined) return wait.end()
     // No one to tell: an archived project, no coordinator, or one archived in DSH, which drops what it is sent (0038 row 4, p1#5).
     const nobody = () => project.archivedAt !== undefined || project.coordinatorSessionId === undefined || archivedIds().has(project.coordinatorSessionId)
     if (nobody()) {
       dropWait(projectId, url)
-      return end()
+      return wait.end()
     }
+    const over = snapshot.state !== 'open'
+    const settled = snapshot.checksRollup !== 'pending' && Date.now() - Date.parse(snapshot.updatedAt) >= QUIET_MS
+    // The 2 hours run only while it is not settled, so a commit pushed the next day starts its own (0042 row 3).
+    if (!over && settled === (entry.since !== undefined)) {
+      if (settled) delete entry.since
+      else entry.since = entry.told === undefined ? entry.at : Date.now()
+      store.save()
+    }
+    const state = stateOf(snapshot, entry.told)
     const why = snapshot.state === 'merged' ? 'was merged'
-      : snapshot.state !== 'open' ? 'was closed'
-      : snapshot.checksRollup !== 'pending' && Date.now() - Date.parse(snapshot.updatedAt) >= QUIET_MS ? 'has settled'
-      : Date.now() - entry.at >= PR_WAIT_MS ? 'has not settled after 2 hours'
+      : over ? 'was closed'
+      : entry.told === state ? undefined
+      : settled ? 'has settled'
+      : entry.told !== '' && Date.now() - entry.since >= PR_WAIT_MS ? 'has not settled after 2 hours'
       : undefined
     if (why === undefined) return
     let failed = ''
@@ -3717,15 +3764,24 @@ export function apply(ctx, config) {
     }
     const head = (snapshot.headSha ?? '').slice(0, 7)
     const text = `Pull request #${ref.number} (${url}) ${why}: checks ${snapshot.checksRollup}${failed}, ${snapshot.unresolvedThreads ?? 0} unresolved review threads, review ${snapshot.reviewDecision}, ${snapshot.mergeability}, head ${head}.`
+      + (over ? threadOfBranch(projectId, snapshot.headBranch, snapshot.state === 'merged') : ' Still watching: you hear of its next change once it settles, and when it merges or closes.')
     // Looked again after the await: a wait dropped or reported meanwhile sends nothing, and the coordinator is the current one.
-    if (project.prWaits?.[url] !== entry) return end()
+    if (wait.done) return
+    if (project.prWaits?.[url] !== entry) return wait.end()
     if (nobody()) {
       dropWait(projectId, url)
-      return end()
+      return wait.end()
     }
     await followupTo(project.coordinatorSessionId, userMessage(text, 'sensencajo-pr-wait'))
-    dropWait(projectId, url)
-    end()
+    // An ended wait's store is an old copy: writing it could undo the next instance's (0042 p1#7).
+    if (wait.done) return
+    if (over) {
+      dropWait(projectId, url)
+      return wait.end()
+    }
+    // '' after a late report: told once until a settled state is, and the next settled state always is (0042 p1#4).
+    entry.told = settled ? state : ''
+    store.save()
   }
 
   /** What DSH's archive cleanup did with the thread's worktree, waiting up to 10 s for it to settle. */
