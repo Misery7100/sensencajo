@@ -47,9 +47,17 @@ decisions:
 - id: 5
   grade: LOCKED
   text: |-
-    The client module is a single lazy factory: React and ctx come from the slot injection. No import React, no JSX build, no Vite/bundler, no @deepseek-ai/dsh-client-ui-primitives or any other Harness Client package.
+    The client module is a single lazy factory: React comes from the browser module table through the factory's require('react'), its only require, and ctx is the argument of apply(ctx). No import React, no JSX build, no Vite/bundler, no @deepseek-ai/dsh-client-ui-primitives or any other Harness Client package.
   paths:
   - client.js
+  history:
+  - at: "2026-12-22T16:48:33Z"
+    field: text
+    was: |-
+      The client module is a single lazy factory: React and ctx come from the slot injection. No import React, no JSX build, no Vite/bundler, no @deepseek-ai/dsh-client-ui-primitives or any other Harness Client package.
+    why: |-
+      Owner: the row's wording was wrong, not the code; DSH's own client template takes React from the module table the same way.
+    from: p0#138
 - id: 6
   grade: ASSUMED
   text: |-
