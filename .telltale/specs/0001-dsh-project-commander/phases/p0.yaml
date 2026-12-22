@@ -1243,3 +1243,36 @@ entries:
   at: "2026-12-22T16:34:33Z"
   audit: |-
     At 4934982: 4 LOCKED rows: rows 2, 7 and 9 hold; row 5 contradicts in one clause (p0#138): React comes from require('react') and ctx from apply(ctx), not the slot injection. The rest of row 5 holds.
+- n: 140
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:53Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 2 as it was: it adds no session event; no test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff f51c715 442de34 -- index.js client.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 141
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:53Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 5 as it was: the factory still has one require, for react, and the new ReviewerWarning component uses only h and t.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="client module: one lazy factory" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 142
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:53Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 7 as it was: the code names no provider or model; the allowed models are read from DSH at each call, and an override is still checked against the catalog.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

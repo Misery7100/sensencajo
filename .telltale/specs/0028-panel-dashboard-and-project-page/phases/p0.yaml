@@ -583,3 +583,47 @@ entries:
   at: "2026-12-22T16:34:33Z"
   audit: |-
     At 4934982: 4 LOCKED rows: rows 1, 2, 3 and 13 hold; the Archive dialog's branch name is row 33's exception.
+- n: 56
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:56Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 1 as it was: the two views and their state were not touched; the warning sits in two settings forms.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="way back|project page: no project rows" test/client.test.js` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 57
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:57Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 2 as it was: the warning line is always open text, not a fold.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="project page: no project rows" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 58
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:57Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 3 as it was: nothing was added to the dashboard.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="dashboard: stat cards" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 59
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:57Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 13 as it was: the warning is in the settings forms, not in a thread or coordinator row, and it names no model.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="client module: one lazy factory|project page: no project rows" test/client.test.js` ℹ pass 2 ℹ fail 0
+  action: decided

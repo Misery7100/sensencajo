@@ -221,3 +221,25 @@ entries:
 - n: 29
   at: "2026-12-22T16:34:33Z"
   audit: "At 4934982: 2 LOCKED rows: both hold."
+- n: 30
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:55Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 1 as it was: it does not touch pull requests or pushes.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 31
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:56Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 2 as it was: it starts no process, and sensencajo_review_brief still takes only thread.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

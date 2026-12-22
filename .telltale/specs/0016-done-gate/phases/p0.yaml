@@ -399,3 +399,14 @@ entries:
 - n: 50
   at: "2026-12-22T16:34:33Z"
   audit: "At 4934982: 1 LOCKED row: row 1 holds."
+- n: 51
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:33:56Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 1 as it was: project.checks is still only read by the brief, and no tool parameter was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="done gate" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

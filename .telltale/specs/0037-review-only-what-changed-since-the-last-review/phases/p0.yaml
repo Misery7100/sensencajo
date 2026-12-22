@@ -50,3 +50,14 @@ entries:
   at: "2026-12-22T16:34:33Z"
   audit: |-
     At 4934982: 1 LOCKED row: row 2 holds. A review that carries because nothing changed is row 4's; 0043's by sets no skip glob.
+- n: 9
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-22T21:34:01Z"
+  attempt: 1
+  claim: |-
+    The reviewer model warning (442de34, 0031 p0#3-4) left row 2 as it was: project.reviewSkip was not touched and no tool parameter was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="carried reviews" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
