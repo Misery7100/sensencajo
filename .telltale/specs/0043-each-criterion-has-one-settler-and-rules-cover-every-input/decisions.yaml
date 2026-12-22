@@ -1,0 +1,120 @@
+# telltale: the graded decision rows of spec 0043. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 43
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Changes 0022 row 1: a criterion may carry by, one of 'reviewer', 'ci' or 'owner' in sensencajo_spawn_thread. Only 'ci' and 'owner' are stored, as criteria[].by; 'reviewer', '' and an absent by are stored as no by. Refusals, before any session exists: 'criteria <id>: by must be reviewer, ci or owner', and, when every criterion has a stored by, 'criteria must leave at least one to the reviewer'. The schema's by has the description 'Who settles it: reviewer, the default; ci, when only CI on the pull request can show it; owner, when only the owner can judge it.'
+  paths:
+  - store.js
+  - index.js
+  history:
+  - at: "2026-12-22T15:37:57Z"
+    field: text
+    was: |-
+      Changes 0022 row 1: a criterion may carry by, one of 'reviewer', 'ci' or 'owner' in sensencajo_spawn_thread. Only 'ci' and 'owner' are stored, as criteria[].by; 'reviewer', '' and an absent by are stored as no by. Refusals, before any session exists: 'criteria <id>: by must be reviewer, ci or owner', and, when every criterion has a stored by, 'criteria must leave at least one to the reviewer'. The schema's by has description 'Who settles it: reviewer, the default; ci, when only the pull request\'s CI can show it; owner, when only the owner can judge it.'
+    why: The first text carried a stray backslash.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Changes 0022 row 2: a criterion's line in the first message and in the brief ends with '; settled by CI' for by 'ci' and '; settled by the owner' for by 'owner'; others are unchanged.
+  paths:
+  - store.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Every thread's protocol gains, after the line about never editing a test: "- A criterion marked 'settled by CI' or 'settled by the owner' is not yours to show: do what it asks, and report done without a result for it."
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    When a contract has a criterion with by, reviewBrief adds, right after the 'Answer one line per criterion' line: 'Give no verdict on a criterion settled by CI or the owner, unless you can show it broken.'
+  paths:
+  - store.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Changes 0022 row 7: parseReview keeps a broken verdict on a criterion with by, drops a held or unproven one, and never lists such a criterion as missing. So 0037 row 9's test, unchanged, carries a review whose other criteria all held.
+  paths:
+  - store.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Changes 0037 row 13: {verdicts} in the brief's delta line leaves out a criterion with by unless the last review found it broken.
+  paths:
+  - store.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Changes 0022 row 4: criteria with by count in neither k nor n of criteria="k/n", nor in lastNamed, nor in the project's criteriaNamed and criteriaTotal. A done report of a contract with such criteria gains, after the 'No result under Verified' line's place and before 'Changed outside scope', the paragraph 'Not settled yet: <id> (CI), <id> (the owner)' in the contract's order; other statuses do not. The opened row and the pull request body show that line.
+  paths:
+  - store.js
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Where a criterion with by is shown to the owner its text is followed by who settles it: ' · settled by CI' or ' · settled by the owner' in the opened row, whose criteria in /sensencajo/state carry by, and ' (settled by CI)' or ' (settled by the owner)' in the pull request body, always unticked.
+  paths:
+  - store.js
+  - client.js
+  - index.js
+- id: 9
+  grade: ASSUMED
+  text: |-
+    Supersedes 0022 row 4's 'an id counts when it appears there as a whole word'. criteriaNamed counts a criterion when the Verified section gives a result for it: the text from its id to the next criterion id has a letter or digit besides the words and, to, and does not contain 'not run' ('not-run') in any case. An id followed by none takes the answer of the id after it; the last id then has none. A section whose text starts with 'not run' counts nothing. An id named twice counts when either place does.
+  paths:
+  - store.js
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Supersedes 0022 row 4's line: it reads 'No result under Verified: <ids joined by ", ">'. The opened row and the pull request body leave out both this line and the old 'Not named under Verified: ' one, which stored reports keep (0028 row 12).
+  paths:
+  - store.js
+  - client.js
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Changes 0028 row 17's label: the Quality card's 'Criteria named' reads 'Criteria shown'; the opened row's screen-reader words 'named' and 'not named' read 'shown' and 'not shown', and a criterion with by has neither. The store's names (lastNamed, criteriaNamed, criteriaTotal) and the state's named stay.
+  paths:
+  - client.js
+- id: 12
+  grade: ASSUMED
+  text: |-
+    The thread's report line reads 'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; an id with no result does not count, nor does a check that only parses the code or that failed to start' (changes 0021 row 12).
+  paths:
+  - index.js
+- id: 13
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'A thread's task' gains, after the 'Keep it to what the thread needs' line: "- The reviewer settles each criterion unless you give it by: 'ci', when only the pull request's CI can show it (a coverage service, a job that cannot run here), or by: 'owner', when only the owner can judge it. The thread and the reviewer then leave it; at least one stays with the reviewer." The spec format line's criterion reads 'A1: <what must hold>; check: <test or command>', then ', with ; by: ci or ; by: owner after it when the reviewer cannot settle it,' before 'with the baseline'.
+  paths:
+  - index.js
+- id: 14
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's Reports gains, after the 'Send broken lines back' line: "- Not settled yet in a done report names the criteria CI or the owner still settles: read CI's from the pull request watch, ask the owner for theirs, and have both before you call the work finished."
+  paths:
+  - index.js
+- id: 15
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'A thread's task' gains, after row 13's line: "- Write a rule that must hold for any input as one criterion, 'for every X, Y', never as a list of cases. Its check generates inputs (a property test) or compares with what the code underneath really does, and keeps the cases already known to fail." Reports gains, after row 14's line: "- When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y' with such a check."
+  paths:
+  - index.js
+- id: 16
+  grade: ASSUMED
+  text: |-
+    Every review brief with a contract gains, after row 4's place: "A criterion that says 'for every' is not held by the listed cases alone: try inputs beyond them. When an input breaks a criterion, name the whole class it belongs to, not only that input." Every thread's protocol gains, after row 3's line: '- When a review sends back an input that fails, fix and test the whole class of inputs it stands for, not that one alone.'
+  paths:
+  - store.js
+  - index.js
+- id: 17
+  grade: ASSUMED
+  text: |-
+    The security checklist's item 5 (0022 row 20) reads: "State each security property as a test or a scanner rule, never as a reminder in prose; one that must hold for any input says 'for every X, Y', and its test generates the inputs."
+  paths:
+  - index.js
