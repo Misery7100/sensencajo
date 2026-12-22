@@ -106,13 +106,15 @@ Before writers start
 - Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.
 
 A spec
-- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.
+- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', then '; by: ci' or '; by: owner' when the reviewer cannot settle it, with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.
 - Grade a decision by what a thread does when building contradicts it. LOCKED: the thread stops with Status: blocked, and only the owner changes it; use it for what is costly to reopen or reaches beyond the task. ASSUMED: the thread departs and reports why; most decisions are ASSUMED. OPEN: left for the thread to decide and report.
 - Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.
 
 A thread's task
 - Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.
 - Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.
+- The reviewer settles each criterion unless you give it by: 'ci', when only the pull request's CI can show it (a coverage service, a job that cannot run here), or by: 'owner', when only the owner can judge it. The thread and the reviewer then leave it; at least one stays with the reviewer.
+- Write a rule that must hold for any input as one criterion, 'for every X, Y', never as a list of cases. Its check generates inputs (a property test) or compares with what the code underneath really does, and keeps the cases already known to fail.
 - For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind's list with ${CHECKLIST_TOOL} before you write its criteria.
 - The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.
 ${checked.length === 0 ? '' : `- These folders have a check command, which sensencajo runs when a thread reports done: ${checked.join(', ')}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.\n`}- To have a thread answer a pull request's review comments or failing checks, give it the pull request's URL and which reviews or checks to answer, and let it read them itself; do not fetch them to pass on. Start a subagent first only to decide whether a round is needed, and ask it for counts and a verdict, not the comments.
@@ -124,6 +126,8 @@ Reports
 - A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.
 - done, unless the report says Review: none owed: call ${REVIEW_BRIEF_TOOL} for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call ${REVIEW_RECORD_TOOL} with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.
+- Not settled yet in a done report names the criteria CI or the owner still settles: read CI's from the pull request watch, ask the owner for theirs, and have both before you call the work finished.
+- When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y', with a check as A thread's task says.
 - Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.
 - question or blocked: answer with ${MESSAGE_TOOL} when the spec or the owner already decided it; otherwise ask the owner.
 - Close what you are done with, using ${CLOSE_TOOL}. Resolve a thread once you accept its work: that frees its slot and keeps its worktree for review. Archive it once nothing more will be asked of it (it changed no files, its work was abandoned, or the owner merged its branch): archiving keeps the branch and removes a clean worktree, and only the owner can unarchive it. sensencajo archives a thread on its own 24 hours after it was resolved.
@@ -182,7 +186,7 @@ const CHECKLISTS = Object.freeze({
 2. Search for variants (every site with the same sink or unchecked input); fix them all, or list the rest under Out of scope with the reason.
 3. Guard legitimate use: the existing suite, plus legitimate inputs near the boundary still accepted.
 4. Decide where the fix sits, at the input boundary or at the sink, as a decision.
-5. State each security property as a test or a scanner rule, never as a reminder in prose.`,
+5. State each security property as a test or a scanner rule, never as a reminder in prose; one that must hold for any input says 'for every X, Y', and its test generates the inputs.`,
 })
 
 /** A folder's check command, or undefined when it has none; only the owner's stored command counts (0016 row 1). */
@@ -198,6 +202,8 @@ function threadProtocol(project, thread, pulls = false) {
 - Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.
 - The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.
 - Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.
+- A criterion marked 'settled by CI' or 'settled by the owner' is not yours to show: do what it asks, and report done without a result for it.
+- When a review sends back an input that fails, fix and test the whole class of inputs it stands for, not that one alone.
 - While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.
 ${checkOf(project, thread.dir) === undefined ? '' : "- sensencajo runs this project's check when you report done and sends a failure back to you: do not run it yourself. Under Verified, write 'the project check' for a criterion whose check it is.\n"}- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.
 - You may use subagents for read-only lookups: spawn them, never fork.
@@ -210,9 +216,9 @@ Status: done | blocked | question | working
 Changed: the commits or files, or nothing
 Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none
 Questions: what you need answered, or none
-Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count
+Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; an id with no result does not count, nor does a check that only parses the code or that failed to start
 - Use working only while a subagent or background job you started still runs; it starts your next turn when it ends. When you wait for the coordinator or the owner, use question or blocked.
-- Report done only when every criterion's check passed; otherwise say under Verified which did not.`
+- Report done only when the check of every criterion passed, except those settled by CI or the owner; otherwise say under Verified which did not.`
 }
 
 /** Register a system prompt section on one agent's own scope; returns its disposer (0015 row 1). */
@@ -1610,7 +1616,7 @@ export function apply(ctx, config) {
             // DSH's tool schemas take no minItems or maxItems: the bound is checked in code (0022 row 1).
             type: 'array',
             description: "Acceptance criteria, A1, A2 and on, 1 to 30 of them, each with the test or command that shows it; written last in the thread's first message. Required unless escalates is set.",
-            items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, check: { type: 'string' } }, required: ['id', 'text', 'check'], additionalProperties: false },
+            items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, check: { type: 'string' }, by: { type: 'string', enum: ['reviewer', 'ci', 'owner'], description: 'Who settles it: reviewer, the default; ci, when only CI on the pull request can show it; owner, when only the owner can judge it.' } }, required: ['id', 'text', 'check'], additionalProperties: false },
           },
           ...(offered === undefined ? {} : {
             preset: { type: 'string', enum: offered.map((p) => p.id), description: "Preset the thread runs on. Omit it for the project's preset." },
@@ -2581,7 +2587,7 @@ export function apply(ctx, config) {
       if (check?.status === 'passed' && check.runs === 1) count(project, 'firstTryPasses')
       if (thread.contract !== undefined) {
         count(project, 'criteriaNamed', criteriaNamed(thread.contract.criteria, summary).length)
-        count(project, 'criteriaTotal', thread.contract.criteria.length)
+        count(project, 'criteriaTotal', thread.contract.criteria.filter((c) => c.by === undefined).length)
       }
     }
     if (!round && status === 'blocked') count(project, 'blocked')
@@ -3894,7 +3900,7 @@ export function apply(ctx, config) {
       // For the opened row (0028 p1#4).
       ...(thread.lastReport === undefined ? {} : { lastReport: named(thread.lastReport, sessionId), turn: thread.lastReportedTurn }),
       ...(thread.contract === undefined ? {} : {
-        criteria: thread.contract.criteria.map((c) => ({ id: c.id, text: named(c.text, sessionId), named: thread.lastNamed?.includes(c.id) ?? false })),
+        criteria: thread.contract.criteria.map((c) => ({ id: c.id, text: named(c.text, sessionId), named: thread.lastNamed?.includes(c.id) ?? false, ...(c.by === undefined ? {} : { by: c.by }) })),
       }),
       ...(liveSteps.has(sessionId) ? { step: liveSteps.get(sessionId) } : {}),
       // Nothing is owed by a thread already closed.

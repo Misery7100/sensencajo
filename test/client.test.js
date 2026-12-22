@@ -788,8 +788,8 @@ test('project page: no project rows or column; an opened row\'s report, criteria
       thread('s1', 'busy', 'working', { step: 3 }),
       thread('s2', 'quiet', 'idle', {
         turn: 4, lastStatus: 'done', lastReportAt: now - 60000, usage: { total: 117000, cachedShare: 67, cost: 0.01 }, tokens: { used: 40000, window: 128000 },
-        lastReport: '<thread-report session="s2" turn="4">\nTask: quiet\n- **Status:** done\nDid the thing in /w/s2/src on sensencajo/s2.\nTask: a line of its own\nVerified: A1\n\n \n\nMore.\n\nNot named under Verified: A2\n\nReview: none owed, nothing changed since the review of abcdef0.\nUsage since the last report: 1 uncached, 2 cached, 3 out\n</thread-report>',
-        criteria: [{ id: 'A1', text: 'it works', named: true }, { id: 'A2', text: 'it is fast', named: false }],
+        lastReport: '<thread-report session="s2" turn="4">\nTask: quiet\n- **Status:** done\nDid the thing in /w/s2/src on sensencajo/s2.\nTask: a line of its own\nVerified: A1\n\n \n\nMore.\n\nNot named under Verified: A2\n\nNo result under Verified: A2\n\nReview: none owed, nothing changed since the review of abcdef0.\nUsage since the last report: 1 uncached, 2 cached, 3 out\n</thread-report>',
+        criteria: [{ id: 'A1', text: 'it works', named: true }, { id: 'A2', text: 'it is fast', named: false }, { id: 'A3', text: 'is covered', named: false, by: 'ci' }, { id: 'A4', text: 'reads well', named: false, by: 'owner' }],
       }),
       thread('s3', 'done', 'resolved', { lastReportAt: now - 120000 }),
       thread('s4', 'dirty', 'archived', { worktreeKept: true, lastReportAt: now - 180000 }),
@@ -843,7 +843,9 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     assert.equal(textOf(nodes(detail()).find((n) => n.type === 'pre')), 'Did the thing in its worktree/src on its branch.\nTask: a line of its own\nVerified: A1\n\nMore.',
       'any Status form the host reads goes; only the header Task line; not the lines sensencajo appends; one blank line at most; no worktree path or branch (0028 row 13)')
     assert.deepEqual(nodes(detail()).filter((n) => n.type === 'li').map((n) => [n.props['data-named'], textOf(n).trim()]),
-      [['true', 'named A1 · it works'], ['false', '– notNamed A2 · it is fast']])
+      [['true', 'named A1 · it works'], ['false', '– notNamed A2 · it is fast'],
+        // 0043 row 8.
+        ['false', '–  A3 · is covered · settledByCi'], ['false', '–  A4 · reads well · settledByOwner']])
     assert.equal(textOf(nodes(detail()).find((n) => n.props.className === 'sensencajo-caption')), 'Turn 4 · 117k tokens · 67% cached · context 40k · no check command set')
     for (const label of ['Copy the branch of quiet', 'Copy the path of quiet', 'Copy the ID of quiet']) await page.click(label)
     assert.deepEqual(page.copied, ['sensencajo/s2', '/w/s2', 's2'])
@@ -958,6 +960,27 @@ test('project page: no project rows or column; an opened row\'s report, criteria
     cancelMidway = false
     await page.refresh()
     assert.equal(dialog(), undefined)
+  } finally {
+    page.unmount()
+  }
+})
+
+test('an opened row words which criteria are shown and who settles the others (0043 rows 8, 11)', async () => {
+  const criteria = [{ id: 'A1', text: 'works', named: true }, { id: 'A2', text: 'is fast', named: false }, { id: 'A3', text: 'is covered', named: false, by: 'ci' }, { id: 'A4', text: 'reads well', named: false, by: 'owner' }]
+  const project = {
+    id: 'dot', name: 'Dot', dirs: ['/w/dot'], preset: '', checks: {}, threadModel: { provider: '', model: '' }, coordinatorModel: { provider: '', model: '' },
+    threads: [{ sessionId: 's1', task: 'build', state: 'idle', live: true, branch: 'b/s1', worktree: '/w/s1', dir: '/w/dot', createdAt: Date.now(), criteria }],
+    queued: [],
+  }
+  const page = await mountPage({ projects: [project] }, { t: 'en' })
+  try {
+    page.find((n) => n.props.className === 'sensencajo-link' && textOf(n) === 'Dot').props.onClick()
+    await page.refresh()
+    page.find((n) => n.type === 'button' && n.props.className === 'sensencajo-task').props.onClick()
+    page.render()
+    const detail = page.find((n) => n.props.className === 'sensencajo-detail')
+    assert.deepEqual(nodes(detail).filter((n) => n.type === 'li').map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+      ['shown A1 · works', '– not shown A2 · is fast', '– A3 · is covered · settled by CI', '– A4 · reads well · settled by the owner'])
   } finally {
     page.unmount()
   }
@@ -1265,7 +1288,7 @@ test('project page cards: Coordinator, Spend, then Threads, then Quality and Set
       const dds = nodes(list).filter((n) => n.type === 'dd')
       return nodes(list).filter((n) => n.type === 'dt').map((dt, i) => [textOf(dt), text(dds[i])])
     }
-    assert.deepEqual(facts(quality), [['Criteria named', '7 of 9 criteria'], ['Reviews owed', '1'], ['Reviews', '2 recorded · 1 broken lines · 3 unproven']])
+    assert.deepEqual(facts(quality), [['Criteria shown', '7 of 9 criteria'], ['Reviews owed', '1'], ['Reviews', '2 recorded · 1 broken lines · 3 unproven']])
     assert.equal(nodes(quality).find((n) => n.type === 'dd' && textOf(n) === '1').props['data-tone'], 'red', 'reviews owed in red')
 
     // Row 18, Setup: what the project is set to; Edit in Settings opens the Settings dialog.

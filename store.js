@@ -486,8 +486,11 @@ const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quo
  * @param {number} max - longest task and summary, in characters.
  */
 export function reportText(report, summary, max) {
-  const criteria = report.contract?.criteria ?? []
-  const named = criteriaNamed(criteria, summary)
+  const all = report.contract?.criteria ?? []
+  const named = criteriaNamed(all, summary)
+  // What CI or the owner settles is not the thread's to show (0043 row 7).
+  const criteria = all.filter((c) => c.by === undefined)
+  const open = reportStatus(summary) === 'done' && report.stepCap === undefined ? all.filter((c) => c.by !== undefined) : []
   // Files changed outside the contract's scope are told, never refused (0022 row 19).
   const outside = report.outside ?? []
   const fields = { ...report, status: report.stepCap === undefined ? reportStatus(summary) : 'working', criteria: `${named.length}/${criteria.length}`, scope: `${outside.length} outside` }
@@ -496,9 +499,10 @@ export function reportText(report, summary, max) {
     .map((key) => `${key}="${attr(key === 'check' ? check.status : fields[key === 'session' ? 'sessionId' : key === 'project' ? 'projectId' : key])}"`)
     .join(' ')
   const body = summary?.trim() ? cutSummary(summary.trim(), max) : '(the turn produced no assistant text)'
-  // What the Verified line leaves out is told, not hidden in a count (0022 row 4).
+  // What the Verified line gives no result for is told, not hidden in a count (0022 row 4, 0043 row 10).
   const missing = criteria.filter((c) => !named.includes(c.id)).map((c) => c.id)
-  const unnamed = (missing.length === 0 ? '' : `\n\nNot named under Verified: ${missing.join(', ')}`)
+  const unnamed = (missing.length === 0 ? '' : `\n\nNo result under Verified: ${missing.join(', ')}`)
+    + (open.length === 0 ? '' : `\n\nNot settled yet: ${open.map((c) => `${c.id} (${SETTLERS[c.by]})`).join(', ')}`)
     + (outside.length === 0 ? '' : `\n\nChanged outside scope: ${outside.slice(0, 20).join(', ')}${outside.length > 20 ? `, … and ${outside.length - 20} more` : ''}`)
   // The done gate's verdict follows the summary (0016 row 6).
   const verdict = check?.status === 'failed' ? `\n\nCheck failed: ${check.command}\n${check.exit}\n${check.output}`
@@ -522,7 +526,7 @@ export function reviewBrief(thread, ran, last) {
   // A later review reads what changed since the last one first; only a review with criteria has verdicts to carry (0037 row 6).
   const verdict = (id) => (last.held?.includes(id) ? 'held' : last.broken?.includes(id) ? 'broken' : 'unproven')
   const delta = last === undefined || contract === undefined ? [] : [
-    `The last review saw ${last.head.slice(0, 7)} and found: ${contract.criteria.map((c) => `${c.id} ${verdict(c.id)}`).join(', ')}.`,
+    `The last review saw ${last.head.slice(0, 7)} and found: ${contract.criteria.filter((c) => c.by === undefined || last.broken?.includes(c.id)).map((c) => `${c.id} ${verdict(c.id)}`).join(', ')}.`,
     `Read first what changed since: git -C ${worktree} diff ${last.head}. A criterion that review held and the delta does not touch may be answered 'held: unchanged since ${last.head.slice(0, 7)}'. Check every broken or unproven criterion again.`,
   ]
   // One full run of the suite per reviewer at most (0036 row 6).
@@ -547,6 +551,8 @@ export function reviewBrief(thread, ran, last) {
           '',
           `Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it. ${targeted}`,
           "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
+          ...(contract.criteria.some((c) => c.by !== undefined) ? ['Give no verdict on a criterion settled by CI or the owner, unless you can show it broken.'] : []),
+          "A criterion that says 'for every' is not held by the listed cases alone: try inputs beyond them. When an input breaks a criterion, name the whole class it belongs to, not only that input.",
         ]),
     `${contract === undefined ? 'Answer one line for each departure from the task' : 'Then one line for each departure no criterion covers'}: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.`,
     "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
@@ -561,25 +567,29 @@ const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|sett
 /**
  * A reviewer's reply read line by line (0022 row 7): each criterion's verdict from the first line that names it, the
  * criteria no line names, and how many lines report a departure. Undefined when no line names a criterion.
+ * One CI or the owner settles counts only when it is shown broken (0043 row 5).
  * @param {string} reply
- * @param {readonly { id: string }[]} criteria
+ * @param {readonly { id: string, by?: string }[]} criteria
  */
 export function parseReview(reply, criteria) {
   const ids = new Set(criteria.map((c) => c.id))
   // Built from the contract's own ids, which may hold any character but whitespace (0022 row 1).
   const alternatives = [...ids].map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
   const VERDICT_LINE = new RegExp(String.raw`${LEAD}(${alternatives})[*_\x60]*[ \t]*:[\s*_\x60]*(held|broken|unproven)\b`, 'i')
+  // A held or unproven on what CI or the owner settles is no verdict: it neither stands nor hides a later broken one (0043 row 5).
+  const own = new Set(criteria.filter((c) => c.by === undefined).map((c) => c.id))
   const verdicts = new Map()
   let departures = 0
   for (const line of String(reply).split('\n')) {
     const verdict = VERDICT_LINE.exec(line)
+    if (verdict !== null && !own.has(verdict[1]) && verdict[2].toLowerCase() !== 'broken') continue
     if (verdict !== null && ids.has(verdict[1]) && !verdicts.has(verdict[1])) verdicts.set(verdict[1], verdict[2].toLowerCase())
     else if (DEPARTURE_LINE.test(line)) departures += 1
   }
   // With no criteria (a thread with no contract) the departures are the whole review (0030 row 13).
   if (verdicts.size === 0 && ids.size > 0) return undefined
   const named = (kind) => [...ids].filter((id) => verdicts.get(id) === kind)
-  return { held: named('held'), broken: named('broken'), unproven: named('unproven'), missing: [...ids].filter((id) => !verdicts.has(id)), departures }
+  return { held: named('held'), broken: named('broken'), unproven: named('unproven'), missing: [...own].filter((id) => !verdicts.has(id)), departures }
 }
 
 // A line that reports a failure in common test runners' output (0022 row 11).
@@ -609,27 +619,51 @@ export function failurePacket(stdout, stderr) {
 // The report's Verified line, with the Markdown STATUS_LINE tolerates.
 const VERIFIED_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Verified[*_]{0,2}:/gim
 
+// Not \b: Markdown's _not run_ has no word boundary at its underscores.
+const NOT_RUN = /(?<!\p{L})(?:can)?not[ -]run(?!\p{L})/iu
+
 /**
- * Ids of the criteria the summary's Verified section names as whole words: the text from its last Verified line to its
- * end (0022 row 4). A1 is not named by A10.
- * @param {readonly { id: string }[]} criteria
+ * Ids of the thread's own criteria the summary's Verified section gives a result for (0043 rows 7, 9): the text from its
+ * last Verified line to its end, where each id, a whole word (A1 is not A10), is answered by the text up to the next id.
+ * @param {readonly { id: string, by?: string }[]} criteria
  * @param {string | undefined} text - the turn's last assistant text.
  */
 export function criteriaNamed(criteria, text) {
-  const at = [...String(text ?? '').matchAll(VERIFIED_LINE)].at(-1)?.index
-  if (at === undefined) return []
-  const section = text.slice(at)
-  return criteria.map((c) => c.id)
-    .filter((id) => new RegExp(`(?<![\\p{L}\\p{N}_])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(section))
+  const line = [...String(text ?? '').matchAll(VERIFIED_LINE)].at(-1)
+  if (line === undefined || criteria.length === 0) return []
+  const section = text.slice(line.index + line[0].length)
+  if (/^[^\p{L}\p{N}]*not[ -]run(?!\p{L})/iu.test(section)) return []
+  // The longest id first, so an id that begins another never cuts it short.
+  const any = criteria.map((c) => c.id).sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  const found = [...section.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])(?:${any})(?![\\p{L}\\p{N}_])`, 'gu'))]
+  const shown = new Set()
+  let result = false
+  for (let i = found.length - 1; i >= 0; i--) {
+    const said = section.slice(found[i].index + found[i][0].length, found[i + 1]?.index)
+    // Ids in a row (A1/A2/A3 pass) share the answer after the last of them.
+    if (/[\p{L}\p{N}]/u.test(said.replace(/\b(?:and|to)\b/gi, ''))) {
+      // Its first clause answers for it, or a later one that opens with 'not run'; other prose may say it of something else
+      // (p1#5). A quoted command is one word: its own ';' ends no clause.
+      const [answer, ...later] = said.replace(/`[^`\n]*`/g, 'command').replace(/^[^\p{L}\p{N}]+/u, '').split(/[;\n]|\.(?=\s|$)/)
+      const notRun = NOT_RUN.test(answer) || later.some((clause) => /^[^\p{L}\p{N}]*(?:(?:was|did|could) )?(?:can)?not[ -]run(?!\p{L})/iu.test(clause))
+      // sensencajo runs the project's check, not the thread (0036 row 3).
+      result = !notRun || /project check/i.test(answer)
+    }
+    if (result) shown.add(found[i][0])
+  }
+  return criteria.filter((c) => c.by === undefined && shown.has(c.id)).map((c) => c.id)
 }
 
 const GRADES = ['LOCKED', 'ASSUMED', 'OPEN']
+
+// Who settles a criterion the reviewer does not, by criteria[].by (0043 row 1).
+const SETTLERS = Object.freeze({ ci: 'CI', owner: 'the owner' })
 
 /**
  * A spawn's contract fields, checked (0022 row 1): only the fields given, so an escalation can replace some of a
  * failed thread's; undefined when none is given. An empty spec is unset.
  * @param {{ spec?: unknown, decisions?: unknown, scope?: unknown, criteria?: unknown }} args
- * @returns {{ spec?: string, decisions?: { id: string, grade: string, text: string }[], scope?: string[], criteria?: { id: string, text: string, check: string }[] } | undefined}
+ * @returns {{ spec?: string, decisions?: { id: string, grade: string, text: string }[], scope?: string[], criteria?: { id: string, text: string, check: string, by?: 'ci' | 'owner' }[] } | undefined}
  */
 export function checkContract({ spec, decisions, scope, criteria }) {
   const contract = {}
@@ -653,8 +687,10 @@ export function checkContract({ spec, decisions, scope, criteria }) {
     if (!Array.isArray(criteria) || criteria.length < 1 || criteria.length > 30) throw new Error('criteria must list 1 to 30 items')
     contract.criteria = items(criteria, 'criteria', (c, id) => {
       if (!filled(c.text) || !filled(c.check)) throw new Error(`criteria ${id} needs text and a check`)
-      return { id, text: c.text.trim(), check: c.check.trim() }
+      if (![undefined, '', 'reviewer', 'ci', 'owner'].includes(c.by)) throw new Error(`criteria ${id}: by must be reviewer, ci or owner`)
+      return { id, text: c.text.trim(), check: c.check.trim(), ...(c.by === 'ci' || c.by === 'owner' ? { by: c.by } : {}) }
     })
+    if (contract.criteria.every((c) => c.by !== undefined)) throw new Error('criteria must leave at least one to the reviewer')
   }
   return Object.keys(contract).length === 0 ? undefined : contract
 }
@@ -675,7 +711,7 @@ function items(list, kind, entry) {
 
 /**
  * The contract as the thread's first message gives it after the task, criteria last (0022 row 2); '' without one.
- * @param {{ spec?: string, decisions?: readonly { id: string, grade: string, text: string }[], scope?: readonly string[], criteria?: readonly { id: string, text: string, check: string }[] } | undefined} contract
+ * @param {{ spec?: string, decisions?: readonly { id: string, grade: string, text: string }[], scope?: readonly string[], criteria?: readonly { id: string, text: string, check: string, by?: string }[] } | undefined} contract
  */
 export function contractText(contract) {
   if (contract === undefined) return ''
@@ -683,7 +719,7 @@ export function contractText(contract) {
     contract.decisions?.length ? ['Decisions:', ...contract.decisions.map((d) => `${d.id} ${d.grade}: ${d.text}`)].join('\n') : '',
     contract.scope?.length ? `Change only: ${contract.scope.join(', ')}` : '',
     contract.spec ? `Spec: ${contract.spec}` : '',
-    contract.criteria?.length ? ['Acceptance criteria (name each under Verified):', ...contract.criteria.map((c) => `${c.id}: ${c.text}; check: ${c.check}`)].join('\n') : '',
+    contract.criteria?.length ? ['Acceptance criteria (name each under Verified):', ...contract.criteria.map((c) => `${c.id}: ${c.text}; check: ${c.check}${c.by === undefined ? '' : `; settled by ${SETTLERS[c.by]}`}`)].join('\n') : '',
   ].filter(Boolean).join('\n')
 }
 
@@ -723,7 +759,7 @@ const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]
  */
 export function reportBody(text) {
   const lines = String(text ?? '').split('\n')
-    .filter((line) => !/^<\/?thread-report\b/.test(line) && !new RegExp(STATUS_LINE.source, 'i').test(line) && !/^(Not named under Verified|Usage since the last report): /.test(line))
+    .filter((line) => !/^<\/?thread-report\b/.test(line) && !new RegExp(STATUS_LINE.source, 'i').test(line) && !/^(No result under Verified|Not named under Verified|Usage since the last report): /.test(line))
   const task = lines.findIndex((line) => line.startsWith('Task: '))
   return lines.filter((_, i) => i !== task).join('\n').replace(/\n\s*\n(\s*\n)+/g, '\n\n').trim()
 }
@@ -737,12 +773,12 @@ export function prTitle(task) {
 /**
  * A pull request's body: the last report as the opened row shows it, the criteria ticked where named, and where it came
  * from (0005 rows 6, 17).
- * @param {{ branch: string, lastReport?: string, lastNamed?: string[], contract?: { criteria: { id: string, text: string }[] } }} thread
+ * @param {{ branch: string, lastReport?: string, lastNamed?: string[], contract?: { criteria: { id: string, text: string, by?: string }[] } }} thread
  */
 export function prBody(projectName, thread) {
   const parts = [reportBody(thread.lastReport)]
   if (thread.contract !== undefined) {
-    parts.push(['Criteria', ...thread.contract.criteria.map((c) => `- [${thread.lastNamed?.includes(c.id) ? 'x' : ' '}] ${c.text}`)].join('\n'))
+    parts.push(['Criteria', ...thread.contract.criteria.map((c) => `- [${thread.lastNamed?.includes(c.id) ? 'x' : ' '}] ${c.text}${c.by === undefined ? '' : ` (settled by ${SETTLERS[c.by]})`}`)].join('\n'))
   }
   parts.push(`Opened by sensencajo for thread ${thread.branch} of project ${projectName}.`)
   return parts.filter((part) => part !== '').join('\n\n')

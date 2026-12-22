@@ -1,0 +1,132 @@
+# telltale: the log of phase 1 of spec 0043: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 43
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-22T15:37:57Z"
+  plan: |-
+    store.js: checkContract by (row 1), contractText suffix (2), reviewBrief lines and delta (4, 6, 16), parseReview (5), criteriaNamed by result (9), reportText counts and lines (7, 10), reportBody filter (10), prBody (8). index.js: spawn schema (1), coordinator rules (13-15), thread rules (3, 12, 16), security checklist (17), criteriaTotal over own criteria (7), state route by (8). client.js: opened row suffix and words (8, 11), APPENDED filter (10), Quality label (11). Tests in store, coordinator, client, pulls. Unsettled: none.
+- n: 2
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T15:39:05Z"
+  attempt: 1
+  claim: |-
+    The row's wording of the spec format line puts ', with ; by: ci or ; by: owner after it' and then ', with the baseline', which reads as one broken list, and row 15's 'with such a check' points to a line two sections above it
+  evidence: index.js:110
+  action: departed
+  proposal: |-
+    ASSUMED: Rows 13 and 15 read as built: the spec format line's criterion is 'A1: <what must hold>; check: <test or command>', then "then '; by: ci' or '; by: owner' when the reviewer cannot settle it, with the baseline and the target when it is a number"; and the Reports line ends 'send the rule back as 'for every X, Y' with a check that generates inputs.'
+  options:
+  - "keep the rows' wording: a coordinator may miss what the line refers to"
+  lean: the clearer wording
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T15:40:59Z"
+  attempt: 1
+  claim: |-
+    On forze's real reports the row's rule drops criteria that have an answer: 'A3 the project check (not run by thread)' is what a thread is told to write (0036 row 3), and the last criterion takes the prose after it, where 'not run' may be about something else
+  evidence: |-
+    `node real.mjs store-old.mjs` over 108 forze reports: 9 differ, among them forze-18 A3, forze-24 A4 and forze-30 A4 (the project check) and forze-10 A5 (passed, with later prose)
+  action: departed
+  proposal: |-
+    ASSUMED: Row 9 as built: an id's answer is the text after it up to the next id, and it gives no result when it has no letter or digit besides the words and, to, or when its first clause (to the first ';', line break, or '.' before a space or the end) says 'not run' or 'not-run' without naming 'project check'.
+  options:
+  - "keep row 9: 5 of 108 real reports lose a criterion that has a result"
+  - "count every id with any text: 'A2 not run' counts as shown"
+  lean: judge the first clause, and let the project check stand
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T15:51:30Z"
+  attempt: 1
+  claim: |-
+    The thread's rules still ended 'Report done only when every criterion's check passed' (0021 row 13), the opposite of row 3 for a criterion CI or the owner settles; the review found it
+  evidence: index.js:221
+  action: decided
+  proposal: |-
+    ASSUMED: Changes 0021 row 13: the thread's last rule reads '- Report done only when the check of every criterion passed, except those settled by CI or the owner; otherwise say under Verified which did not.' The contract's heading 'Acceptance criteria (name each under Verified):' stays as 0022 row 2 has it.
+  options:
+  - "leave the line: two opposite rules, and a thread may never report done"
+  - |-
+    also reword the heading: 0022 row 2 and every brief change for a rule the thread already has
+  lean: change the one line
+- n: 5
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T15:51:30Z"
+  attempt: 1
+  claim: |-
+    p1#3's first-clause rule let 'A1: npm test; not run' count, and 'cannot run here' too; the review found both. This entry replaces p1#3's proposal
+  evidence: store.js:645
+  action: departed
+  proposal: |-
+    ASSUMED: Row 9 as built: an id's answer is the text after it up to the next id, cut into clauses at ';', a line break, or a '.' before a space or the end. It gives no result when it has no letter or digit besides the words and, to; or when its first clause says 'not run', 'not-run' or 'cannot run', or a later clause opens with 'not run' or 'not-run', unless the first clause names 'project check', which sensencajo runs. An id followed by no answer takes the one of the id after it, and the last id then has none; a section that opens with 'not run' counts nothing; an id named twice counts when either place gives a result.
+  options:
+  - |-
+    row 9 as written: 8 of 108 real forze reports lose a criterion that has a result
+  - "count every id with any text: 'A2 not run' counts as shown"
+  lean: "the clause rule: of 108 real reports only forze-29's changes"
+- n: 6
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T15:51:30Z"
+  attempt: 1
+  claim: |-
+    p1#2's wording of the rework line dropped the comparison option and the known failing cases that row 15's check has. This entry replaces p1#2's proposal
+  evidence: index.js:130
+  action: departed
+  proposal: |-
+    ASSUMED: Rows 13 and 15 read as built: the spec format line's criterion is 'A1: <what must hold>; check: <test or command>', then "then '; by: ci' or '; by: owner' when the reviewer cannot settle it, with the baseline and the target when it is a number"; and the Reports line reads "- When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y', with a check as A thread's task says."
+  options:
+  - "keep the rows' wording: 'such a check' points two sections up"
+  lean: name the section
+- n: 7
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T15:51:30Z"
+  attempt: 1
+  claim: |-
+    Row 5 does not say what a held line before a broken one means on a criterion CI or the owner settles, nor what a reply with only dropped verdicts is; first built, the held line hid the broken one and the reply ended the review
+  evidence: store.js:584
+  action: departed
+  proposal: |-
+    ASSUMED: On a criterion with by, parseReview skips a held or unproven line as if it were not there: a later broken line on it still counts, and a reply that names no other criterion is refused as one that names none (0022 row 7).
+  options:
+  - |-
+    drop them after reading: a broken line after a held one is lost, and a reply on CI's criteria alone ends the review owed
+  lean: skip the line
+- n: 8
+  at: "2026-12-22T15:51:30Z"
+  note: |-
+    Not applied: by: 'check'. The brief already says sensencajo's run holds a criterion whose check is the project check (0036 row 5).
+- n: 9
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T15:55:46Z"
+  attempt: 1
+  claim: |-
+    The second look found that p1#5's split cuts inside a quoted command ('A1: `cd web; npm test` not run' counted) and that a later 'did not run' or 'cannot run' was missed. This entry replaces p1#5's proposal, which replaced p1#3's
+  evidence: store.js:644
+  action: departed
+  proposal: |-
+    ASSUMED: Row 9 as built: an id's answer is the text after it up to the next id, each backquoted command read as one word, cut into clauses at ';', a line break, or a '.' before a space or the end. It gives no result when it has no letter or digit besides the words and, to; or when its first clause says 'not run', 'not-run' or 'cannot run', or a later clause opens with one of them, 'was not run', 'did not run' or 'could not run', unless the first clause names 'project check', which sensencajo runs. Other wordings count as a result: the count is a hint and gates nothing. An id followed by no answer takes the one of the id after it, and the last id then has none; a section that opens with 'not run' counts nothing; an id named twice counts when either place gives a result.
+  options:
+  - |-
+    row 9 as written: 8 of 108 real forze reports lose a criterion that has a result
+  - "count every id with any text: 'A2 not run' counts as shown"
+  lean: "the clause rule: of 108 real reports only forze-29's changes"
+- n: 10
+  at: "2026-12-22T15:55:50Z"
+  review: |-
+    Two looks by one fresh reviewer. First: 10 findings, 7 fixed, 2 logged (p1#5, p1#6), 1 kept as it was (p1#4). Second: 3 on row 9, 1 fixed, 1 fixed in part, 1 kept (p1#9). p1#2, p1#3 and p1#5 are replaced by p1#6 and p1#9.

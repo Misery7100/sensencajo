@@ -285,8 +285,10 @@ window.__ModuleLoader__.load({
       copyPathOf: 'Copy the worktree path of {task}',
       cancelFailedShort: 'Not cancelled',
       noReport: 'No report yet.',
-      named: 'named',
-      notNamed: 'not named',
+      named: 'shown',
+      notNamed: 'not shown',
+      settledByCi: 'settled by CI',
+      settledByOwner: 'settled by the owner',
       turnN: 'Turn {n}',
       tokensLine: '{total} tokens · {share}% cached',
       contextK: 'context {k}',
@@ -345,7 +347,7 @@ window.__ModuleLoader__.load({
       square_none: '{task}: no check · turn {turn}',
       firstTry: 'First-try pass {p} of {done}.',
       firstTryNoCheck: 'No check command is set, so no report could pass one. Set one in Settings to measure it.',
-      criteriaNamedLabel: 'Criteria named',
+      criteriaNamedLabel: 'Criteria shown',
       criteriaOf: '{named} of {total} criteria',
       reviewsOwedLabel: 'Reviews owed',
       reviewsLabel: 'Reviews',
@@ -1742,7 +1744,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
     const STATUS_LINE = /^[ \t]*(?:[-*>][ \t]+)?[*_]{0,2}Status:[*_]{0,2}[ \t]*[*_`]{0,2}(done|blocked|question|working)\b/i
     // store.js appends these to a report; the opened row shows the same as its criteria and caption.
     // 0037's carried-review line names a commit, which no row shows (0036 row 11).
-    const APPENDED = /^(Not named under Verified: |Usage since the last report: |Review: none owed, )/
+    const APPENDED = /^(No result under Verified: |Not named under Verified: |Usage since the last report: |Review: none owed, )/
     /**
      * The last report as the owner reads it: no tag lines, not the header's Task line (the row shows it), no Status line,
      * no lines sensencajo appended, one blank line at most between paragraphs (0028 row 12).
@@ -1772,7 +1774,8 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         (thread.criteria ?? []).length > 0 && h('ul', { className: 'sensencajo-criteria' },
           thread.criteria.map((c) => h('li', { key: c.id, 'data-named': String(c.named) },
             c.named ? h(CheckIcon) : h('span', { className: 'sensencajo-dash', 'aria-hidden': true }, '–'),
-            h('span', { className: 'sensencajo-sr' }, t(c.named ? 'named' : 'notNamed')), `${c.id} · ${c.text}`))),
+            c.by === undefined && h('span', { className: 'sensencajo-sr' }, t(c.named ? 'named' : 'notNamed')),
+            `${c.id} · ${c.text}${c.by === undefined ? '' : ` · ${t(c.by === 'ci' ? 'settledByCi' : 'settledByOwner')}`}`))),
         facts.length > 0 && h('div', { className: 'sensencajo-caption' }, facts.join(' · ')),
         h('div', { className: 'sensencajo-detail-actions' },
           !OPENS_SESSION.has(row.state) && h(OpenSessionButton, { sessionId: thread.sessionId, task: thread.task, openSession, t }),

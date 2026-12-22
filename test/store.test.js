@@ -26,10 +26,15 @@ test('pull request title, body and the setting command (0005 rows 3, 6)', () => 
   assert.equal(prTitle('\n  Fix   the\tlogin  \nmore'), 'Fix the login')
   assert.equal(prTitle('x'.repeat(80)), `${'x'.repeat(71)}…`)
   assert.equal(prTitle('x'.repeat(72)), 'x'.repeat(72))
-  const report = '<thread-report status="done">\nTask: Fix the login\n\nFixed it.\n\n\n\nAll good.\n- **Status:** done\nNot named under Verified: A2\nUsage since the last report: 3 calls\n</thread-report>'
+  const report = '<thread-report status="done">\nTask: Fix the login\n\nFixed it.\n\n\n\nAll good.\n- **Status:** done\nNo result under Verified: A2\nUsage since the last report: 3 calls\n</thread-report>'
   assert.equal(reportBody(report), 'Fixed it.\n\nAll good.')
+  // 0043 row 10: stored reports keep the line's old words, which stay out too; row 7's line shows.
+  assert.equal(reportBody('Fixed it.\n\nNot named under Verified: A2\n\nNot settled yet: A3 (CI)'), 'Fixed it.\n\nNot settled yet: A3 (CI)')
   const thread = { branch: 'sensencajo/dot-1', lastReport: report, lastNamed: ['A1'], contract: { criteria: [{ id: 'A1', text: 'logs in' }, { id: 'A2', text: 'logs out' }] } }
   assert.equal(prBody('Dot', thread), 'Fixed it.\n\nAll good.\n\nCriteria\n- [x] logs in\n- [ ] logs out\n\nOpened by sensencajo for thread sensencajo/dot-1 of project Dot.')
+  // 0043 row 8: a criterion CI or the owner settles says so, unticked.
+  assert.ok(prBody('Dot', { ...thread, contract: { criteria: [...thread.contract.criteria, { id: 'A3', text: 'is covered', by: 'ci' }, { id: 'A4', text: 'reads well', by: 'owner' }] } })
+    .includes('\n- [ ] logs out\n- [ ] is covered (settled by CI)\n- [ ] reads well (settled by the owner)\n'))
   assert.equal(prBody('Dot', { branch: 'b' }), 'Opened by sensencajo for thread b of project Dot.')
   assert.deepEqual(parseCommand('project edit dot pullRequests=on'), { action: 'project-edit', id: 'dot', options: { pullRequests: true } })
   assert.deepEqual(parseCommand('project edit dot pullRequests=off name=X'), { action: 'project-edit', id: 'dot', options: { pullRequests: false, name: 'X' } })
@@ -229,7 +234,12 @@ test('contract: checked field by field, rendered criteria last, counted under Ve
     [{ scope: 'src/**' }, 'scope must be a list of globs'],
     [{ scope: ['src/**', ''] }, 'scope must be a list of globs'],
     [{ spec: 7 }, 'spec must be a path'],
+    // 0043 row 1.
+    [{ criteria: [{ id: 'A1', text: 't', check: 'c', by: 'me' }] }, 'criteria A1: by must be reviewer, ci or owner'],
+    [{ criteria: [{ id: 'A1', text: 't', check: 'c', by: 'ci' }, { id: 'A2', text: 't', check: 'c', by: 'owner' }] }, 'criteria must leave at least one to the reviewer'],
   ]) assert.throws(() => checkContract(args), { message }, message)
+  assert.deepEqual(checkContract({ criteria: ['reviewer', '', undefined, 'ci', 'owner'].map((by, i) => ({ id: `A${i}`, text: 't', check: 'c', by })) }).criteria.map((c) => ['by' in c, c.by]),
+    [[false, undefined], [false, undefined], [false, undefined], [true, 'ci'], [true, 'owner']], 'only ci and owner are stored')
 
   const contract = { spec: '/s/specs/x.md', decisions: [{ id: 'D1', grade: 'LOCKED', text: 'keep the API' }, { id: '0021#5', grade: 'ASSUMED', text: 'one table' }], scope: ['src/**', 'test/x.test.js'], criteria: checkContract({ criteria }).criteria }
   assert.equal(contractText(contract), [
@@ -240,19 +250,63 @@ test('contract: checked field by field, rendered criteria last, counted under Ve
   ].join('\n'))
   assert.equal(contractText({ decisions: [], scope: [], criteria: [{ id: 'A1', text: 't', check: 'c' }] }), 'Acceptance criteria (name each under Verified):\nA1: t; check: c', 'empty parts are left out')
   assert.equal(contractText(undefined), '')
+  // 0043 row 2.
+  assert.equal(contractText({ criteria: [{ id: 'A1', text: 't', check: 'c' }, { id: 'A2', text: 'u', check: 'codecov', by: 'ci' }, { id: 'A3', text: 'v', check: 'look', by: 'owner' }] }),
+    'Acceptance criteria (name each under Verified):\nA1: t; check: c\nA2: u; check: codecov; settled by CI\nA3: v; check: look; settled by the owner')
 
   // Whole words in the last Verified section only: A1 is not named by A10, and an earlier Verified line does not count.
   assert.deepEqual(criteriaNamed(criteria, 'Verified: A1 ran npm test\nmore\nVerified: A10 passed'), ['A10'])
   assert.deepEqual(criteriaNamed(criteria, 'Status: done\n- **Verified:** A1: npm test passed; A10: e2e passed'), ['A1', 'A10'], 'Markdown around the line is tolerated')
   assert.deepEqual(criteriaNamed(criteria, 'A1 and A10 pass'), [], 'no Verified line names nothing')
+  // 0043 row 9: a result, not a name.
+  const three = ['A1', 'A2', 'A3'].map((id) => ({ id }))
+  for (const [verified, ids] of [
+    ['A1, A2, A3', []],
+    ['A1 and A2, A3', []],
+    ['A1/A2/A3 green', ['A1', 'A2', 'A3']],
+    ['A1, A2 and A3: `npm test` 12 passed', ['A1', 'A2', 'A3']],
+    ['A1-A3 pass', ['A1', 'A3']],
+    ['\n- **A1**: 3 passed\n- A2: `npm run e2e` Not run\n- A3: exit 0', ['A1', 'A3']],
+    ['A1 held; A2, A3', ['A1']],
+    ['A1, A2 not-run; A3 ok', ['A3']],
+    // forze-29's report.
+    ['not run — no code change; A1/A2/A3 unchanged from prior round.', []],
+    ['** _not run_: A1 later', []],
+    ['A1 _not run_; A2 passed', ['A2']],
+    ['the e2e job was not run; A1 passed', ['A1']],
+    // p1#3, as forze's threads write: the project's check is sensencajo's to run, and later prose is not the answer.
+    ['A1 passed; A2 the project check (not run by thread)', ['A1', 'A2']],
+    ['A1 local checks passed (ruff, mypy); push not run pending grant', ['A1']],
+    ['A1 3 passed. Full suite not run.', ['A1']],
+    ['A1:\n  not run\nA2: v1.2 smoke not run, no host', []],
+    ['A1: npm test; not run', []],
+    ['A1: npm run e2e. Did not run', []],
+    ['A1: npm run e2e; cannot run here', []],
+    ['A1: `cd web; npm test` not run', []],
+    ['A1: `cd web; npm test` 4 passed', ['A1']],
+    ['A1: npm run lint:\n  (not run)', []],
+    ['A1: the e2e suite cannot run here', []],
+    ['A1: 12 passed. 3 not run', ['A1']],
+    ['A2 not run; A2 passed on the second try', ['A2']],
+    ['A1 failed, 2 of 9', ['A1']],
+  ]) assert.deepEqual(criteriaNamed(three, `Status: done\nVerified: ${verified}`), ids, verified)
+  assert.deepEqual(criteriaNamed([{ id: 'A1' }, { id: 'A1-b' }], 'Verified: A1-b passed'), ['A1-b'], 'an id that begins another is not named by it')
+  assert.deepEqual(criteriaNamed([], 'Verified: npm test passed'), [])
 
   const report = { sessionId: 's', projectId: 'p', turn: 2, reason: 'completed', dir: '/r', branch: 'b', task: 't', check: { status: 'passed' }, contract: { criteria } }
   const text = reportText(report, 'Done.\nStatus: done\nVerified: A10 passed', 2000)
   assert.match(text, /^<thread-report session="s" project="p" turn="2" reason="completed" status="done" check="passed" criteria="1\/2" dir="\/r" branch="b">\n/)
-  assert.match(text, /Verified: A10 passed\n\nNot named under Verified: A1\n<\/thread-report>$/)
+  assert.match(text, /Verified: A10 passed\n\nNo result under Verified: A1\n<\/thread-report>$/)
   const failed = reportText({ ...report, check: { status: 'failed', command: 'npm test', exit: '[exit code: 1]', output: 'boom' } }, 'Status: done\nVerified: not run', 2000)
-  assert.match(failed, /not run\n\nNot named under Verified: A1, A10\n\nCheck failed: npm test\n/, 'the not-named line comes before the check verdict')
-  assert.doesNotMatch(reportText(report, 'Status: done\nVerified: A1, A10', 2000), /Not named/)
+  assert.match(failed, /not run\n\nNo result under Verified: A1, A10\n\nCheck failed: npm test\n/, 'the no-result line comes before the check verdict')
+  assert.doesNotMatch(reportText(report, 'Status: done\nVerified: A1, A10 pass', 2000), /No result|Not settled/)
+  // 0043 row 7: what CI or the owner settles counts in neither number; only a done report names it, after the no-result line.
+  const mixed = { ...report, outside: ['x.md'], contract: { criteria: [...criteria, { id: 'A2', text: 'u', check: 'codecov', by: 'ci' }, { id: 'A3', text: 'v', check: 'look', by: 'owner' }] } }
+  const left = reportText(mixed, 'Status: done\nVerified: A10 passed; A2 98%', 2000)
+  assert.match(left, / criteria="1\/2" /)
+  assert.ok(left.includes('A2 98%\n\nNo result under Verified: A1\n\nNot settled yet: A2 (CI), A3 (the owner)\n\nChanged outside scope: x.md\n'), left)
+  assert.doesNotMatch(reportText(mixed, 'Status: blocked\nVerified: A10 passed', 2000), /Not settled yet/)
+  assert.doesNotMatch(reportText({ ...mixed, stepCap: 50 }, 'Status: done\nVerified: A10 passed', 2000), /Not settled yet/)
   assert.doesNotMatch(reportText({ ...report, contract: undefined }, 'Status: done', 2000), /criteria=/, 'no contract, no count')
 })
 
@@ -270,6 +324,8 @@ test('review: the brief from the stored contract, the reply read per criterion (
     // 0036 row 6: one full run at most.
     'Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it. Run the tests nearest the change first, and the whole suite at most once.',
     "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
+    // 0043 row 16.
+    "A criterion that says 'for every' is not held by the listed cases alone: try inputs beyond them. When an input breaks a criterion, name the whole class it belongs to, not only that input.",
     "Then one line for each departure no criterion covers: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.",
     "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
     'Finding nothing is a valid answer. Skip style.',
@@ -290,6 +346,13 @@ test('review: the brief from the stored contract, the reply read per criterion (
     "sensencajo ran the project's check on this commit (abcdef0)",
   ].join('\n')))
   assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract }).includes('The last review saw'))
+  // 0043 rows 2, 4, 6: no verdict asked on what CI or the owner settles; the delta line names it only once broken.
+  const split = { ...contract, criteria: [contract.criteria[0], { ...contract.criteria[1], by: 'ci' }, { ...contract.criteria[2], by: 'owner' }] }
+  const splitBrief = reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract: split }, undefined, { ...last, broken: [], missing: [] })
+  assert.ok(splitBrief.includes("\nA2: renders; check: npm run e2e; settled by CI\nA3: logs; check: grep; settled by the owner\n"))
+  assert.ok(splitBrief.includes("a broken line without one does not count.\nGive no verdict on a criterion settled by CI or the owner, unless you can show it broken.\nA criterion that says 'for every'"))
+  assert.ok(splitBrief.includes('The last review saw 1234567 and found: A1 held.\n'))
+  assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract: split }, undefined, { ...last, missing: [] }).includes('and found: A1 held, A2 broken.\n'))
   assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', task: 'tidy' }, undefined, last).includes('The last review saw'), 'no contract, no verdicts')
   // A brief without a contract: the sentence after its task (0036 row 6), and the ran line too.
   assert.ok(reviewBrief({ worktree: '/w/t', baseCommit: 'b0', task: 'tidy' }, { command: 'make', head: 'abcdef0123' })
@@ -309,6 +372,11 @@ test('review: the brief from the stored contract, the reply read per criterion (
   // 0034 row 5: a weakens line is a departure.
   assert.deepEqual(parseReview(reply, contract.criteria), { held: ['A1'], broken: ['A2'], unproven: [], missing: ['A3'], departures: 3 })
   assert.equal(parseReview('Looks good to me.', contract.criteria), undefined)
+  // 0043 row 5: of what CI or the owner settles, only a broken verdict counts, and silence is no gap.
+  assert.deepEqual(parseReview('A1: held\nA2: unproven — CI only\nA3: held', split.criteria), { held: ['A1'], broken: [], unproven: [], missing: [], departures: 0 })
+  assert.deepEqual(parseReview('A1: held\nA2: held\nA2: broken — coverage fell', split.criteria).broken, ['A2'], 'a held on it hides no later broken')
+  assert.equal(parseReview('A2: held\nA3: unproven', split.criteria), undefined, 'no verdict on a criterion the reviewer settles')
+  assert.deepEqual(parseReview('A2: broken — coverage fell to 90%', split.criteria), { held: [], broken: ['A2'], unproven: [], missing: ['A1'], departures: 0 })
   // Ids are matched as the contract gives them: any character but whitespace, and exactly.
   assert.deepEqual(parseReview('A_1: held\n**x:1**: broken\na_1: broken', [{ id: 'A_1' }, { id: 'x:1' }]), { held: ['A_1'], broken: ['x:1'], unproven: [], missing: [], departures: 0 })
 })

@@ -116,6 +116,10 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(checklist.parameters.properties.type.enum, ['bug', 'feature', 'refactor', 'migration', 'performance', 'security'])
   const design = readFileSync(new URL('../.telltale/specs/0022-thread-contract-as-data/design.md', import.meta.url), 'utf8')
   const lists = design.slice(design.indexOf('# Before you write criteria\n')).split('\n```')[0].split(/\n(?=## )/).slice(1).map((x) => x.trim())
+  // 0043 row 17 rewrites the security list's last item.
+  const rewritten = 'never as a reminder in prose.'
+  assert.ok(lists.at(-1).endsWith(rewritten))
+  lists[lists.length - 1] = `${lists.at(-1).slice(0, -1)}; one that must hold for any input says 'for every X, Y', and its test generates the inputs.`
   assert.deepEqual(await Promise.all(checklist.parameters.properties.type.enum.map((type) => checklist.execute({ type }))), lists)
   assert.match(lists[0], /^## Bug fix\n1\. Reproduce it first/)
   for (const type of ['chore', 'constructor', undefined]) {
@@ -132,6 +136,9 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Run shell commands with bash: it runs in your worktree. rtk_run is not available to threads, because it runs every command in the home folder. If bash fails to start, stop with Status: blocked and quote its error.',
     '- The task grades its decisions. LOCKED: never depart from it; if the code or a test contradicts it, stop with Status: blocked and say what contradicts it. ASSUMED: depart when building shows it wrong, and report it. OPEN, or a choice the task does not cover: decide, carry on, and report the choice and what you passed over.',
     '- Never edit or delete a test to make it pass. A test that contradicts the task is a blocker: stop with Status: blocked.',
+    // 0043 rows 3, 16.
+    "- A criterion marked 'settled by CI' or 'settled by the owner' is not yours to show: do what it asks, and report done without a result for it.",
+    '- When a review sends back an input that fails, fix and test the whole class of inputs it stands for, not that one alone.',
     // 0036 row 2, in every thread; row 3 only where the folder has a check, and Shop has none.
     '- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.',
     '- Ask, with Status: question, only before a choice the task does not cover that is hard to undo: a persisted format, a public name, a migration. Otherwise decide.',
@@ -142,10 +149,11 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   ], [
     'Deviations: each departure or choice, as what you did, the decision or criterion it touches (D2, A1) if any, path:line, and why, or none',
     'Questions: what you need answered, or none',
-    'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; a check that only parses the code, or that failed to start, does not count',
+    'Verified: each criterion (A1, A2 and on) with the command you ran and its result, or not run; an id with no result does not count, nor does a check that only parses the code or that failed to start',
     // 0041 row 2.
     '- Use working only while a subagent or background job you started still runs; it starts your next turn when it ends. When you wait for the coordinator or the owner, use question or blocked.',
-    "- Report done only when every criterion's check passed; otherwise say under Verified which did not.",
+    // 0043 p1#4.
+    '- Report done only when the check of every criterion passed, except those settled by CI or the owner; otherwise say under Verified which did not.',
   ]]) assert.ok(sections[0][1].text().includes(`\n${passage.join('\n')}`), passage[0])
   assert.ok(sections[0][1].text().endsWith("otherwise say under Verified which did not."))
   assert.doesNotMatch(sections[0][1].text(), /stop and ask rather than guess/)
@@ -166,19 +174,25 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     '- Start no writer while three or more decisions the work depends on are unsettled: settle them with the owner first.',
     '',
     'A spec',
-    "- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.",
+    "- specs/<slug>.md holds, in this order: a '# <title>' line; 'Status: draft', which becomes 'Status: settled' once the owner settles it; '## Goal', a few sentences; '## Criteria', one line each as 'A1: <what must hold>; check: <test or command>', then '; by: ci' or '; by: owner' when the reviewer cannot settle it, with the baseline and the target when it is a number; '## Decisions', one line each as 'D1 ASSUMED: <the value itself, not where to find it>'; '## Out of scope', each item with its reason; '## Log', dated lines you add as threads report.",
     '- Grade a decision by what a thread does when building contradicts it. LOCKED: the thread stops with Status: blocked, and only the owner changes it; use it for what is costly to reopen or reaches beyond the task. ASSUMED: the thread departs and reports why; most decisions are ASSUMED. OPEN: left for the thread to decide and report.',
     '- Never renumber or delete a criterion or a decision: a changed one gets the next number and names the one it replaces.',
     '',
     "A thread's task",
     "- Put the goal and the context in task: what the thread should do and why, and the files and the spec as paths, not copies. Give the rest as the spawn's fields, which sensencajo writes after your task, criteria last: decisions, each with its id (D2, or a .telltale/ spec's row number), grade and value; scope, the files and folders the thread may change, as globs from the repository root; spec, the spec's absolute path; and criteria, numbered A1, A2 and on, each with the test or command that shows it, and the baseline and the target when it is a number.",
     "- Keep it to what the thread needs: a one-file fix is a goal, one criterion and its check, and no task carries more than 30 criteria. The thread sees only the task, its contract, the project's standing rules and its memory.",
+    // 0043 rows 13, 15.
+    "- The reviewer settles each criterion unless you give it by: 'ci', when only the pull request's CI can show it (a coverage service, a job that cannot run here), or by: 'owner', when only the owner can judge it. The thread and the reviewer then leave it; at least one stays with the reviewer.",
+    "- Write a rule that must hold for any input as one criterion, 'for every X, Y', never as a list of cases. Its check generates inputs (a property test) or compares with what the code underneath really does, and keeps the cases already known to fail.",
     '- For a bug fix, a new feature, a refactor or architecture change, a migration, performance work or a security fix, read that kind\'s list with sensencajo_checklist before you write its criteria.',
     "- The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.",
   ], [
     // 0037 row 7: unless the earlier review carried.
     "- done, unless the report says Review: none owed: call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
+    // 0043 rows 14, 15.
+    "- Not settled yet in a done report names the criteria CI or the owner still settles: read CI's from the pull request watch, ask the owner for theirs, and have both before you call the work finished.",
+    "- When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y', with a check as A thread's task says.",
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
   // 0041 row 3: what a working report asks of the coordinator, right after the statuses.
@@ -342,7 +356,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(resolved, [coordinator.sessionId])
   const report = hub.followups[0]
   assert.equal(report.source.kind, 'sensencajo-report')
-  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" status="unknown" criteria="0/1" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n\nNot named under Verified: A1\n</thread-report>$`))
+  assert.match(report.content[0].text, new RegExp(`^<thread-report session="${follow.sessionId}" project="shop" turn="1" reason="completed" status="unknown" criteria="0/1" dir="${web}" branch="sensencajo/shop-2">\nTask: wire the UI\n\nUI wired; tests pass\\.\n\nNo result under Verified: A1\n</thread-report>$`))
   await event('turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'X' } } })
   await wait(0)
   assert.equal(hub.followups.length, 2)
@@ -3150,6 +3164,28 @@ test('carried reviews: a done report owes no new review when nothing changed sin
   await record('A1: held — ok')
   assert.match(await report(), /Review: none owed, nothing changed since the review of/)
   assert.match(await toolOf('sensencajo_close_thread').execute({ thread: id, action: 'resolve' }), /resolved/)
+  // 0043 rows 1, 5, 7: a criterion CI settles never keeps a review from carrying, nor counts; the panel reads who settles it.
+  const before = (await stored()).projects.dot.stats
+  const ci = (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, task: 'edit b', criteria: [...CRITERIA, { id: 'A2', text: 'is covered', check: 'codecov/patch', by: 'ci' }] }, { agent: hub })).split(' ')[1]
+  const say = async (n) => {
+    await ctx.listeners['session/event']({ id: ci }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done\nVerified: A1 passed' }] } } })
+    await ctx.listeners['session/event']({ id: ci }, { type: 'turn/end', data: { turn: n, reason: { kind: 'completed' } } })
+    await wait(100)
+    return hub.followups.at(-1).content[0].text
+  }
+  const firstReport = await say(1)
+  assert.match(firstReport, / criteria="1\/1" [^]*\n\nNot settled yet: A2 \(CI\)\n/)
+  assert.doesNotMatch(firstReport, /Review: none owed/)
+  assert.equal((await state()).threads.find((t) => t.sessionId === ci).reviewOwed, true, 'a criterion CI settles skips no review')
+  await toolOf('sensencajo_review_brief').execute({ thread: ci })
+  assert.equal(await toolOf('sensencajo_review_record').execute({ thread: ci, reply: 'A1: held — ok\nA2: unproven — CI only' }), 'review of sensencajo/dot-2 recorded: 1 held')
+  assert.match(await say(2), /\n\nReview: none owed, nothing changed since the review of/)
+  const after = (await stored()).projects.dot.stats
+  assert.deepEqual([after.criteriaNamed - before.criteriaNamed, after.criteriaTotal - before.criteriaTotal, after.unproven ?? 0], [2, 2, before.unproven ?? 0])
+  assert.deepEqual((await state()).threads.find((t) => t.sessionId === ci).criteria, [{ id: 'A1', text: 'it works', named: true }, { id: 'A2', text: 'is covered', named: false, by: 'ci' }])
+  const by = toolOf('sensencajo_spawn_thread').parameters.properties.criteria.items.properties.by
+  assert.deepEqual([by.enum, by.description], [['reviewer', 'ci', 'owner'], 'Who settles it: reviewer, the default; ci, when only CI on the pull request can show it; owner, when only the owner can judge it.'])
+
   // 0039 row 6: newlines separate globs as commas do, for both lists.
   await edit({ reviewSkip: { [repo]: 'a\nb, c\n' }, checkFiles: { [repo]: ' x \n\ny, z' } })
   assert.deepEqual([(await state()).reviewSkip, (await state()).checkFiles], [{ [repo]: ['a', 'b', 'c'] }, { [repo]: ['x', 'y', 'z'] }])
