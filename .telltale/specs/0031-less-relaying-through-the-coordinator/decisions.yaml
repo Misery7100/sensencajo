@@ -175,3 +175,18 @@ decisions:
   paths:
   - index.js
   from: p2#6
+- id: 23
+  grade: ASSUMED
+  text: |-
+    When DSH does not allow the reviewer model for subagents, sensencajo_review_brief's reply names no model and ends: 'DSH does not let subagents run on the reviewer model {provider}/{model}, so name no provider or model: DSH's default subagent model reviews this time. Tell the owner to allow it in DSH under Plugins, Subagent.' DSH's answer is read at each brief from its subagentModelSelection service: a listed model is allowed; with the switch off only the coordinator's own live model is; without the service nothing is said and the model is named as before.
+  paths:
+  - index.js
+  from: p0#3
+- id: 24
+  grade: ASSUMED
+  text: |-
+    Under both Reviewer model fields (Settings and a project's Settings) a red line shows as soon as the chosen model is one DSH refuses for subagents, before saving, and saving still works: 'DSH does not let subagents run on this model, so reviews will use its default subagent model. Allow it in Plugins, Subagent.' With DSH's switch off it reads 'DSH lets agents choose no subagent model, so a review can run on this one only when it is the coordinator's own. Turn the choice on in Plugins, Subagent.' The state route sends subagentModels: the allowed models as 'provider/model', null with the switch off, left out when DSH has no such setting.
+  paths:
+  - client.js
+  - index.js
+  from: p0#4
