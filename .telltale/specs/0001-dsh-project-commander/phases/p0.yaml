@@ -1221,3 +1221,25 @@ entries:
   at: "2026-12-22T01:30:01Z"
   audit: |-
     At de77c1d: rows 2, 5, 7 and 9 hold; none contradicted, superseded or unbuilt. 0042's watches live in the plugin's own store. Row 5's React clause is read as p1#12 accepted it.
+- n: 138
+  decision: 5
+  grade: LOCKED
+  class: drift
+  at: "2026-12-22T16:32:45Z"
+  attempt: 1
+  claim: |-
+    client.js takes React from the browser module table with require('react') and ctx as the argument of apply(ctx), not from the slot injection as the row says; the rest of the row holds. The audits p0#136 and p0#137 read this as accepted through p1#12, which is a builder's entry, not the owner's answer
+  evidence: client.js:2369
+  action: halted
+  proposal: |-
+    LOCKED: The client module is a single lazy factory: React comes from the browser module table through the factory's require('react'), its only require, and ctx is the argument of apply(ctx). No import React, no JSX build, no Vite/bundler, no @deepseek-ai/dsh-client-ui-primitives or any other Harness Client package.
+  options:
+  - |-
+    amend the row to the code: DSH's own client template takes React the same way
+  - |-
+    keep the row and change the code: React would have to come from a slot's injected props, which DSH does not document
+  lean: amend the row to the code
+- n: 139
+  at: "2026-12-22T16:34:33Z"
+  audit: |-
+    At 4934982: 4 LOCKED rows: rows 2, 7 and 9 hold; row 5 contradicts in one clause (p0#138): React comes from require('react') and ctx from apply(ctx), not the slot injection. The rest of row 5 holds.

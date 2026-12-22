@@ -579,3 +579,7 @@ entries:
   evidence: |-
     `node --test test/` 76 pass, 0 fail; the row 55 tests fail when the replacement or the panel's scrub is removed
   action: decided
+- n: 55
+  at: "2026-12-22T16:34:33Z"
+  audit: |-
+    At 4934982: 4 LOCKED rows: rows 1, 2, 3 and 13 hold; the Archive dialog's branch name is row 33's exception.
