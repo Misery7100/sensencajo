@@ -1,0 +1,54 @@
+# telltale: the graded decision rows of spec 0042. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 42
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Supersedes 0038 row 4's deletion after a report. A pull request wait lasts until its pull request merges or closes: once a report of 'has settled' or 'has not settled after 2 hours' is handed over, the watch goes on and project.prWaits[url] keeps { at, told, since }; once 'was merged' or 'was closed' is handed over, the entry is deleted and the watch stops. A failed send changes nothing and logs as 0038 row 4 says. 0038 row 11's drops stand.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A look reports 'has settled' or 'has not settled after 2 hours' only when the pull request's state differs from entry.told, which is set to that state once the report is handed over. The state is the string of headSha, checksRollup, unresolvedThreads, reviewDecision and whether mergeability is 'conflicting', joined with ' '; mergeability 'unknown' counts as not conflicting.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Changes 0038 row 2's 2 hours: they run only while the pull request is not settled, from entry.since. A look that finds it settled deletes since; one that finds it not settled sets since when it is missing, to entry.at while nothing was told yet and to now after that.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Every report of 'has settled' or 'has not settled after 2 hours' ends, after 'head {sha7}.', with ' Still watching: you hear of its next change once it settles, and when it merges or closes.'
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A report of 'was merged' or 'was closed' ends, after 'head {sha7}.', with ' Its thread is {branch} ({session id}).' when a stored thread of the project has the snapshot's headBranch as its branch, is not removed and is not archived in DSH; after a merge ' Archive it once nothing more is asked of it.' follows.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Supersedes 0038 row 1's texts. The tool's description is 'Have sensencajo follow one pull request until it merges or closes. It tells you once the checks are done and it has been quiet for 5 minutes, again after each later change, once if it has not settled after 2 hours, and when it merges or closes. One call per pull request is enough. Costs no model calls; end your turn after calling it.'; it returns 'watching {url} until it merges or closes: sensencajo tells you once its checks are done and it has been quiet for 5 minutes, again after each later change, and when it merges or closes'; for a url already in project.prWaits, 'already watching {url} until it merges or closes; no new call is needed'.
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Supersedes 0038 row 6's line: '- To follow a pull request, call sensencajo_watch_pull_request once with its URL and end your turn; sensencajo tells you when it settles, again after each later change, and when it merges or closes, so do not call it again for the same one. Never start a subagent that waits, sleeps or polls.'
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Supersedes 0041 row 5's line for a wait: '- Watching {url} since {HH:MM} UTC; sensencajo tells you of each change once it settles, and when it merges or closes'.
+  paths:
+  - index.js
