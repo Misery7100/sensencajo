@@ -2236,6 +2236,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     }
     const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
     const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+    const owners = async () => (await (await routes['/sensencajo/owners'].resource(new Request('http://x/sensencajo/owners'))).json()).owners
     const event = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
     const said = (text) => ({ message: { content: [{ type: 'text', text }] } })
     const gate = (id, messages, turn, step = 1) => ctx.handlers['agent/pre-step'][0]({ agent: live.get(id), messages, turn, step }, async () => ({ kind: 'enter', messages }))
@@ -2316,6 +2317,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     assert.deepEqual(unpinned, [hub], 'p0: refused, the old coordinator is unpinned all the same, so one coordinator stays pinned')
     assert.equal(dot.contextHistory, undefined, '0028 row 20: the switch empties the history')
     assert.equal((await state()).coordinator.sessionId, next)
+    assert.deepEqual(await owners(), { [next]: next, [busy]: next }, '0044 row 1: the old coordinator\'s thread belongs to the new one')
     // p2#15: while DSH has not archived the old session, a message that reaches it goes on to the new coordinator.
     assert.deepEqual(await gate(hub, [message('late')], 4), { kind: 'reject' })
     await wait(20)

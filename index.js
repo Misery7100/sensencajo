@@ -25,7 +25,7 @@ export const Config = z?.object({
   root: z.string().default(DEFAULTS.root).description('Directory holding store.json and per-project memory files.'),
   memoryMaxChars: z.natural().default(DEFAULTS.memoryMaxChars).description('Longest project memory injected into a session, in characters; longer files are cut.'),
   rulesMaxChars: z.natural().default(DEFAULTS.rulesMaxChars).description('Longest project standing rules injected into a session, in characters; longer files are cut.'),
-  refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, in milliseconds.'),
+  refreshMs: z.natural().default(DEFAULTS.refreshMs).description('How often the open panel re-reads projects and threads, and dsh-hookah-ui\'s sidebar whose thread is whose, in milliseconds.'),
   wakeSummaryChars: z.natural().default(DEFAULTS.wakeSummaryChars).description('Longest thread result, and longest task, a coordinator receives in one report, in characters; longer text is cut.'),
   maxOpenThreads: z.natural().default(DEFAULTS.maxOpenThreads).description('Most open threads one project may have; a spawn past it is refused. 1 to 8.'),
   checkTimeoutMs: z.natural().default(DEFAULTS.checkTimeoutMs).description("Longest a project's check command may run when a thread reports done, in milliseconds."),
@@ -3985,6 +3985,21 @@ export function apply(ctx, config) {
     return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), forge: ctx.get('forge') !== undefined, subagentModels: subagentModels(), projects }
   }
 
+  /**
+   * Whose row each session belongs under in the sidebar, for dsh-hookah-ui's `sessionOwners` (0044 rows 1-2): DSH's own
+   * parent only says who created a session, so it is wrong after a rollover and missing for a thread the panel started.
+   */
+  function sessionOwners() {
+    const archived = archivedIds()
+    const owners = {}
+    for (const { coordinatorSessionId: id } of Object.values(store.data.projects)) if (id !== undefined) owners[id] = id
+    for (const [sessionId, thread] of Object.entries(store.data.threads)) {
+      // Without a coordinator it is undefined, so the JSON leaves the thread out.
+      if (thread.removedAt === undefined && !archived.has(sessionId)) owners[sessionId] = store.data.projects[thread.projectId]?.coordinatorSessionId
+    }
+    return owners
+  }
+
   const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
   /** Every model the live catalog lists, so the client never hardcodes provider or model ids. */
@@ -4186,6 +4201,9 @@ export function apply(ctx, config) {
       path: '/sensencajo/state',
       resource: async () => json(panelState()),
     }), 'sensencajo: state route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: '/sensencajo/owners', resource: async () => json({ refreshMs: cfg.refreshMs, owners: sessionOwners() }),
+    }), 'sensencajo: owners route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/session', resource: sessionRoute }), 'sensencajo: session route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/models', resource: modelsRoute }), 'sensencajo: models route')
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/sensencajo/pulls', resource: pullsRoute }), 'sensencajo: pull requests route')

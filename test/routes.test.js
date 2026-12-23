@@ -54,6 +54,44 @@ test('panel state route reports projects, threads, and live state/model/tokens',
   ctx.dispose()
 })
 
+test('owners route: each open thread under its project\'s current coordinator, which is its own owner (0044 rows 1-2)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const thread = (projectId, rest) => ({ projectId, dir: '/r', worktree: '/w', branch: 'b', task: 't', createdAt: 1, ...rest })
+  const project = (id, rest) => ({
+    id, name: id, dirs: [repo], repos: [], memory: 'MEMORY.md', preset: '', threadDefaults: { provider: '', model: '', reasoningEffort: '' }, createdAt: 1, updatedAt: 1, ...rest,
+  })
+  writeFileSync(join(root, 'store.json'), JSON.stringify({
+    format: 1,
+    projects: { dot: project('dot', { coordinatorSessionId: 'c2', previousCoordinators: ['c1'] }), two: project('two', { coordinatorSessionId: 'c3' }), bare: project('bare') },
+    threads: {
+      open: thread('dot'), resolved: thread('dot', { state: 'resolved' }), removed: thread('dot', { removedAt: 5 }), archived: thread('dot'),
+      other: thread('two'), hubless: thread('bare'), orphan: thread('gone'),
+    },
+  }))
+  const routes = {}
+  const created = []
+  const ctx = fakeCtx({
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: { get: () => undefined, create: async (o) => { created.push([o.sessionId, o.meta.parentSession]); return { agent: { id: o.sessionId, followup: () => {} }, dispose: async () => {} } } },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm' }] }] }) },
+    worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'b'.repeat(40), repositoryRoot: repo }) },
+    workspaceRegistry: { archivedSessionIds: ['c1', 'archived'], pinnedSessionIds: [] },
+  })
+  apply(ctx, { root, refreshMs: 2000 })
+  const read = async () => { const r = await routes['/sensencajo/owners'].resource(new Request('http://x/sensencajo/owners')); return [r.status, await r.json()] }
+  const owners = { c2: 'c2', c3: 'c3', open: 'c2', resolved: 'c2', other: 'c3' }
+  assert.deepEqual(await read(), [200, { refreshMs: 2000, owners }])
+  // A thread the owner starts from the panel has no parent in DSH, and belongs to the coordinator all the same.
+  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ projectId: 'dot', task: 'from the panel' })) } }
+  await routes['/sensencajo/thread'].handler(req, { setHeader() {}, writeHead() {}, end() {} }, { principal: { kind: 'owner' } })
+  const [[panel, parent]] = created
+  assert.equal(parent, undefined)
+  assert.deepEqual(await read(), [200, { refreshMs: 2000, owners: { ...owners, [panel]: 'c2' } }])
+  ctx.dispose()
+})
+
 test('settings routes: catalog and presets for the dropdowns; an owner-only JSON edit of models, dirs and the live coordinator', async () => {
   const root = tmp()
   const repo = tmp()

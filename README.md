@@ -94,3 +94,7 @@ While tersio's RTK mode is on, tersio sends every `bash` command through the `rt
 binary, and without that binary every `bash` call fails with `rtk is not installed`.
 Install it with `tersio doctor --fix rtk`, or turn RTK mode off; otherwise threads
 have no shell and stop as blocked.
+
+**dsh-hookah-ui.** From version 0.4.0 its sidebar nests each thread under its
+project's current coordinator, also after a rollover and for threads you start from the
+panel. Nothing to set up: sensencajo tells it whenever both are installed.

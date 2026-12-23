@@ -61,3 +61,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="carried reviews" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 10
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T18:40:33Z"
+  attempt: 1
+  claim: |-
+    The sidebar owners map (0044 phase 1) left row 2 as it was: project.reviewSkip was not touched and no tool was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="carried reviews" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

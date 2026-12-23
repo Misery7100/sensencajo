@@ -243,3 +243,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 32
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T18:40:27Z"
+  attempt: 1
+  claim: |-
+    The sidebar owners map (0044 phase 1) left row 1 as it was: it does not touch pull requests or pushes.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 33
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T18:40:28Z"
+  attempt: 1
+  claim: |-
+    The sidebar owners map (0044 phase 1) left row 2 as it was: it starts no process and adds no model-callable tool.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

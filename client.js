@@ -654,35 +654,41 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       hint && h('p', { className: 'sensencajo-hint' }, hint),
       h('div', { className: 'sensencajo-card' }, ...kids(children)))
 
+    /** Read `url` now and again every refreshMs its answer names, 5 seconds after a failure; returns the stop. */
+    function poll(url, onData, onError) {
+      let timer
+      let stopped = false
+      const controller = new AbortController()
+      const load = async () => {
+        let delay = 5000
+        try {
+          const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const data = await response.json()
+          if (stopped) return
+          delay = data.refreshMs || delay
+          onData(data)
+        } catch (error) {
+          if (stopped) return
+          onError?.(error)
+        }
+        if (!stopped) timer = setTimeout(load, delay)
+      }
+      load()
+      return () => {
+        stopped = true
+        clearTimeout(timer)
+        controller.abort()
+      }
+    }
+
     /** Fetch the host's panel state now and every refreshMs while mounted; reload() fetches again now. */
     function usePanelState() {
       const [state, setState] = React.useState({ loading: true })
       const [generation, setGeneration] = React.useState(0)
-      React.useEffect(() => {
-        let timer
-        let stopped = false
-        const controller = new AbortController()
-        const load = async () => {
-          let delay = 5000
-          try {
-            const response = await fetch('/sensencajo/state', { credentials: 'same-origin', signal: controller.signal })
-            if (!response.ok) throw new Error(`HTTP ${response.status}`)
-            const data = await response.json()
-            delay = data.refreshMs || delay
-            setState({ data: scrubOwn(data) })
-          } catch (error) {
-            if (stopped) return
-            setState((previous) => ({ ...previous, loading: false, error: String(error?.message ?? error) }))
-          }
-          if (!stopped) timer = setTimeout(load, delay)
-        }
-        load()
-        return () => {
-          stopped = true
-          clearTimeout(timer)
-          controller.abort()
-        }
-      }, [generation])
+      React.useEffect(() => poll('/sensencajo/state',
+        (data) => setState({ data: scrubOwn(data) }),
+        (error) => setState((previous) => ({ ...previous, loading: false, error: String(error?.message ?? error) }))), [generation])
       return { ...state, reload: () => setGeneration((n) => n + 1) }
     }
 
@@ -2407,6 +2413,15 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
           name: 'settings.section', id: NS, order: 50, label: () => t('title'), locale: NS, inject: () => ({ t }),
         }, DefaultsSection))
         ctx.slots.inject('settings.section.icon', () => ctx.slots.register({ name: 'settings.section.icon', id: NS }, Icon))
+        // dsh-hookah-ui's optional service: its sidebar nests each thread under its project's current coordinator. Read
+        // here and not in the page, which is mounted only while the panel is open (0044 rows 3-4).
+        ctx.inject(['sessionOwners'], (scope) => scope.effect(() => {
+          let clear
+          // Only the console tells: a changed contract would otherwise look like a sidebar that does not nest.
+          const stop = poll('/sensencajo/owners', ({ owners }) => { clear = scope.sessionOwners.set(NS, owners) },
+            (error) => console.error('sensencajo: session owners not set:', error))
+          return () => { stop(); clear?.() }
+        }, 'sensencajo: session owners'))
       },
     }
   },

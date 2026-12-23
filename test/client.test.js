@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import { hookRuntime, nodes, textOf, settle, pillClick, pills, menuItems, layoutStub } from './helpers.js'
 
 test('client module: one lazy factory registering the sidebar entry and the main page', () => {
@@ -31,6 +31,7 @@ test('client module: one lazy factory registering the sidebar entry and the main
   api.apply({
     effect: (fn) => fn(),
     locale: { register: (_ns, d) => { dictionary = d; return () => {} }, bind: () => (key) => key },
+    inject: () => {},
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
     layout: layoutStub(),
   })
@@ -67,6 +68,97 @@ test('client module: one lazy factory registering the sidebar entry and the main
   assert.match(render(Page({ t })), /loadFailed/)
 })
 
+test('session owners: read only while the sidebar has the service, set at each read, kept over a failure, cleared at the end (0044 rows 3-4)', async () => {
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  const start = (service) => {
+    const disposers = []
+    const ctx = {
+      effect: (fn) => { disposers.push(fn()) },
+      locale: { register: () => () => {}, bind: () => (key) => key },
+      slots: { inject: (_owner, fn) => fn(), register: () => {} },
+      layout: layoutStub(),
+      inject: (names, fn) => { if (names.every((n) => n === 'sessionOwners' && service !== undefined)) fn({ ...ctx, sessionOwners: service }) },
+    }
+    mod.factory(() => hookRuntime().React).apply(ctx)
+    return () => disposers.forEach((dispose) => dispose?.())
+  }
+  const saved = globalThis.fetch
+  const reads = []
+  let reply = async () => ({ ok: true, status: 200, json: async () => ({ refreshMs: 50, owners: { t1: 'c1', c1: 'c1' } }) })
+  globalThis.fetch = (url, init) => { reads.push([url, init.signal]); return reply() }
+  const logged = mock.method(console, 'error', () => {})
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const next = async (ms) => { mock.timers.tick(ms); await settle() }
+  try {
+    start(undefined)()
+    assert.equal(reads.length, 0, 'nothing is asked without the service')
+
+    const said = []
+    const stop = start({ set: (source, owners) => { said.push([source, owners]); return () => said.push('cleared') } })
+    await settle()
+    assert.deepEqual([reads.map(([url]) => url), said], [['/sensencajo/owners'], [['sensencajo', { t1: 'c1', c1: 'c1' }]]], 'at once, with no panel open')
+
+    reply = async () => ({ ok: true, status: 200, json: async () => ({ refreshMs: 50, owners: { t1: 'c2', c2: 'c2' } }) })
+    await next(49)
+    assert.equal(reads.length, 1)
+    await next(1)
+    assert.deepEqual(said.at(-1), ['sensencajo', { t1: 'c2', c2: 'c2' }], 'again every refreshMs')
+
+    reply = async () => ({ ok: false, status: 503, json: async () => ({}) })
+    await next(50)
+    assert.deepEqual([reads.length, said.length], [3, 2], 'a failed read keeps the last map')
+    assert.deepEqual(logged.mock.calls.map(({ arguments: [text, error] }) => [text, error.message]), [['sensencajo: session owners not set:', 'HTTP 503']])
+    await next(4999)
+    assert.equal(reads.length, 3)
+    let answer
+    reply = () => new Promise((resolve) => { answer = resolve })
+    await next(1)
+    assert.equal(reads.length, 4, 'tried again after 5 seconds')
+
+    stop()
+    assert.deepEqual([said.length, said.at(-1), reads.at(-1)[1].aborted], [3, 'cleared', true])
+    answer({ ok: true, status: 200, json: async () => ({ refreshMs: 50, owners: { t1: 'c3' } }) })
+    await settle()
+    await next(5000)
+    assert.deepEqual([said.length, reads.length], [3, 4], 'a read that ends late sets nothing, and none follows')
+
+    reply = async () => ({ ok: true, status: 200, json: async () => ({ refreshMs: 50, owners: {} }) })
+    start({ set: () => { throw new Error('changed') } })
+    await settle()
+    assert.equal(logged.mock.calls.at(-1).arguments[1].message, 'changed', 'an error of the service itself is not lost')
+  } finally {
+    mock.timers.reset()
+    logged.mock.restore()
+    globalThis.fetch = saved
+  }
+})
+
+test('panel state: a read its own reload or unmount aborted shows no error', async () => {
+  const runtime = hookRuntime()
+  const sets = []
+  const React = { ...runtime.React, useState: (initial) => { const [value, set] = runtime.React.useState(initial); return [value, (next) => { sets.push(next); set(next) }] } }
+  let mod
+  new Function('window', readFileSync(new URL('../client.js', import.meta.url), 'utf8'))({ __ModuleLoader__: { load: (m) => { mod = m } } })
+  let Page
+  mod.factory(() => React).apply({
+    effect: (fn) => fn(), inject: () => {},
+    locale: { register: () => () => {}, bind: () => (key) => key },
+    slots: { inject: (_owner, fn) => fn(), register: (options, component) => { if (options.name === 'main') Page = component } },
+    layout: layoutStub(),
+  })
+  const saved = globalThis.fetch
+  globalThis.fetch = (_url, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  try {
+    runtime.render(Page, { t: (key) => key })
+    runtime.unmount()
+    await settle()
+    assert.deepEqual(sets, [])
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
 test('settings modal: gear opens it prefilled, dropdowns from the catalog, text fallback, saves only what changed', async () => {
   const runtime = hookRuntime()
   let mod
@@ -75,6 +167,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
   mod.factory(() => runtime.React).apply({
     effect: (fn) => fn(),
     locale: { register: () => () => {}, bind: () => (key) => key },
+    inject: () => {},
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
     layout: layoutStub(),
   })
@@ -294,6 +387,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
   mod.factory(() => runtime.React).apply({
     effect: (fn) => fn(),
     locale: { register: () => () => {}, bind: () => (key) => key },
+    inject: () => {},
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
     layout: layoutStub(),
   })
@@ -562,6 +656,7 @@ async function mountPage(state, { onPost, t = (key) => key, navigatorValue } = {
   mod.factory(() => runtime.React).apply({
     effect: (fn) => fn(),
     locale: { register: (_ns, d) => { dictionary = d; return () => {} }, bind: () => (key) => key },
+    inject: () => {},
     slots: { inject: (_owner, fn) => fn(), register: (options, component) => { registered[options.name] = { options, component } } },
     layout,
     uiWorkspace: { openSession: (id) => opened.push(id) },

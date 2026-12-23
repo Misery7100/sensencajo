@@ -1,0 +1,75 @@
+# telltale: the log of phase 1 of spec 0044: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 44
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-23T18:35:47Z"
+  plan: |-
+    Files. index.js: a sessionOwners() helper beside panelState and GET /sensencajo/owners beside the state route (rows 1, 2). client.js: usePanelState's fetch-and-repeat loop becomes a small poll(url, onData, onError) that returns its stop, so the panel and the new reader share one loop; apply() gains ctx.inject(['sessionOwners'], scope => scope.effect(...)) (rows 3, 4). README.md: one paragraph under Other plugins. Tests: routes.test.js (the map), coordinator.test.js (after a rollover), client.test.js (the reader; the fake client contexts gain inject). Row behind each choice: whose thread counts, row 1; the coordinator's own entry, row 2; poll at refreshMs, row 3; keep on failure and clear on dispose, row 4. Not settled by the spec: sharing the loop with usePanelState, which changes no behaviour of the panel.
+- n: 2
+  at: "2026-12-23T18:39:50Z"
+  note: |-
+    Shared loop: usePanelState and the owners reader use one poll(); the panel behaves as before, now with a test that an aborted read shows no error.
+- n: 3
+  at: "2026-12-23T18:39:50Z"
+  note: |-
+    Run outside the suite with dsh-hookah-ui's own createSessionOwners and deriveGroups on DSH's cordis: with a chat that started c2, archived c1 that started old, and a panel thread, the tree goes from 'chat >c2 >mine old panel' to 'c2 >old >mine >panel chat'; the service or this plugin going stops the reads and clears the owners.
+- n: 4
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T18:42:09Z"
+  attempt: 1
+  claim: |-
+    a throw from sessionOwners.set lands in the same catch as a failed read, so 'with nothing shown' would hide a changed dsh-hookah-ui contract for good; the design's risks expected it to surface
+  evidence: client.js:2420
+  action: departed
+  proposal: |-
+    ASSUMED: A failed read of /sensencajo/owners, or an error from sessionOwners.set, keeps the last map, shows nothing on the page and writes one console.error line, 'sensencajo: session owners not set:' with the error. A failed read is tried again after 5000 ms, an error from set after refreshMs. When the service or the plugin goes, the timer stops, a running read is aborted and sets nothing, and sensencajo's entries are cleared.
+  options:
+  - |-
+    nothing at all: a broken contract looks like a sidebar that does not nest
+  - |-
+    one console.error per failure: a line every 5 seconds while DSH is down, beside the browser's own
+  lean: one console.error per failure
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-23T18:42:10Z"
+  attempt: 1
+  claim: |-
+    the owners reader and usePanelState need the same loop, and the spec names only a reader in apply; sharing it also changes the panel: a state read that finishes after a reload or unmount no longer sets state
+  evidence: client.js:658-692
+  action: decided
+  proposal: |-
+    ASSUMED: The panel's state and the session owners are read by one loop, client.js::poll(url, onData, onError): at once, then every refreshMs of the last answer, or 5000 ms after a failure or when refreshMs is 0. A read that finishes after its stop (unmount, reload, dispose) is dropped.
+  options:
+  - "a second copy of the loop: the panel's code stays as it was"
+  - "one shared poll(): less code, and a late read of the panel is dropped"
+  lean: one shared poll()
+- n: 6
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T18:42:10Z"
+  attempt: 1
+  claim: |-
+    row 1 does not say what happens to a stored thread whose project record is gone, or when DSH's workspace registry is not there
+  evidence: index.js:3992-4001
+  action: departed
+  proposal: |-
+    ASSUMED: In /sensencajo/owners a thread whose project record is gone is left out, like one whose project has no coordinator. Without DSH's workspace registry no thread counts as archived, as everywhere else in sensencajo.
+  options:
+  - "map such a thread to nothing by an explicit rule: same result"
+  lean: leave it out, like a thread whose project has no coordinator
+- n: 7
+  at: "2026-12-23T18:44:37Z"
+  note: |-
+    The same run with a scratch copy of the owner's store, its archived threads taken as open: 81 of 81 threads of the 2 projects nest, 0 under a wrong coordinator; the 12 threads of removed projects stay at the top level. The note p1#3 used a made-up store.
+- n: 8
+  at: "2026-12-23T18:44:37Z"
+  review: |-
+    8 findings: 3 fixed (an error from the service is written to the console, a thread started through the panel's route is tested, the refreshMs description names the sidebar), 4 logged (p1#4 the error, p1#5 the shared loop with its late reads, its 0 and its test, p1#6 the missing project record and registry), 1 already there before the change (the empty archive set)
