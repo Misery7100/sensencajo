@@ -1111,8 +1111,11 @@ test("a thread's own branch, path and id in its task and criteria are worded, as
     threads: [{
       sessionId: 's-own', task: 'push sensencajo/s-own', state: 'idle', live: true, branch: 'sensencajo/s-own', worktree: '/w/s-own', dir: '/w/dot', createdAt: Date.now(),
       criteria: [{ id: 'A1', text: 'built in /w/s-own by thread s-own', named: false }],
+    }, {
+      // 0045 row 3: a titled row reads its title, with the whole task as its tooltip.
+      sessionId: 's-two', task: 'Push s-two', fullTask: 'push sensencajo/s-two, then stop', state: 'idle', live: true, branch: 'sensencajo/s-two', worktree: '/w/s-two', dir: '/w/dot', createdAt: Date.now() + 1000,
     }],
-    queued: [],
+    queued: [{ id: 'queued-1', task: 'Sweep', fullTask: 'sweep the deps' }],
   }
   const page = await mountPage({ projects: [project] }, {})
   try {
@@ -1120,6 +1123,8 @@ test("a thread's own branch, path and id in its task and criteria are worded, as
     await page.refresh()
     const task = page.find((n) => n.type === 'button' && n.props.className === 'sensencajo-task')
     assert.deepEqual([textOf(task), task.props.title], ['push its branch', 'push its branch'])
+    assert.deepEqual(page.all((n) => n.props.className === 'sensencajo-task').map((n) => [textOf(n), n.props.title]).slice(1),
+      [['Push this thread', 'push its branch, then stop'], ['Sweep', 'sweep the deps']])
     task.props.onClick()
     page.render()
     const detail = page.find((n) => n.props.className === 'sensencajo-detail')

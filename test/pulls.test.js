@@ -295,12 +295,17 @@ test('pull requests: resolve pushes the branch and opens its pull request, bound
     // p1#6 and p1#5: a restart mid-opening, and a merge whose archive never ran.
     const saved = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
     saved.threads[d].pr = { state: 'opening', openedAt: 1 }
+    saved.threads[d].title = 'Keep the d file (#4)'
     saved.threads[e].pr = { url: 'https://github.com/o/r/pull/11', number: 11, state: 'merged', rounds: 0, openedAt: 1 }
     writeFileSync(join(root, 'store.json'), JSON.stringify(saved))
     const again = fakeCtx(services)
     apply(again, { root })
     assert.deepEqual(watches.slice(before).map((w) => w.ref.number), [7], 'only thread c\'s pull request is still open')
     assert.deepEqual((await pr(d)), { state: 'failed', openedAt: 1, error: 'DSH restarted while it was being opened' })
+    // 0045 row 4: a thread's title is its pull request's, not its task's first line.
+    gh.answer({})
+    assert.equal((await post('/sensencajo/thread/pr', { sessionId: d }))[0], 200)
+    assert.equal(gh.calls().at(-1).args[4], '--title=Keep the d file (#4)')
     await until(async () => services.workspaceRegistry.archivedSessionIds.includes(e))
     assert.deepEqual(archiveCalls.at(-1), [e, {}])
   } finally {
@@ -579,6 +584,8 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     delete saved.threads[a].state
     // 0028 row 55: the Pull requests card shows no id a task names.
     saved.threads[a].task = `Task 1 of ${a}`
+    // 0045 row 3: a titled thread is listed by its title.
+    saved.threads.titled = { ...saved.threads[a], title: 'Tidy the logs', branch: 'b/titled', worktree: '/w/titled', state: 'resolved', pr: { url: 'https://github.com/o/r/pull/20', number: 20, state: 'merged' } }
     writeFileSync(join(root, 'store.json'), JSON.stringify(saved))
     apply(fakeCtx(services), { root })
     assert.deepEqual([(await thread(a)).state, (await thread(a)).pr.round], ['resolved', undefined])
@@ -595,7 +602,7 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     const pulls = async (id) => (await routes['/sensencajo/pulls'].resource(new Request(`http://x/sensencajo/pulls?project=${id}`))).json()
     assert.deepEqual(await pulls('dot'), {
       items: [
-        { number: 20, url: 'https://github.com/o/r/pull/20', title: 'T20', author: 'me', draft: false, checks: 'success', review: 'approved' },
+        { number: 20, url: 'https://github.com/o/r/pull/20', title: 'T20', author: 'me', draft: false, checks: 'success', review: 'approved', thread: { sessionId: 'titled', task: 'Tidy the logs' } },
         { number: 7, url: 'https://github.com/o/r/pull/7', title: 'T7', author: 'me', draft: false, checks: 'success', review: 'approved', thread: { sessionId: a, task: 'Task 1 of "Task 1 of a thread"' } },
       ],
     }, 'listed by both reads, shown once')

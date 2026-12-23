@@ -1,0 +1,36 @@
+# telltale: the log of phase 1 of spec 0045: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 45
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-23T19:55:59Z"
+  plan: |-
+    index.js: spawnTool gains title (row 1), spawnThread stores it and names the session (rows 1-2), panelState, pulls and threadNames give title ?? task through one helper and fullTask (row 3), the gh call's --title (row 4), rolloverState (row 5). store.js: prTitle's comment only (row 1). client.js: the row's tooltip and scrubOwn read fullTask (row 3). Tests in coordinator, routes, client and pulls. LOCKED rows touched by file: 0001 row 2 (session/title is DSH's own event type, written by DSH's service), 0005 row 2 (the title still reaches gh only as --title=), 0028 row 13 (no ids on a row: title and fullTask are scrubbed like the task). Not settled by the spec: nothing load-bearing.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-23T20:13:42Z"
+  attempt: 1
+  claim: |-
+    Row 5 covers only a rollover brief's thread lines. 0027 row 11 lists queued starts as the card words them, and the card now names a queued start by its title, so the brief and the card named the same start differently.
+  evidence: index.js:1023
+  action: decided
+  proposal: |-
+    ASSUMED: In a rollover's brief a queued start's line gives its title in place of its task when it has one ('- Queued: <title> — starts <HH:MM> UTC, ...'), as its card does (0027 row 11).
+  options:
+  - |-
+    the title, as the card shows it: the successor reads the whole task only once the thread reports
+  - "the whole task: up to a page of text per queued start in the brief"
+  lean: |-
+    the title, as the card shows it: the successor reads the whole task only once the thread reports
+- n: 3
+  at: "2026-12-23T20:13:42Z"
+  note: |-
+    Checked with DSH's own dsh-session-title service on DSH's cordis, with stand-ins for sessions and projections and DSH's configured limits (5 words, 40 and 80 bytes): the forze release task without a title reads 'Prepare the 0.29.0 release of' (source fallback); with one it reads 'Prepare the 0.29.0 release' (source user), and still does after a later message. 23 of 23 deliberate breaks of the new code failed a test; the unbroken copy passed.
+- n: 4
+  at: "2026-12-23T20:13:42Z"
+  review: |-
+    2 findings: 1 fixed and logged (p1#2, a queued start's line in the rollover brief), 1 logged as a note (the run against DSH's own title service)

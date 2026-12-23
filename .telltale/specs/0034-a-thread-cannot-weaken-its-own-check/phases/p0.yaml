@@ -58,3 +58,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 10
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:37Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 1 as it was: project.checkFiles was not touched, and the new parameter only names the thread.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

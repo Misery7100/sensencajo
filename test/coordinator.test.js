@@ -1890,7 +1890,7 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
 
     // Monday 03:00 is inside the ×2 hours: the spawn waits for 04:00, and no session exists yet.
     const sessions = live.size
-    const reply = await give({ start: 'cheap' })
+    const reply = await give({ start: 'cheap', title: 'Sweep' })
     assert.match(reply, /^queued queued-[0-9a-f]{8}: starts at 2026-12-21 04:00 UTC, when p\/m costs 1× \(Mon-Fri 01:00-04:00, 06:00-10:00\); now 2×$/)
     const first = reply.split(' ')[1].slice(0, -1)
     assert.equal(live.size, sessions)
@@ -1907,7 +1907,7 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
     // rewritten by the minute check when the prices move it); the owner's route cancels one.
     const viaPanel = (await give({ start: 'cheap', task: 'by panel' })).split(' ')[1].slice(0, -1)
     const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
-    const shown = (startsAt) => [[first, 'sweep deps'], [viaPanel, 'by panel']].map(([id, task]) => ({ id, task, startsAt, model: 'p/m', factor: 1 }))
+    const shown = (startsAt) => [[first, { task: 'Sweep', fullTask: 'sweep deps' }], [viaPanel, { task: 'by panel' }]].map(([id, task]) => ({ id, ...task, startsAt, model: 'p/m', factor: 1 }))
     assert.deepEqual((await state()).queued, shown('2026-12-21T04:00:00.000Z'))
     const priced = (hours) => post('/sensencajo/defaults', { changes: { prices: [{ provider: 'p', model: 'm', ...price, hours, peakFactor: 2 }] } })
     await priced('Mon-Fri 01:00-04:30, 06:00-10:00')
@@ -1945,7 +1945,7 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
     assert.equal(live.size, sessions + 1)
     await wait(300)
     const record = Object.values(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads).find((t) => t.task === 'sweep deps')
-    assert.equal(record.branch, 'sensencajo/dot-1')
+    assert.deepEqual([record.branch, record.title], ['sensencajo/dot-1', 'Sweep'], 'a queued start keeps its title (0045 row 1)')
     assert.deepEqual(queued(), {})
 
     // Inside the cheap period a cheap spawn starts at once; so does the owner's command.
@@ -2401,10 +2401,10 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     ctx.dispose()
     await wait(300)
     const disk = stored()
-    Object.assign(disk.threads[busy], { state: 'resolved', check: { at: 1, passed: false, exitCode: 1 } })
+    Object.assign(disk.threads[busy], { state: 'resolved', title: 'Sweep the deps', check: { at: 1, passed: false, exitCode: 1 } })
     disk.queued = {
       'queued-1': { projectId: 'dot', args: { task: 'later\n  job' }, by: 'command', startsAt: '2026-12-21T22:00:00.000Z', model: 'p/m', factor: 0.5 },
-      'queued-2': { projectId: 'dot', args: { task: 'unchecked' }, by: 'command' },
+      'queued-2': { projectId: 'dot', args: { title: 'Unchecked start', task: 'unchecked' }, by: 'command' },
     }
     // 0041 row 5: the waits, oldest first, and the old coordinator's subagents that still run.
     disk.projects.dot.prWaits = { 'https://x/pull/2': { at: Date.UTC(2026, 11, 21, 23, 5) }, 'https://x/pull/1': { at: Date.UTC(2026, 11, 21, 22, 40) } }
@@ -2415,10 +2415,10 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     await minutes(1)
     const fifth = [...live.keys()].at(-1)
     assert.equal(live.get(fifth).followups[0].content[0].text.split('\n\n').slice(1, 3).join('\n\n'),
-      `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}): resolved, last report done on turn 1, check failed\n`
+      `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}) "Sweep the deps": resolved, last report done on turn 1, check failed\n`
       + '- Watching https://x/pull/1 since 22:40 UTC; sensencajo tells you of each change once it settles, and when it merges or closes\n- Watching https://x/pull/2 since 23:05 UTC; sensencajo tells you of each change once it settles, and when it merges or closes\n'
       + "- 2 of the previous coordinator's subagents still run; their answers come to you\n"
-      + '- Queued: later job — starts 22:00 UTC, p/m at 0.5×\n- Queued: unchecked — start not checked yet\n- Today $0.00 of $5.00')
+      + '- Queued: later job — starts 22:00 UTC, p/m at 0.5×\n- Queued: Unchecked start — start not checked yet\n- Today $0.00 of $5.00')
     await wait(300)
     dot = stored().projects.dot
     assert.deepEqual([dot.coordinatorSessionId, dot.previousCoordinators, dot.rollover, dot.stats.rollovers], [fifth, [hub, next, third, fourth], undefined, 4])
@@ -3355,13 +3355,15 @@ test('an opened report names other threads by their tasks, the longest id first 
     format: 1, defaults: {},
     threads: {
       s1: thread(1, 'fix the parser', { lastReport: 'Mine is sensencajo/dot-1 in /w/.wt/sensencajo/dot-1 (s1). Rebased on sensencajo/dot-12 from s12 at /w/.wt/sensencajo/dot-12.', lastReportedTurn: 2 }),
+      // 0045 row 3: a titled thread goes by its title, its ids worded the same way.
+      s4: thread(4, 'Rename it after sensencajo/dot-1', { title: 'Rename for sensencajo/dot-1' }),
       s12: thread(12, `tidy ${'the module '.repeat(6)}`),
       // 0028 row 55: a task and a criterion that name another thread, and the thread's own branch.
       s3: thread(3, 'Rebase sensencajo/dot-3 on sensencajo/dot-1 (s12).', { contract: { criteria: [{ id: 'A1', text: 'merges with sensencajo/dot-12 and /w/.wt/sensencajo/dot-1', check: 'x' }] } }),
     },
-    queued: { 'queued-1': { projectId: 'dot', args: { task: 'after sensencajo/dot-1 and s3' }, by: 'command' } },
+    queued: { 'queued-1': { projectId: 'dot', args: { task: 'after sensencajo/dot-1 and s3' }, by: 'command' }, 'queued-2': { projectId: 'dot', args: { title: 'After s1', task: 'wait for sensencajo/dot-4, then s1' }, by: 'tool' } },
     projects: {
-      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, prWaits: { 'https://x/pull/1': { at: 1 }, 'https://x/pull/2': { at: 2 } }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's3'], at: 1, by: 'hub' }] },
+      dot: { id: 'dot', name: 'Dot', dirs: ['/w'], threadDefaults: { provider: '', model: '' }, coordinatorDefaults: { provider: '', model: '' }, prWaits: { 'https://x/pull/1': { at: 1 }, 'https://x/pull/2': { at: 2 } }, ruleProposals: [{ id: 1, rule: 'Rebase first.', why: 'sensencajo/dot-1 and sensencajo/dot-12 both hit it.', threads: ['s1', 's3', 's4'], at: 1, by: 'hub' }] },
     },
   }))
   const routes = {}
@@ -3378,8 +3380,12 @@ test('an opened report names other threads by their tasks, the longest id first 
   assert.equal(s3.task, `Rebase sensencajo/dot-3 on "fix the parser" (${long}).`)
   assert.deepEqual(s3.criteria.map((c) => c.text), [`merges with ${long} and "fix the parser"`])
   // A quoted task that names threads itself brings no id back.
-  assert.deepEqual(project.queued.map((q) => q.task), ['after "fix the parser" and "Rebase a thread on a thread (a thread)."'])
-  assert.deepEqual(project.ruleProposals[0].tasks, ['fix the parser', `Rebase "Rebase a thread on a thread (a thread)." on "fix the parser" (${long}).`])
+  assert.deepEqual(project.queued.map((q) => [q.task, q.fullTask]), [['after "fix the parser" and "Rebase a thread on a thread (a thread)."', undefined],
+    ['After "fix the parser"', 'wait for "Rename for a thread", then "fix the parser"']])
+  const s4 = project.threads.find((t) => t.sessionId === 's4')
+  assert.deepEqual([s4.task, s4.fullTask], ['Rename for "fix the parser"', 'Rename it after "fix the parser"'])
+  assert.ok(!('fullTask' in s3), 'only beside a title')
+  assert.deepEqual(project.ruleProposals[0].tasks, ['fix the parser', `Rebase "Rebase a thread on a thread (a thread)." on "fix the parser" (${long}).`, 'Rename for "fix the parser"'])
   assert.equal(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads.s3.task, 'Rebase sensencajo/dot-3 on sensencajo/dot-1 (s12).')
   // 0041 row 6: the panel gets how many pull requests sensencajo watches.
   assert.equal(project.prWaits, 2)

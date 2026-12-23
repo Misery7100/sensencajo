@@ -945,3 +945,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 108
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:33Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 1 as it was: a title goes to DSH, the panel, the pull request and the project's own coordinator; no message path was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="message tool: the coordinator steers its own threads" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 109
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:33Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 2 as it was: the wake and lastReportedTurn were not touched, and naming a session starts no turn.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

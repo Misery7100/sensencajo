@@ -544,7 +544,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   const hub = created.at(-1).sessionId
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread' && !t.gone).at(-1)[1]
   assert.deepEqual(tool().parameters.properties.preset.enum, ['implement', 'review-loop'], 'the enum is the roster, broken presets left out')
-  assert.deepEqual(tool().parameters.required, ['task'])
+  assert.deepEqual(tool().parameters.required, ['title', 'task'])
   await assert.rejects(tool().execute({ task: 'x', criteria: CRITERIA }, { agent: { id: hub } }), /^Error: dir must be one of: /, 'dir is needed unless escalating')
   assert.match(tool().description, /\nPresets a thread can run on:\n- implement — implement work\n- review-loop — review-loop work$/, 'one line per preset, from the registry')
   const spawn = (args) => tool().execute({ dir: repo, task: 'x', criteria: CRITERIA, ...args }, { agent: { id: hub } })
@@ -1064,7 +1064,7 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const hub = created.at(-1).sessionId
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread').at(-1)[1]
-  assert.deepEqual(tool().parameters.required, ['task'], 'dir may be left out when escalating')
+  assert.deepEqual(tool().parameters.required, ['title', 'task'], 'dir may be left out when escalating')
   assert.equal(tool().parameters.properties.escalates.type, 'string')
   const spawn = (args) => tool().execute({ task: 'fix it', ...(args.escalates ? {} : { criteria: CRITERIA }), ...args }, { agent: { id: hub } })
   const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
@@ -1143,6 +1143,81 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   // 0022 row 16: every started spawn counts a thread, every started escalation an escalation; refused ones count nothing.
   assert.deepEqual([state.projects[0].stats.threads, state.projects[0].stats.escalations], [state.projects[0].threads.length, state.projects[0].threads.filter((t) => t.escalatedFrom !== undefined).length])
   assert.deepEqual([byBranch['sensencajo/dot-1'].escalatedTo, byBranch['sensencajo/dot-2'].escalatedFrom, byBranch['sensencajo/dot-2'].escalatedTo], ['sensencajo/dot-2', 'sensencajo/dot-1', 'sensencajo/dot-3'])
+  ctx.dispose()
+})
+
+test("a thread's title: one line, given to DSH once, before the first message (0045 rows 1-2)", async () => {
+  const root = tmp()
+  const repo = tmp()
+  let command
+  let hub
+  const registered = []
+  const log = []
+  const warns = []
+  let refuse = false
+  writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { ladder: [{ provider: 'p', model: 'cheap', effort: 'high' }] } }))
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {},
+    agents: {
+      create: async (options) => {
+        const session = { id: options.sessionId, header: {} }
+        hub ??= session.id
+        const agent = {
+          id: session.id, session, inject: () => {}, followup: (m) => log.push(['message', session, m.content[0].text.split('\n')[0]]), model: { select: () => {} },
+          ctx: { effect: (fn) => fn(), tools: { register: (tool) => { registered.push([session.id, tool]); return () => {} }, restrict: () => () => {} } },
+        }
+        await options.setup?.({}, agent)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: () => undefined,
+    },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'cheap' }) },
+    modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap', reasoning: { efforts: [{ id: 'high' }] } }] }] }) },
+    worktrees: { create: async (_a, { name }) => { log.push(['worktree']); return { path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo } } },
+    sessionTitle: { rename: (session, title) => { if (refuse) throw new Error('not live'); log.push(['title', session, title]) } },
+  }
+  const ctx = fakeCtx(services)
+  ctx.logger = { warn: (m) => warns.push(m), info: () => {} }
+  apply(ctx, { root, maxOpenThreads: 9 })
+  await wait(0)
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const tool = registered.find(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread')[1]
+  assert.equal(tool.parameters.properties.title.description, "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request.")
+  const spawn = (args) => tool.execute({ dir: repo, task: 'Long task', criteria: CRITERIA, ...args }, { agent: { id: hub } })
+  const last = async () => { await wait(300); return Object.entries(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads).at(-1) }
+
+  log.length = 0
+  await spawn({ title: '  Keep   errors\t(#1233) \nand more' })
+  const [first, record] = await last()
+  assert.equal(record.title, 'Keep errors (#1233)')
+  assert.deepEqual(log.map(([kind, session, text]) => [kind, session?.id, text]), [['worktree', undefined, undefined], ['title', first, 'Keep errors (#1233)'], ['message', first, 'Long task']])
+  // No title, a blank one, or a thread the owner starts: DSH's own title stays.
+  log.length = 0
+  await spawn({})
+  await spawn({ title: ' \n ' })
+  await run('thread dot by hand')
+  assert.ok(log.every(([kind]) => kind !== 'title'))
+  assert.ok(!('title' in (await last())[1]))
+  for (const title of [7, null]) await assert.rejects(spawn({ title }), /^Error: title must be a string$/)
+  // An escalation goes by the failed thread's title unless it is given its own.
+  await spawn({ escalates: 'sensencajo/dot-1' })
+  assert.deepEqual([(await last())[1].title, log.at(-2)[2]], ['Keep errors (#1233)', 'Keep errors (#1233)'])
+  const [, { branch: again }] = await last()
+  await spawn({ escalates: again, title: 'Second try', provider: 'p', model: 'cheap' })
+  assert.equal((await last())[1].title, 'Second try')
+  // DSH refusing the title, or having no title service, never stops the thread.
+  refuse = true
+  assert.match(await spawn({ title: 'Refused' }), /^thread session-\S+ started on /)
+  const [refused] = await last()
+  assert.deepEqual(warns.filter((w) => w.includes('titled')), [`sensencajo: ${refused} not titled: not live`])
+  assert.equal(log.at(-1)[0], 'message')
+  delete services.sessionTitle
+  assert.match(await spawn({ title: 'No service' }), /^thread session-\S+ started on /)
+  assert.equal(warns.filter((w) => w.includes('titled')).length, 1)
   ctx.dispose()
 })
 

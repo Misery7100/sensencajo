@@ -671,3 +671,47 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="client module: one lazy factory|project page: no project rows" test/client.test.js` ℹ pass 2 ℹ fail 0
   action: decided
+- n: 64
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:36Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 1 as it was: the two views and their state were not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="way back|project page: no project rows" test/client.test.js` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 65
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:36Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 2 as it was: a row's name and tooltip changed, not what opens.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="project page: no project rows" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 66
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:36Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 3 as it was: nothing was added to the dashboard.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="dashboard: stat cards" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 67
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T20:10:36Z"
+  attempt: 1
+  claim: |-
+    Thread titles (0045 phase 1) left row 13 as it was: a title and the full task in the tooltip have session ids, branches and paths worded as the task has.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="own branch, path and id" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

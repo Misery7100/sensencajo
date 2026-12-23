@@ -1016,11 +1016,11 @@ export function apply(ctx, config) {
         const state = t.state === 'resolved' ? 'resolved' : ctx.agents.get(id)?.status === 'running' ? 'working' : 'idle'
         const status = /\bstatus="([^"]*)"/.exec(t.lastReport ?? '')?.[1]
         const report = status === undefined ? 'no report yet' : `last report ${status} on turn ${t.lastReportedTurn}`
-        return `- ${t.branch} (${id}): ${state}, ${report}${state !== 'resolved' && reviewOwed(t) ? ', review owed' : ''}${t.check?.passed === false ? ', check failed' : ''}`
+        return `- ${t.branch} (${id})${t.title === undefined ? '' : ` "${t.title}"`}: ${state}, ${report}${state !== 'resolved' && reviewOwed(t) ? ', review owed' : ''}${t.check?.passed === false ? ', check failed' : ''}`
       })
     // As the card words them (0025 row 9, 0019 row 4).
     const queued = Object.values(store.data.queued ?? {}).filter((e) => e.projectId === project.id).map((e) => {
-      const task = e.args.task.replace(/\s+/g, ' ')
+      const task = nameOf(e.args).replace(/\s+/g, ' ')
       return e.startsAt === undefined ? `- Queued: ${task} — start not checked yet` : `- Queued: ${task} — starts ${e.startsAt.slice(11, 16)} UTC, ${e.model} at ${e.factor}×`
     })
     // What else is in flight, so a successor expects it (0041 row 5).
@@ -1384,7 +1384,7 @@ export function apply(ctx, config) {
     for (const [id, entry] of Object.entries(store.data.queued ?? {})) if (entry.projectId === projectId) delete store.data.queued[id]
   }
 
-  async function spawnThread(caller, { projectId, dir, task, preset: routedPreset, provider, model, effort, escalates, contract: given, via = 'thread', dryRun = false }) {
+  async function spawnThread(caller, { projectId, dir, title: givenTitle, task, preset: routedPreset, provider, model, effort, escalates, contract: given, via = 'thread', dryRun = false }) {
     const project = store.data.projects[projectId]
     if (project === undefined) throw new Error(`unknown project ${projectId}`)
     if (project.archivedAt !== undefined) throw new Error(`project ${projectId} is archived; unarchive it first`)
@@ -1436,7 +1436,9 @@ export function apply(ctx, config) {
     if (failedId !== undefined) escalating.add(failedId)
     const name = `sensencajo/${nextThreadName(store.data.threads, project.id)}`
     const createdAt = Date.now()
-    store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, task, createdAt }
+    const title = givenTitle ?? failed?.title
+    const titled = title === undefined ? {} : { title }
+    store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, ...titled, task, createdAt }
     let handle
     try {
       handle = await ctx.agents.create({
@@ -1458,6 +1460,7 @@ export function apply(ctx, config) {
         branch: worktree.branch,
         worktree: worktree.path,
         baseCommit: worktree.baseCommit,
+        ...titled,
         task,
         ...(contract === undefined ? {} : { contract }),
         createdAt,
@@ -1484,6 +1487,12 @@ export function apply(ctx, config) {
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
     await joinWorkspace(sessionId, home)
     const t = store.data.threads[sessionId]
+    // Before its first message, or DSH titles it from the task; once only, so the owner's own title stays (0045 row 2).
+    try {
+      if (title !== undefined) ctx.get('sessionTitle')?.rename(handle.agent.session, title)
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: ${sessionId} not titled: ${error?.message ?? error}`)
+    }
     // The rules as a message too: a preset whose persona is the complete prompt drops the system section (0030 row 1).
     handle.agent.inject?.(userMessage(threadProtocol(project, t, pullsOn(project)), 'sensencajo-protocol'))
     // The task, then its contract, criteria last (0022 row 2); an escalation's handoff goes first (0021 row 26).
@@ -1605,6 +1614,7 @@ export function apply(ctx, config) {
         type: 'object',
         properties: {
           dir: { type: 'string', enum: project.dirs, description: 'Repository the thread works in.' },
+          title: { type: 'string', description: "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request." },
           task: { type: 'string', description: 'The goal and the context, as paths. The thread sees only this, the contract fields, the project\'s standing rules and its memory.' },
           spec: { type: 'string', description: "The spec's absolute path, or a .telltale/ spec's folder; the reviewer reads it." },
           decisions: {
@@ -1627,7 +1637,7 @@ export function apply(ctx, config) {
           start: { type: 'string', enum: ['now', 'cheap'], description: "now, the default, or cheap: wait until the thread's model is at its lowest price in the owner's price list; the reply says when it starts." },
           escalates: { type: 'string', description: "Branch of a thread of this project that failed: the new thread restarts its task on the next rung of the owner's ladder, from that branch's last commit. dir may then be omitted." },
         },
-        required: ['task'],
+        required: ['title', 'task'],
         additionalProperties: false,
       },
       output: STRING_OUTPUT,
@@ -1637,13 +1647,13 @@ export function apply(ctx, config) {
         const contract = checkContract(args)
         if (contract?.criteria === undefined && !args.escalates) throw new Error('criteria must list 1 to 30 items')
         if (typeof args.dir !== 'string' && !args.escalates) throw new Error(`dir must be one of: ${project.dirs.join(', ')}`)
-        for (const key of ['dir', 'preset', 'provider', 'model', 'effort', 'escalates']) {
+        for (const key of ['title', 'dir', 'preset', 'provider', 'model', 'effort', 'escalates']) {
           if (args[key] !== undefined && typeof args[key] !== 'string') throw new Error(`${key} must be a string`)
         }
         // Checked before any session exists (0009 row 1); an empty string is unset.
         if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
         return startThread(exec.agent ?? { id: project.coordinatorSessionId }, {
-          projectId: project.id, dir: args.dir, task: args.task.trim(),
+          projectId: project.id, dir: args.dir, title: prTitle(args.title) || undefined, task: args.task.trim(),
           preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, escalates: args.escalates || undefined, contract, via: SPAWN_TOOL,
         }, args.start || undefined, 'tool')
       },
@@ -3403,7 +3413,7 @@ export function apply(ctx, config) {
       const repo = await pushBranch(thread)
       let url
       try {
-        const { stdout } = await quiet('gh', ['pr', 'create', `--repo=${repo}`, `--head=${thread.branch}`, `--title=${prTitle(thread.task)}`, '--body-file', '-'],
+        const { stdout } = await quiet('gh', ['pr', 'create', `--repo=${repo}`, `--head=${thread.branch}`, `--title=${prTitle(thread.title ?? thread.task)}`, '--body-file', '-'],
           { cwd: thread.worktree, input: prBody(project.name, thread) })
         url = PR_URL.exec(stdout)?.[0]
       } catch (error) {
@@ -3913,7 +3923,7 @@ export function apply(ctx, config) {
       branch: thread.branch,
       worktree: thread.worktree,
       // Model-written text names other threads by their tasks, as a report does (0028 row 55).
-      task: named(thread.task, sessionId),
+      ...taskFields(thread, (text) => named(text, sessionId)),
       createdAt: thread.createdAt,
       ...(thread.check === undefined ? {} : { check: thread.check }),
       ...(thread.lastStatus === undefined ? {} : { lastStatus: thread.lastStatus, lastReportAt: thread.lastReportAt }),
@@ -3944,7 +3954,7 @@ export function apply(ctx, config) {
       // How many pull requests sensencajo watches for the coordinator (0041 row 6).
       prWaits: Object.keys(p.prWaits ?? {}).length,
       // Each named thread as its task, never its session id (0040 row 11).
-      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => named(store.data.threads[t]?.task)).filter((task) => task) })),
+      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => named(nameOf(store.data.threads[t]))).filter((task) => task) })),
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
@@ -3966,7 +3976,7 @@ export function apply(ctx, config) {
         .filter((t) => t.projectId === p.id && t.removedAt === undefined).map((t) => t.usage)),
       threads: threads.filter((t) => t.projectId === p.id).sort((a, b) => b.createdAt - a.createdAt),
       queued: Object.entries(store.data.queued ?? {}).filter(([, e]) => e.projectId === p.id)
-        .map(([id, e]) => ({ id, task: named(e.args.task), startsAt: e.startsAt, model: e.model, factor: e.factor }))
+        .map(([id, e]) => ({ id, ...taskFields(e.args, named), startsAt: e.startsAt, model: e.model, factor: e.factor }))
         .sort((a, b) => (a.startsAt ?? '~').localeCompare(b.startsAt ?? '~')),
       maxOpenThreads: openThreadCap(cfg),
       budget: p.budget ?? {},
@@ -4033,7 +4043,7 @@ export function apply(ctx, config) {
     }
     const named = threadNames()
     const threads = new Map(Object.entries(store.data.threads)
-      .filter(([, t]) => t.projectId === project.id && t.pr?.url !== undefined).map(([sessionId, t]) => [t.pr.url, { sessionId, task: named(t.task) }]))
+      .filter(([, t]) => t.projectId === project.id && t.pr?.url !== undefined).map(([sessionId, t]) => [t.pr.url, { sessionId, task: named(nameOf(t)) }]))
     const items = new Map()
     const errors = []
     await Promise.all([...repos.values()].flatMap((repo) => ['authored', 'review-requested'].map(async (filter) => {
@@ -4136,6 +4146,11 @@ export function apply(ctx, config) {
     return body
   }
 
+  /** What the panel calls a thread or a queued start: its title, else its task (0045 row 3). */
+  const nameOf = (thread) => thread?.title ?? thread?.task
+  /** Its name as task, and its whole task beside a title, for the tooltip; `named` words the ids in both. */
+  const taskFields = (thread, named) => ({ task: named(nameOf(thread)), ...(thread.title === undefined ? {} : { fullTask: named(thread.task) }) })
+
   /**
    * Text a model wrote, for the panel: each stored thread's worktree path, branch and session id in it reads as that
    * thread's task in quotes, except the ids of `self`, which the panel's scrub words itself (0040 row 18, 0028 p0#51).
@@ -4150,7 +4165,7 @@ export function apply(ctx, config) {
     const pattern = new RegExp([...names.keys()].sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
     // A quoted task may itself name a thread: its ids read 'a thread' (0028 row 55).
     const quoted = new Map(Object.entries(store.data.threads).map(([sessionId, thread]) => {
-      const task = (thread.task ?? '').replace(pattern, 'a thread')
+      const task = (nameOf(thread) ?? '').replace(pattern, 'a thread')
       return [sessionId, `"${task.length > 40 ? `${task.slice(0, 39)}…` : task}"`]
     }))
     return (text, self) => text?.replace(pattern, (id) => (names.get(id) === self ? id : quoted.get(names.get(id))))

@@ -764,9 +764,9 @@ export function reportBody(text) {
   return lines.filter((_, i) => i !== task).join('\n').replace(/\n\s*\n(\s*\n)+/g, '\n\n').trim()
 }
 
-/** A pull request's title: the task's first non-empty line, whitespace collapsed, 72 characters at most (0005 row 6). */
-export function prTitle(task) {
-  const line = String(task ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).find((l) => l !== '') ?? ''
+/** A thread's or a pull request's title: the text's first non-empty line, whitespace collapsed, 72 characters at most (0005 row 6, 0045 row 1). */
+export function prTitle(text) {
+  const line = String(text ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).find((l) => l !== '') ?? ''
   return line.length > 72 ? `${line.slice(0, 71)}…` : line
 }
 

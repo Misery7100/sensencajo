@@ -1728,6 +1728,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
     const scrubOwn = (data) => {
       for (const thread of (data.projects ?? []).flatMap((p) => p.threads ?? [])) {
         thread.task = scrub(thread.task, thread)
+        if (thread.fullTask !== undefined) thread.fullTask = scrub(thread.fullTask, thread)
         for (const c of thread.criteria ?? []) c.text = scrub(c.text, thread)
       }
       return data
@@ -1812,12 +1813,12 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         : kind === 'paused' ? pausedText(project, t)
         : fill(t('rolloverTask'), { k: kilo(contextOf(project.coordinator) ?? 0), limit: kilo(rolloverLimit(defaults)) })
       // A click anywhere on a thread's row outside its buttons and its opened part opens or closes it; the task button is the keyboard's way.
-      const taskButton = kind === 'thread' && h('button', { type: 'button', className: 'sensencajo-task', 'aria-expanded': String(open), title: thread.task, onClick: onToggle }, task)
+      const taskButton = kind === 'thread' && h('button', { type: 'button', className: 'sensencajo-task', 'aria-expanded': String(open), title: thread.fullTask ?? thread.task, onClick: onToggle }, task)
       const onClick = kind === 'thread' ? (event) => { if (!event.target.closest?.('button, a, input, .sensencajo-detail')) onToggle() } : undefined
       return h('div', { className: 'sensencajo-trow', 'data-open': open ? '' : undefined, 'data-click': onClick && '', onClick },
         h('span', { className: 'sensencajo-state', 'data-tone': tone },
           h('span', { className: 'sensencajo-dot', 'data-tone': tone, 'data-ring': state === 'queued' ? '' : undefined }), stateLabel(state, t)),
-        kind !== 'thread' ? h('span', { className: 'sensencajo-task', title: task }, task)
+        kind !== 'thread' ? h('span', { className: 'sensencajo-task', title: entry?.fullTask ?? task }, task)
           // A thread with a pull request is followed by its number (0005 p3#2).
           : thread.pr?.number === undefined ? taskButton
           : h('span', { className: 'sensencajo-task-cell' }, taskButton, h('span', { className: 'sensencajo-prno' }, fill(t('prNumber'), { n: thread.pr.number }))),
