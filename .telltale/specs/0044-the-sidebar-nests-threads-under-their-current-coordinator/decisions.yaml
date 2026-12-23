@@ -1,0 +1,30 @@
+# telltale: the graded decision rows of spec 0044. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 44
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/owners answers { refreshMs, owners }. owners maps every stored thread that has no removedAt and is not in DSH's archive set to its project's current coordinatorSessionId, whoever started it; a resolved thread is included. A project without a coordinator adds nothing, so its threads keep DSH's own parent.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    owners also names each project's current coordinator as its own owner, so a coordinator a chat session started stays at the sidebar's top level and its threads nest under it, not under the chat.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The client reads /sensencajo/owners only while the client service sessionOwners (dsh-hookah-ui 0.4.0 and later) exists, through ctx.inject(['sessionOwners'], …) in apply, so it works with sensencajo's panel closed and asks nothing without dsh-hookah-ui. It reads at once and then every refreshMs, and calls sessionOwners.set('sensencajo', owners) with each answer.
+  paths:
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A failed read of /sensencajo/owners keeps the last map and is tried again after 5000 ms, with nothing shown. When the service or the plugin goes, the timer stops, a running read is aborted and sets nothing, and sensencajo's entries are cleared.
+  paths:
+  - client.js
