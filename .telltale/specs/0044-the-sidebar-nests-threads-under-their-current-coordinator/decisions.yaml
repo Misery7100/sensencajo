@@ -25,6 +25,28 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    A failed read of /sensencajo/owners keeps the last map and is tried again after 5000 ms, with nothing shown. When the service or the plugin goes, the timer stops, a running read is aborted and sets nothing, and sensencajo's entries are cleared.
+    A failed read of /sensencajo/owners, or an error from sessionOwners.set, keeps the last map, shows nothing on the page and writes one console.error line, 'sensencajo: session owners not set:' with the error. A failed read is tried again after 5000 ms, an error from set after refreshMs. When the service or the plugin goes, the timer stops, a running read is aborted and sets nothing, and sensencajo's entries are cleared.
   paths:
   - client.js
+  history:
+  - at: "2026-12-23T18:53:39Z"
+    field: text
+    was: |-
+      A failed read of /sensencajo/owners keeps the last map and is tried again after 5000 ms, with nothing shown. When the service or the plugin goes, the timer stops, a running read is aborted and sets nothing, and sensencajo's entries are cleared.
+    why: |-
+      Owner: without the console line, a later hookah-ui that changed its service would leave no trace.
+    from: p1#4
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The panel's state and the session owners are read by one loop, client.js::poll(url, onData, onError): at once, then every refreshMs of the last answer, or 5000 ms after a failure or when refreshMs is 0. A read that finishes after its stop (unmount, reload, dispose) is dropped.
+  paths:
+  - client.js
+  from: p1#5
+- id: 6
+  grade: ASSUMED
+  text: |-
+    In /sensencajo/owners a thread whose project record is gone is left out, like one whose project has no coordinator. Without DSH's workspace registry no thread counts as archived, as everywhere else in sensencajo.
+  paths:
+  - index.js
+  from: p1#6
