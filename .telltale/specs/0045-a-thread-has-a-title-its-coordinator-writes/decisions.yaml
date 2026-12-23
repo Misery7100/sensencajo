@@ -1,0 +1,38 @@
+# telltale: the graded decision rows of spec 0045. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 45
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    sensencajo_spawn_thread takes title, a string its schema requires beside task (this extends 0020 row 6), described as: "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request." A title that is not a string is refused with 'title must be a string'. store.js::prTitle makes it one line of at most 72 characters. A call with no title, or a blank one, still starts the thread: an escalation takes the title of the thread it replaces, any other thread has none. It is stored as thread.title, and a queued start keeps it in its args.
+  paths:
+  - index.js
+  - store.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    spawnThread sets a thread's title once, with ctx.get('sessionTitle')?.rename(agent.session, title), after its worktree exists and before its first message, so DSH never titles it from the task. When the service is missing nothing happens; when it throws, the thread goes on and the log says 'sensencajo: <session id> not titled: <error>'. A thread with no title keeps the one DSH gives it, and sensencajo never sets a title again, so one the owner changes in DSH stays.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    GET /sensencajo/state (each thread, each queued start, the threads of a proposed rule, and a thread quoted inside another text) and GET /sensencajo/pulls give the title as task when there is one, with ids replaced as 0028 row 55 says. The state route then also gives the thread's or queued start's whole task as fullTask, treated the same way, and the row's tooltip shows it. Without a title both read as before.
+  paths:
+  - index.js
+  - client.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A pull request sensencajo opens is titled with the thread's title, and with the task's first line as 0005 row 6 says when it has none. The rest of 0005 row 6 stands.
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    In a rollover's brief each thread's line is '- <branch> (<session id>) "<title>": <state>, ...' when the thread has a title, and as 0027 row 11 says when it has none.
+  paths:
+  - index.js
