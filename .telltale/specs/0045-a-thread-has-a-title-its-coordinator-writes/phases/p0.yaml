@@ -1,0 +1,28 @@
+# telltale: the log of spec 0045 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 45
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T03:56:30Z"
+  attempt: 1
+  claim: |-
+    The schema's required title is not enough: forze's coordinator had the new tool from 2026-12-24 05:36, left title out of its next two starts (05:46, as in its earlier calls in the same conversation), DSH does not check the schema, and both threads started untitled.
+  evidence: index.js:1661
+  action: departed
+  proposal: |-
+    ASSUMED: sensencajo_spawn_thread refuses a call with no title or a blank one, before any session exists, with 'title is required: name the thread in at most 60 characters, what changes, with the issue or pull request number if there is one'. A call with escalates set may leave it out and takes the title of the thread it replaces. The rest of row 1 stands.
+  options:
+  - |-
+    refuse it: the coordinator sends the call again with a title, about 7 KB of task text each time it forgets
+  - |-
+    name the session by the task's first line, at most 72 characters: no second call, but the name is the task's opening, not a title
+  - |-
+    leave it: such a thread keeps DSH's first five words until a fresh coordinator, whose conversation holds no untitled calls, starts one
+  lean: |-
+    refuse it: the coordinator sends the call again with a title, about 7 KB of task text each time it forgets

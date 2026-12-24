@@ -7,10 +7,18 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    sensencajo_spawn_thread takes title, a string its schema requires beside task (this extends 0020 row 6), described as: "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request." A title that is not a string is refused with 'title must be a string'. store.js::prTitle makes it one line of at most 72 characters. A call with no title, or a blank one, still starts the thread: an escalation takes the title of the thread it replaces, any other thread has none. It is stored as thread.title, and a queued start keeps it in its args.
+    sensencajo_spawn_thread takes title, a string its schema requires beside task (this extends 0020 row 6), described as: "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request." A title that is not a string is refused with 'title must be a string'. store.js::prTitle makes it one line of at most 72 characters. A call with no title, or a blank one, is refused before any session exists, with 'title is required: name the thread in at most 60 characters, what changes, with the issue or pull request number if there is one'. A call with escalates set may leave it out and takes the title of the thread it replaces. It is stored as thread.title, and a queued start keeps it in its args.
   paths:
   - index.js
   - store.js
+  history:
+  - at: "2026-12-24T03:58:41Z"
+    field: text
+    was: |-
+      sensencajo_spawn_thread takes title, a string its schema requires beside task (this extends 0020 row 6), described as: "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request." A title that is not a string is refused with 'title must be a string'. store.js::prTitle makes it one line of at most 72 characters. A call with no title, or a blank one, still starts the thread: an escalation takes the title of the thread it replaces, any other thread has none. It is stored as thread.title, and a queued start keeps it in its args.
+    why: |-
+      Owner: refuse a start without a title. Seen live on 2026-12-24: the schema's required title did not stop forze's coordinator from leaving it out twice.
+    from: p0#1
 - id: 2
   grade: ASSUMED
   text: |-
@@ -49,3 +57,10 @@ decisions:
     openCoordinator titles each coordinator session it creates '<project name> coordinator', a rollover's successor included, as row 2 titles a thread: once, with ctx.get('sessionTitle')?.rename(agent.session, title), before its brief, so DSH never titles it from the brief. When the service is missing nothing happens; when it throws, 'sensencajo: <session id> not titled: <error>' is logged and the brief is still sent. Nothing retitles a coordinator that already exists, one the owner renamed, or one whose project is renamed later.
   paths:
   - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    sensencajo passes a coordinator's title to DSH whole. DSH cuts it at 80 bytes, so a project name over 68 bytes loses part or all of ' coordinator'.
+  paths:
+  - index.js
+  from: p2#4
