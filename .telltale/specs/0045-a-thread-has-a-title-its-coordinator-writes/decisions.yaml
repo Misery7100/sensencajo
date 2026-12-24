@@ -64,3 +64,17 @@ decisions:
   paths:
   - index.js
   from: p2#4
+- id: 9
+  grade: ASSUMED
+  text: |-
+    sensencajo_spawn_thread checks the title after task, the contract, criteria, dir, the field types and the provider and model pair, and before start, the project's pause, its cap and budget, and the dir, preset and model themselves. A start without a title that is also past its cap or budget is told of the title first.
+  paths:
+  - index.js
+  from: p3#2
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Beside a set escalates a blank title counts as left out, so the thread takes the title of the thread it replaces, or none if that has none. An empty escalates counts as unset, so the start needs a title.
+  paths:
+  - index.js
+  from: p3#3

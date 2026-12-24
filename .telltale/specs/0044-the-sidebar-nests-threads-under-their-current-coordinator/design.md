@@ -1,6 +1,6 @@
 # Spec 0044 — The sidebar nests threads under their current coordinator
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-23: while dsh-hookah-ui 0.4.0 or later is installed, its sidebar nests every thread under its project's current coordinator, after a rollover and for threads started from the panel too, and each coordinator stays at the top level. Next: the owner's live check on forze after a DSH restart.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-23: while dsh-hookah-ui 0.4.0 or later is installed, its sidebar nests every thread under its project's current coordinator, after a rollover and for threads started from the panel too, and each coordinator stays at the top level. Seen live on forze 2026-12-24.
 - **Scope:** dsh-hookah-ui 0.4.0 nests a session in DSH's sidebar under the
   owner another plugin names for it, through an optional client service,
   `sessionOwners` (its spec 0038). This spec fills that service: every thread
