@@ -1,0 +1,18 @@
+# telltale: the log of phase 2 of spec 0036: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 36
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-24T21:27:08Z"
+  plan: |-
+    index.js: the coordinator's line on folders with a check command gains the sentence of row 4 as amended, at its end. No other source file. Tests: the test that pins row 4's line in test/coordinator.test.js expects the new sentence, and that it is absent when no folder has a check command, as the line is. LOCKED rows touched by file only: 0016 row 1 stays, since the sentence names no command. Unsettled: nothing.
+- n: 2
+  at: "2026-12-24T21:27:50Z"
+  note: |-
+    The sentence is at the end of the coordinator's line on check commands, so it is absent with the line when no folder has one. The code without it fails the test that pins the line. forze's memory and rules.md hold nothing that asks threads for the project check. Not seen live.
+- n: 3
+  at: "2026-12-24T21:30:11Z"
+  review: |-
+    0 findings; 1 of its 3 side notes acted on: the case without a check command now also expects the new sentence to be absent

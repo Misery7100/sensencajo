@@ -1906,6 +1906,7 @@ test('one run of the suite: the gate records the commit it tested, the protocols
   assert.ok(protocol(bare).includes('\n- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.\n- Ask, with Status: question,'), 'row 2')
   assert.ok(!protocol(bare).includes(deferLine))
   assert.ok(!rules().includes('These folders have a check command'))
+  assert.ok(!rules().includes('Never ask a thread to run it'))
   await done(bare)
   assert.equal(runs.length, 0)
   assert.ok(!(await briefOf(bare)).includes('sensencajo ran'))
@@ -1913,7 +1914,7 @@ test('one run of the suite: the gate records the commit it tested, the protocols
   // A check on the folder: the thread defers to it and the coordinator names it, both read live (rows 3-4).
   assert.equal((await edit({ checks: { [repo]: 'npm test' } })).ok, true)
   assert.ok(protocol(bare).includes(`\n- While you work, run only the tests for what you changed. Run the whole test suite at most once, after your last change.\n${deferLine}\n- Ask, with Status: question,`))
-  assert.ok(rules().includes(`and send back as rework any other change a thread makes to them.\n- These folders have a check command, which sensencajo runs when a thread reports done: ${repo}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.\n- To have a thread answer`))
+  assert.ok(rules().includes(`and send back as rework any other change a thread makes to them.\n- These folders have a check command, which sensencajo runs when a thread reports done: ${repo}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again. Never ask a thread to run it, in a task or in rework: sensencajo runs it again at the thread's next done report.\n- To have a thread answer`))
 
   // Row 1: a passing run on a clean worktree records HEAD, and the brief cites it (row 5).
   const thread = await start()
