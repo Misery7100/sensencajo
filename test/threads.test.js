@@ -1146,7 +1146,7 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   ctx.dispose()
 })
 
-test("a thread's title: one line, given to DSH once, before the first message (0045 rows 1-2)", async () => {
+test("a session's title: a coordinator goes by its project, a thread by one line, given to DSH once, before the first message (0045 rows 1-2, 7)", async () => {
   const root = tmp()
   const repo = tmp()
   let command
@@ -1185,6 +1185,7 @@ test("a thread's title: one line, given to DSH once, before the first message (0
   const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
   assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
   assert.equal((await run('project coordinator dot')).kind, 'success')
+  assert.deepEqual(log.map(([kind, session, text]) => [kind, session.id, text.slice(0, 23)]), [['title', hub, 'Dot coordinator'], ['message', hub, 'You are the coordinator']])
   const tool = registered.find(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread')[1]
   assert.equal(tool.parameters.properties.title.description, "The thread's name, at most 60 characters: what changes, with the issue or pull request number if there is one, such as 'Keep errors when stop() retries (#1233)'. The owner sees it in the sidebar and the panel, and it titles the thread's pull request.")
   const spawn = (args) => tool.execute({ dir: repo, task: 'Long task', criteria: CRITERIA, ...args }, { agent: { id: hub } })
@@ -1215,9 +1216,20 @@ test("a thread's title: one line, given to DSH once, before the first message (0
   const [refused] = await last()
   assert.deepEqual(warns.filter((w) => w.includes('titled')), [`sensencajo: ${refused} not titled: not live`])
   assert.equal(log.at(-1)[0], 'message')
+  // Nor a coordinator: its brief still goes out (row 7).
+  const coordinate = async (name) => {
+    await run(`project add ${name} ${realpathSync(tmp())}`)
+    const { kind, text } = await run(`project coordinator ${name.toLowerCase()}`)
+    assert.equal(kind, 'success', text)
+    assert.deepEqual([log.at(-1)[0], log.at(-1)[1].id], ['message', text.split(' ')[1]])
+    return text.split(' ')[1]
+  }
+  const untitled = await coordinate('Two')
+  assert.equal(warns.filter((w) => w.includes('titled')).at(-1), `sensencajo: ${untitled} not titled: not live`)
   delete services.sessionTitle
   assert.match(await spawn({ title: 'No service' }), /^thread session-\S+ started on /)
-  assert.equal(warns.filter((w) => w.includes('titled')).length, 1)
+  await coordinate('Three')
+  assert.equal(warns.filter((w) => w.includes('titled')).length, 2)
   ctx.dispose()
 })
 

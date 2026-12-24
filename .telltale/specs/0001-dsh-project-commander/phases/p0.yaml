@@ -1342,3 +1342,36 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 149
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:22Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 2 as it was: the title is DSH's own session/title event, written by DSH's sessionTitle service; sensencajo appends no event itself. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff 05c7dfb -- index.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 150
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:23Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 5 as it was: client.js was not touched; the factory still has one require, for react.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="client module: one lazy factory" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 151
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:23Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 7 as it was: the code names no provider or model and touches no selection.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

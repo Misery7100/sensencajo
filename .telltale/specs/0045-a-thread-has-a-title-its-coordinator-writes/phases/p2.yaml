@@ -1,0 +1,41 @@
+# telltale: the log of phase 2 of spec 0045: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 45
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-24T03:44:12Z"
+  plan: |-
+    index.js: the try/catch around sessionTitle.rename in spawnThread becomes one helper, nameSession(session, title), and openCoordinator calls it with '<project name> coordinator' after pinCoordinator and before the brief (row 7); spawnThread calls it only with a title, as before (row 2). No other file. Tests: test/threads.test.js's title test checks a new coordinator's title comes once, before its brief, and that a refusing or missing service still sends the brief; test/coordinator.test.js's rollover test checks the successor's. LOCKED rows touched by file: 0010 row 1 (a session is titled, never a workspace), 0001 row 2 (session/title is DSH's own event, written by DSH's service). Nothing the spec leaves unsettled: a project name long enough to pass DSH's 80 bytes is cut by DSH.
+- n: 2
+  at: "2026-12-24T03:52:22Z"
+  note: |-
+    Checked with DSH's own dsh-session-title service on DSH's cordis, with stand-ins for sessions and projections and DSH's configured limits: a new coordinator of project Dot reads 'Dot coordinator' (source user) after its brief, and still does after a later message. 8 of 8 deliberate breaks of the new code failed a test; the unbroken copy passed.
+- n: 3
+  at: "2026-12-24T03:52:22Z"
+  review: |-
+    2 findings: 0 fixed, 1 logged with a proposal (p2#2, a project name too long for DSH's title), 1 logged as a note (the run against DSH's own title service)
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T03:52:46Z"
+  attempt: 1
+  claim: |-
+    Row 7 does not say what becomes of a project name so long that '<project name> coordinator' passes the 80 bytes DSH keeps of a title.
+  evidence: index.js:1569
+  action: decided
+  proposal: |-
+    ASSUMED: sensencajo passes a coordinator's title to DSH whole. DSH cuts it at 80 bytes, so a project name over 68 bytes loses part or all of ' coordinator'.
+  options:
+  - |-
+    pass it whole: DSH cuts it, and such a name still tells the projects apart
+  - |-
+    cut the project's name to fit: keeps the word 'coordinator', with a byte-aware cut for a case no project has
+  lean: |-
+    pass it whole: DSH cuts it, and such a name still tells the projects apart
+- n: 5
+  at: "2026-12-24T03:52:46Z"
+  note: |-
+    Correction to the review entry p2#3: the proposal it cites as p2#2 is p2#4 (its first logging was refused); p2#2 is the note on DSH's own title service.

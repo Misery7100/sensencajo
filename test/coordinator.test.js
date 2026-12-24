@@ -2194,7 +2194,10 @@ test('rollover: the old coordinator writes a handoff while its messages are held
       return agent
     }
     const archived = []
+    const titles = []
     const services = {
+      // Each title with the messages its session had by then: 0045 row 7 names a coordinator before its brief.
+      sessionTitle: { rename: (session, title) => { titles.push([session.id, title, live.get(session.id).followups.length]) } },
       commands: { register: (def) => { command = def; return () => {} } },
       webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
       agents: {
@@ -2303,6 +2306,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     await event(hub, 'turn/end', { turn: 2, reason: { kind: 'completed' } })
     await wait(50)
     const next = [...live.keys()].find((id) => ![hub, busy].includes(id))
+    assert.deepEqual(titles, [[hub, 'Dot coordinator', 0], [next, 'Dot coordinator', 0]], '0045 row 7')
     assert.deepEqual(live.get(next).followups.map((m) => m.content[0].text), [
       `You take over as coordinator of the sensencajo project Dot (id dot) from session ${hub}, which grew to 139K tokens and was archived; the owner can still read it.\n\n`
       + 'Its handoff:\nOwner wants X.\n\n'

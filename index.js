@@ -1487,12 +1487,7 @@ export function apply(ctx, config) {
     // Joined only once the worktree exists: a failed spawn disposes the session, which must not stay in a workspace.
     await joinWorkspace(sessionId, home)
     const t = store.data.threads[sessionId]
-    // Before its first message, or DSH titles it from the task; once only, so the owner's own title stays (0045 row 2).
-    try {
-      if (title !== undefined) ctx.get('sessionTitle')?.rename(handle.agent.session, title)
-    } catch (error) {
-      ctx.logger?.warn?.(`sensencajo: ${sessionId} not titled: ${error?.message ?? error}`)
-    }
+    if (title !== undefined) nameSession(handle.agent.session, title)
     // The rules as a message too: a preset whose persona is the complete prompt drops the system section (0030 row 1).
     handle.agent.inject?.(userMessage(threadProtocol(project, t, pullsOn(project)), 'sensencajo-protocol'))
     // The task, then its contract, criteria last (0022 row 2); an escalation's handoff goes first (0021 row 26).
@@ -1504,6 +1499,15 @@ export function apply(ctx, config) {
 
   /** Projects whose skipped wake was already logged this host run. */
   const skipLogged = new Set()
+
+  /** Before its first message, or DSH titles it from that; once only, so the owner's own title stays (0045 rows 2, 7). */
+  function nameSession(session, title) {
+    try {
+      ctx.get('sessionTitle')?.rename(session, title)
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: ${session.id} not titled: ${error?.message ?? error}`)
+    }
+  }
 
   /** `caller` is the session that ran the command; one started from the panel has none and is a top-level session (0010 row 15). */
   async function createCoordinator(caller, { id, options }) {
@@ -1562,6 +1566,7 @@ export function apply(ctx, config) {
     store.save()
     await joinWorkspace(sessionId, home)
     await pinCoordinator(sessionId)
+    nameSession(handle.agent.session, `${project.name} coordinator`)
     // Its first turn takes it out of DSH's blank state, so the sidebar shows it (0010 row 18).
     try {
       handle.agent.followup(userMessage(brief, 'user'))

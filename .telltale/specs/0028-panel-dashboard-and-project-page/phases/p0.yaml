@@ -715,3 +715,47 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="own branch, path and id" test/client.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 68
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:28Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 1 as it was: client.js was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="way back|project page: no project rows" test/client.test.js` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 69
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:29Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 2 as it was: client.js was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="project page: no project rows" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 70
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:29Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 3 as it was: client.js was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="dashboard: stat cards" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 71
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T03:52:30Z"
+  attempt: 1
+  claim: |-
+    Coordinator titles (0045 phase 2) left row 13 as it was: a coordinator's title holds only the project's name and goes to DSH, not to the panel.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="own branch, path and id" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
