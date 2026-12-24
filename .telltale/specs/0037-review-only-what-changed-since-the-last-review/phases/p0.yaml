@@ -127,3 +127,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="carried reviews" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 16
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:28Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 2 as it was: a carried review still comes only from project.reviewSkip or an unchanged commit, and starts no reviewer.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="carried reviews" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

@@ -290,8 +290,9 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     menuItems(tree)[2].props.onClick()
     tree = runtime.render(Page, { t })
-    // A model DSH refuses for subagents says so before it is saved (0031 p0#4).
-    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'alert')), 'reviewerRefused')
+    // A model DSH keeps from agents says so before it is saved, as a note: sensencajo's own reviews use it (0047 p1#10).
+    assert.equal(textOf(nodes(tree).find((n) => n.props.role === 'note')), 'reviewerRefused')
+    assert.equal(nodes(tree).find((n) => n.props.role === 'alert'), undefined)
     pills(tree)[5].props.onClick(pillClick)
     tree = runtime.render(Page, { t })
     menuItems(tree).find((n) => textOf(n).trim() === 'high').props.onClick()
@@ -484,14 +485,14 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
     // Reviewer model (0031 row 12): its own group after the defaults, saved as reviewerModel with its effort.
     assert.ok(textOf(tree).includes('reviewsTitle') && textOf(tree).includes('reviewerHint'))
     const reviewer = () => pills(tree).findIndex((n) => n.props['aria-label'].startsWith('reviewerModel: '))
-    const alerts = () => nodes(tree).filter((n) => n.props.role === 'alert').map(textOf)
-    assert.deepEqual(alerts(), [])
+    const notes = () => nodes(tree).filter((n) => n.props.role === 'note').map(textOf)
+    assert.deepEqual(notes(), [])
     pills(tree)[reviewer()].props.onClick(pillClick)
     tree = runtime.render(Section, { t })
     menuItems(tree).find((n) => textOf(n).includes('p / flash')).props.onClick()
     tree = runtime.render(Section, { t })
     // DSH's switch is off: shown at once, and saving still works (0031 p0#4).
-    assert.deepEqual(alerts(), ['reviewerSwitchOff'])
+    assert.deepEqual(notes(), ['reviewerRefused'])
     pills(tree)[reviewer() + 1].props.onClick(pillClick)
     tree = runtime.render(Section, { t })
     menuItems(tree).find((n) => textOf(n).trim() === 'high').props.onClick()
@@ -636,7 +637,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
       runtime.render(Section, { t })
       await settle()
       tree = runtime.render(Section, { t })
-      assert.deepEqual(alerts(), shown)
+      assert.deepEqual(notes(), shown)
     }
   } finally {
     runtime.unmount()

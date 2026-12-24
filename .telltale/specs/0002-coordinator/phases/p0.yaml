@@ -1099,3 +1099,47 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 122
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:16Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 1 as it was: the verdict goes to the thread's own coordinator inside its report; the reviewer reaches no thread.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 123
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:23Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 2 as it was: lastReportedTurn is still recorded before anything is sent, and the report is sent once, after the review.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself|woken once per thread turn" test/coordinator.test.js` ℹ pass 2 ℹ fail 0
+  action: decided
+- n: 124
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:38:38Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1), as the code stands at its end, left row 1 as it was: the verdict goes to the thread's own coordinator inside its report; the reviewer reaches no thread.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 125
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:38:45Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1), as the code stands at its end, left row 2 as it was: lastReportedTurn is still recorded before anything is sent, and the report is sent once, after the review.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself|woken once per thread turn" test/coordinator.test.js` ℹ pass 2 ℹ fail 0
+  action: decided

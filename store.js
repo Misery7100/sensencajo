@@ -569,6 +569,12 @@ export function reviewBrief(thread, ran, last) {
 // A line's first word with the Markdown a reviewer may put around it: indent, quote, bullet or number, emphasis, code.
 const LEAD = String.raw`^[\s>]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?[*_\x60]*`
 const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|settles|weakens)[*_\x60]*[ \t]*:`, 'i')
+/** A line that gives one of these criteria its verdict: the id, then the verdict. */
+const verdictLine = (criteria) => {
+  // Built from the contract's own ids, which may hold any character but whitespace (0022 row 1).
+  const alternatives = criteria.map((c) => c.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  return new RegExp(String.raw`${LEAD}(${alternatives})[*_\x60]*[ \t]*:[\s*_\x60]*(held|broken|unproven)\b`, 'i')
+}
 
 /**
  * A reviewer's reply read line by line (0022 row 7): each criterion's verdict from the first line that names it, the
@@ -579,9 +585,7 @@ const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|sett
  */
 export function parseReview(reply, criteria) {
   const ids = new Set(criteria.map((c) => c.id))
-  // Built from the contract's own ids, which may hold any character but whitespace (0022 row 1).
-  const alternatives = [...ids].map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-  const VERDICT_LINE = new RegExp(String.raw`${LEAD}(${alternatives})[*_\x60]*[ \t]*:[\s*_\x60]*(held|broken|unproven)\b`, 'i')
+  const VERDICT_LINE = verdictLine(criteria)
   // A held or unproven on what CI or the owner settles is no verdict: it neither stands nor hides a later broken one (0043 row 5).
   const own = new Set(criteria.filter((c) => c.by === undefined).map((c) => c.id))
   const verdicts = new Map()
@@ -596,6 +600,27 @@ export function parseReview(reply, criteria) {
   if (verdicts.size === 0 && ids.size > 0) return undefined
   const named = (kind) => [...ids].filter((id) => verdicts.get(id) === kind)
   return { held: named('held'), broken: named('broken'), unproven: named('unproven'), missing: [...own].filter((id) => !verdicts.has(id)), departures }
+}
+
+/**
+ * The Review part of a done report sensencajo had reviewed (0047 row 4): the counts, then the reply's lines that need an
+ * answer, as the reviewer wrote them, then where the whole reply is.
+ * @param {string} reply @param {ReturnType<typeof parseReview>} review @param {readonly { id: string }[]} criteria @param {string} path
+ */
+export function reviewLines(reply, review, criteria, path) {
+  const counts = [
+    review.held.length && `${review.held.length} held (${review.held.join(', ')})`,
+    review.broken.length && `${review.broken.length} broken`,
+    review.unproven.length && `${review.unproven.length} unproven`,
+    review.departures && `${review.departures} departure${review.departures === 1 ? '' : 's'}`,
+    review.missing.length && `not named: ${review.missing.join(', ')}`,
+  ].filter(Boolean).join(', ')
+  const verdict = verdictLine(criteria)
+  const open = String(reply).split('\n').filter((line) => {
+    const said = verdict.exec(line)?.[2].toLowerCase()
+    return said === undefined ? DEPARTURE_LINE.test(line) : said !== 'held'
+  }).map((line) => line.trim()).join('\n')
+  return [`Review: ${counts}.`, ...(open === '' ? [] : [open.length > 4000 ? `${open.slice(0, 4000)} […]` : open]), `Full reply: ${path}`].join('\n')
 }
 
 // A line that reports a failure in common test runners' output (0022 row 11).

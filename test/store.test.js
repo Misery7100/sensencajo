@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cheapestStart, prBody, prReplies, prTitle, unanswered, reportBody, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
+import { cheapestStart, prBody, prReplies, prTitle, unanswered, reportBody, priceFactor, checkContract, contractText, criteriaNamed, failurePacket, parseReview, reviewBrief, reviewLines, reportStatus, catalogRejects, checkTopic, newestMemory, datedLine, isPeak, usageCost, localDay, periodDays, nextThreadName, openStore, parseCommand, parsePeakHours, projectForCwd, reportText } from '../store.js'
 import { tmp, wait } from './helpers.js'
 
 test('injected memory keeps the newest whole lines; topic names are checked (0011 rows 2, 4)', () => {
@@ -469,4 +469,14 @@ test('a round report\'s replies, and which review threads are unanswered (0005 r
   assert.equal(unanswered(t(false, 'sensencajo (thread x): done', 'draft')), false, 'a pending comment is not yet posted')
   assert.equal(unanswered(t(true, 'Rename this.')), false)
   assert.equal(unanswered(t(false)), false)
+})
+
+test('the Review part counts verdicts and keeps only the lines that need an answer (0047 row 4)', () => {
+  const criteria = [{ id: 'A1' }, { id: 'A2' }, { id: 'A3' }, { id: 'A.4' }]
+  const part = (reply) => reviewLines(reply, parseReview(reply, criteria), criteria, '/r.md')
+  assert.equal(part('A1: held\nA2: held\nA3: held\nA.4: held — ok'), 'Review: 4 held (A1, A2, A3, A.4).\nFull reply: /r.md')
+  assert.equal(part('  > 1. **A1**: unproven — no way to run it\nAx4: broken\nsettles: a name, a.js:1\nadds: b, b.js:2\nweakens: none'),
+    'Review: 1 unproven, 3 departures, not named: A2, A3, A.4.\n> 1. **A1**: unproven — no way to run it\nsettles: a name, a.js:1\nadds: b, b.js:2\nweakens: none\nFull reply: /r.md')
+  const long = part(`A1: held\nA2: broken — ${'x'.repeat(5000)}`)
+  assert.equal(long.length, 'Review: 1 held (A1), 1 broken, not named: A3, A.4.'.length + 1 + 4000 + ' […]'.length + '\nFull reply: /r.md'.length)
 })

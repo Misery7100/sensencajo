@@ -190,7 +190,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     "- The project's check command, its configuration and baseline files, and the folder's check files are the owner's: list one in a thread's scope only when the owner asked for that change, and send back as rework any other change a thread makes to them.",
   ], [
     // 0037 row 7: unless the earlier review carried.
-    "- done, unless the report says Review: none owed: call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.",
+    "- done: the report carries a fresh reviewer's verdict under Review, or says Review: none owed. Only when it says Review: not run, or has no Review line, call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.",
     '- Send broken lines back to the same thread as rework with sensencajo_message_thread, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.',
     // 0043 rows 14, 15.
     "- Not settled yet in a done report names the criteria CI or the owner still settles: read CI's from the pull request watch, ask the owner for theirs, and have both before you call the work finished.",
@@ -3534,4 +3534,312 @@ test('an opened report names other threads by their tasks, the longest id first 
   // 0041 row 6: the panel gets how many pull requests sensencajo watches.
   assert.equal(project.prWaits, 2)
   ctx.dispose()
+})
+
+/** A project with a coordinator, whose done threads sensencajo reviews through a stand-in for DSH's subagent service. */
+async function reviewBench(more = {}) {
+  const bench = {}
+  const root = tmp()
+  const repo = tmp()
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
+  git('init', '-q')
+  git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base')
+  const baseCommit = git('rev-parse', 'HEAD')
+  let command
+  const live = new Map()
+  const tools = []
+  const newAgent = (sessionId) => {
+    const agent = {
+      id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
+      followup(m) { this.followups.push(m) }, steer() {},
+      ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
+    }
+    live.set(sessionId, agent)
+    return agent
+  }
+  // As DSH's subagent service with delivery 'caller': a result promise the starter alone hears, and a dispose that ends it.
+  const starts = []
+  const routes = {}
+  const subagents = {
+    startActivation: async (spec) => {
+      if (bench.refuse !== undefined) throw bench.refuse
+      const start = { spec, disposed: 0 }
+      start.result = new Promise((resolve, reject) => {
+        start.end = (text, stopReason = 'completed') => resolve({ output: text === '' ? [] : [{ type: 'text', text }], stopReason })
+        start.fail = reject
+      })
+      starts.push(start)
+      await ctx.listeners['subagent/start']({ id: `r${starts.length}`, parentSessionId: spec.parent.id })
+      return { childId: `r${starts.length}`, name: 'agent-1', result: start.result, dispose: async () => { start.disposed++; if (start.slow) await new Promise(() => {}); start.end('', 'aborted') } }
+    },
+  }
+  const services = {
+    commands: { register: (def) => { command = def; return () => {} } },
+    tools: {}, subagents,
+    webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
+    agents: {
+      create: async (options) => {
+        const agent = newAgent(options.sessionId)
+        await ctx.listeners['agent/created']({ agent, source: 'startup' })
+        return { agent, dispose: async () => {} }
+      },
+      get: (id) => live.get(id), list: () => [...live.values()],
+    },
+    workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }), pinSession: async () => {}, archiveSession: async (id) => { services.workspaceRegistry.archivedSessionIds.push(id) } },
+    ...more,
+    sessionController: { resolveAgent: async (id) => ({ agent: live.get(id) ?? newAgent(id) }), events: async () => ({ records: [], hasMore: false }) },
+    worktrees: { create: async (_a, { name }) => ({ path: repo, branch: name, baseCommit, repositoryRoot: repo }), cleanupOf: async () => null },
+  }
+  const ctx = fakeCtx(services)
+  apply(ctx, { root, maxOpenThreads: 20 })
+  const run = (rawInput) => command.handler({ agent: { id: 'user' }, rawInput })
+  assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
+  assert.equal((await run('project coordinator dot')).kind, 'success')
+  const hub = live.get([...live.keys()][0])
+  const toolOf = (name) => tools.find(([id, t]) => id === hub.id && t.name === name)[1]
+  const criteria = [{ id: 'A1', text: 'x', check: 'x' }, { id: 'A2', text: 'y', check: 'y' }, { id: 'A3', text: 'z', check: 'z', by: 'ci' }]
+  const spawn = async (extra = {}) => (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, title: 't', task: 't', criteria, ...extra }, { agent: hub })).split(' ')[1]
+  const event = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
+  const end = async (id, turn, text = 'Status: done\nVerified: A1 passed; A2 passed') => {
+    await event(id, 'turn/start', { turn })
+    await event(id, 'assistant/message', { message: { content: [{ type: 'text', text }] } })
+    await event(id, 'turn/end', { turn, reason: { kind: 'completed' } })
+    await wait(150)
+  }
+  const reports = (id) => hub.followups.filter((m) => m.source.kind === 'sensencajo-report').map((m) => m.content[0].text).filter((t) => t.includes(`session="${id}"`))
+  const reviewOf = (text) => /\n\n(Review: [^]*?)(?:\n\n|\nUsage|\n<\/thread-report>)/.exec(text)?.[1]
+  const store = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')) }
+
+  const remove = async () => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ projectId: 'dot' })) } }
+    await routes['/sensencajo/project/delete'].handler(req, { setHeader() {}, writeHead() {}, end() {} }, { principal: { kind: 'owner' } })
+  }
+  return Object.assign(bench, { remove, root, repo, live, hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store })
+}
+
+test('sensencajo reviews a done thread itself and sends its report once, with the verdict (0047 P1)', async () => {
+  const bench = await reviewBench()
+  const { root, hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store } = bench
+
+  // Held until the review ends, but stored at once for a crash (row 1).
+  const a = await spawn()
+  await end(a, 1)
+  assert.deepEqual([starts.length, reports(a).length], [1, 0])
+  const waiting = (await store()).threads[a]
+  assert.deepEqual([waiting.reviewOwed, waiting.lastReportedTurn, waiting.pendingReport.turn, waiting.pendingReport.text.includes('Review:')], [1, 1, 1, false])
+  // Row 2: the coordinator's own subagent, heard by sensencajo alone, on no named model while none is set.
+  const home = realpathSync(join(root, 'projects', 'dot'))
+  const { spec } = starts[0]
+  assert.equal(spec.parent, hub)
+  assert.deepEqual([spec.provider, spec.delivery, spec.label, spec.agentOptions, spec.signal.aborted], ['spawn', 'caller', `Review of ${waiting.branch}`, undefined, false])
+  assert.deepEqual(spec.prompt, [{ type: 'text', text: `Read ${join(home, 'reviews', `${a}.md`)} and do what it says.` }])
+  assert.match(readFileSync(join(home, 'reviews', `${a}.md`), 'utf8'), /^Review one change against its contract/)
+  // Rows 3-4: recorded, and told once with only the lines that need an answer.
+  const reply = 'Notes first.\n- **A1**: held — fine\nA2: broken — fails on []\nomits: the README, README.md:4\nA3: held\nThat is all.'
+  starts[0].end(reply)
+  await wait(50)
+  const saved = join(home, 'reviews', `${a}.reply.md`)
+  assert.equal(readFileSync(saved, 'utf8'), `${reply}\n`)
+  assert.equal(reports(a).length, 1)
+  assert.equal(reviewOf(reports(a)[0]), `Review: 1 held (A1), 1 broken, 1 departure.\nA2: broken — fails on []\nomits: the README, README.md:4\nFull reply: ${saved}`)
+  const after = await store()
+  assert.deepEqual([after.threads[a].review.turn, after.threads[a].review.broken, after.threads[a].pendingReport, after.threads[a].lastReport === reports(a)[0], after.projects.dot.stats.reviews], [1, ['A2'], undefined, true, 1])
+  assert.equal(starts[0].disposed, 0, 'one that ended is not ended again')
+  await toolOf('sensencajo_close_thread').execute({ thread: a, action: 'resolve' })
+
+  const others = await Promise.all(Array.from({ length: 7 }, () => spawn()))
+  const [reason, fails, mute, moved, refused, plain, paused] = others
+  const kept = (id) => join(home, 'reviews', `${id}.reply.md`)
+  // An earlier review's reply never passes for this one's.
+  writeFileSync(kept(fails), 'old')
+  await Promise.all([reason, fails, mute, moved].map((id) => end(id, 1)))
+  assert.equal(existsSync(kept(fails)), false)
+  assert.equal(starts.length, 5)
+  const by = (id) => starts.findLast((s) => s.spec.prompt[0].text.includes(id))
+  by(reason).end('half', 'error')
+  by(fails).fail(new Error('lost'))
+  by(mute).end('Looks good to me.')
+  // A thread that goes on ends its review (row 6).
+  await event(moved, 'turn/start', { turn: 2 })
+  await wait(100)
+  assert.deepEqual([reviewOf(reports(mute)[0]), reviewOf(reports(moved)[0])], [`Review: not run, its reply names no criterion as held, broken or unproven.\nFull reply: ${kept(mute)}`, 'Review: put off, the thread started another turn; its next done report brings one.'])
+  assert.equal(readFileSync(kept(mute), 'utf8'), 'Looks good to me.\n')
+  assert.equal(by(moved).disposed, 1)
+  // One that failed waits to see whether DSH is stopping (p1#2).
+  assert.deepEqual([reports(reason).length, reports(fails).length], [0, 0])
+  bench.refuse = new Error('subagent limit reached')
+  await end(refused, 1)
+  await wait(2200)
+  assert.deepEqual([reason, fails, refused].map((id) => reviewOf(reports(id)[0])), [`Review: not run, the reviewer ended with error.\nFull reply: ${kept(reason)}`, 'Review: not run, lost.', 'Review: not run, subagent limit reached.'])
+  bench.refuse = undefined
+  await assert.rejects(toolOf('sensencajo_close_thread').execute({ thread: mute, action: 'resolve' }), /owes a review/)
+
+  // Nothing owed, nothing reviewed: a question; and in a paused project the report goes out as it is (row 1).
+  await end(plain, 1, 'Status: question\nWhich one?')
+  assert.deepEqual([starts.length, reports(plain).length, reviewOf(reports(plain)[0])], [5, 1, undefined])
+  await run('project pause dot')
+  await end(paused, 1)
+  assert.deepEqual([starts.length, reports(paused).length, reviewOf(reports(paused)[0])], [5, 1, undefined])
+  await run('project resume dot')
+
+  // Unloaded in the middle: the reviewer is ended, nothing is sent, and the next start sends the report as it was (row 6).
+  await end(plain, 2)
+  const last = by(plain)
+  ctx.dispose()
+  await wait(2300)
+  assert.deepEqual([last.disposed, reports(plain).length], [1, 1])
+  const left = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[plain]
+  assert.deepEqual([left.pendingReport.turn, left.reviewOwed, left.review], [2, 2, undefined])
+  // The reviewer model: the project's own, else Settings' (row 2).
+  const file = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  file.defaults.reviewerModel = { provider: 'p', model: 'flash', effort: 'high' }
+  writeFileSync(join(root, 'store.json'), JSON.stringify(file))
+  const again = fakeCtx(services)
+  apply(again, { root })
+  await wait(150)
+  assert.equal(reports(plain).length, 2)
+  assert.equal(reviewOf(reports(plain)[1]), undefined)
+  const say = async (id, turn) => {
+    for (const [type, data] of [['turn/start', { turn }], ['assistant/message', { message: { content: [{ type: 'text', text: 'Status: done' }] } }], ['turn/end', { turn, reason: { kind: 'completed' } }]]) await again.listeners['session/event']({ id }, { type, data })
+    await wait(150)
+  }
+  const timers = mock.method(globalThis, 'setTimeout')
+  await say(plain, 3)
+  assert.deepEqual(by(plain).spec.agentOptions, { provider: 'p', model: 'flash', reasoningEffort: 'high' })
+  // Row 6: 45 minutes, then it is ended.
+  const limit = timers.mock.calls.find((c) => c.arguments[1] === 45 * 60000)
+  timers.mock.restore()
+  limit.arguments[0]()
+  await wait(50)
+  assert.equal(reviewOf(reports(plain)[2]), 'Review: not run, it took longer than 45 minutes.')
+  assert.equal(by(plain).disposed, 1)
+  again.dispose()
+  file.projects.dot.reviewerDefaults = { provider: 'q', model: 'pro', reasoningEffort: '' }
+  writeFileSync(join(root, 'store.json'), JSON.stringify(file))
+  const third = fakeCtx(services)
+  apply(third, { root })
+  await wait(150)
+  for (const [type, data] of [['turn/start', { turn: 4 }], ['assistant/message', { message: { content: [{ type: 'text', text: 'Status: done' }] } }], ['turn/end', { turn: 4, reason: { kind: 'completed' } }]]) await third.listeners['session/event']({ id: plain }, { type, data })
+  await wait(150)
+  assert.deepEqual(by(plain).spec.agentOptions, { provider: 'q', model: 'pro' })
+  third.dispose()
+  await wait(50)
+})
+
+test('a review that is overtaken, or whose thread, project or coordinator goes, loses no report and records no wrong verdict (0047 P1)', async () => {
+  const bench = await reviewBench({ subagentModelSelection: { allowedRoutes: () => [], defaultRoute: () => ({ provider: 'd', model: 'small' }) } })
+  const { hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store } = bench
+  const close = (thread, action) => toolOf('sensencajo_close_thread').execute({ thread, action })
+  const say = (id, turn, text) => {
+    // As DSH does with a message waiting: the next turn starts in the same breath as the done one ends.
+    for (const [type, data] of [['assistant/message', { message: { content: [{ type: 'text', text }] } }], ['turn/end', { turn, reason: { kind: 'completed' } }], ['turn/start', { turn: turn + 1 }]]) {
+      for (const handler of ctx.handlers['session/event']) handler({ id }, { type, data })
+    }
+  }
+  const [quick, busy, boxed, lost] = [await spawn(), await spawn(), await spawn(), await spawn()]
+
+  // Overtaken before it began: no reviewer starts, and the report still goes out, before the next turn's (p1#4).
+  await event(quick, 'turn/start', { turn: 1 })
+  say(quick, 1, 'Status: done\nVerified: A1 passed; A2 passed')
+  await wait(150)
+  assert.equal(starts.length, 0)
+  assert.deepEqual(reports(quick).map(reviewOf), ['Review: put off, the thread started another turn; its next done report brings one.'])
+  await end(quick, 2)
+  assert.equal(starts.length, 1)
+  starts[0].end('A1: held\nA2: held')
+  await wait(50)
+  assert.deepEqual([(await store()).threads[quick].review.turn, reports(quick).length], [2, 2])
+  // With no reviewer model set it runs on DSH's default, not the coordinator's own (p1#5); 0031's notice never names it (p1#8).
+  assert.deepEqual(starts[0].spec.agentOptions, { provider: 'd', model: 'small' })
+  assert.equal((await store()).usageCursors.r1.stopNoticed, true)
+
+  // While it runs the thread counts as at work (p1#9).
+  await end(busy, 1)
+  for (const tool of ['sensencajo_review_brief', 'sensencajo_review_record']) {
+    await assert.rejects(toolOf(tool).execute({ thread: busy, reply: 'A1: held' }), /^Error: sensencajo is reviewing sensencajo\/dot-2; its report brings the verdict$/)
+  }
+  await assert.rejects(close(busy, 'resolve'), new RegExp(`^Error: thread ${busy} is under review; its report brings the verdict$`))
+  await assert.rejects(close(busy, 'archive'), /is still working \(review\); wait for its report/)
+  const refusal = await run('project archive dot')
+  assert.deepEqual([refusal.kind, refusal.text.includes(`thread ${busy} is still working (review); add stop to stop it and archive`)], ['error', true])
+  const gone = await run(`thread archive ${busy} stop`)
+  assert.equal(gone.kind, 'success', gone.text)
+  assert.equal(starts[1].disposed, 1)
+  await wait(50)
+  assert.equal(reviewOf(reports(busy)[0]), 'Review: not run, it was stopped to archive the thread.')
+
+  // A rollover's successor is told of the review, not of a subagent that answers to it (p1#8).
+  await end(boxed, 1)
+  services.subagents.capacityOf = () => ({ running: 1 })
+  assert.equal((await run('project rollover dot')).kind, 'success')
+  const request = hub.followups.find((m) => m.source.kind === 'sensencajo-rollover')
+  for (const handler of ctx.handlers['agent/pre-step']) await handler({ agent: hub, turn: 9, step: 1, messages: [request] }, async () => ({ kind: 'proceed', messages: [request] }))
+  await event(hub.id, 'assistant/message', { message: { content: [{ type: 'text', text: 'handoff' }] } })
+  await event(hub.id, 'turn/end', { turn: 9, reason: { kind: 'completed' } })
+  await wait(100)
+  const nextId = (await store()).projects.dot.coordinatorSessionId
+  assert.notEqual(nextId, hub.id)
+  const brief = bench.live.get(nextId).followups[0].content[0].text
+  assert.match(brief, /- sensencajo\/dot-3 [^\n]*, under review, its report comes to you\n/)
+  assert.doesNotMatch(brief, /subagents? still runs?/)
+
+  // The coordinator is archived meanwhile: the verdict is kept and the report skipped, as any is then (p1#15).
+  services.workspaceRegistry.archivedSessionIds.push(nextId)
+  starts[2].end('A1: held\nA2: held')
+  await wait(100)
+  const all = () => [...bench.live.values()].flatMap((a) => a.followups).filter((m) => m.source.kind === 'sensencajo-report' && m.content[0].text.includes(`session="${boxed}"`))
+  assert.equal(all().length, 0)
+  assert.deepEqual([(await store()).threads[boxed].pendingReport, (await store()).threads[boxed].review.turn], [undefined, 1])
+  services.workspaceRegistry.archivedSessionIds.pop()
+
+  // The project is removed meanwhile: its reviewer ends and no one is told.
+  await end(lost, 1)
+  assert.equal(starts.length, 4)
+  await bench.remove()
+  await wait(100)
+  assert.equal(starts[3].disposed, 1)
+  assert.equal([...bench.live.values()].flatMap((a) => a.followups).filter((m) => m.content[0].text.includes(`session="${lost}"`)).length, 0)
+  ctx.dispose()
+
+  // The project is archived with stop: the reviewer goes first, as DSH counts it as the coordinator's work.
+  const shut = await reviewBench()
+  const last = await shut.spawn()
+  await shut.end(last, 1)
+  assert.equal((await shut.run('project archive dot stop')).kind, 'success')
+  await wait(50)
+  assert.deepEqual([shut.starts[0].disposed, shut.reports(last).length], [1, 0])
+  shut.ctx.dispose()
+
+  // Unloaded after the turn ended and before its report was stored: nothing would send it later, so it goes at once (p1#13).
+  const cut = await reviewBench()
+  const early = await cut.spawn()
+  await cut.event(early, 'turn/start', { turn: 1 })
+  await cut.event(early, 'assistant/message', { message: { content: [{ type: 'text', text: 'Status: done' }] } })
+  for (const handler of cut.ctx.handlers['session/event']) handler({ id: early }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  cut.ctx.dispose()
+  await wait(150)
+  assert.deepEqual([cut.starts.length, cut.reports(early).map(cut.reviewOf)], [0, ['Review: not run, sensencajo was reloaded.']])
+
+  // A reviewer that is slow to go holds up neither its report nor the next review (p1#4).
+  const slow = await reviewBench()
+  const lazy = await slow.spawn()
+  await slow.end(lazy, 1)
+  slow.starts[0].slow = true
+  await slow.event(lazy, 'turn/start', { turn: 2 })
+  await wait(50)
+  assert.equal(slow.reports(lazy).length, 1)
+  assert.match(await slow.toolOf('sensencajo_review_brief').execute({ thread: lazy }), /^The brief for /)
+  await slow.end(lazy, 3)
+  assert.equal(slow.starts.length, 2)
+  slow.starts[1].end('A1: held\nA2: held')
+  await wait(50)
+  assert.equal((await slow.toolOf('sensencajo_close_thread').execute({ thread: lazy, action: 'resolve' })).includes('resolved'), true)
+  slow.ctx.dispose()
+
+  // A DSH without the service: the report goes out as before (row 5).
+  const bare = await reviewBench({ subagents: undefined })
+  const id = await bare.spawn()
+  await bare.end(id, 1)
+  assert.deepEqual(bare.reports(id).map(bare.reviewOf), ['Review: not run, DSH offers no subagents.'])
+  bare.ctx.dispose()
 })

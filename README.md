@@ -86,6 +86,24 @@ telltale only while telltale's DSH plugin is loaded:
 ~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale check --base "$SENSENCAJO_BASE_COMMIT"
 ```
 
+## Reviews
+
+When a thread with acceptance criteria reports done, sensencajo has a fresh reviewer read
+the change before the coordinator hears of it, unless the project's check failed. The
+reviewer is a read-only subagent of the coordinator. It runs on the project's Reviewer
+model, else on the one in Settings, else on DSH's default subagent model.
+
+- The coordinator gets one report with the verdict in it: the counts, every broken or
+  unproven criterion and every departure in the reviewer's words, and the path of the full
+  reply. What to do about it stays the coordinator's call.
+- When the review cannot run, takes longer than 45 minutes, or the thread goes on with
+  another turn, the report says so, and the coordinator starts a review itself. It cannot
+  resolve the thread without one.
+- No review runs while the project is paused, or for the rounds in which a thread answers
+  its own pull request.
+- A report owes no new review when the last one held every criterion and nothing changed
+  since, or only files your Skip review list names.
+
 ## Your checkout
 
 sensencajo keeps each project folder's own checkout level with its remote branch, so

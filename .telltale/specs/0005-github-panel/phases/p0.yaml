@@ -386,3 +386,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="compaction between rounds" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 45
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:24Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 1 as it was: it pushes and merges nothing; a pull request round starts no review.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 46
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:24Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 2 as it was: nothing of the reviewer's text reaches git or gh, and no tool parameter was added.
+  evidence: |-
+    `git diff 7a5f18e -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|parameters:'` 0
+  action: decided

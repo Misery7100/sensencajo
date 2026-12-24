@@ -1,0 +1,239 @@
+# telltale: the log of phase 1 of spec 0047: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 47
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T22:58:34Z"
+  plan: |-
+    index.js: writeBrief(project, thread) and recordReview(project, thread, reply) are taken out of the two tools, which keep their refusals and texts (row 3); reviewerModel(project) likewise (row 2). A new runReview(sessionId, thread, project, turn) starts the activation, races it with an abort for a new turn, 45 minutes and unloading, and returns the Review part or undefined after an unload (rows 1, 2, 5, 6); wake() calls it between storing pendingReport and deliverReport and rebuilds the report's text with it (rows 1, 4); the thread's turn/start handler and the unload effect abort it (row 6); the protocol's done line (row 7). store.js: reviewLines(reply, review, path) builds the part, beside parseReview, whose line patterns it reuses (row 4). README.md: Reviews (row 8). Tests: test/coordinator.test.js with a stand-in shaped like DSH's activation; test/store.test.js for the lines; then a scratch run on DSH's own subagent service. LOCKED rows by file: 0002 1 and 2, 0037 2, 0016 1 and the rest over index.js. Unsettled: nothing load-bearing.
+- n: 2
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:00:49Z"
+  attempt: 1
+  claim: |-
+    When DSH stops, it ends a coordinator's subagents before the coordinator, so the review ends first and a report sent at once goes into a queue DSH then empties, while the stored copy is deleted as delivered.
+  evidence: index.js:1890-1950
+  action: departed
+  proposal: |-
+    ASSUMED: After a reviewer that ended without completing, or a result that failed, sensencajo waits 2 seconds before it reports 'Review: not run, …'. If it is unloaded meanwhile, it sends nothing and the pending report goes out at the next start (row 6).
+  options:
+  - "wait 2 seconds: a failed review's report is that much later"
+  - "send at once: a DSH restart during a review loses the report"
+  lean: "wait 2 seconds: a failed review's report is that much later"
+- n: 3
+  at: "2026-12-24T23:09:52Z"
+  note: |-
+    Run on DSH 0.3.0-rc.2's own subagent service, agent loop, session store and sandbox policy with a stand-in model: a done thread led to one reviewer call and then one coordinator call; the reviewer was the coordinator's child, in the read-only sandbox, with 55 tools denied, and the coordinator heard nothing of it before the report. A failing model gave 'Review: not run, the reviewer ended with error.' With the coordinator disposed and sensencajo unloaded in the middle, nothing was sent and the pending report was kept. 18 of 18 deliberate breaks fail a test. Not seen: a live project.
+- n: 4
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    DSH starts a thread's next turn right after the done one when a message waits, before the review has begun, so there was nothing to stop: the review read files the thread was changing, and its verdict was stored for the later turn.
+  evidence: index.js:1835-1840
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes row 6. A review does not start when a newer turn of its thread has already started, and is stopped when one starts, after 45 minutes, when its thread or project is archived with stop, and when its project is removed or sensencajo unloads. Its verdict is recorded for the turn it reviewed. After an unload, a removed project or a project archived with stop, nothing is sent or stored; the pending report goes out at the next start without a Review part (0015 row 12), or not at all when the project is gone.
+  options:
+  - "remember each thread's newest turn: one map"
+  - |-
+    start the review inside the turn's end, before anything is awaited: the report's own numbers are not ready then
+  lean: "remember each thread's newest turn: one map"
+- n: 5
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    With no reviewer model set, startActivation gives the subagent its coordinator's own model: DSH applies its default subagent model only inside its own tool, though sensencajo's Settings say an empty field means that default.
+  evidence: index.js:1727-1731
+  action: departed
+  proposal: |-
+    ASSUMED: When neither the project nor Settings names a reviewer model, agentOptions is DSH's default subagent route, from ctx.get('subagentModelSelection').defaultRoute(), and is left out only when DSH has none. The rest of row 2 stands.
+  options:
+  - "ask DSH for its default: what Settings promise"
+  - |-
+    inherit the coordinator's model: a review then costs as much as the coordinator
+  lean: "ask DSH for its default: what Settings promise"
+- n: 6
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    A reply that names no criterion was thrown away, and the reply file of an earlier review stayed in its place.
+  evidence: index.js:1866-1872
+  action: departed
+  proposal: |-
+    ASSUMED: A review removes the earlier <thread>.reply.md when it starts and writes the reply there whenever the reviewer left any text, before it is read for verdicts; 'Review: not run, …' then ends with a line 'Full reply: <path>' too.
+  options:
+  - "keep every reply: the coordinator can read what an unusable review said"
+  - "keep only what counts: less on disk, and a stale file"
+  lean: "keep every reply: the coordinator can read what an unusable review said"
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    The project or its coordinator can go while a review runs: the report then went to a removed project's coordinator, or into an archived session where DSH drops it, and its stored copy was deleted.
+  evidence: index.js:2776-2788
+  action: decided
+  proposal: |-
+    ASSUMED: When a review ends and its project is removed, has no coordinator, or its coordinator is archived in DSH, the report is not sent and stays pending for the next start. A report that comes after a later turn's does not replace thread.lastReport.
+  options:
+  - "look again after the review: one condition"
+  - "send anyway: the report is lost"
+  lean: "look again after the review: one condition"
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    A reviewer sensencajo ends reads in DSH's log like one a reload stopped, so 0031's notice told the coordinator to start it again; and the rollover brief counted it among the subagents whose answers come to the successor.
+  evidence: index.js:3150-3192
+  action: decided
+  proposal: |-
+    ASSUMED: A reviewer sensencajo starts is marked at once as already told of (usageCursors[id].stopNoticed), so 0031's notice never names it; the rollover brief does not count it, and says 'under review, its report comes to you' instead of 'review owed' on its thread's line.
+  options:
+  - "mark it when it starts: also right after a crash"
+  - "tell notices apart by the label: a coordinator may use the same words"
+  lean: "mark it when it starts: also right after a crash"
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    The brief tool, the resolve refusal and the archives knew nothing of a running review: the coordinator was told to start a second one, and an archive removed the worktree under the reviewer.
+  evidence: index.js:2150-2160
+  action: decided
+  proposal: |-
+    ASSUMED: While sensencajo reviews a thread, sensencajo_review_brief refuses with 'sensencajo is reviewing <branch>; its report brings the verdict', resolving it by the coordinator with 'thread <id> is under review; its report brings the verdict', and archiving it, or its project, without stop as a thread still working is refused, naming 'review'. With stop the reviewer is ended first.
+  options:
+  - "treat it as work in progress: the words DSH's own refusals use"
+  - |-
+    stop the review whenever anyone closes the thread: a verdict is lost without a word
+  lean: "treat it as work in progress: the words DSH's own refusals use"
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    Settings warn in red that reviews will not use a reviewer model DSH keeps from agents; sensencajo's own reviews do use it.
+  evidence: client.js:110-112
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes 0031 row 24's texts. Under a reviewer model DSH does not let agents pick, both Settings show, as a caption and not as an error: 'DSH does not let an agent pick this model for a subagent. sensencajo\'s own reviews use it all the same; a review the coordinator has to start itself runs on DSH\'s default subagent model.', with DSH's switch on or off.
+  options:
+  - "say what holds now: one text for both cases"
+  - "drop the line: a review started by hand then surprises"
+  lean: "say what holds now: one text for both cases"
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T23:17:14Z"
+  attempt: 1
+  claim: |-
+    The owner's pause ends a running reviewer, and nothing starts it again on Resume.
+  evidence: index.js:868-884
+  action: decided
+  proposal: |-
+    ASSUMED: A pause during a review ends it; the report says 'Review: not run, the reviewer ended with <reason>.', the pause holds it, and after Resume the coordinator starts the review itself.
+  options:
+  - |-
+    leave it to the coordinator: nothing to build, one more turn after a rare pause
+  - "start it again on Resume: a record of reviews to resume"
+  lean: |-
+    leave it to the coordinator: nothing to build, one more turn after a rare pause
+- n: 12
+  at: "2026-12-24T23:25:09Z"
+  note: |-
+    After the first look (22 findings): 1 to 5 share one cause, answered by p1#4; 6 and 12 by p1#8; 7 and 8 by p1#7 and the project's removal ending its reviews; 9 by p1#5; 10 by p1#10; 11 by p1#6; 13 left, p1#11; 14 to 16 by p1#9; 17: the 2 seconds also cover a brief or a start that fails, and a DSH that takes longer to stop can still lose the report, as any report sent just then; 18 to 20 in README.md; 21 has a test; 22: a carried review is covered by 0037's test and a failed check, no contract and a round by the condition that sets reviewOwed. Run again on DSH's own service: with a message waiting, turn 1's report went out at once and only turn 2 was reviewed, on DSH's default subagent model.
+- n: 13
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:30:44Z"
+  attempt: 1
+  claim: |-
+    'Review: not run, the thread started another turn' sent the coordinator to start a review by hand while the thread was working; its verdict could then be recorded for the later turn.
+  evidence: index.js:1846-1850
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes that reason of row 5. When its thread started another turn, a review is put off: the report says 'Review: put off, the thread started another turn; its next done report brings one.' The rule's 'Only when it says Review: not run' leaves it to sensencajo. After an unload that came before the review began, the report goes out at once with 'Review: not run, sensencajo was reloaded.', since nothing was stored.
+  options:
+  - "put it off: one review of the work as it ends up"
+  - "review by hand: a second reviewer on files that change"
+  lean: "put it off: one review of the work as it ends up"
+- n: 14
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T23:30:44Z"
+  attempt: 1
+  claim: |-
+    A verdict was kept for the thread's last reported turn, whatever turn its brief was written for, and the record tool took one while sensencajo's own review ran.
+  evidence: index.js:1805-1816
+  action: departed
+  proposal: |-
+    ASSUMED: A brief stores thread.briefTurn, the turn whose review is owed, beside briefHead; a verdict is kept for that turn and both are deleted with it. sensencajo_review_record refuses while sensencajo reviews the thread, with the brief tool's words. The reply file is written when the reviewer ended by itself; what a stopped one had said is dropped.
+  options:
+  - "keep the brief's turn: one more field with briefHead"
+  - "always the last turn: an old verdict can end a newer review"
+  lean: "keep the brief's turn: one more field with briefHead"
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T23:30:44Z"
+  attempt: 1
+  claim: |-
+    Keeping the report of a coordinator archived meanwhile (p1#7) helped nobody: the next start tries it once and deletes it, and reports to an archived coordinator are skipped anyway.
+  evidence: index.js:2700-2715
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes p1#7. When a review ends and its project was removed or its coordinator is archived in DSH, the report is skipped, as any report is then; the verdict is kept on the thread. Archiving a project with stop leaves its reviews to DSH, which stops the coordinator's subagents, and drops their reports once the project is archived.
+  options:
+  - "skip it, as today: one condition"
+  - "keep it until someone reads: a queue of its own"
+  lean: "skip it, as today: one condition"
+- n: 16
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:31:40Z"
+  attempt: 1
+  claim: |-
+    A brief's turn (p1#14) changes nothing: sensencajo's next review of the thread writes a new brief, and with it a new turn, before any older verdict can come; and a review by hand is no longer asked for while the thread goes on (p1#13).
+  evidence: index.js:1723-1745
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes p1#14. sensencajo_review_record refuses while sensencajo reviews the thread, with the brief tool's words; a verdict is kept for the thread's last reported turn, as before. The reply file is written when the reviewer ended by itself; what a stopped one had said is dropped.
+  options:
+  - "leave the turn out: nothing to keep in step"
+  - "keep a turn per brief: a field that never decides anything"
+  lean: "leave the turn out: nothing to keep in step"
+- n: 17
+  at: "2026-12-24T23:39:02Z"
+  note: |-
+    After the second look (10 findings): 1 and 6 by p1#15, 2 by p1#13, 3 by p1#13 and p1#16, 4, 5, 7 and 9 in the code, 8 by p1#15, 10 left as p1#16 says. The reviewer's nine reproduction cases were run again on the final code: none shows its fault any more, one stops earlier because the record is now refused. 28 deliberate breaks fail a test. There was no third look.
+- n: 18
+  at: "2026-12-24T23:39:02Z"
+  review: |-
+    32 findings in two looks by one fresh reviewer: 27 fixed in the code, the texts or the tests, 5 left or logged with the reason (p1#11, p1#12, p1#16)

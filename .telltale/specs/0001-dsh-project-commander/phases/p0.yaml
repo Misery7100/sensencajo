@@ -1463,3 +1463,58 @@ entries:
   evidence: |-
     `git diff be94e96 -- index.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
   action: decided
+- n: 160
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:02Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 2 as it was: sensencajo appends no event; the reviewer's session is DSH's own subagent session. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff 7a5f18e -- index.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 161
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:09Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 7 as it was: the reviewer runs on the owner's setting, or on DSH's own choice when there is none; the code names no model.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 162
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:38:24Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1), as the code stands at its end, left row 2 as it was: sensencajo appends no event; the reviewer's session is DSH's own subagent session. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff 7a5f18e -- index.js client.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 163
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:38:31Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1), as the code stands at its end, left row 7 as it was: the reviewer runs on the owner's setting, or on DSH's own choice when there is none; the code names no model.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 164
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:38:46Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1), as the code stands at its end, left row 5 as it was: the client module still requires react alone.
+  evidence: |-
+    `git diff 7a5f18e -- index.js client.js | grep '^+' | grep -cE 'require\('` 0
+  action: decided

@@ -476,3 +476,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="done gate" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 58
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:24Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 1 as it was: project.checks is only read, as before, for the brief.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="done gate" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

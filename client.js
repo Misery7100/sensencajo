@@ -107,9 +107,8 @@ window.__ModuleLoader__.load({
       alertsTitle: 'Alerts',
       reviewsTitle: 'Reviews',
       reviewerModel: 'Reviewer model',
-      reviewerHint: "The model a thread's fresh review runs on, for projects that set none of their own. Empty: DSH's default subagent model.",
-      reviewerRefused: "DSH does not let subagents run on this model, so reviews will use its default subagent model. Allow it in Plugins, Subagent.",
-      reviewerSwitchOff: "DSH lets agents choose no subagent model, so a review can run on this one only when it is the coordinator's own. Turn the choice on in Plugins, Subagent.",
+      reviewerHint: "The model sensencajo reviews finished threads on, for projects that set none of their own. Empty: DSH's default subagent model.",
+      reviewerRefused: "DSH does not let an agent pick this model for a subagent. sensencajo's own reviews use it all the same; a review the coordinator has to start itself runs on DSH's default subagent model.",
       ladderTitle: 'Escalation ladder',
       ladderHint: 'When a thread fails, the coordinator restarts its task on the next rung. Empty: the coordinator names the model itself.',
       noRungs: 'No rungs',
@@ -843,10 +842,10 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         h(Dropdown, { label: effortLabel, value: chosen, options: effortOptions, disabled: current === '', onChange: (id) => onChange({ ...value, effort: id }) }))]
     }
 
-    /** Under a reviewer model DSH refuses for subagents (0031 p0#4); `allowed` is the state's subagentModels, null with DSH's switch off. */
+    /** Under a reviewer model DSH keeps from agents (0047 p1#10); `allowed` is the state's subagentModels, null with DSH's switch off. */
     function ReviewerWarning({ value, allowed, t }) {
       if (!value?.model || allowed === undefined || allowed?.includes(`${value.provider}/${value.model}`)) return null
-      return h('p', { className: 'sensencajo-failed', role: 'alert' }, t(allowed === null ? 'reviewerSwitchOff' : 'reviewerRefused'))
+      return h('p', { className: 'sensencajo-caption', role: 'note' }, t('reviewerRefused'))
     }
 
     /** A preset dropdown, 'Default preset' first; `locked` (a hint) shows the value as text instead (0012 row 4). */

@@ -527,3 +527,14 @@ entries:
   evidence: |-
     `git diff be94e96 -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|worktree'` 0
   action: decided
+- n: 67
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:10:23Z"
+  attempt: 1
+  claim: |-
+    Running the review before the report (0047 phase 1) left row 1 as it was: it removes no worktree or branch and runs no new Git command.
+  evidence: |-
+    `git diff 7a5f18e -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|worktrees'` 0
+  action: decided

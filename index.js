@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, normalizeRule, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, normalizeRule, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, reviewLines, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -125,7 +125,7 @@ ${checked.length === 0 ? '' : `- These folders have a check command, which sense
 Reports
 - Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.
 - A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.
-- done, unless the report says Review: none owed: call ${REVIEW_BRIEF_TOOL} for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call ${REVIEW_RECORD_TOOL} with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.
+- done: the report carries a fresh reviewer's verdict under Review, or says Review: none owed. Only when it says Review: not run, or has no Review line, call ${REVIEW_BRIEF_TOOL} for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call ${REVIEW_RECORD_TOOL} with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.
 - Send broken lines back to the same thread as rework with ${MESSAGE_TOOL}, at most two rounds; a thread still failing after them is escalated as below. Have a read-only subagent check unproven lines, and name any still unproven to the owner when you report the work.
 - Not settled yet in a done report names the criteria CI or the owner still settles: read CI's from the pull request watch, ask the owner for theirs, and have both before you call the work finished.
 - When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y', with a check as A thread's task says.
@@ -855,6 +855,9 @@ export function apply(ctx, config) {
     for (const thread of Object.values(store.data.threads)) {
       if (thread.projectId === id && thread.removedAt === undefined) thread.removedAt = removedAt
     }
+    for (const [sessionId, { stop }] of reviewing) {
+      if (store.data.threads[sessionId]?.projectId === id) stop(undefined)
+    }
     store.save()
     return `project ${id} removed; its sessions, worktrees, branches, memory file and DSH workspaces are kept`
   }
@@ -1018,7 +1021,7 @@ export function apply(ctx, config) {
         const state = t.state === 'resolved' ? 'resolved' : ctx.agents.get(id)?.status === 'running' ? 'working' : 'idle'
         const status = /\bstatus="([^"]*)"/.exec(t.lastReport ?? '')?.[1]
         const report = status === undefined ? 'no report yet' : `last report ${status} on turn ${t.lastReportedTurn}`
-        return `- ${t.branch} (${id})${t.title === undefined ? '' : ` "${t.title}"`}: ${state}, ${report}${state !== 'resolved' && reviewOwed(t) ? ', review owed' : ''}${t.check?.passed === false ? ', check failed' : ''}`
+        return `- ${t.branch} (${id})${t.title === undefined ? '' : ` "${t.title}"`}: ${state}, ${report}${reviewing.has(id) ? ', under review, its report comes to you' : state !== 'resolved' && reviewOwed(t) ? ', review owed' : ''}${t.check?.passed === false ? ', check failed' : ''}`
       })
     // As the card words them (0025 row 9, 0019 row 4).
     const queued = Object.values(store.data.queued ?? {}).filter((e) => e.projectId === project.id).map((e) => {
@@ -1028,7 +1031,9 @@ export function apply(ctx, config) {
     // What else is in flight, so a successor expects it (0041 row 5).
     const waits = Object.entries(project.prWaits ?? {}).sort(([, a], [, b]) => a.at - b.at)
       .map(([url, { at }]) => `- Watching ${url} since ${new Date(at).toISOString().slice(11, 16)} UTC; sensencajo tells you of each change once it settles, and when it merges or closes`)
-    const running = project.rollover === undefined ? 0 : runningChildren(project.rollover.from)
+    // A reviewer sensencajo started answers to sensencajo (0047 p1#8).
+    const own = [...reviewing.keys()].filter((id) => store.data.threads[id]?.projectId === project.id).length
+    const running = project.rollover === undefined ? 0 : Math.max(0, runningChildren(project.rollover.from) - own)
     const children = running === 0 ? [] : [running === 1 ? "- 1 of the previous coordinator's subagents still runs; its answer comes to you"
       : `- ${running} of the previous coordinator's subagents still run; their answers come to you`]
     const spend = project.budget === undefined ? undefined : projectSpend(project)
@@ -1181,6 +1186,8 @@ export function apply(ctx, config) {
     const sessions = [...Object.keys(store.data.threads).filter((s) => store.data.threads[s].projectId === id && store.data.threads[s].removedAt === undefined), hub]
       .filter((s) => s !== undefined && !done.has(s))
     if (sessions.length > 0 && registry === undefined) throw new Error('archiving a project with sessions needs the workspaceRegistry service')
+    const reviewed = sessions.find((s) => reviewing.has(s))
+    if (reviewed !== undefined && !stop) throw new Error(`project ${id} not archived: thread ${reviewed} is still working (review); add stop to stop it and archive`)
     // Read before archiving, which drops the pin; unarchive restores it (0013 row 10).
     const hubPinned = sessions.includes(hub) && registry.pinnedSessionIds?.includes(hub) === true
     let gone = 0
@@ -1197,6 +1204,8 @@ export function apply(ctx, config) {
       }
     }
     project.archivedAt = new Date().toISOString()
+    // DSH stopped the reviewers with the coordinator; no one is left to read their reports (0047 p1#15).
+    for (const sessionId of sessions) reviewing.get(sessionId)?.stop(undefined)
     dropQueued(id)
     // An archived session runs nothing; nothing is left to hold or resume (0026 row 8).
     clearPause(project)
@@ -1697,6 +1706,36 @@ export function apply(ctx, config) {
     }
   }
 
+  /** Where a thread's review files are: its brief, and the reviewer's last reply. */
+  const reviewFile = (project, sessionId, ending = '.md') => join(homeOf(project), 'reviews', `${sessionId}${ending}`)
+
+  /** Write the brief a fresh reviewer reads to its file, so no one copies it (0031 row 3, 0047 row 3); returns the path. */
+  async function writeBrief(project, sessionId, thread) {
+    if (thread.baseCommit === undefined) throw new Error(`thread ${sessionId} has no base commit; review it from its task`)
+    const path = reviewFile(project, sessionId)
+    mkdirSync(dirname(path), { recursive: true })
+    // sensencajo's own passing run on this very commit, so the reviewer does not repeat it (0036 rows 5, 7: the
+    // folder's command as it is now, since the record keeps none).
+    const command = checkOf(projectOf(project.id), thread.dir)
+    const head = await cleanHead(thread.worktree)
+    const ran = thread.check?.passed === true && thread.check.head !== undefined && command !== undefined && head === thread.check.head
+      ? { command, head: thread.check.head } : undefined
+    // The commit this review sees, when nothing uncommitted rides along (0037 row 1).
+    if (head === undefined) delete thread.briefHead
+    else thread.briefHead = head
+    store.save()
+    // A later review reads what changed since the last one first (0037 rows 6, 8); a first review reads it all.
+    const last = reviewOwed(thread) && thread.review?.head !== undefined && await isAncestor(thread.worktree, thread.review.head) ? thread.review : undefined
+    writeAtomic(path, `${reviewBrief(thread, ran, last)}\n`)
+    return path
+  }
+
+  /** The project's reviewer model, else the one in Settings; an empty model leaves DSH its default (0031 rows 4, 17). */
+  function reviewerModel(project) {
+    const own = projectOf(project.id).reviewerDefaults
+    return own?.model ? { provider: own.provider, model: own.model, effort: own.reasoningEffort } : globalDefaults().reviewerModel
+  }
+
   /** The brief a fresh reviewer gets, printed from the stored contract, never the thread's account (0022 row 6). */
   function reviewBriefTool(project) {
     return {
@@ -1706,27 +1745,9 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args, exec) {
         const thread = projectThread(project, args?.thread)
-        if (thread.baseCommit === undefined) throw new Error(`thread ${args.thread} has no base commit; review it from its task`)
-        // The brief goes to a file the reviewer reads, so the coordinator never copies it (0031 row 3).
-        const folder = join(homeOf(project), 'reviews')
-        mkdirSync(folder, { recursive: true })
-        const path = join(folder, `${args.thread}.md`)
-        // sensencajo's own passing run on this very commit, so the reviewer does not repeat it (0036 rows 5, 7: the
-        // folder's command as it is now, since the record keeps none).
-        const command = checkOf(projectOf(project.id), thread.dir)
-        const head = await cleanHead(thread.worktree)
-        const ran = thread.check?.passed === true && thread.check.head !== undefined && command !== undefined && head === thread.check.head
-          ? { command, head: thread.check.head } : undefined
-        // The commit this review sees, when nothing uncommitted rides along (0037 row 1).
-        if (head === undefined) delete thread.briefHead
-        else thread.briefHead = head
-        store.save()
-        // A later review reads what changed since the last one first (0037 rows 6, 8); a first review reads it all.
-        const last = reviewOwed(thread) && thread.review?.head !== undefined && await isAncestor(thread.worktree, thread.review.head) ? thread.review : undefined
-        writeAtomic(path, `${reviewBrief(thread, ran, last)}\n`)
-        // The project's reviewer model, else the one in Settings; neither names DSH's default subagent model (0031 rows 4, 17).
-        const own = projectOf(project.id).reviewerDefaults
-        const { provider, model, effort } = own?.model ? { provider: own.provider, model: own.model, effort: own.reasoningEffort } : globalDefaults().reviewerModel
+        if (reviewing.has(args.thread)) throw new Error(underReview(thread))
+        const path = await writeBrief(project, args.thread, thread)
+        const { provider, model, effort } = reviewerModel(project)
         // DSH refuses a model its subagent setting does not allow, so such a model is not named (0031 p0#3).
         const lead = exec?.agent?.model.current() ?? ctx.get('agentDefaultModel')?.currentSelection()
         const allowed = subagentModels()
@@ -1785,7 +1806,102 @@ export function apply(ctx, config) {
     return text ?? ''
   }
 
-  /** The reviewer's reply, counted per criterion and kept on the thread; it ends the review owed (0022 rows 7-8). */
+  /** A reviewer's verdict kept on its thread and counted; it ends the review owed (0022 rows 7-8). */
+  function keepReview(project, thread, review) {
+    thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review, ...(thread.briefHead === undefined ? {} : { head: thread.briefHead }) }
+    // One brief's commit for one record: a second record with no new brief keeps no commit (p1#7).
+    delete thread.briefHead
+    const stored = projectOf(project.id)
+    count(stored, 'reviews')
+    count(stored, 'broken', review.broken.length)
+    count(stored, 'unproven', review.unproven.length)
+    count(stored, 'departures', review.departures)
+    store.save()
+  }
+
+  const REVIEW_MS = 45 * 60000
+  /**
+   * Per thread under review by sensencajo: { stop, gone }. stop(part) ends the review with that Review part, or with none
+   * sends no report; gone settles once the reviewer has left (0047 row 6).
+   */
+  const reviewing = new Map()
+  /** Per thread, the newest turn it started; DSH starts one right after another when a message waits. */
+  const newestTurn = new Map()
+  const PUT_OFF = 'Review: put off, the thread started another turn; its next done report brings one.'
+  const notRun = (why) => `Review: not run, ${why}.`
+  let reviewsOver = false
+  ctx.effect(() => () => {
+    reviewsOver = true
+    for (const { stop } of reviewing.values()) stop(undefined)
+  }, 'sensencajo: reviews')
+  const underReview = (thread) => `sensencajo is reviewing ${thread.branch}; its report brings the verdict`
+
+  /**
+   * Review a thread's done turn, as a subagent of its coordinator that only sensencajo hears from (0047 rows 1-3).
+   * Returns the report's Review part, or undefined when no report may go out. Never throws.
+   */
+  async function runReview(sessionId, thread, project, turn) {
+    // Unloaded before it began, so nothing was stored for the next start (p1#13).
+    if (reviewsOver) return notRun('sensencajo was reloaded')
+    if ((newestTurn.get(sessionId) ?? turn) > turn) return PUT_OFF
+    let stop
+    let left
+    const stopped = new Promise((resolve) => { stop = (part) => resolve({ part }) })
+    const entry = { stop, gone: new Promise((resolve) => { left = resolve }) }
+    reviewing.set(sessionId, entry)
+    const timer = setTimeout(() => stop(notRun('it took longer than 45 minutes')), REVIEW_MS)
+    timer.unref?.()
+    // DSH ends the reviewer first when it stops: a report sent then goes into a queue it is about to empty (p1#2).
+    const failed = async (part) => {
+      const early = await Promise.race([new Promise((resolve) => setTimeout(resolve, 2000)), stopped])
+      return early === undefined ? part : early.part
+    }
+    const cancel = new AbortController()
+    let activation
+    try {
+      const saved = reviewFile(project, sessionId, '.reply.md')
+      rmSync(saved, { force: true })
+      const subagents = ctx.get('subagents')
+      if (typeof subagents?.startActivation !== 'function') return notRun('DSH offers no subagents')
+      const path = await writeBrief(project, sessionId, thread)
+      const { provider, model, effort } = reviewerModel(project)
+      // DSH gives a subagent its parent's model unless told; its own default holds only for its tool (p1#5).
+      const route = model ? { provider, model, ...(effort ? { reasoningEffort: effort } : {}) } : ctx.get('subagentModelSelection')?.defaultRoute?.()
+      const resolved = await ctx.get('sessionController')?.resolveAgent(projectOf(project.id).coordinatorSessionId)
+      if (resolved?.agent === undefined) throw resolved?.error ?? new Error('the coordinator could not be loaded')
+      activation = subagents.startActivation({
+        provider: 'spawn', label: `Review of ${thread.branch}`, prompt: [{ type: 'text', text: `Read ${path} and do what it says.` }],
+        parent: resolved.agent, delivery: 'caller', signal: cancel.signal, ...(route === undefined ? {} : { agentOptions: route }),
+      }).then((started) => {
+        // sensencajo ends it itself, so the coordinator is never told that a reload stopped it (p1#8).
+        const cursor = store.data.usageCursors[started.childId]
+        if (cursor !== undefined) cursor.stopNoticed = true
+        return started
+      })
+      const ended = await Promise.race([activation.then((started) => started.result), stopped])
+      if ('part' in ended) return ended.part
+      activation = undefined
+      const reply = ended.output.filter((block) => block.type === 'text').map((block) => block.text).join('')
+      const kept = reply.trim() === '' ? '' : `\nFull reply: ${saved}`
+      if (kept !== '') writeAtomic(saved, `${reply}\n`)
+      if (ended.stopReason !== 'completed') return await failed(`${notRun(`the reviewer ended with ${ended.stopReason}`)}${kept}`)
+      const review = parseReview(reply, thread.contract.criteria)
+      if (review === undefined) return `${notRun('its reply names no criterion as held, broken or unproven')}${kept}`
+      keepReview(project, thread, review)
+      return reviewLines(reply, review, thread.contract.criteria, saved)
+    } catch (error) {
+      return await failed(notRun(error?.message ?? String(error)))
+    } finally {
+      clearTimeout(timer)
+      if (reviewing.get(sessionId) === entry) reviewing.delete(sessionId)
+      // Not waited for: the report does not depend on how long a stopped reviewer takes to go.
+      if (activation !== undefined) cancel.abort()
+      Promise.resolve(activation).then((started) => started?.dispose().catch((error) =>
+        ctx.logger?.warn?.(`sensencajo: the reviewer of ${sessionId} not stopped: ${error?.message ?? error}`)), () => {}).then(left)
+    }
+  }
+
+  /** The reviewer's reply as the coordinator hands it over, counted per criterion (0022 row 7). */
   function reviewRecordTool(project) {
     return {
       name: REVIEW_RECORD_TOOL,
@@ -1803,6 +1919,7 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args) {
         const thread = projectThread(project, args?.thread)
+        if (reviewing.has(args.thread)) throw new Error(underReview(thread))
         if ((args.reply === undefined) === (args.subagent === undefined)) throw new Error("give the reviewer's reply or its subagent name, not both")
         // Read from the reviewer's own log, so the coordinator never copies it (0031 row 5).
         const reply = args.subagent === undefined ? args.reply : await reviewerReply(project, String(args.subagent))
@@ -1812,15 +1929,7 @@ export function apply(ctx, config) {
         if (thread.contract === undefined && (typeof reply !== 'string' || reply.trim() === '')) throw new Error(fromLog ? `subagent ${args.subagent}'s last turn gave no reply; start the review again` : "the reply is empty; pass the reviewer's reply as it is")
         const review = parseReview(typeof reply === 'string' ? reply : '', thread.contract?.criteria ?? [])
         if (review === undefined) throw new Error(fromLog ? `subagent ${args.subagent}'s reply names no criterion as held, broken or unproven; start the review again` : "no line names a criterion as held, broken or unproven; pass the reviewer's reply as it is")
-        thread.review = { at: Date.now(), turn: thread.lastReportedTurn ?? 0, ...review, ...(thread.briefHead === undefined ? {} : { head: thread.briefHead }) }
-        // One brief's commit for one record: a second record with no new brief keeps no commit (p1#7).
-        delete thread.briefHead
-        const stored = projectOf(project.id)
-        count(stored, 'reviews')
-        count(stored, 'broken', review.broken.length)
-        count(stored, 'unproven', review.unproven.length)
-        count(stored, 'departures', review.departures)
-        store.save()
+        keepReview(project, thread, review)
         const parts = [
           review.held.length && `${review.held.length} held`,
           review.broken.length && `${review.broken.length} broken (${review.broken.join(', ')})`,
@@ -2064,6 +2173,7 @@ export function apply(ctx, config) {
         const thread = typeof id === 'string' ? store.data.threads[id] : undefined
         if (thread === undefined || thread.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${project.id}`)
         // Accepting work waits for its review; discarding it does not, nor do the owner's own close actions (0022 row 8).
+        if (args.action === 'resolve' && reviewing.has(id)) throw new Error(`thread ${id} is under review; its report brings the verdict`)
         if (args.action === 'resolve' && reviewOwed(thread)) {
           throw new Error(`thread ${id} owes a review of its done report (turn ${thread.reviewOwed}): call ${REVIEW_BRIEF_TOOL}, start the subagent it describes, and record it with ${REVIEW_RECORD_TOOL}; archive discards the work without one`)
         }
@@ -2427,6 +2537,9 @@ export function apply(ctx, config) {
     if (thread === undefined || thread.removedAt !== undefined) return
     if (event.type === 'turn/start') {
       lastText.delete(session.id)
+      // Its files move under the reviewer now (0047 row 6).
+      newestTurn.set(session.id, event.data.turn)
+      reviewing.get(session.id)?.stop(PUT_OFF)
       // A resolved thread that runs again is open again.
       if (thread.state === 'resolved') {
         delete thread.state
@@ -2634,10 +2747,12 @@ export function apply(ctx, config) {
     // A review recorded while git listed the files is not the one listed against: a review is owed (p1#8).
     const carried = carrying !== undefined && carrying.review === thread.review ? carrying.line : undefined
     if (turn <= (thread.lastReportedTurn ?? 0)) return
-    const text = reportText({
+    const used = thread.unreported
+    const say = (reviewLine) => reportText({
       sessionId, projectId: project.id, turn, reason: reason?.kind ?? String(reason), dir: thread.dir, branch: thread.branch, task: thread.task, check, contract: thread.contract,
-      outside, usage: thread.unreported, prices: storedPrices(), stepCap, reviewLine: carried,
+      outside, usage: used, prices: storedPrices(), stepCap, reviewLine,
     }, summary, cfg.wakeSummaryChars)
+    const text = say(carried)
     // Counted once, when the report is recorded, as a review is owed (0022 rows 8, 16): a re-send never counts again.
     if (!round && status === 'done') {
       count(project, 'doneReports')
@@ -2683,6 +2798,18 @@ export function apply(ctx, config) {
     store.flush()
     delivering.add(pending.id)
     try {
+      // The coordinator hears once, with the verdict; a crash meanwhile leaves the report as it is to send at start (0047 row 1).
+      if (thread.reviewOwed === turn && project.pausedAt === undefined) {
+        const part = await runReview(sessionId, thread, project, turn)
+        if (part === undefined) return
+        // The project may be gone or its coordinator archived by now: skipped, as any report is then (0047 p1#15).
+        if (thread.removedAt !== undefined || archivedIds().has(project.coordinatorSessionId)) {
+          delete thread.pendingReport
+          store.save()
+          return
+        }
+        thread.lastReport = pending.text = say(part)
+      }
       await deliverReport(project, pending)
     } finally {
       delivering.delete(pending.id)
@@ -3396,6 +3523,12 @@ export function apply(ctx, config) {
     const registry = ctx.get('workspaceRegistry')
     if (registry === undefined) throw new Error('archiving a thread needs the workspaceRegistry service')
     if (archivedIds().has(sessionId)) return `thread ${sessionId} was already archived; ${await cleanupReport(sessionId, thread)}`
+    // Its worktree goes with it, so a reviewer reading it counts as its work (0047 p1#9).
+    if (reviewing.has(sessionId) && !stop) throw new Error(`thread ${sessionId} is still working (review); ${busyHint}`)
+    const review = reviewing.get(sessionId)
+    review?.stop(notRun('it was stopped to archive the thread'))
+    // A reviewer that does not go holds the archive up for 10 seconds at most.
+    if (review !== undefined) await Promise.race([review.gone, new Promise((resolve) => setTimeout(resolve, 10_000).unref?.())])
     try {
       await registry.archiveSession(sessionId, stop ? { stopActivity: true } : {})
     } catch (error) {
