@@ -1,6 +1,6 @@
 # Spec 0046 — The checkout keeps up with its remote
 
-- **Status:** 📝 Draft
+- **Status:** ✅ Implemented — phase 1 built 2026-12-24: after each merge the coordinator follows and before each new thread, sensencajo fetches the branch a project's checkout is on and fast-forwards it when no local work is in the way; otherwise the checkout stays as it is and the coordinator is told why. Seen live on forze the same day, with #1250.
 - **Scope:** after a merge sensencajo sees, and before each new thread, it
   fetches the branch a project folder has checked out and fast-forwards that
   checkout, when Git can do so without touching a changed file. When it cannot,
