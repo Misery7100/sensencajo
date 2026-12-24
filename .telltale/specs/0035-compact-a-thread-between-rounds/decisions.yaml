@@ -79,7 +79,7 @@ decisions:
 - id: 8
   grade: ASSUMED
   text: |-
-    when find or execute throws synchronously, or execute returns undefined, nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'. When the thread is already in another maintenance job, such as the owner's own /compact, DSH answers with an error only later: the message then carries the line, and row 5's warning is logged.
+    Only a throwing find means nothing was started: row 5's warning is logged, the message carries no summarized line and the message tool returns 'message sent to thread {id}'. Whatever else keeps the compaction from starting, such as the owner's own /compact under way, DSH answers after the message has gone: it then carries the line, and row 5's warning is logged.
   paths:
   - index.js
   from: p1#2
@@ -90,6 +90,13 @@ decisions:
       when compactNow throws synchronously nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'; only a call that returned a promise adds the line and the 'being summarized first' return.
     why: |-
       Owner: fix it (p0#1). DSH 0.3 gives sensencajo its compact command, not the compaction service. An agent in maintenance reads idle, and the command reports a busy agent as a result, not by throwing.
+  - at: "2026-12-24T21:34:22Z"
+    field: text
+    was: |-
+      when find or execute throws synchronously, or execute returns undefined, nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'. When the thread is already in another maintenance job, such as the owner's own /compact, DSH answers with an error only later: the message then carries the line, and row 5's warning is logged.
+    why: |-
+      Owner: DSH's execute is async, so it can neither throw at once nor return nothing; the row names only what can happen.
+    from: p2#4
 - id: 9
   grade: ASSUMED
   text: |-
@@ -118,3 +125,34 @@ decisions:
   paths:
   - index.js
   from: p1#5
+- id: 12
+  grade: ASSUMED
+  text: |-
+    Each compaction sensencajo starts shows in the thread as a /compact command, like one the owner typed; sensencajo adds no mark of its own.
+  paths:
+  - index.js
+  from: p2#5
+- id: 13
+  grade: ASSUMED
+  text: |-
+    When sensencajo unloads, its store writes what is pending and refuses every save after that, so nothing an unloaded copy still finishes can reach store.json.
+  paths:
+  - index.js
+  - store.js
+  from: p2#8
+- id: 14
+  grade: ASSUMED
+  text: |-
+    Supersedes p2#3 and p2#7. The message tool keeps every message it sends to a thread in thread.unread, a list of { id, text, at }, before it steers it; an entry is deleted only when the thread's log gets a user/message with its id. At start, once and after 0032's resume pass, the entries the store held when sensencajo loaded go to each thread that is not removed and not archived in DSH and whose project is not archived, as one sensencajo-notice: 'A reload came before you read this, so it may reach you twice.', a blank line, and the messages joined by blank lines; the entries take that notice's id. An entry a pause holds (project.held has its id) is not sent, since Resume sends it; one older than 24 hours is deleted unsent. A send that fails is logged as 'sensencajo: message for <id> not sent again after a reload: <error>' and its entries stay. A pull request round needs none: the start drops an open round and the next poll sends it again.
+  paths:
+  - index.js
+  from: p2#10
+declined:
+- from: p2#3
+  at: "2026-12-24T21:34:23Z"
+  why: |-
+    Replaced by p2#10, which the owner accepted: only the thread's log deletes a kept message.
+- from: p2#7
+  at: "2026-12-24T21:34:23Z"
+  why: |-
+    Replaced by p2#10, which the owner accepted: only the thread's log deletes a kept message.
