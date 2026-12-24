@@ -98,6 +98,7 @@ Who does what
 - Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call ${WATCH_TOOL} as A thread's task says, then end your turn.
 - Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.
 - Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.
+- sensencajo keeps each repository's checkout up to date: after a merge you follow, and before each new thread, it fetches the branch the checkout is on and fast-forwards it when no local change is in the way. Do not fetch, pull or fast-forward a checkout for that yourself, nor have a thread do it, even when your memory lists it as a step. The merge message, or the reply when you start a thread, says when a checkout stays behind.
 - When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts.
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
 
@@ -1440,6 +1441,7 @@ export function apply(ctx, config) {
     const titled = title === undefined ? {} : { title }
     store.data.threads[sessionId] = { projectId: project.id, dir: source, branch: name, ...titled, task, createdAt }
     let handle
+    let base = {}
     try {
       handle = await ctx.agents.create({
         sessionId,
@@ -1451,7 +1453,10 @@ export function apply(ctx, config) {
       // the working-directory service, so wherever worktrees exists, so does this.
       await ctx.get('workingDirectory')?.set(handle.agent, source)
       // An escalation starts at the failed branch's last commit; that branch and worktree stay as they are (0020 row 8).
-      const worktree = await worktrees.create(handle.agent, { name, ...(failed === undefined ? {} : { from: failed.branch }) })
+      // Any other thread starts at the newest commit of the folder's branch, also when its checkout must stay behind (0046 row 3).
+      if (failed === undefined) base = await freshen(source)
+      const from = failed?.branch ?? base.from
+      const worktree = await worktrees.create(handle.agent, { name, ...(from === undefined ? {} : { from }) })
       store.data.threads[sessionId] = {
         // A delete that landed while this spawn ran marked the reservation; the record keeps the mark.
         ...(store.data.threads[sessionId]?.removedAt === undefined ? {} : { removedAt: store.data.threads[sessionId].removedAt }),
@@ -1494,7 +1499,7 @@ export function apply(ctx, config) {
     const first = contract === undefined ? task : `${task}\n\n${contractText(contract)}`
     handle.agent.followup(userMessage(failed === undefined ? first : `${handoff(failed)}\n\n${first}`, 'user'))
     // The model it got, so a coordinator that named none still knows (0020 row 12).
-    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}`
+    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}${base.fresh === false ? `. ${base.line}` : ''}`
   }
 
   /** Projects whose skipped wake was already logged this host run. */
@@ -3372,11 +3377,78 @@ export function apply(ctx, config) {
 
   // ── Pull requests (0005) ──
   /** git or gh with no prompts, through execFile and never a shell; model text is only an argument value or stdin (0005 row 2). */
-  function quiet(file, args, { input, ...options } = {}) {
-    const run = git(file, args, { timeout: 120_000, maxBuffer: 4 << 20, ...options, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' } })
+  function quiet(file, args, { input, env, ...options } = {}) {
+    const run = git(file, args, { timeout: 120_000, maxBuffer: 4 << 20, ...options, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', ...env } })
     run.child.stdin?.end(input)
     return run
   }
+
+  // ── The project folders' own checkouts (0046) ──
+  // One folder at a time, as two folders may share a repository; a call joins the one for its folder that has not begun.
+  // ponytail: one queue for every project, so a remote that does not answer holds the others up to 30 s; one per repository if that hurts.
+  let freshenLast = Promise.resolve()
+  const freshenNext = new Map()
+  /**
+   * Fetches the branch `dir` has checked out and fast-forwards the checkout when Git can without touching a local change
+   * (0046 rows 1-2). Never throws. `from` is the commit a new thread starts from when the checkout stays behind, `line`
+   * the sentence that says how the folder stands, `fresh` whether it has all of its upstream; {} when it follows nothing.
+   */
+  function freshen(dir) {
+    let run = freshenNext.get(dir)
+    if (run === undefined) {
+      run = freshenLast.then(() => {
+        freshenNext.delete(dir)
+        return freshenNow(dir)
+      })
+      freshenNext.set(dir, run)
+      freshenLast = run
+    }
+    return run
+  }
+  async function freshenNow(dir) {
+    // A thread can write the repository's Git directory: a hook it left there must not run outside its sandbox.
+    const run = async (args, options) => (await quiet('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-C', dir, ...args], { env: { LC_ALL: 'C' }, ...options })).stdout.trim()
+    const why = (error) => {
+      const said = String(error?.stderr ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+      const line = said.find((l) => /^(error|fatal): /.test(l)) ?? said[0] ?? (error?.killed ? 'Git did not answer in time' : String(error?.message ?? error).split('\n')[0])
+      return line.replace(/^(error|fatal): /, '').replace(/[:.]$/, '')
+    }
+    const behind = (line, rest = {}) => {
+      ctx.logger?.warn?.(`sensencajo: ${line}`)
+      return { ...rest, fresh: false, line }
+    }
+    let head, ref, remote, remoteRef
+    try {
+      head = await run(['symbolic-ref', 'HEAD'])
+      ;[ref, remote, remoteRef] = (await run(['for-each-ref', '--format=%(upstream) %(upstream:remotename) %(upstream:remoteref)', head])).split(' ')
+    } catch {
+      return {}
+    }
+    if (!remoteRef || remote === '.') return {}
+    const branch = head.replace('refs/heads/', '')
+    const upstream = ref.replace('refs/remotes/', '')
+    try {
+      await run(['fetch', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', '--no-auto-maintenance', remote, `+${remoteRef}:${ref}`], { timeout: 30_000 })
+      // The owner may have switched branches while it fetched: only the branch that follows this upstream is moved to it.
+      if (await run(['symbolic-ref', 'HEAD']).catch(() => undefined) !== head) return freshenNow(dir)
+      const [own, missing] = (await run(['rev-list', '--left-right', '--count', `HEAD...${ref}`])).split('\t').map(Number)
+      if (own > 0 && missing > 0) return behind(`${dir} has commits of its own and lacks some of ${upstream}, so it stays as it is; new threads start from ${branch}.`)
+      if (missing > 0) {
+        const from = await run(['rev-parse', ref])
+        try {
+          // Flags over the owner's own merge settings; an ignored file, which Git would overwrite, counts as a local one.
+          // Never stopped by a timeout, which could leave the files half moved.
+          await run(['merge', '--ff-only', '--no-squash', '--no-autostash', '--no-overwrite-ignore', '--quiet', from], { timeout: 0 })
+        } catch (error) {
+          return behind(`${dir} stays behind ${upstream}: ${why(error)}. New threads start from ${upstream} (${from.slice(0, 7)}).`, { from })
+        }
+      }
+      return { fresh: true, line: `${dir} is at ${branch} ${(await run(['rev-parse', 'HEAD'])).slice(0, 7)} and has all of ${upstream}.` }
+    } catch (error) {
+      return behind(`${dir} could not be brought up to date: ${why(error)}. New threads start from ${branch} as it is.`)
+    }
+  }
+
   const PR_URL = /https?:\/\/[^\s'"]+\/pull\/(\d+)/
   /** Whether a project's resolves open pull requests now: its setting on and DSH's forge there (0005 p1#8). */
   function pullsOn(project) { return project?.pullRequests === true && ctx.get('forge') !== undefined }
@@ -3489,7 +3561,11 @@ export function apply(ctx, config) {
     store.save()
     prWatches.get(sessionId)?.stop?.()
     prWatches.delete(sessionId)
-    if (state === 'merged') archiveMerged(sessionId)
+    if (state === 'merged') {
+      archiveMerged(sessionId)
+      const project = store.data.projects[thread.projectId]
+      if (project?.archivedAt === undefined && project?.dirs.includes(thread.dir)) void freshen(thread.dir)
+    }
   }
 
   // Rounds (0005 P2): failed checks, a conflict and unanswered review threads go back to the thread that made the change.
@@ -3806,8 +3882,11 @@ export function apply(ctx, config) {
       if (names.length > 0) failed = ` (failed: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''})`
     }
     const head = (snapshot.headSha ?? '').slice(0, 7)
+    // The merged work reaches every folder of the project before the coordinator hears of it (0046 row 4).
+    const folders = snapshot.state === 'merged' ? await Promise.all(project.dirs.map((dir) => freshen(dir))) : []
     const text = `Pull request #${ref.number} (${url}) ${why}: checks ${snapshot.checksRollup}${failed}, ${snapshot.unresolvedThreads ?? 0} unresolved review threads, review ${snapshot.reviewDecision}, ${snapshot.mergeability}, head ${head}.`
       + (over ? threadOfBranch(projectId, snapshot.headBranch, snapshot.state === 'merged') : ' Still watching: you hear of its next change once it settles, and when it merges or closes.')
+      + folders.map(({ line }) => (line === undefined ? '' : ` ${line}`)).join('')
     // Looked again after the await: a wait dropped or reported meanwhile sends nothing, and the coordinator is the current one.
     if (wait.done) return
     if (project.prWaits?.[url] !== entry) return wait.end()
@@ -3859,7 +3938,7 @@ export function apply(ctx, config) {
         const { action, start, ...args } = command
         const text = await startThread(agent, args, start, 'command')
         const warning = budgetWarning(command.projectId)
-        return warning === undefined ? text : `${text}; ${warning}`
+        return warning === undefined ? text : `${text.replace(/\.$/, '')}; ${warning}`
       }
       case 'thread-resolve': return resolveThread(command.sessionId)
       case 'thread-archive': return archiveThread(command.sessionId, command.stop)

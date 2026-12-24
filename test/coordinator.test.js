@@ -212,6 +212,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     "- Never wait inside your turn: no sleep and no polling loop for CI, checks or reviews. To wait on a pull request, call sensencajo_watch_pull_request as A thread's task says, then end your turn.",
     "- Keep long output out of your context: pull request comments and reviews, check runs, job logs, diffs, patches and test output go to a subagent that replies with only what you need (failing jobs by name, each unresolved comment as path:line and one line, a verdict). Read one yourself only when the answer is a short field, such as a pull request's head commit or state.",
     "- Do not read a thread's diff or rerun its checks yourself: the fresh review under Reports does that.",
+    // 0046 row 6.
+    "- sensencajo keeps each repository's checkout up to date: after a merge you follow, and before each new thread, it fetches the branch the checkout is on and fast-forwards it when no local change is in the way. Do not fetch, pull or fast-forward a checkout for that yourself, nor have a thread do it, even when your memory lists it as a step. The merge message, or the reply when you start a thread, says when a checkout stays behind.",
   ], [
     "send back as rework any other change a thread makes to them.",
     // 0031 row 1: a thread reads its pull request's feedback itself, just before the push grant.

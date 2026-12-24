@@ -1011,3 +1011,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 114
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:32:45Z"
+  attempt: 1
+  claim: |-
+    Keeping the checkout up to date (0046 phase 1) left row 1 as it was: the new sentences go to the project's own coordinator, in a merge message or the reply to its own call.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="message tool: the coordinator steers its own threads" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 115
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:32:45Z"
+  attempt: 1
+  claim: |-
+    Keeping the checkout up to date (0046 phase 1) left row 2 as it was: the wake and lastReportedTurn were not touched, and no message was added, only words to the merge message.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

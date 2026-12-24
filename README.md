@@ -86,6 +86,24 @@ telltale only while telltale's DSH plugin is loaded:
 ~/.dsh/profiles/web/node_modules/@morzecrew/telltale/plugin/bin/telltale check --base "$SENSENCAJO_BASE_COMMIT"
 ```
 
+## Your checkout
+
+sensencajo keeps each project folder's own checkout level with its remote branch, so
+new threads start from the newest code. It does this before each new thread, and when a
+pull request merges that the coordinator follows or that sensencajo opened: it fetches the
+branch the folder has checked out, then fast-forwards the checkout. A thread that takes over
+from a failed one starts from that thread's branch instead.
+
+- It never touches your work. When a file you changed or added is in the way, ignored files
+  included, the checkout stays as it is, and the thread starts from the fetched commit
+  instead.
+- When your branch has commits of its own, the checkout stays as it is and threads
+  start from your branch.
+- It never resets, stashes, switches branch, commits or pushes there.
+- A folder with no remote branch to follow is left alone.
+- The repository's own Git hooks, such as `post-merge`, do not run for it: a thread can
+  write them, and they would run outside its sandbox.
+
 ## Other plugins
 
 **tersio.** Threads cannot use tersio's `rtk_run`, because it runs every command in

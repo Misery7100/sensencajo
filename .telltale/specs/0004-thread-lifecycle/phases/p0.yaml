@@ -483,3 +483,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="thread lifecycle: resolve reopens" test/threads.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 63
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:32:46Z"
+  attempt: 1
+  claim: |-
+    Keeping the checkout up to date (0046 phase 1) left row 1 as it was: it removes no worktree or branch: its only writes are a fetch into the tracking ref and merge --ff-only in the project folder.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="before each new thread" test/checkout.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

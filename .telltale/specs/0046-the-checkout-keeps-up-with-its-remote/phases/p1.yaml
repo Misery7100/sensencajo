@@ -1,0 +1,119 @@
+# telltale: the log of phase 1 of spec 0046: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 46
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T05:19:06Z"
+  plan: |-
+    index.js: freshen(dir) with its per-folder queue beside prWatches and waits, which the forge's start-up can already use (rows 1, 2, 5); spawnThread calls it before worktrees.create and adds its sentence to the reply (rows 3, 5); lookAtWait and settlePullRequest call it on a merge (rows 4, 5); one protocol line (row 6). README.md: 'Your checkout' (row 7). Tests: a new test/checkout.test.js with real repositories for freshen through the spawn tool, the merge message and the rule's line; the existing tests keep folders that are no Git repository, where nothing happens. LOCKED rows touched by file: 0005 rows 1 and 2 (no push, execFile only, no model argument), 0004 row 1 (no worktree or branch removed), 0046 row 1. Unsettled: nothing load-bearing.
+- n: 2
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T05:32:24Z"
+  attempt: 1
+  claim: |-
+    Row 5 takes the first line Git wrote to stderr as the reason, but ssh and Git write warnings and hints there first, and a command stopped by its timeout writes nothing.
+  evidence: index.js:3402-3406
+  action: departed
+  proposal: |-
+    ASSUMED: In freshen's sentences <why> is the first stderr line that starts with 'error: ' or 'fatal: ', else the first line that is not blank, without that prefix and a final colon or full stop. With nothing on stderr it is 'Git did not answer in time' for a command its timeout stopped, and the first line of the error's own message otherwise.
+  options:
+  - "the first error or fatal line, with words for a timeout: names the cause"
+  - |-
+    the first line whatever it is: may give the coordinator a warning as the reason
+  lean: "the first error or fatal line, with words for a timeout: names the cause"
+- n: 3
+  at: "2026-12-24T05:32:24Z"
+  note: |-
+    Checked over ssh with a scratch clone of forze three commits behind, its remote GitHub and an environment of only HOME and PATH: a start fetched, fast-forwarded and began at 220cc2cb in 2.0 s; level, 1.8 s; with a changed file in the way it left the checkout and began at the same commit. The owner's own checkout was not used. 22 of 22 deliberate breaks of the new code fail a test, one only after the test ran Git under a Russian locale; the unbroken copy passes. Not tested: a fetch that runs into its 30 s timeout.
+- n: 4
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:32:55Z"
+  attempt: 1
+  claim: |-
+    Keeping the checkout up to date (0046 phase 1) left row 1 as it was: the only command that changes the checkout is merge --ff-only --no-autostash to the fetched commit; a changed, staged or untracked file in the way leaves it as it was.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="before each new thread" test/checkout.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 5
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T05:47:37Z"
+  attempt: 1
+  claim: |-
+    Row 2's commands could break row 1: the owner may switch branches during the fetch, and that other branch was then moved; a branch's mergeOptions can turn the merge into a squash; and Git's fast-forward overwrites an ignored file without a word.
+  evidence: index.js:3432-3441
+  action: departed
+  proposal: |-
+    ASSUMED: freshen's merge is 'merge --ff-only --no-squash --no-autostash --no-overwrite-ignore --quiet <commit>', so an ignored file in the way stops it like any other local file, and it has no timeout, which could leave the files half moved. After the fetch it reads symbolic-ref HEAD again; when that is no longer the branch it began with, it begins again for the folder as it now is. The rest of row 2 stands.
+  options:
+  - |-
+    flags and a second look: closes all three, but for the instant between the look and the merge
+  - |-
+    leave the checkout alone and only pass from: nothing to guard, but the code the coordinator reads falls behind
+  lean: |-
+    flags and a second look: closes all three, but for the instant between the look and the merge
+- n: 6
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T05:47:37Z"
+  attempt: 1
+  claim: |-
+    One queue per folder lets two folders of one repository fetch at once, which failed on a locked ref, and makes each of several waiting starts fetch again, up to 30 s each when the remote does not answer.
+  evidence: index.js:3389
+  action: departed
+  proposal: |-
+    ASSUMED: freshen runs one folder at a time across all projects, and a call joins the one for its folder that is waiting and has not begun. So a start waits for at most the look that runs and its own; a remote that does not answer can hold another project's start up to 30 s.
+  options:
+  - |-
+    one queue for everything: a few lines; one slow remote holds up other projects
+  - |-
+    one queue per repository: no such wait, and one more Git command per call to find the repository
+  lean: |-
+    one queue for everything: a few lines; one slow remote holds up other projects
+- n: 7
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T05:47:37Z"
+  attempt: 1
+  claim: |-
+    Row 5 names the merge message and a start's reply, but a start from the queue has no reply, and the merge of a thread's own pull request sends no message, so there the sentence is only logged.
+  evidence: index.js:1376
+  action: departed
+  proposal: |-
+    ASSUMED: A start from the queue and the merge of a thread's own pull request (0005 row 13) only log freshen's sentence; no message is sent for it. That merge brings the thread's folder up to date only while the project is not archived and still has the folder.
+  options:
+  - "only logged: no model turn; the next start's reply says it again"
+  - "tell the coordinator: it hears at once, for one more turn each time"
+  lean: "only logged: no model turn; the next start's reply says it again"
+- n: 8
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:50:16Z"
+  attempt: 1
+  claim: |-
+    Row 1 holds as the code stands now. The earlier close-out, p1#4, was wrong when it was logged: a branch switched during the fetch was moved, a squash setting was followed and an ignored file was overwritten (p1#5); each now has a case in this test.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="before each new thread" test/checkout.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 9
+  at: "2026-12-24T05:50:16Z"
+  note: |-
+    Ten further ways a fast-forward could touch local work, tried by hand with the same command on throwaway repositories, lost nothing: skip-worktree and assume-unchanged edits, an ignored file in a folder that becomes a file, an ignored file where a folder arrives, a changed file the remote deletes, an ignored file in a folder the remote deletes, a staged edit, a merge under way, a mode change and a file only marked to be added.
+- n: 10
+  at: "2026-12-24T05:50:16Z"
+  note: |-
+    Left as they are after the review: any failure to read the branch or its upstream counts as nothing to follow and is not logged, as DSH's own worktree step then reports the repository's trouble; any failed merge, a leftover index.lock included, counts as Git's refusal and its reason is given; between the second look at the branch and the merge there is an instant in which a switch would not be seen. The command reply drops the sentence's full stop before '; <budget warning>'. All 29 deliberate breaks fail a test, the reviewer's included; the ssh check was repeated on the final code. Not tested: the timeouts.
+- n: 11
+  at: "2026-12-24T05:50:38Z"
+  review: |-
+    13 findings: 7 fixed (a branch switched during the fetch, a squash setting, two folders of one repository, waiting starts each fetching, a folder that left the project or an archived one, the README, the reply's full stop), 2 logged with proposals (p1#7: a queued start and a thread's own merge are only logged), 1 logged earlier (p1#2), 3 logged as notes (p1#10); found while fixing: an ignored file was overwritten (p1#5)
