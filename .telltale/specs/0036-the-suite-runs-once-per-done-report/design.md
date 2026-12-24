@@ -1,6 +1,6 @@
 # Spec 0036 — The suite runs once per done report
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-21: when a folder has a check command, threads leave it to sensencajo's run at done, the coordinator names it as the suite criterion's check, the gate records the clean commit it tested, and the review brief tells the reviewer it passed on that commit; every thread and reviewer runs targeted tests first and the whole suite at most once. Next: the owner sets forze's check command (§5.5) and checks it live.
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: when a folder has a check command, threads leave it to sensencajo's run at done, the coordinator names it as the suite criterion's check, the gate records the clean commit it tested, and the review brief tells the reviewer it passed on that commit; every thread and reviewer runs targeted tests first and the whole suite at most once. Seen live on forze: 37 of the 38 threads started since never ran the whole suite themselves, and reviewers went from 40 runs a day to 1 or 2. Next: phase 2, so that rework does not ask for it either.
 - **Scope:** Each done report should run the project's whole test suite once.
   Today the thread runs it, often several times, and then the fresh reviewer runs
   it again.
@@ -218,3 +218,4 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 ## 10. Phasing
 
 - **P1 — One run of the suite.** All of §5 except 5.5, rows 1–6.
+- **P2 — Rework too.** Row 4 as amended on 2026-12-24. Waits on P1.

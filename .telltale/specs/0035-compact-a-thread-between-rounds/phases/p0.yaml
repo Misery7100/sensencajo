@@ -1,0 +1,27 @@
+# telltale: the log of spec 0035 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 35
+phase: 0
+entries:
+- n: 1
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:26Z"
+  attempt: 1
+  claim: |-
+    Live, no thread was ever compacted: 48 of the 115 messages forze's threads got since 2026-12-21 08:00 found the thread past 150,000 tokens, up to 549,000, and stats.compactions does not exist. DSH 0.3.0-rc.2 loads its compaction plugin inside each agent preset, in a group with 'isolate: compaction: true', and disables the host's own, so ctx.get('compaction') is always undefined in sensencajo. The tests passed because they provide the service themselves.
+  evidence: index.js:922
+  action: departed
+  proposal: |-
+    ASSUMED: startCompaction runs DSH's own compact command for the thread instead of calling the compaction service: when ctx.get('commands')?.find(agent, 'compact') is defined, ctx.get('commands').execute(agent, '/compact', [], AbortSignal.timeout(180000)), started before the message is delivered and not awaited. A result of kind 'error' logs row 5's warning with its text; a success with a sourceEventSeq counts one compaction. The rest of rows 2 to 6 stands.
+  options:
+  - |-
+    run DSH's compact command: host-wide, looked up per agent; each run is logged in the thread as a command
+  - |-
+    ask DSH for a way to reach a preset's compaction service: no change here, but nothing works until DSH changes
+  - "drop the feature: DSH alone compacts, at 0.8 of the window"
+  lean: |-
+    run DSH's compact command: host-wide, looked up per agent; each run is logged in the thread as a command

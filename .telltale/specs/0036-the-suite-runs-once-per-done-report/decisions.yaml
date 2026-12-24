@@ -25,9 +25,17 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    When at least one folder of the project has a check command, the coordinator's rules under 'A thread's task' gain: '- These folders have a check command, which sensencajo runs when a thread reports done: {dirs}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.', {dirs} the folders joined with ', '.
+    When at least one folder of the project has a check command, the coordinator's rules under 'A thread's task' gain: '- These folders have a check command, which sensencajo runs when a thread reports done: {dirs}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again. Never ask a thread to run it, in a task or in rework: sensencajo runs it again at the thread's next done report.', {dirs} the folders joined with ', '.
   paths:
   - index.js
+  history:
+  - at: "2026-12-24T20:19:05Z"
+    field: text
+    was: |-
+      When at least one folder of the project has a check command, the coordinator's rules under 'A thread's task' gain: '- These folders have a check command, which sensencajo runs when a thread reports done: {dirs}. For a thread in one, write the test suite's criterion with the check 'the project check'; the thread and the reviewer do not run it again.', {dirs} the folders joined with ', '.
+    why: |-
+      Owner: add it. A coordinator's rework messages asked one thread for a green project check each round, so the thread ran the whole suite 15 times.
+    from: p0#2
 - id: 5
   grade: ASSUMED
   text: |-

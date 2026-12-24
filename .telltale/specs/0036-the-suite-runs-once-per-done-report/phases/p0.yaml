@@ -15,3 +15,22 @@ entries:
     0037 P1's carried-review line 'Review: none owed, … since the review of {sha7}' went into the stored report, and the opened thread row showed it with the short commit hash; the row now leaves the line out, as it leaves out the Usage line
   evidence: client.js:1717
   action: departed
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:37Z"
+  attempt: 1
+  claim: |-
+    Live, one of the 38 threads forze started since the rule went live, forze-51, ran the project check itself 15 times on 2026-12-24, against its own rule, because the coordinator's rework messages asked for 'full project check green' each round. Row 4 covers only the criterion written when a thread starts, not rework.
+  evidence: index.js:121
+  action: departed
+  proposal: |-
+    ASSUMED: The coordinator's line on check commands (row 4) ends with: ' Never ask a thread to run it, in a task or in rework: sensencajo runs it again at the thread's next done report.' The rest of row 4 stands.
+  options:
+  - |-
+    one more sentence for the coordinator: a few words in each coordinator's prompt
+  - |-
+    leave it: one thread in 38, whose test runs cost minutes, not many tokens
+  lean: |-
+    one more sentence for the coordinator: a few words in each coordinator's prompt

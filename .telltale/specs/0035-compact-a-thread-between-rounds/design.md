@@ -1,6 +1,6 @@
 # Spec 0035 — Compact a thread between rounds
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-21: before the coordinator or a pull request round sends a new message to an idle thread past Compact a thread at (default 150,000 tokens), sensencajo starts DSH's compaction without waiting, and DSH holds the message until the summary is done. Next: the owner's live check on forze.
+- **Status:** 🚧 In progress — phase 1 built 2026-12-21: before the coordinator or a pull request round sends a new message to an idle thread past Compact a thread at (default 150,000 tokens), sensencajo starts DSH's compaction without waiting, and DSH holds the message until the summary is done. Never seen live: DSH loads its compaction service inside each agent preset, out of sensencajo's reach (p0#1). Next: phase 2, which runs DSH's own compact command instead, then a live check on forze.
 - **Scope:** A thread keeps one session for its whole life, through rework, review
   answers and pull request rounds, so its context only grows. This spec has DSH
   summarize an idle thread's history before sensencajo hands it a new message, once
@@ -207,3 +207,7 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 ## 10. Phasing
 
 - **P1 — Compaction before a new round.** All of §5, rows 1–7.
+- **P2 — Through DSH's compact command.** Rows 2, 3, 5, 6, 8 and 10 as amended on
+  2026-12-24; they replace §5.3's call to `compactNow` and §6's fake service. Waits
+  on P1. Live check: a message to an idle forze thread past the limit answers with
+  "is being summarized first".

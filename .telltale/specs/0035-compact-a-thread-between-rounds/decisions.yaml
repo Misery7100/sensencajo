@@ -14,15 +14,30 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    sensencajo compacts a thread only just before it hands that thread a message from sensencajo_message_thread or a pull request round (0005), and only when, after resolveAgent, the thread is not running, threadCompactTokens > 0, ctx.get('tokenMeter')?.contextPressure(agent.session).pressureTokens is finite and >= threadCompactTokens, and ctx.get('compaction')?.compactNow is a function. A message joining a running turn, the done gate's steer (0016), the reload resume (0032) and coordinators are never compacted.
+    sensencajo compacts a thread only just before it hands that thread a message from sensencajo_message_thread or a pull request round (0005), and only when, after resolveAgent, the thread is not running, threadCompactTokens > 0, ctx.get('tokenMeter')?.contextPressure(agent.session).pressureTokens is finite and >= threadCompactTokens, and ctx.get('commands')?.find(agent, 'compact') is defined. It then runs DSH's own compact command for the thread: DSH loads its compaction service inside each agent preset, where sensencajo cannot reach it, while its command registry serves every agent. A message joining a running turn, the done gate's steer (0016), the reload resume (0032) and coordinators are never compacted.
   paths:
   - index.js
+  history:
+  - at: "2026-12-24T20:19:05Z"
+    field: text
+    was: |-
+      sensencajo compacts a thread only just before it hands that thread a message from sensencajo_message_thread or a pull request round (0005), and only when, after resolveAgent, the thread is not running, threadCompactTokens > 0, ctx.get('tokenMeter')?.contextPressure(agent.session).pressureTokens is finite and >= threadCompactTokens, and ctx.get('compaction')?.compactNow is a function. A message joining a running turn, the done gate's steer (0016), the reload resume (0032) and coordinators are never compacted.
+    why: |-
+      Owner: fix it. ctx.get('compaction') is always undefined under DSH 0.3's presets, so no thread was ever compacted live.
+    from: p0#1
 - id: 3
   grade: ASSUMED
   text: |-
-    Compaction is compaction.compactNow(agent, AbortSignal.timeout(180000)), started before the message is delivered and not awaited: the message is then delivered as today (steer for the message tool, followup for a round), and DSH holds it until the compaction settles.
+    Compaction is ctx.get('commands').execute(agent, '/compact', [], AbortSignal.timeout(180000)), started before the message is delivered and not awaited: the message is then delivered as today (steer for the message tool, followup for a round), and DSH holds it until the compaction settles.
   paths:
   - index.js
+  history:
+  - at: "2026-12-24T20:19:52Z"
+    field: text
+    was: |-
+      Compaction is compaction.compactNow(agent, AbortSignal.timeout(180000)), started before the message is delivered and not awaited: the message is then delivered as today (steer for the message tool, followup for a round), and DSH holds it until the compaction settles.
+    why: |-
+      Owner: fix it (p0#1). DSH 0.3 gives sensencajo its compact command, not the compaction service.
 - id: 4
   grade: ASSUMED
   text: |-
@@ -32,15 +47,29 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    A compactNow that throws or rejects logs 'sensencajo: thread {id} not compacted, its message was delivered as it is: {error}' and the message is delivered anyway; a result of null does nothing.
+    A compact command that throws, rejects or settles with a result of kind 'error' logs 'sensencajo: thread {id} not compacted, its message was delivered as it is: {error}', {error} being the result's text for the last, and the message is delivered anyway; a success without a sourceEventSeq (DSH's 'No compactable history yet.') does nothing.
   paths:
   - index.js
+  history:
+  - at: "2026-12-24T20:19:52Z"
+    field: text
+    was: |-
+      A compactNow that throws or rejects logs 'sensencajo: thread {id} not compacted, its message was delivered as it is: {error}' and the message is delivered anyway; a result of null does nothing.
+    why: |-
+      Owner: fix it (p0#1). DSH 0.3 gives sensencajo its compact command, not the compaction service.
 - id: 6
   grade: ASSUMED
   text: |-
-    A compaction that fulfils with a non-null result adds 1 to the project's stats.compactions.
+    A compact command that settles with a success carrying a sourceEventSeq, the summary's place in the thread's log, adds 1 to the project's stats.compactions.
   paths:
   - index.js
+  history:
+  - at: "2026-12-24T20:19:52Z"
+    field: text
+    was: |-
+      A compaction that fulfils with a non-null result adds 1 to the project's stats.compactions.
+    why: |-
+      Owner: fix it (p0#1). DSH 0.3 gives sensencajo its compact command, not the compaction service.
 - id: 7
   grade: ASSUMED
   text: |-
@@ -50,10 +79,17 @@ decisions:
 - id: 8
   grade: ASSUMED
   text: |-
-    when compactNow throws synchronously nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'; only a call that returned a promise adds the line and the 'being summarized first' return.
+    when find or execute throws synchronously, or execute returns undefined, nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'. When the thread is already in another maintenance job, such as the owner's own /compact, DSH answers with an error only later: the message then carries the line, and row 5's warning is logged.
   paths:
   - index.js
   from: p1#2
+  history:
+  - at: "2026-12-24T20:19:52Z"
+    field: text
+    was: |-
+      when compactNow throws synchronously nothing was started, so the message carries no summarized line and the message tool returns 'message sent to thread {id}'; only a call that returned a promise adds the line and the 'being summarized first' return.
+    why: |-
+      Owner: fix it (p0#1). DSH 0.3 gives sensencajo its compact command, not the compaction service. An agent in maintenance reads idle, and the command reports a busy agent as a result, not by throwing.
 - id: 9
   grade: ASSUMED
   text: |-
@@ -64,10 +100,17 @@ decisions:
 - id: 10
   grade: ASSUMED
   text: |-
-    stats.compactions counts a compactNow result that is neither null nor undefined, for a project still in the store; a project removed meanwhile counts nothing and raises nothing.
+    stats.compactions counts only row 6's success, for a project still in the store; a project removed meanwhile counts nothing and raises nothing.
   paths:
   - index.js
   from: p1#4
+  history:
+  - at: "2026-12-24T20:19:52Z"
+    field: text
+    was: |-
+      stats.compactions counts a compactNow result that is neither null nor undefined, for a project still in the store; a project removed meanwhile counts nothing and raises nothing.
+    why: |-
+      Owner: fix it (p0#1). DSH 0.3 gives sensencajo its compact command, not the compaction service.
 - id: 11
   grade: ASSUMED
   text: |-
