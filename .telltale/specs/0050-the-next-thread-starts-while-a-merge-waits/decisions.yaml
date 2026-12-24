@@ -1,0 +1,36 @@
+# telltale: the graded decision rows of spec 0050. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 50
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    After a thread with contract.scope has started, sensencajo lists the worktree's files (git ls-files -z) and compares its scope with the scope of each other thread of the same project and folder that is not removed, not archived in DSH, and either not resolved or resolved with a pull request of its branch still followed. Files both match, except those project.reviewSkip names, are the overlap. A failed listing says nothing and never fails the start.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The start's reply gains, after 0046 row 5's sentence, one sentence for each of the three largest overlaps: 'Its scope shares <n> file(s) with <branch>, such as <path>: expect a conflict, or let one wait for the other.', '1 file' when it is one. A queued start and a start from the panel or the command add nothing.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The message for a watched pull request that has settled with checks success, 0 unresolved review threads, and neither a conflict nor changes requested, gains as its last sentence: 'Nothing else is running. When an item is ready that shares no files with this pull request, start it now; otherwise tell the owner what waits for the merge.', only when no thread of the project works and no start is queued.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's 'Who does what' gains, after the line on size: '- A merge is the owner's and may take hours. Do not wait for it: start the next item whose files no open thread or pull request touches, and name in its task what is not merged yet. The reply when you start a thread says when its scope overlaps another.'
+  paths:
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    README.md says in 'Your checkout' or beside it, in two sentences, that the coordinator is told of overlapping scopes and goes on while a merge waits.
+  paths:
+  - README.md

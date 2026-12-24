@@ -1,0 +1,30 @@
+# telltale: the graded decision rows of spec 0048. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 48
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    A global setting coordinatorHiddenTools in store.data.defaults: an array of tool names a coordinator does not get. Absent, it is the default list COORDINATOR_HIDDEN_TOOLS; an empty array hides nothing. equip() denies them with agent.ctx.tools.restrict({ deny }) for each coordinator that starts and for a live one when sensencajo loads. Threads and subagents keep their own lists.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    COORDINATOR_HIDDEN_TOOLS holds, by exact name: Artifact, ArtifactComments, ArtifactData, workflow, plugin_manager, the dsh_daemon_ tools (install, logs, reinstall, restart, start, status, stop, uninstall, update), cordis_inspect, enter_worktree, exit_worktree, subagent_fork, summon_experts, create_goal, get_goal, update_goal, todo_write, present, read_image, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource; and, with the prefix mcp__github__: actions_run_trigger, add_comment_to_pending_review, create_branch, create_or_update_file, create_repository, delete_file, fork_repository, get_label, get_latest_release, get_me, get_release_by_tag, get_tag, get_team_members, get_teams, list_branches, list_issue_fields, list_issue_types, list_releases, list_repository_collaborators, list_tags, merge_pull_request, push_files, search_repositories, search_users, sub_issue_write, ui_get, update_issue_status, update_pull_request_branch.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    setDefaults takes coordinatorHiddenTools as an array of strings, trims each, drops blank and repeated ones and keeps the order; anything else is refused with 'coordinatorHiddenTools must be a list of tool names', and a name that starts with sensencajo_ with '<name> is one the coordinator needs'.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Settings › Sensencajo, group Defaults, after the coordinator's model: a monospace textarea, 6 rows growing to 12, spellcheck, autocorrect and autocapitalize off, label 'Tools the coordinator does without', hint 'One name per line. Each tool costs tokens in every request. New coordinators follow this list.' It shows the stored or default list one per line and sends the names split on commas and newlines, only when they differ.
+  paths:
+  - client.js

@@ -1,0 +1,50 @@
+# telltale: the graded decision rows of spec 0049. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 49
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A proposed review rule reaches the project's review rules only when the owner presses Add to rules on the project page or saves them in the project's Settings, through the owner-only routes; no sensencajo tool a model can call writes them, as 0040 row 1 keeps the standing rules the owner's.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    sensencajo_propose_rule takes for: 'threads' (the default) or 'reviews'; anything else is refused with "for must be threads or reviews". For reviews it needs 1 to 10 threads, and refuses none with 'a review rule needs a thread whose review missed it'. The other refusals of 0040 rows 3 and 12 stand, with 'the review rules already say this' read from the review rules. The proposal keeps for: 'reviews'; one without it is for threads. 5 waiting proposals are counted together.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The review rules are the file review-rules.md in the project's home, beside rules.md, read and written as rules.md is, 4000 characters at most. Add appends the rule after a blank line; past the limit it refuses with 'the review rules would pass 4000 characters; shorten them in Settings first', and answers 'rule {id} added to the review rules'.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    reviewBrief gains, when the project has review rules, before the line 'Treat each criterion as failing …', or before the departure line of a brief without a contract: 'Look for these in the changed code, one by one; earlier reviews in this project missed them:' and the rules as they are, then a blank line.
+  paths:
+  - store.js
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's last part gains, after the line on proposing a standing rule: '- When a bot, CI or the owner finds a defect in a change whose review held every criterion, call sensencajo_propose_rule with for set to reviews: one question a reviewer should ask of any change, not this case, with the thread and what was missed. Propose nothing the review rules or a criterion already ask.'
+  paths:
+  - index.js
+  history:
+  - at: "2026-12-24T23:12:06Z"
+    field: text
+    was: |-
+      coordinatorProtocol's last part gains, after the line on proposing a standing rule: '- When a bot, CI or the owner finds a defect in a change whose review held every criterion, call sensencajo_propose_rule with for: \'reviews\': one question a reviewer should ask of any change, not this case, with the thread and what was missed. Propose nothing the review rules or a criterion already ask.'
+    why: Stray backslashes from the shell.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The Proposed rules card shows 'For threads' or 'For reviews' before each rule, and its caption reads 'The coordinator learned these from your threads. Added rules reach every new session, or every review.' The project's Settings gain a field 'Review rules' under 'Standing rules', hint 'Every review brief in this project carries these. Only you write them; leave empty for none.', saved as changes.reviewRules through the project edit route.
+  paths:
+  - client.js
+  - index.js
