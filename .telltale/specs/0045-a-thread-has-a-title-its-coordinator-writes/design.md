@@ -66,6 +66,16 @@ proper titles on 2026-12-23, and proposed that the coordinator write them.
 without it, so a missing title never costs a refused start. An escalation given
 no title takes the title of the thread it replaces.
 
+Phase 3 reverses the second sentence. On 2026-12-24 forze's coordinator had the
+new schema and still left the title out of two starts in a row, as its earlier
+calls in the same conversation had, and DSH does not check a tool's required
+fields. A call without a title, or with a blank one, is now refused with a
+message that says what to send. The refusal costs one repeated call of about
+7 KB; naming the thread from its task's first line would cost none, but gives
+the task's opening and not a title. An escalation may still leave it out, and
+one that replaces an untitled thread stays untitled. Threads the owner starts,
+in the panel or by command, need no title.
+
 ### 5.2 Naming the session
 
 In `spawnThread`, once the worktree exists and before the first message:
@@ -103,6 +113,8 @@ project, so its project says all there is to say. The owner asked for this on
 - The pull request's title and the rollover's lines, with and without a title.
 - Coordinator: a new one and a rollover's successor are titled before their
   brief; no service and a service that throws still send the brief.
+- Refusal: no title and a blank one are refused with row 1's message before any
+  session, worktree or queued start exists; an escalation without one starts.
 - With DSH's own title service, outside this repository's suite: the title
   survives the first message.
 
@@ -127,3 +139,5 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 - **P1 — Titles everywhere a thread is named.** Rows 1 to 5. Waits on nothing.
 - **P2 — Coordinator sessions.** Row 7. Waits on P1.
+- **P3 — A start without a title is refused.** Row 1 as amended on 2026-12-24.
+  Waits on P1.
