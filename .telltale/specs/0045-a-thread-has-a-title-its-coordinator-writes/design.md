@@ -7,8 +7,9 @@
   `index.js`, `client.js` (one tooltip and one scrub), `store.js` (a comment)
   and tests. Contract changes: the spawn tool requires `title` beside `task`;
   GET /sensencajo/state and /sensencajo/pulls give a thread's title as its
-  `task` when it has one, and the state route adds `fullTask`. Not covered:
-  titles for coordinator sessions, a title field in the New thread dialog.
+  `task` when it has one, and the state route adds `fullTask`. Phase 2 gives
+  each new coordinator session a fixed title. Not covered: a title field in the
+  New thread dialog.
 - **Related:**
   - 0005 row 6 (the pull request's title), 0027 row 11 (the rollover's thread
     lines), 0028 row 55 (how the panel's texts name threads), 0020 row 6 (what
@@ -81,6 +82,17 @@ The state and pulls routes give `title ?? task` as `task`, so every row, label,
 dialog and quoted name follows without a change of its own. The full task stays
 one hover away, as `fullTask`.
 
+### 5.4 Coordinator sessions
+
+A coordinator's first message is its brief, so DSH names it "You are the
+coordinator of" or, after a rollover, "You take over as coordinator". Every
+project's coordinator then reads the same in the sidebar. `openCoordinator`
+makes both kinds, so it names the session '<project name> coordinator' before
+it sends the brief, with the same call and the same handling of a missing or
+refusing service as a thread. The title is fixed: there is one coordinator per
+project, so its project says all there is to say. The owner asked for this on
+2026-12-24.
+
 ## 6. Tests
 
 - Spawn: the title is normalized, stored and set once before the first message;
@@ -89,6 +101,8 @@ one hover away, as `fullTask`.
 - Routes: state, pulls and quoted names give the title; `fullTask` only then.
 - Client: the row shows the title, its tooltip the full task.
 - The pull request's title and the rollover's lines, with and without a title.
+- Coordinator: a new one and a rollover's successor are titled before their
+  brief; no service and a service that throws still send the brief.
 - With DSH's own title service, outside this repository's suite: the title
   survives the first message.
 
@@ -112,3 +126,4 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 ## 10. Phasing
 
 - **P1 — Titles everywhere a thread is named.** Rows 1 to 5. Waits on nothing.
+- **P2 — Coordinator sessions.** Row 7. Waits on P1.
