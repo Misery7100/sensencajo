@@ -36,3 +36,10 @@ decisions:
     In a rollover's brief each thread's line is '- <branch> (<session id>) "<title>": <state>, ...' when the thread has a title, and as 0027 row 11 says when it has none.
   paths:
   - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    In a rollover's brief a queued start's line gives its title in place of its task when it has one ('- Queued: <title> — starts <HH:MM> UTC, ...'), as its card does (0027 row 11).
+  paths:
+  - index.js
+  from: p1#2

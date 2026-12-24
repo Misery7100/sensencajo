@@ -1,6 +1,6 @@
 # Spec 0045 — A thread has a title its coordinator writes
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-23: the coordinator gives each thread a short title when it starts it, shown in DSH's sidebar and header, in the panel, on the pull request sensencajo opens and in the rollover brief. Next: the owner's live check on forze's next thread.
 - **Scope:** the coordinator gives each thread a short title when it starts it.
   sensencajo sets it as the session's title in DSH and shows it in its own
   panel, as the pull request's title and in a rollover's brief. It touches
