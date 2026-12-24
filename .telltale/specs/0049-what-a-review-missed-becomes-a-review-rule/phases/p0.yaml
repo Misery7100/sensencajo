@@ -15,3 +15,13 @@ entries:
     Not built yet: 0047's change to index.js adds no review rules and no way to write them, so nothing can break row 1. Its phase owes the test.
   evidence: "`grep -ciE 'review-rules|reviewRules' index.js` 0"
   action: decided
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:55:14Z"
+  attempt: 1
+  claim: |-
+    Naming overlapping work and an idle project (0050 phase 1) left row 1 as it was: no review rules exist yet.
+  evidence: "`git diff dbde5bb -- index.js | grep '^+' | grep -cE 'reviewRules'` 0"
+  action: decided

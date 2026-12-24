@@ -53,7 +53,8 @@ edit it.
   cancelled there?"
 - **The owner** sees both kinds in the Proposed rules card, each marked with
   what it is for. Add puts a review rule into the project's review rules; the
-  project's Settings show them under the standing rules, to edit.
+  project's Settings show them under the standing rules, to edit. They are kept in
+  sensencajo's store, not in a file.
 - **The brief** carries them before its closing instructions, under "Look for
   these in the changed code, one by one; earlier reviews in this project missed
   them:".

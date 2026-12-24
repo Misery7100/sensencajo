@@ -135,3 +135,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 17
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:55:07Z"
+  attempt: 1
+  claim: |-
+    Naming overlapping work and an idle project (0050 phase 1) left row 1 as it was: project.checkFiles was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

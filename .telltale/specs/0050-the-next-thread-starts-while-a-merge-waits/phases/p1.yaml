@@ -1,0 +1,51 @@
+# telltale: the log of phase 1 of spec 0050: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 50
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T23:47:17Z"
+  plan: |-
+    index.js: overlaps(sessionId, thread) beside spawnThread, whose reply gains its sentences after 0046's (rows 1, 2); lookAtWait keeps the pull request's branch on its wait, so a resolved thread counts while its pull request is followed (row 1), and ends a clean, settled message with the idle sentence through onlyMergeLeft and idle (row 3); one protocol line after the size line (row 4). README.md: Work while a merge waits (row 5). Tests: one new test in test/coordinator.test.js on the review bench with real files and a stand-in forge, and the rule's line. LOCKED rows by file: those over index.js. Unsettled: nothing load-bearing. Departure known now: a start from the panel or the command needs no exception, as neither has a scope.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:53:05Z"
+  attempt: 1
+  claim: |-
+    A running agent is not all that counts as work: a thread that is still starting, one that waits for its own subagents or background jobs, and one whose last turn is not reported yet all read idle; and the coordinator's own subagents may run too, so 'Nothing else is running' can be false.
+  evidence: index.js:4070-4080
+  action: departed
+  proposal: |-
+    ASSUMED: The sentence of row 3 begins 'No thread is running.' It is said only when every thread of the project has started, has reported its newest turn, has nothing in flight (0041 row 1) and is not under review, no start is queued and the project is not paused; and only for a pull request that is no draft.
+  options:
+  - "count everything that will still speak up: five conditions in one place"
+  - "look at running agents only: the sentence is sometimes wrong"
+  lean: "count everything that will still speak up: five conditions in one place"
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T23:53:05Z"
+  attempt: 1
+  claim: |-
+    Only pull requests the coordinator watches counted for a resolved thread; one sensencajo opened itself did not. A watch knows its branch only from its first poll.
+  evidence: index.js:1549-1555
+  action: departed
+  proposal: |-
+    ASSUMED: A resolved thread also counts while its own pull request (thread.pr) is open. One whose watched pull request has not been polled yet, about a minute, is not named. The listing and the matching never fail a start, and git runs without the repository's fsmonitor.
+  options:
+  - "both kinds of pull request: one more condition"
+  - |-
+    read the branch when the watch starts: a call to the forge for a minute's gap
+  lean: "both kinds of pull request: one more condition"
+- n: 4
+  at: "2026-12-24T23:55:14Z"
+  note: |-
+    After the review (14 findings): 1, 2, 7, 8 and 9 by p1#2, 3 by p1#3, 12 and 13 in the code, 5 and 6 have tests, 14: the README's section now stands before Your checkout. Left: 4, a watch knows its branch from its first poll on; 10, the coordinator may read the sentence after it has started something; 11, matching 5,000 files against eight scopes takes about a quarter of a second, once per start. 16 deliberate breaks fail a test.
+- n: 5
+  at: "2026-12-24T23:55:14Z"
+  review: |-
+    14 findings: 11 fixed in the code, the tests or the README, 2 of them logged with proposals (p1#2, p1#3), 3 left with the reason in p1#4

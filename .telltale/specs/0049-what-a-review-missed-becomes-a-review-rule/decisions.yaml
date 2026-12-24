@@ -19,9 +19,16 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    The review rules are the file review-rules.md in the project's home, beside rules.md, read and written as rules.md is, 4000 characters at most. Add appends the rule after a blank line; past the limit it refuses with 'the review rules would pass 4000 characters; shorten them in Settings first', and answers 'rule {id} added to the review rules'.
+    The review rules are project.reviewRules in store.json, one text of at most 4000 characters, absent when empty; no file holds them, so no model's file tool reaches them. Add appends the rule after a blank line; past the limit it refuses with 'the review rules would pass 4000 characters; shorten them in Settings first', and answers 'rule {id} added to the review rules'. The project edit route refuses a longer text with 'the review rules are at most 4000 characters'.
   paths:
   - index.js
+  history:
+  - at: "2026-12-24T23:49:41Z"
+    field: text
+    was: |-
+      The review rules are the file review-rules.md in the project's home, beside rules.md, read and written as rules.md is, 4000 characters at most. Add appends the rule after a blank line; past the limit it refuses with 'the review rules would pass 4000 characters; shorten them in Settings first', and answers 'rule {id} added to the review rules'.
+    why: |-
+      A file in the project's home could be written by the coordinator's own file tools, as rules.md can.
 - id: 4
   grade: ASSUMED
   text: |-

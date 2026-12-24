@@ -430,3 +430,25 @@ entries:
   evidence: |-
     `git diff fa3b03f -- index.js client.js | grep '^+' | grep -cE 'quiet\(|execFile|parameters:'` 0
   action: decided
+- n: 49
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:55:04Z"
+  attempt: 1
+  claim: |-
+    Naming overlapping work and an idle project (0050 phase 1) left row 1 as it was: it pushes and merges nothing; the rule says a merge is the owner's.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 50
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:55:06Z"
+  attempt: 1
+  claim: |-
+    Naming overlapping work and an idle project (0050 phase 1) left row 2 as it was: git ls-files runs through execFile with fixed arguments; the globs are matched in the process, and no tool parameter was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="a start names the open work" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

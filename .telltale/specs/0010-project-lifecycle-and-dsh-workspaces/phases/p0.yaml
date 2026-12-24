@@ -492,3 +492,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="workspaces: sessions sensencajo creates" test/threads.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 64
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:55:06Z"
+  attempt: 1
+  claim: |-
+    Naming overlapping work and an idle project (0050 phase 1) left row 1 as it was: it calls no workspace method.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="workspaces: sessions sensencajo creates" test/threads.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

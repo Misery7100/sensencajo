@@ -111,6 +111,12 @@ without the ones its job never needs, such as DSH's artifact, workflow and daemo
 the GitHub tools that write to a repository. The list is in Settings, under the coordinator
 model: take a name off it and new coordinators have that tool again, or empty it for the default list.
 
+## Work while a merge waits
+
+The coordinator goes on with other work while a pull request waits for your merge, and is
+reminded when one is ready and nothing else runs. When it starts a thread whose scope
+shares files with other open work, sensencajo names that work, so it can wait instead.
+
 ## Your checkout
 
 sensencajo keeps each project folder's own checkout level with its remote branch, so

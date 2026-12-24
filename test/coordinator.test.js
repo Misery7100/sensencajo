@@ -197,6 +197,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
     "- When a review breaks a rule a second time with a new case, do not send that case alone: send the rule back as 'for every X, Y', with a check as A thread's task says.",
     "- Each line under a report's Deviations is a choice the thread made for you: accept it, send it back as rework, or ask the owner when it changes a LOCKED decision or the goal. Add each one you accept to the spec's ## Log, dated, with the thread's branch; when it changes a decision, also add the decision that replaces it. For a .telltale/ spec, tell the owner instead: its files change only through telltale.",
   ]]) assert.ok(sections[1][1].text().includes(`\n${passage.join('\n')}\n`), passage[0])
+  // 0050 row 4: a merge is no reason to wait, right after the line on size.
+  assert.ok(sections[1][1].text().includes(`resolved and archived threads do not count.\n${"- A merge is the owner's and may take hours. Do not wait for it: start the next item whose files no open thread or pull request touches, and name in its task what is not merged yet. The reply when you start a thread says when its scope overlaps another."}\n`))
   // 0041 row 3: what a working report asks of the coordinator, right after the statuses.
   assert.ok(sections[1][1].text().includes('\n- Every thread turn ends with a <thread-report> whose status is done, blocked, question, working or unknown.\n'
     + '- A working report with no Stopped line means the thread ended its turn with nothing running that would wake it: answer what it waits for, or tell it to go on.\n'))
@@ -3617,11 +3619,13 @@ async function reviewBench(more = {}) {
   const reviewOf = (text) => /\n\n(Review: [^]*?)(?:\n\n|\nUsage|\n<\/thread-report>)/.exec(text)?.[1]
   const store = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')) }
 
-  const remove = async () => {
-    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ projectId: 'dot' })) } }
-    await routes['/sensencajo/project/delete'].handler(req, { setHeader() {}, writeHead() {}, end() {} }, { principal: { kind: 'owner' } })
+  const post = async (path, body) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
+    let status
+    await routes[path].handler(req, { setHeader() {}, writeHead(code) { status = code }, end() {} }, { principal: { kind: 'owner' } })
+    assert.equal(status, 200, path)
   }
-  return Object.assign(bench, { remove, root, repo, live, hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store })
+  return Object.assign(bench, { tools, post, remove: () => post('/sensencajo/project/delete', { projectId: 'dot' }), root, repo, live, hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store })
 }
 
 test('sensencajo reviews a done thread itself and sends its report once, with the verdict (0047 P1)', async () => {
@@ -3883,3 +3887,128 @@ test("a coordinator does without the owner's list of tools, at a start and at a 
   }
 })
 
+test('a start names the open work whose scope shares files, and a pull request that only waits for its merge says when nothing else runs (0050 P1)', async () => {
+  const watched = new Map()
+  const forge = {
+    changeRequestFromUrl: (url) => ({ repository: { forge: 'github', host: 'github.com', owner: 'o', name: 'r' }, number: Number(url.split('/').at(-1)) }),
+    watch: (ref, listener) => { watched.set(ref.number, listener); return () => watched.delete(ref.number) },
+    fetchChecks: async () => ({ checks: [] }), latest: () => undefined,
+  }
+  const bench = await reviewBench({ forge, agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) }, llm: { listProviders: () => ({ providers: [{ id: 'p' }], defaultProvider: 'p' }), listModels: async () => [{ id: 'm' }] } })
+  const { root, repo, live, hub, ctx, run, toolOf, event, end, starts, services } = bench
+  for (const file of ['src/a.js', 'src/b.js', 'src/deep/c.js', 'docs/x.md', 'CHANGELOG.md']) {
+    mkdirSync(join(repo, file, '..'), { recursive: true })
+    writeFileSync(join(repo, file), file)
+  }
+  execFileSync('git', ['-C', repo, 'add', '-A'])
+  const criteria = [{ id: 'A1', text: 'x', check: 'x' }]
+  const start = (scope) => toolOf('sensencajo_spawn_thread').execute({ dir: repo, title: 't', task: 't', criteria, ...(scope === undefined ? {} : { scope }) }, { agent: hub })
+  const idOf = (text) => text.split(' ')[1]
+  const share = (text) => /\. (Its scope [^]*)$/.exec(text)?.[1]
+
+  // Rows 1-2: the files both scopes match, the three largest overlaps first; none for no scope or no shared file.
+  const one = await start(['src/**', 'CHANGELOG.md'])
+  assert.equal(share(one), undefined)
+  assert.equal(share(await start()), undefined)
+  assert.equal(share(await start(['docs/**'])), undefined)
+  assert.equal(share(await start(['src/deep/**'])), 'Its scope shares 1 file with sensencajo/dot-1, such as src/deep/c.js: expect a conflict, or let one wait for the other.')
+  assert.equal(share(await start(['**'])), ['Its scope shares 4 files with sensencajo/dot-1, such as CHANGELOG.md', 'Its scope shares 1 file with sensencajo/dot-3, such as docs/x.md', 'Its scope shares 1 file with sensencajo/dot-4, such as src/deep/c.js']
+    .map((text) => `${text}: expect a conflict, or let one wait for the other.`).join(' '))
+  // Largest first, and three at most.
+  const named = (text) => [...share(text).matchAll(/shares (\d) files? with sensencajo\/dot-(\d)/g)].map(([, n, dot]) => `${dot}:${n}`)
+  assert.deepEqual(named(await start(['src/**'])), ['1:3', '5:3', '4:1'])
+  assert.deepEqual(named(await start(['src/**', 'docs/**'])), ['5:4', '1:3', '6:3'])
+  // A file whose change needs no review is shared by nature.
+  await bench.post('/sensencajo/project', { id: 'dot', changes: { reviewSkip: { [repo]: 'CHANGELOG.md, docs/**' } } })
+  assert.equal(share(await start(['CHANGELOG.md', 'docs/**'])), undefined)
+
+  // Resolved work counts only while its branch has a pull request that sensencajo follows.
+  for (const thread of Object.keys((await bench.store()).threads)) if (thread !== hub.id) await run(`thread resolve ${thread}`)
+  assert.equal(share(await start(['src/a.js'])), undefined)
+  await toolOf('sensencajo_watch_pull_request').execute({ url: 'https://github.com/o/r/pull/1' })
+  const poll = async (over) => {
+    watched.get(1)({ snapshot: { state: 'open', checksRollup: 'success', checks: [], updatedAt: new Date(Date.now() - 6 * 60_000).toISOString(), unresolvedThreads: 0, reviewDecision: 'approved', mergeability: 'mergeable', headBranch: 'sensencajo/dot-1', ...over } })
+    await wait(30)
+  }
+  const told = () => hub.followups.filter((m) => m.source.kind === 'sensencajo-pr-wait').map((m) => m.content[0].text)
+  const IDLE = 'No thread is running. When an item is ready that shares no files with this pull request, start it now; otherwise tell the owner what waits for the merge.'
+  await poll({ headSha: 'a1' })
+  assert.ok(told().at(-1).endsWith(` ${IDLE}`))
+  assert.match(share(await start(['src/a.js'])), /^Its scope shares 1 file with sensencajo\/dot-1, such as src\/a\.js/)
+
+  // Row 3: only when nothing but the merge is left, and nothing runs, is under review or is queued.
+  let n = 0
+  const says = async (over = {}) => { await poll({ headSha: `b${++n}`, ...over }); assert.equal(told().length, n + 1); return told().at(-1).includes(IDLE) }
+  assert.deepEqual([await says(), await says({ unresolvedThreads: 1 }), await says({ checksRollup: 'failure' }), await says({ mergeability: 'conflicting' }), await says({ reviewDecision: 'changes_requested' }), await says({ draft: true })], [true, false, false, false, false, false])
+  const id = idOf(await start(['x/**']))
+  live.get(id).status = 'running'
+  assert.equal(await says(), false)
+  live.get(id).status = 'idle'
+  assert.equal(await says(), true)
+  // Work of its own in the background, a turn not reported yet, and a thread that is still starting (p1#2).
+  services.jobs = { list: (owner) => [{ owner, status: 'running' }] }
+  assert.equal(await says(), false)
+  delete services.jobs
+  await event(id, 'turn/start', { turn: 1 })
+  assert.equal(await says(), false)
+  const { create } = services.worktrees
+  let made
+  services.worktrees.create = async (...args) => { await new Promise((resolve) => { made = resolve }); return create(...args) }
+  await end(id, 1)
+  starts[0].end('A1: held')
+  await wait(50)
+  const starting = start(['y/**'])
+  await wait(50)
+  assert.equal(await says(), false)
+  made()
+  await starting
+  services.worktrees.create = create
+  assert.equal(await says(), true)
+  await end(id, 2)
+  assert.equal(starts.length, 2)
+  assert.equal(await says(), false, 'a thread under review is not done')
+  starts[1].end('A1: held')
+  await wait(50)
+  assert.equal(await says(), true)
+  await run('project pause dot')
+  assert.equal(await says(), false, 'a paused project is held, not idle')
+  await run('project resume dot')
+  // A start that waits for its price counts as work to come.
+  const hour = (h) => new Date(Date.now() + h * 3_600_000).toISOString().slice(11, 16)
+  await bench.post('/sensencajo/defaults', { changes: { prices: [{ provider: 'p', model: 'm', hours: `${hour(-2)}-${hour(2)}`, hit: 1, miss: 1, output: 1, peakFactor: 2 }] } })
+  const queued = await toolOf('sensencajo_spawn_thread').execute({ dir: repo, title: 't', task: 't', criteria, start: 'cheap' }, { agent: hub })
+  assert.match(queued, /^queued /)
+  assert.equal(await says(), false)
+  await toolOf('sensencajo_close_thread').execute({ thread: idOf(queued).replace(':', ''), action: 'archive' })
+  assert.equal(await says(), true)
+  // A merge says nothing of it.
+  await poll({ state: 'merged' })
+  assert.ok(!told().at(-1).includes(IDLE))
+  await wait(300)
+  ctx.dispose()
+
+  // Also open work: a resolved thread whose own pull request is open. Not: another folder's, an archived one's (p1#3).
+  const other = tmp()
+  const file = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  const [first, second, third] = Object.keys(file.threads)
+  for (const [key, t] of Object.entries(file.threads)) if (![first, second, third].includes(key)) t.removedAt = 1
+  Object.assign(file.threads[first], { state: 'resolved', resolvedAt: Date.now(), pr: { url: 'https://github.com/o/r/pull/9', number: 9, state: 'open' } })
+  for (const key of [second, third]) Object.assign(file.threads[key], { state: undefined, contract: { criteria, scope: ['src/**'] } })
+  file.threads[second].dir = other
+  file.projects.dot.dirs.push(other)
+  writeFileSync(join(root, 'store.json'), JSON.stringify(file))
+  services.workspaceRegistry.archivedSessionIds.push(third)
+  const again = fakeCtx(services)
+  const warned = []
+  again.logger.warn = (text) => warned.push(text)
+  apply(again, { root, maxOpenThreads: 20 })
+  const later = (scope, worktree) => {
+    services.worktrees.create = async (_a, { name }) => ({ path: worktree, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo })
+    return bench.tools.findLast(([key, t]) => key === hub.id && t.name === 'sensencajo_spawn_thread')[1].execute({ dir: repo, title: 't', task: 't', criteria, scope }, { agent: hub })
+  }
+  assert.equal(share(await later(['src/**'], repo)), 'Its scope shares 3 files with sensencajo/dot-1, such as src/a.js: expect a conflict, or let one wait for the other.')
+  // A folder git cannot list never fails the start.
+  assert.match(await later(['src/**'], tmp()), /^thread [^ ]+ started on /)
+  assert.equal(warned.filter((text) => /^sensencajo: scope of .* not compared: /.test(text)).length, 1)
+  again.dispose()
+})

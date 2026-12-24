@@ -116,6 +116,7 @@ Who does what
 - sensencajo keeps each repository's checkout up to date: after a merge you follow, and before each new thread, it fetches the branch the checkout is on and fast-forwards it when no local change is in the way. Do not fetch, pull or fast-forward a checkout for that yourself, nor have a thread do it, even when your memory lists it as a step. The merge message, or the reply when you start a thread, says when a checkout stays behind.
 - When the owner says work can wait or should run cheaply, spawn it with start: 'cheap'; tell the owner when it starts.
 - Size it: a question gets an answer and no thread; a small change one thread; a larger one two to four, and never more than ${openThreadCap(cfg)} open at once; resolved and archived threads do not count.
+- A merge is the owner's and may take hours. Do not wait for it: start the next item whose files no open thread or pull request touches, and name in its task what is not merged yet. The reply when you start a thread says when its scope overlaps another.
 
 Before writers start
 - For anything bigger than a one-thread fix, settle a spec first. When a repository keeps specs in .telltale/ and one covers the work, use it and cite its row numbers; otherwise write specs/<slug>.md in your working folder in the shape under A spec. Show it to the owner and wait until they settle it.
@@ -1535,8 +1536,35 @@ export function apply(ctx, config) {
     // The task, then its contract, criteria last (0022 row 2); an escalation's handoff goes first (0021 row 26).
     const first = contract === undefined ? task : `${task}\n\n${contractText(contract)}`
     handle.agent.followup(userMessage(failed === undefined ? first : `${handoff(failed)}\n\n${first}`, 'user'))
+    const said = [...(base.fresh === false ? [base.line] : []), ...await overlaps(sessionId, t)]
     // The model it got, so a coordinator that named none still knows (0020 row 12).
-    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}${base.fresh === false ? `. ${base.line}` : ''}`
+    return `thread ${sessionId} started on ${t.branch} at ${t.worktree} (base ${t.baseCommit.slice(0, 12)})${t.selection === undefined ? '' : ` on ${ranOn(t)}`}${said.length === 0 ? '' : `. ${said.join(' ')}`}`
+  }
+
+  /**
+   * One sentence for each other open work whose scope shares files with this new thread's, the three largest first
+   * (0050 rows 1-2): threads of the same folder not resolved, or whose branch has a pull request still followed.
+   */
+  async function overlaps(sessionId, thread) {
+    const project = store.data.projects[thread.projectId]
+    const followed = new Set(Object.values(project?.prWaits ?? {}).map((wait) => wait.branch))
+    const archived = archivedIds()
+    const others = Object.entries(store.data.threads).filter(([id, t]) => id !== sessionId && t.projectId === thread.projectId && t.dir === thread.dir
+      && t.removedAt === undefined && !archived.has(id) && t.contract?.scope?.length > 0 && (t.state !== 'resolved' || t.pr?.state === 'open' || followed.has(t.branch)))
+    if (!(thread.contract?.scope?.length > 0) || others.length === 0) return []
+    try {
+      // Without the repository's fsmonitor, which a thread can set (as 0046 row 2).
+      const { stdout } = await git('git', ['-C', thread.worktree, '-c', 'core.fsmonitor=false', 'ls-files', '-z'], { timeout: 5000, maxBuffer: 32 << 20 })
+      // Files the owner has reviews skip, such as a changelog, are shared by nature.
+      const skip = project.reviewSkip?.[thread.dir] ?? []
+      const own = stdout.split('\0').filter((file) => file !== '' && matchesAny(file, thread.contract.scope) && !matchesAny(file, skip))
+      return others.map(([, t]) => ({ branch: t.branch, shared: own.filter((file) => matchesAny(file, t.contract.scope)) }))
+        .filter(({ shared }) => shared.length > 0).sort((a, b) => b.shared.length - a.shared.length).slice(0, 3)
+        .map(({ branch, shared }) => `Its scope shares ${shared.length} ${shared.length === 1 ? 'file' : 'files'} with ${branch}, such as ${shared[0]}: expect a conflict, or let one wait for the other.`)
+    } catch (error) {
+      ctx.logger?.warn?.(`sensencajo: scope of ${sessionId} not compared: ${error?.message ?? error}`)
+      return []
+    }
   }
 
   /** Projects whose skipped wake was already logged this host run. */
@@ -4041,6 +4069,16 @@ export function apply(ctx, config) {
       && t.removedAt === undefined && !archived.has(key)) ?? []
     return id === undefined ? '' : ` Its thread is ${branch} (${id}).${merged ? ' Archive it once nothing more is asked of it.' : ''}`
   }
+  /** Whether a pull request waits for nothing but its merge (0050 row 3). */
+  const onlyMergeLeft = (s) => s.checksRollup === 'success' && (s.unresolvedThreads ?? 0) === 0 && s.mergeability !== 'conflicting' && s.reviewDecision !== 'changes_requested' && s.draft !== true
+  /** Whether a thread will still speak up: it is starting, works, waits on what it started, or its last turn is unreported (0050 p1#2). */
+  const busy = (id, t) => t.worktree === undefined || ctx.agents.get(id)?.status === 'running' || inFlight(id) > 0 || reviewing.has(id) || (newestTurn.get(id) ?? 0) > (t.lastReportedTurn ?? 0)
+  /** Whether no thread of a project is busy and none is queued; a paused project is not idle, it is held. */
+  function idle(project) {
+    const archived = archivedIds()
+    return project.pausedAt === undefined && !Object.values(store.data.queued ?? {}).some((entry) => entry.projectId === project.id)
+      && !Object.entries(store.data.threads).some(([id, t]) => t.projectId === project.id && t.removedAt === undefined && !archived.has(id) && busy(id, t))
+  }
   /** Look at one snapshot of a wait: report a merge, a close, a newly settled state or 2 hours unsettled (0038 row 2, 0042 rows 1-3). */
   async function lookAtWait(projectId, url, ref, snapshot, wait) {
     const project = store.data.projects[projectId]
@@ -4053,6 +4091,11 @@ export function apply(ctx, config) {
       return wait.end()
     }
     const over = snapshot.state !== 'open'
+    // Whose files it holds until it merges, for the next thread's start (0050 row 1).
+    if (snapshot.headBranch !== undefined && entry.branch !== snapshot.headBranch) {
+      entry.branch = snapshot.headBranch
+      store.save()
+    }
     const settled = snapshot.checksRollup !== 'pending' && Date.now() - Date.parse(snapshot.updatedAt) >= QUIET_MS
     // The 2 hours run only while it is not settled, so a commit pushed the next day starts its own (0042 row 3).
     if (!over && settled === (entry.since !== undefined)) {
@@ -4087,6 +4130,8 @@ export function apply(ctx, config) {
     const text = `Pull request #${ref.number} (${url}) ${why}: checks ${snapshot.checksRollup}${failed}, ${snapshot.unresolvedThreads ?? 0} unresolved review threads, review ${snapshot.reviewDecision}, ${snapshot.mergeability}, head ${head}.`
       + (over ? threadOfBranch(projectId, snapshot.headBranch, snapshot.state === 'merged') : ' Still watching: you hear of its next change once it settles, and when it merges or closes.')
       + folders.map(({ line }) => (line === undefined ? '' : ` ${line}`)).join('')
+      + (settled && !over && onlyMergeLeft(snapshot) && idle(project)
+        ? ' No thread is running. When an item is ready that shares no files with this pull request, start it now; otherwise tell the owner what waits for the merge.' : '')
     // Looked again after the await: a wait dropped or reported meanwhile sends nothing, and the coordinator is the current one.
     if (wait.done) return
     if (project.prWaits?.[url] !== entry) return wait.end()

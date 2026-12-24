@@ -1,6 +1,6 @@
 # Spec 0050 — The next thread starts while a merge waits
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-25: starting a thread names the open work whose scope shares files with it, and a pull request that only waits for its merge tells the coordinator when no thread is running. Next: a live check on forze after a DSH restart.
 - **Scope:** starting a thread tells the coordinator which open work its scope
   overlaps; a pull request that only waits for the owner's merge tells it when
   nothing else is running. It touches `index.js`, `README.md` and tests.
