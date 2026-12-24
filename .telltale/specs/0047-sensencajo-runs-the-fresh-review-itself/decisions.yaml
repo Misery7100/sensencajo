@@ -1,0 +1,61 @@
+# telltale: the graded decision rows of spec 0047. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 47
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    At a done report for which wake() sets thread.reviewOwed, in a project not paused, sensencajo runs the review itself before it sends the report: pendingReport is stored first, as 0015 row 12 has it, then the review runs, then the report goes out once with a Review part. thread.lastReportedTurn is recorded before the review starts (0002 row 2). 0022 row 8 stands: a review is owed until one is recorded.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The reviewer is started with ctx.get('subagents').startActivation({ provider: 'spawn', label: 'Review of <branch>', prompt: 'Read <brief path> and do what it says.', parent: the current coordinator's live agent (loaded through sessionController.resolveAgent when it is not live), delivery: 'caller', signal, agentOptions }). agentOptions is the project's reviewer model and effort, else Settings' (0031 row 17), left out when neither names a model. DSH's allowed-models list does not bind it, so 0031 row 23's fallback applies only to the brief tool.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The brief and the record are the brief tool's and the record tool's own code, shared: same file <home>/reviews/<thread>.md, same thread.briefHead and thread.review, same counters. The reply is the text of the activation's result.output; it is also written to <home>/reviews/<thread>.reply.md.
+  paths:
+  - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The report's Review part follows its other text, before the usage line, where a carried review's line goes. Line 1 counts: 'Review: <n> held (<ids>), <n> broken, <n> unproven, <n> departures, not named: <ids>.', each part left out when it is zero or empty. Then the reply's lines that give broken or unproven or a departure (contradicts, omits, adds, settles, weakens), as the reviewer wrote them, cut at 4000 characters with ' […]'. Last line: 'Full reply: <path>'.
+  paths:
+  - index.js
+  - store.js
+  history:
+  - at: "2026-12-24T22:58:33Z"
+    field: text
+    was: |-
+      The report's Review part follows its other text, before the usage line, where a carried review's line goes. Line 1: 'Review: <n> held (<ids>), <n> broken, <n> unproven, <n> departures, not named: <ids>.', leaving out what is zero or empty, 'Review: no departures.' never standing alone while criteria exist. Then the reply's lines that give broken or unproven or a departure (contradicts, omits, adds, settles, weakens), as written, cut at 4000 characters with ' […]'. Last line: 'Full reply: <path>'.
+    why: The first wording held a clause nobody could follow.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    When no verdict came, the Review part is 'Review: not run, <why>.' and the review stays owed. <why> is: 'DSH offers no subagents'; the error's message, when the start or the brief fails; 'the reviewer ended with <stopReason>'; 'its reply names no criterion as held, broken or unproven'; 'it took longer than 45 minutes'; or 'the thread started another turn'. There is no second try.
+  paths:
+  - index.js
+- id: 6
+  grade: ASSUMED
+  text: |-
+    A review is stopped, with the activation's dispose(), when its thread starts another turn, after 45 minutes, and when sensencajo unloads. After an unload nothing is sent or stored; the pending report goes out at the next start without a Review part (0015 row 12).
+  paths:
+  - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's done line under Reports reads: '- done: the report carries a fresh reviewer's verdict under Review, or says Review: none owed. Only when it says Review: not run, or has no Review line, call sensencajo_review_brief for the thread and start the subagent it describes, with its prompt as it is; when it finishes, call sensencajo_review_record with its name, not its reply. You cannot resolve a thread that reported done until its review is recorded.' Supersedes 0031 row 7 and 0037 row 7.
+  paths:
+  - index.js
+- id: 8
+  grade: ASSUMED
+  text: |-
+    README.md gains a section 'Reviews' that says when sensencajo reviews a thread, on which model, and what the coordinator gets.
+  paths:
+  - README.md
