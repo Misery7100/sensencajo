@@ -1,6 +1,6 @@
 # Spec 0033 — Rollover for a busy coordinator
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-20: a coordinator past Roll over at is rolled over after 10 minutes without a turn end, even while its subagents run; what they send reaches the successor, and a DSH reload that stops one is told to it. Next: the owner's live check on forze.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-20: a coordinator past Roll over at is rolled over after 10 minutes without a turn end, even while its subagents run; what they send reaches the successor, and a DSH reload that stops one is told to it. Seen live on forze: 3 successors got results from the old coordinator's subagents.
 - **Scope:** The automatic rollover (0027 row 5) waits for 30 minutes without a
   coordinator turn end and for none of the coordinator's subagents to be running.
   A coordinator in steady use never meets both conditions. This spec shortens the

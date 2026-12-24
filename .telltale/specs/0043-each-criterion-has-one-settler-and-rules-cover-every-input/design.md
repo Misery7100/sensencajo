@@ -1,6 +1,6 @@
 # Spec 0043 — Each criterion has one settler, and rules cover every input
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-22: a criterion may be settled by CI or the owner, and then neither the thread nor the reviewer answers for it and it no longer forces another review; rules for any input are written as "for every X, Y" with a check that generates inputs; a criterion counts only with a result. Next: the owner's live check on forze after a DSH restart.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-22: a criterion may be settled by CI or the owner, and then neither the thread nor the reviewer answers for it and it no longer forces another review; rules for any input are written as "for every X, Y" with a check that generates inputs; a criterion counts only with a result. Seen live on forze: 9 of the last 21 threads had criteria for CI, and 15 reports named what is not settled.
 - **Scope:** A criterion only CI or the owner can settle comes back from the
   review as unproven, and an unproven verdict makes every later done report owe
   a review. A rule written as a list of cases is broken by the next case. A

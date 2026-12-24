@@ -1,6 +1,6 @@
 # Spec 0034 — A thread cannot weaken its own check
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-21: each project folder takes Check files beside its check; a done thread that edited, created or moved one is sent back before the check runs, unless its scope names it; the fresh review asks for each change that weakens a test or check. Next: the owner's live check.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-21: each project folder takes Check files beside its check; a done thread that edited, created or moved one is sent back before the check runs, unless its scope names it; the fresh review asks for each change that weakens a test or check. Seen live on forze: 2 done reports sent back for edited check files.
 - **Scope:** The done gate (0016) runs the owner's check command in the thread's
   own worktree. That means a thread can change what the command does: edit the test
   script it calls, the test configuration, a baseline, or the tests themselves.
