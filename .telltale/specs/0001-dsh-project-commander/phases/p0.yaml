@@ -1419,3 +1419,47 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 156
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:22Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 2 as it was: sensencajo appends no event; the command's run and done events in the thread's log are DSH's own types. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff be94e96 -- index.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 157
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:22Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 7 as it was: the code names no provider or model; DSH's compaction picks the summary's model.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 158
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:45:42Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), with the message it keeps for a reload, left row 2 as it was: sensencajo appends no event; the kept message is on the thread's record in sensencajo's own store. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff be94e96 -- index.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 159
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:26:51Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), as the code stands at its end, left row 2 as it was: sensencajo appends no event; the kept messages are on the thread's record in sensencajo's own store. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff be94e96 -- index.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided

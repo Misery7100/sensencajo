@@ -237,7 +237,7 @@ test('project edit changes only named fields and refuses an unknown model; memor
   assert.equal((await run(`project add Dot ${repo} preset=implement repos=o/r`)).kind, 'success')
   const stored = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
   await run('thread dot warm up')
-  ctx.dispose()
+  await wait(300)
 
   // Edit: a refused model writes nothing; an accepted one reaches the next thread; unnamed fields stay.
   const refused = await run('project edit dot provider=p model=nope name=Renamed')
@@ -248,7 +248,7 @@ test('project edit changes only named fields and refuses an unknown model; memor
   const ok = await run('project edit dot provider=p model=flash name=DotPrime memory=notes.md')
   assert.equal(ok.kind, 'success', ok.text)
   assert.match(ok.text, /no file was moved/)
-  ctx.dispose()
+  await wait(300)
   const project = stored()
   assert.equal(project.id, 'dot')
   assert.equal(project.name, 'DotPrime')

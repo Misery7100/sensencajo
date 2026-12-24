@@ -346,7 +346,11 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     }
     const services = {
       webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
-      commands: { register: (c) => { command = c; return () => {} } },
+      commands: {
+        register: (c) => { command = c; return () => {} },
+        find: (_agent, name) => (name === 'compact' ? {} : undefined),
+        execute: (agent, line) => { compacted.push([agent.session.id, line, sent.length]); return Promise.resolve({ commandId: 'c', result: { kind: 'success', text: 'No compactable history yet.' } }) },
+      },
       agents: {
         get: () => undefined,
         create: async (options) => {
@@ -372,7 +376,6 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
       forge,
       // A thread past the limit is summarized before its round (0035 row 2).
       tokenMeter: { contextPressure: () => ({ pressureTokens: pressure, contextWindow: 1000000 }) },
-      compaction: { compactNow: (agent) => { compacted.push([agent.session.id, sent.length]); return Promise.resolve(null) } },
       // 0041 row 1: the thread's background jobs.
       jobs: { list: (caller) => roundJobs.map((job) => ({ owner: caller, ...job })) },
     }
@@ -467,7 +470,7 @@ test('pull requests: failed checks, a conflict and unanswered review threads go 
     await until(async () => rounds().length === 1)
     assert.equal(rounds().length, 1)
     assert.equal(sent[0][1].source.kind, 'sensencajo-pr-feedback')
-    assert.deepEqual(compacted, [[a, 0]], 'compacted before the round was sent')
+    assert.deepEqual(compacted, [[a, '/compact', 0]], 'compacted before the round was sent')
     pressure = undefined
     assert.equal(sent[0][1].content[0].text, [
       'Your earlier work in this session was summarized to save context; read files again before you edit them.',

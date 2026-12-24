@@ -494,3 +494,36 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="before each new thread" test/checkout.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 64
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:23Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 1 as it was: it removes no worktree or branch and runs no Git command.
+  evidence: |-
+    `git diff be94e96 -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|worktree'` 0
+  action: decided
+- n: 65
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:45:43Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), with the message it keeps for a reload, left row 1 as it was: it removes no worktree or branch and runs no Git command.
+  evidence: |-
+    `git diff be94e96 -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|worktree'` 0
+  action: decided
+- n: 66
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:26:53Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), as the code stands at its end, left row 1 as it was: it removes no worktree or branch and runs no Git command.
+  evidence: |-
+    `git diff be94e96 -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|worktree'` 0
+  action: decided

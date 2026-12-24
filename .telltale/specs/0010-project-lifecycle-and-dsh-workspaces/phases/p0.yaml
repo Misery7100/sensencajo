@@ -459,3 +459,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="workspaces: sessions sensencajo creates" test/threads.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 61
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:25Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 1 as it was: it calls no workspace method.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="workspaces: sessions sensencajo creates" test/threads.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

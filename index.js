@@ -236,7 +236,7 @@ function userMessage(text, kind, id = randomUUID()) {
 export function apply(ctx, config) {
   const cfg = { ...DEFAULTS, ...config }
   const store = openStore(cfg.root)
-  ctx.effect(() => () => store.flush(), 'sensencajo: store flush')
+  ctx.effect(() => () => store.close(), 'sensencajo: store flush')
 
   /** The session's current directory, as the working-directory service records it. */
   const cwdOf = (session) => ctx.get('workingDirectory')?.get(session) ?? session.header?.cwd
@@ -919,8 +919,7 @@ export function apply(ctx, config) {
    */
   function startCompaction(sessionId, agent, project) {
     const limit = store.data.defaults.threadCompactTokens ?? 150000
-    const compaction = ctx.get('compaction')
-    if (limit <= 0 || typeof compaction?.compactNow !== 'function' || ctx.agents.get(sessionId)?.status === 'running') return undefined
+    if (limit <= 0 || ctx.agents.get(sessionId)?.status === 'running') return undefined
     let used
     try {
       used = ctx.get('tokenMeter')?.contextPressure(agent.session)?.pressureTokens
@@ -931,18 +930,20 @@ export function apply(ctx, config) {
     const failed = (error) => ctx.logger?.warn?.(`sensencajo: thread ${sessionId} not compacted, its message was delivered as it is: ${error?.message ?? error}`)
     let running
     try {
-      // DSH's compactNow throws at once when the agent is busy (0035 row 5).
-      running = compaction.compactNow(agent, AbortSignal.timeout(180000))
+      // DSH's own /compact: its compaction service lives inside each agent preset, out of this plugin's reach (0035 row 2).
+      const commands = ctx.get('commands')
+      if (commands?.find(agent, 'compact') === undefined) return undefined
+      running = commands.execute(agent, '/compact', [], AbortSignal.timeout(180000))
     } catch (error) {
       failed(error)
       return undefined
     }
-    Promise.resolve(running).then((result) => {
-      if (result === null || result === undefined) return
-      // A project removed meanwhile counts nothing.
-      const stored = store.data.projects[project.id]
-      if (stored === undefined) return
-      count(stored, 'compactions')
+    Promise.resolve(running).then((settled) => {
+      // A busy agent or a failed summary comes back as an error result (0035 row 5); only a summary has a place in the log.
+      if (settled?.result?.kind === 'error') return failed(settled.result.text)
+      if (settled?.result?.sourceEventSeq === undefined) return
+      // Looked up again: a project removed meanwhile counts nothing.
+      count(store.data.projects[project.id], 'compactions')
       store.save()
     }, failed)
     return used
@@ -2102,8 +2103,12 @@ export function apply(ctx, config) {
         if (archivedIds().has(id)) throw new Error(archived)
         const used = startCompaction(id, resolved.agent, project)
         const sent = `Your coordinator sent a message:\n${args.text.trim()}`
+        // DSH empties a disposed agent's queue, so the message is kept until the thread has read it (0035 p2#10).
+        const messageId = randomUUID()
+        thread.unread = [...(thread.unread ?? []), { id: messageId, text: sent, at: Date.now() }]
+        store.save()
         resolved.agent.steer(Object.freeze({
-          id: randomUUID(),
+          id: messageId,
           role: 'user',
           content: [{ type: 'text', text: used === undefined ? sent : `${COMPACTED_LINE}\n\n${sent}` }],
           source: { kind: 'agent-message', form: 'relay', senderSessionId: exec?.agent?.id ?? project.coordinatorSessionId },
@@ -2405,6 +2410,15 @@ export function apply(ctx, config) {
     }
   })
 
+  /** A coordinator's message to a thread is kept until the thread's log has it (0035 p2#10). */
+  function messageRead(sessionId, messageId) {
+    const thread = store.data.threads[sessionId]
+    if (!thread?.unread?.some((m) => m.id === messageId)) return
+    thread.unread = thread.unread.filter((m) => m.id !== messageId)
+    if (thread.unread.length === 0) delete thread.unread
+    store.save()
+  }
+
   /** The current turn's last non-empty assistant text, per live thread session. */
   const lastText = new Map()
   ctx.on('session/event', (session, event) => {
@@ -2420,6 +2434,7 @@ export function apply(ctx, config) {
         store.save()
       }
     }
+    if (event.type === 'user/message') messageRead(session.id, event.data?.id)
     if (event.type === 'assistant/message') {
       const text = event.data.message.content.filter((b) => b.type === 'text').map((b) => b.text).join('')
       if (text.trim() !== '') lastText.set(session.id, text)
@@ -3231,6 +3246,8 @@ export function apply(ctx, config) {
   }
   const notice = (project, text) => userMessage(`<sensencajo-notice project="${project.name}">\n${text}\n</sensencajo-notice>`, 'sensencajo-notice')
 
+  /** The coordinators' messages no thread had read when sensencajo loaded. */
+  const unreadAtStart = new Set(Object.values(store.data.threads).flatMap((t) => t.unread ?? []))
   /** Once at start: each open thread and current coordinator whose last turn a disposal cut off is resumed (0032 rows 1, 6). */
   async function resumeCutTurns() {
     const archived = archivedIds()
@@ -3261,6 +3278,21 @@ export function apply(ctx, config) {
       } catch (error) {
         ctx.logger?.warn?.(`sensencajo: ${id} not resumed after a reload: ${error?.message ?? error}`)
       }
+    }
+    // Each is taken off the set, so a service that comes back later sends nothing twice (0035 p2#10).
+    const since = Date.now() - 86_400_000
+    for (const [id, t] of Object.entries(store.data.threads)) {
+      const project = store.data.projects[t.projectId]
+      // One the owner took out of DSH's queue is never read, so none is kept past a day.
+      if (t.unread?.some((m) => m.at < since)) t.unread = t.unread.filter((m) => m.at >= since)
+      // Resume sends what a pause holds.
+      const kept = (t.unread ?? []).filter((m) => unreadAtStart.delete(m) && !project?.held?.some((h) => h.message.id === m.id))
+      if (kept.length === 0 || t.removedAt !== undefined || archived.has(id) || project === undefined || project.archivedAt !== undefined) continue
+      const message = notice(project, `A reload came before you read this, so it may reach you twice.\n\n${kept.map((m) => m.text).join('\n\n')}`)
+      for (const m of kept) m.id = message.id
+      store.save()
+      await followupTo(id, message)
+        .catch((error) => ctx.logger?.warn?.(`sensencajo: message for ${id} not sent again after a reload: ${error?.message ?? error}`))
     }
   }
   ctx.inject(['sessionController', 'workspaceRegistry'], () => resumeCutTurns().catch((error) =>

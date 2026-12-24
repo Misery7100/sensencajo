@@ -1,0 +1,136 @@
+# telltale: the log of phase 2 of spec 0035: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 35
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-24T20:20:12Z"
+  plan: |-
+    index.js: startCompaction looks up DSH's compact command for the thread (commands.find) instead of the compaction service and runs it with commands.execute, inside one try, after the checks of row 2 as they stand (rows 2, 3, 8); the settled result is read as row 5 (error: the warning) and rows 6 and 10 (success with a sourceEventSeq: counted). The comments that name compactNow follow. No other source file; README does not name the service. Tests: the compaction test in test/coordinator.test.js and the round test in test/pulls.test.js get a fake commands service in place of the fake compaction one, with a case for a thread whose preset has no compact command. Outside the repository, a scratch script runs the new call against DSH's own packages: the real command registry, compact command, isolated compaction group and agent loop. LOCKED rows touched by file only: 0001 2 and 7, 0002 1 and 2, 0004 1, 0005 1 and 2, 0010 1, 0016 1, 0034 1, 0037 2, 0040 1, 0046 1. Unsettled: nothing load-bearing.
+- n: 2
+  at: "2026-12-24T20:28:42Z"
+  note: |-
+    Run against DSH 0.3.0-rc.2's own packages (agent loop, session store, token meter, command registry, compact command and basic compaction, the last in an isolated group as DSH's presets load it), with only the model a stand-in: the host's ctx.get('compaction') is undefined while commands.find(thread, 'compact') is defined; a message to an idle thread at 170,000 tokens ran the summary call first and then the turn on a sixteenth of the history; a thread at 60,000 was left alone; a failed summary and a compaction already under way each logged row 5's warning and the message still arrived. The code before this phase, run the same way, sent the whole history and compacted nothing, as seen live. 13 of 13 deliberate breaks of the new lines fail a test and the unbroken copy passes. Not seen: a live thread.
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T20:34:33Z"
+  attempt: 1
+  claim: |-
+    A coordinator's message that waits behind a summary is lost when DSH or sensencajo reloads before the summary is done: disposing an agent clears DSH's inbox, no turn has started, and 0032's resume passes over the thread because its last turn ended well. Phase 1 could not show it, since nothing was ever compacted.
+  evidence: index.js:2104-2114
+  action: decided
+  proposal: |-
+    ASSUMED: The message tool keeps a message it sends to a thread being summarized in thread.unread, a list, before it steers it; the thread's next turn/start deletes the list. At start, after 0032's resume pass, each thread that still has one, is not removed and not archived in DSH, and whose project is not archived, gets it as a sensencajo-notice: 'A reload came while your earlier work was being summarized, so this may reach you twice.', a blank line, and the messages joined by blank lines. A send that fails is logged as 'sensencajo: message for <id> not sent again after a reload: <error>' and tried at the next start. A pull request round needs none: the start drops an open round and the next poll sends it again.
+  options:
+  - |-
+    keep the message and send it again: a list on the thread's record, and a message that can arrive twice after a kill
+  - |-
+    tell the coordinator to send it again: one more model turn, and after a rollover the new coordinator does not know the message
+  - "leave it: the coordinator waits for a report that never comes"
+  lean: |-
+    keep the message and send it again: a list on the thread's record, and a message that can arrive twice after a kill
+- n: 4
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:34:33Z"
+  attempt: 1
+  claim: |-
+    DSH's execute is an async function: it never throws at once or returns undefined, so whatever keeps the compaction from starting comes back as a rejection or an error result, after the message has gone with its line.
+  evidence: index.js:931-942
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes row 8. Only a throwing find means nothing was started: row 5's warning is logged, the message carries no summarized line and the message tool returns 'message sent to thread {id}'. Whatever else keeps the compaction from starting, such as the owner's own /compact under way, DSH answers after the message has gone: it then carries the line, and row 5's warning is logged.
+  options:
+  - "say what DSH can do: one branch less in the code"
+  - "keep a branch for an undefined return: no DSH code reaches it"
+  lean: "say what DSH can do: one branch less in the code"
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T20:34:33Z"
+  attempt: 1
+  claim: |-
+    Running the command leaves DSH's own command/run and command/done events in the thread's log, so the thread's page shows a /compact as if the owner had typed it; the owner was told so when choosing this fix, and no row says it.
+  evidence: index.js:936
+  action: decided
+  proposal: |-
+    ASSUMED: Each compaction sensencajo starts shows in the thread as a /compact command, like one the owner typed; sensencajo adds no mark of its own.
+  options:
+  - "leave DSH's own trace: nothing to build"
+  - "hide or mark it: DSH's command registry takes no source"
+  lean: "leave DSH's own trace: nothing to build"
+- n: 6
+  at: "2026-12-24T20:45:42Z"
+  note: |-
+    After the review: the message kept for a reload (p2#3) was run on DSH's own packages with real session files. A thread's agent stopped cleanly in the middle of a summary had one message queued before and none after, and ran no turn; after a second start over the same files the thread read the message once, with the notice's first line, and the kept copy was gone. 21 deliberate breaks fail a test; one more, dropping the check for a removed project, changed nothing, as count already ignores a missing project, so that check was taken out. Not done: §5.2 item 4 still names the compaction service, which row 2 as amended replaces; and stats.compactions, not the reply, is what will show a live compaction.
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T20:56:42Z"
+  attempt: 1
+  claim: |-
+    Deleting a kept message at the next turn/start (p2#3) is too early and keeping it only behind sensencajo's own summary is too little: a resume notice or any other turn deleted it unread, a stop between turn/start and the first step lost it, and the owner's own /compact or a running turn left it unkept. DSH logs each message a thread reads as a user/message with the id it was sent with.
+  evidence: index.js:2106-2119
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes p2#3. The message tool keeps every message it sends to a thread in thread.unread, a list of { id, text }, before it steers it. An entry is deleted when the thread's log gets a user/message with its id, or when the pause gate holds that message (0026 row 3); the whole list is deleted when a turn of the thread ends in any way but aborted by a disposal. At start, once and after 0032's resume pass, the entries the store held when sensencajo loaded are sent to each thread that is not removed and not archived in DSH and whose project is not archived, as one sensencajo-notice: 'A reload came before you read this, so it may reach you twice.', a blank line, and the messages joined by blank lines; the entries take that notice's id. A send that fails is logged as 'sensencajo: message for <id> not sent again after a reload: <error>' and its entries stay. A pull request round needs none: the start drops an open round and the next poll sends it again.
+  options:
+  - "match by message id: exact, for three places that delete"
+  - |-
+    delete at the next turn/start (p2#3): one place, and four ways to lose the message
+  - |-
+    delete only when a turn ends: no ids, but every reload in the middle of a turn sends a message again that was read
+  lean: "match by message id: exact, for three places that delete"
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T20:56:42Z"
+  attempt: 1
+  claim: |-
+    A compaction that ends after sensencajo alone was reloaded lets the unloaded copy save its whole old store over the new one; its save was there since phase 1 but could never run live, and 0042 closed the same hole for pull request reports only.
+  evidence: store.js:49-65
+  action: decided
+  proposal: |-
+    ASSUMED: When sensencajo unloads, its store writes what is pending and refuses every save after that, so nothing an unloaded copy still finishes can reach store.json.
+  options:
+  - "refuse saves in the store: one place for every late write"
+  - "check in the compaction's own handler: the next late write is open again"
+  lean: "refuse saves in the store: one place for every late write"
+- n: 9
+  at: "2026-12-24T21:13:33Z"
+  note: |-
+    After the second look: its items 1 to 4 and 7 are answered by p2#7, item 5 by p2#8, items 9 to 11 by tests. The restart was run again on DSH's own packages, once behind sensencajo's summary and once behind the owner's own /compact on a thread below the limit: each time DSH's queue was empty after the stop and the thread read the message once after the start. 33 deliberate breaks fail a test and the unbroken copies pass. Three tests used the context's disposal as a way to write the store and went on with the unloaded copy; they now wait for the write, their assertions unchanged. Left as they are: a message the owner takes out of DSH's queue, or stops, during a summary is sent again if a reload comes before the thread's next turn ends (item 6); and a thread being summarized reads idle, so the coordinator or the owner can resolve or archive it while a message waits (item 8).
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T21:23:15Z"
+  attempt: 1
+  claim: |-
+    Deleting the whole list when a turn ends (p2#7) loses messages the thread has not read: DSH keeps a queued message when a pause, a model error, the owner's Stop or the step cap ends the turn, and the resume notice's own turn can end before the message is sent again; and the pause gate's list is cleared by Resume before the thread has read what it held.
+  evidence: index.js:2444-2450
+  action: decided
+  proposal: |-
+    ASSUMED: Supersedes p2#3 and p2#7. The message tool keeps every message it sends to a thread in thread.unread, a list of { id, text, at }, before it steers it; an entry is deleted only when the thread's log gets a user/message with its id. At start, once and after 0032's resume pass, the entries the store held when sensencajo loaded go to each thread that is not removed and not archived in DSH and whose project is not archived, as one sensencajo-notice: 'A reload came before you read this, so it may reach you twice.', a blank line, and the messages joined by blank lines; the entries take that notice's id. An entry a pause holds (project.held has its id) is not sent, since Resume sends it; one older than 24 hours is deleted unsent. A send that fails is logged as 'sensencajo: message for <id> not sent again after a reload: <error>' and its entries stay. A pull request round needs none: the start drops an open round and the next poll sends it again.
+  options:
+  - |-
+    only the log deletes, with an age limit of a day: one place that deletes; a message the owner took out of the queue is sent again if a reload comes within the day
+  - |-
+    delete at each turn's end too (p2#7): no stale message, and four ways to lose an unread one
+  lean: |-
+    only the log deletes, with an age limit of a day: one place that deletes; a message the owner took out of the queue is sent again if a reload comes within the day
+- n: 11
+  at: "2026-12-24T21:26:56Z"
+  note: |-
+    After the third look: its items 1, 3, 4, 5 and 6 are answered by p2#10, which makes the thread's log the only thing that deletes a kept message; the two restarts on DSH's own packages were run again and each delivered it once, and every deliberate break of the changed lines fails a test. That last change was checked so, not by a fourth look. Left as they are: a report whose turn ended within the second before sensencajo alone is unloaded, and whose delivery fails too, is not stored (item 2; the project check runs inside the turn, so a restart during it is resumed by 0032); and a compact command that throws at once, which DSH's cannot, is still handled (item 7).
+- n: 12
+  at: "2026-12-24T21:26:56Z"
+  review: |-
+    26 findings in three looks by one fresh reviewer: 17 fixed in the code or the tests, 3 logged with proposals (p2#4, p2#5, p2#8), 6 left with the reason in a note (p2#6, p2#9, p2#12)

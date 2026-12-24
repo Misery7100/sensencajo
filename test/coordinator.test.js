@@ -640,13 +640,20 @@ test('compaction between rounds: an idle thread past the limit is summarized bef
   const routes = {}
   const pressure = new Map()
   const compactions = []
-  let compactNow = (agent, signal) => {
-    compactions.push([agent.id, signal instanceof AbortSignal, live.get(agent.id).steers.length])
-    return Promise.resolve({ kind: 'compacted' })
+  // DSH's command registry as its execute answers: the settled result, never a throw for a busy agent (0035 rows 5, 8).
+  const settled = (result) => Promise.resolve({ commandId: 'cmd-1', result })
+  let compact = (agent, line, attachments, signal) => {
+    compactions.push([agent.id, line, attachments, signal instanceof AbortSignal, live.get(agent.id).steers.length])
+    return settled({ kind: 'success', text: 'Compacted 3 history items (~9 tokens).', sourceEventSeq: 7 })
   }
+  let known = true
   const warnings = []
   const ctx = fakeCtx({
-    commands: { register: (def) => { command = def; return () => {} } },
+    commands: {
+      register: (def) => { command = def; return () => {} },
+      find: (agent, name) => (known === 'throw' ? (() => { throw new Error('registry down') })() : known && live.has(agent.id) && name === 'compact' ? {} : undefined),
+      execute: (...args) => compact(...args),
+    },
     tools: {},
     agents: {
       create: async (options) => {
@@ -665,7 +672,6 @@ test('compaction between rounds: an idle thread past the limit is summarized bef
         return { pressureTokens: pressure.get(session.id), contextWindow: 1000000 }
       },
     },
-    compaction: { compactNow: (...args) => compactNow(...args) },
     webServer: { register: (r) => { routes[r.path] = r; return () => {} } },
   })
   ctx.logger = { warn: (line) => warnings.push(line), info: () => {} }
@@ -685,9 +691,9 @@ test('compaction between rounds: an idle thread past the limit is summarized bef
   // Past the default 150000: compacted before the steer, not waited for, and the message says so (rows 2-4).
   pressure.set(mine, 160000)
   assert.equal(await send('fix the review'), `message sent to thread ${mine}; its context (160K tokens) is being summarized first`)
-  assert.deepEqual(compactions, [[mine, true, 0]], 'compactNow started before the message was steered')
+  assert.deepEqual(compactions, [[mine, '/compact', [], true, 0]], 'the compact command started before the message was steered')
   assert.equal(lastText(), `${line}\n\nYour coordinator sent a message:\nfix the review`)
-  assert.equal(await stats(), 1, 'a compaction with a result is counted (row 6)')
+  assert.equal(await stats(), 1, 'a compaction that left a summary is counted (row 6)')
 
   // Below the limit, a running thread, and a limit of 0: nothing is compacted (rows 2, 7).
   pressure.set(mine, 140000)
@@ -697,10 +703,10 @@ test('compaction between rounds: an idle thread past the limit is summarized bef
   live.get(mine).status = 'running'
   assert.equal(await send('b'), `message sent to thread ${mine}`)
   live.get(mine).status = 'idle'
-  const post = async (changes) => {
-    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ changes })) } }
+  const post = async (changes, path = '/sensencajo/defaults', body = { changes }) => {
+    const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
     const res = { setHeader() {}, writeHead(status) { this.status = status }, end(b) { this.body = JSON.parse(b) } }
-    await routes['/sensencajo/defaults'].handler(req, res, { principal: { kind: 'owner' } })
+    await routes[path].handler(req, res, { principal: { kind: 'owner' } })
     return res.status
   }
   assert.equal(await post({ threadCompactTokens: 0 }), 200)
@@ -713,23 +719,150 @@ test('compaction between rounds: an idle thread past the limit is summarized bef
   assert.equal(await send('d2'), `message sent to thread ${mine}`)
   assert.equal(compactions.length, 1)
 
-  // A null result is not counted; a rejection and a synchronous throw warn, and the message still goes (row 5).
+  // A preset without the compact command compacts nothing (row 2).
   pressure.set(mine, 200000)
-  compactNow = () => Promise.resolve(null)
+  known = false
+  assert.equal(await send('d3'), `message sent to thread ${mine}`)
+  assert.equal(lastText(), 'Your coordinator sent a message:\nd3')
+  known = true
+  assert.equal(compactions.length, 1)
+
+  // No history to compact is not counted; an error result, a rejection and a synchronous throw warn; the message still goes (rows 5, 8).
+  compact = () => settled({ kind: 'success', text: 'No compactable history yet.' })
   await send('e')
   assert.equal(await stats(), 1)
-  compactNow = () => Promise.reject(new Error('summarizer down'))
+  compact = () => settled({ kind: 'error', text: 'Compaction could not produce a useful summary.' })
   await send('f')
   await wait(20)
   assert.equal(lastText(), `${line}\n\nYour coordinator sent a message:\nf`)
-  compactNow = () => { throw new Error('manual compaction requires an idle agent with no waking queued work') }
+  compact = () => Promise.reject(new Error('summarizer down'))
+  await send('f2')
+  await wait(20)
+  assert.equal(lastText(), `${line}\n\nYour coordinator sent a message:\nf2`)
+  compact = () => { throw new Error('no log') }
   assert.equal(await send('g'), `message sent to thread ${mine}`)
   assert.equal(lastText(), 'Your coordinator sent a message:\ng', 'nothing started: no line')
+  known = 'throw'
+  assert.equal(await send('g2'), `message sent to thread ${mine}`)
+  known = true
+  const notCompacted = `sensencajo: thread ${mine} not compacted, its message was delivered as it is: `
   assert.deepEqual(warnings.filter((w) => w.includes('not compacted')), [
-    `sensencajo: thread ${mine} not compacted, its message was delivered as it is: summarizer down`,
-    `sensencajo: thread ${mine} not compacted, its message was delivered as it is: manual compaction requires an idle agent with no waking queued work`,
+    `${notCompacted}Compaction could not produce a useful summary.`,
+    `${notCompacted}summarizer down`,
+    `${notCompacted}no log`,
+    `${notCompacted}registry down`,
   ])
-  assert.equal(await stats(), 1)
+
+  // The message is not held for the summary, which gets 3 minutes (row 3). It is kept until the thread's log has it (p2#7).
+  const unread = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[mine].unread?.map((m) => m.text.split('\n')[1]) }
+  const event = (type, data) => ctx.listeners['session/event']({ id: mine }, { type, data })
+  const read = (at) => event('user/message', { id: live.get(mine).steers.at(at).id, content: [] })
+  for (const m of live.get(mine).steers) await event('user/message', m)
+  assert.equal(await unread(), undefined)
+  const timeout = mock.method(AbortSignal, 'timeout')
+  let finish
+  compact = () => new Promise((resolve) => { finish = resolve })
+  assert.equal(await send('h'), `message sent to thread ${mine}; its context (200K tokens) is being summarized first`)
+  assert.deepEqual(timeout.mock.calls.map((c) => c.arguments), [[180000]])
+  timeout.mock.restore()
+  assert.equal(lastText(), `${line}\n\nYour coordinator sent a message:\nh`)
+  // Kept whether or not sensencajo started a summary: the owner's own /compact holds it too.
+  pressure.set(mine, 1000)
+  await send('i')
+  await event('turn/start', { turn: 2 })
+  assert.deepEqual(await unread(), ['h', 'i'], 'a turn that starts has read nothing yet')
+  assert.ok(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads[mine].unread.every((m) => Date.now() - m.at < 10_000))
+  await read(-2)
+  assert.deepEqual(await unread(), ['i'])
+  // DSH leaves what a turn did not read in its queue, however the turn ends.
+  for (const kind of ['completed', 'error', 'blocked']) await event('turn/end', { turn: 2, reason: { kind } })
+  assert.deepEqual(await unread(), ['i'])
+  await read(-1)
+  assert.equal(await unread(), undefined)
+  // Kept before it is steered, since an idle thread may read it at once.
+  live.get(mine).steer = function (m) {
+    this.steers.push(m)
+    // At once, as DSH's own emit does.
+    for (const handler of ctx.handlers['session/event']) handler({ id: mine }, { type: 'user/message', data: m })
+  }
+  await send('j')
+  assert.equal(await unread(), undefined)
+  // A project removed while its thread is compacted counts nothing and raises nothing (row 10).
+  assert.equal(await post(undefined, '/sensencajo/project/delete', { projectId: 'dot' }), 200)
+  finish({ commandId: 'cmd-2', result: { kind: 'success', text: 'Compacted 3 history items (~9 tokens).', sourceEventSeq: 9 } })
+  await wait(300)
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects), [])
+})
+
+test('a message no thread read before a reload is sent again once at start, after the resume notice (0035 P2)', async () => {
+  const root = tmp()
+  const repo = tmp()
+  const at = Date.now() - 3_600_000
+  const day = 86_400_000
+  const thread = (extra = {}) => ({ projectId: 'dot', branch: 'sensencajo/dot', task: 't', lastReportedTurn: 0, unread: [{ id: 'a', text: 'first', at }, { id: 'b', text: 'second', at }], ...extra })
+  const project = (id, extra = {}) => ({ id, name: id, dirs: [repo], ...extra })
+  writeFileSync(join(root, 'store.json'), JSON.stringify({
+    format: 1, defaults: {}, usageCursors: {},
+    projects: { dot: project('dot'), shut: project('shut', { archivedAt: 1 }), rest: project('rest', { pausedAt: 1, held: [{ sessionId: 'holds', message: { id: 'a', role: 'user', content: [], source: { kind: 'agent-message' } } }] }) },
+    threads: {
+      failing: thread(), waits: thread(), cut: thread(), resolved: thread({ state: 'resolved', resolvedAt: Date.now() }), none: thread({ unread: undefined }),
+      gone: thread({ removedAt: 1 }), boxed: thread(), shut: thread({ projectId: 'shut' }), orphan: thread({ projectId: 'no' }), holds: thread({ projectId: 'rest' }),
+      stale: thread({ unread: [{ id: 'c', text: 'old', at: at - day }] }), partly: thread({ unread: [{ id: 'd', text: 'old', at: at - day }, { id: 'e', text: 'second', at }] }),
+    },
+  }))
+  const sent = []
+  const warned = []
+  const events = [{ type: 'turn/start', data: { turn: 1 } }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } } }]
+  let ctx
+  const emit = (id, type, data) => ctx.listeners['session/event']({ id }, { type, data })
+  // As DSH does: a message to an idle thread starts a turn at once, and the log has the message only then.
+  const followup = (id) => (m) => {
+    sent.push([id, m])
+    if (id === 'cut') { emit(id, 'turn/start', { turn: sent.length }); emit(id, 'user/message', m) }
+  }
+  const services = {
+    commands: { register: () => () => {} },
+    agents: { get: () => undefined, list: () => [] },
+    workspaceRegistry: { archivedSessionIds: ['boxed'] },
+    sessionController: {
+      resolveAgent: async (id) => (id === 'failing' ? { error: new Error('no failing') } : { agent: { id, session: { id }, followup: followup(id) } }),
+      events: async ({ address, beforeSeq = 2 }) => ({ records: address.sessionId === 'cut' && beforeSeq > 0 ? [{ type: 'event', event: { seq: beforeSeq - 1, ...events[beforeSeq - 1] } }] : [], hasMore: address.sessionId === 'cut' && beforeSeq > 1 }),
+    },
+  }
+  ctx = fakeCtx(services)
+  ctx.logger.warn = (line) => warned.push(line)
+  const injected = []
+  const inject = ctx.inject
+  ctx.inject = (names, fn) => { if (names.includes('workspaceRegistry') && names.includes('sessionController')) injected.push(fn); return inject.call(ctx, names, fn) }
+  apply(ctx, { root })
+  await wait(80)
+  const text = (name, body = 'first\n\nsecond') => `<sensencajo-notice project="${name}">\nA reload came before you read this, so it may reach you twice.\n\n${body}\n</sensencajo-notice>`
+  const got = () => sent.map(([id, m]) => [id, m.source.kind, m.content[0].text])
+  const all = [
+    ['cut', 'sensencajo-notice', '<sensencajo-notice project="dot">\nA reload stopped your turn before it finished. Pick up where you left off.\n</sensencajo-notice>'],
+    ['waits', 'sensencajo-notice', text('dot')], ['cut', 'sensencajo-notice', text('dot')], ['resolved', 'sensencajo-notice', text('dot')], 
+    ['holds', 'sensencajo-notice', text('rest', 'second')], ['partly', 'sensencajo-notice', text('dot', 'second')],
+  ]
+  assert.deepEqual(got(), all, 'the turn the resume notice starts does not count as reading the message')
+  assert.deepEqual(warned.filter((w) => w.includes('sent again')), ['sensencajo: message for failing not sent again after a reload: no failing'])
+  // A service that comes back runs the pass again: nothing is sent twice.
+  assert.ok(injected.length > 0)
+  for (const fn of injected) fn(ctx)
+  await wait(80)
+  assert.deepEqual(got().filter(([, , body]) => body.includes('second')).length, 5)
+  // Resume sends the message the pause held under its own id, so the thread's copy stays until it is read.
+  await wait(300)
+  const saved = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8'))
+  const { threads } = saved()
+  assert.deepEqual([threads.holds.unread.map((m) => m.id === 'a'), threads.cut.unread, threads.stale.unread, threads.partly.unread.length], [[true, false], undefined, [], 1])
+  // One not read yet waits under the id it was sent with last; one that could not be sent stays for the next start.
+  assert.deepEqual(threads.waits.unread, ['first', 'second'].map((t) => ({ id: sent.find(([id]) => id === 'waits')[1].id, text: t, at })))
+  assert.equal(threads.failing.unread.length, 2)
+  // An unloaded copy writes nothing more over the store of the one that replaced it.
+  ctx.dispose()
+  await emit('waits', 'user/message', { id: threads.waits.unread[0].id })
+  await wait(300)
+  assert.equal(saved().threads.waits.unread.length, 2)
 })
 
 test('report discipline: mid-task turns are held; a report a crash left pending is sent at start only when the coordinator never got it', async () => {
@@ -1325,10 +1458,10 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   assert.equal((await run(`project add Dot ${repo}`)).kind, 'success')
   const memoryDir = join(root, 'projects', 'dot', 'memory')
   const index = join(memoryDir, 'MEMORY.md')
-  const stored = () => { ctx.dispose(); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot }
+  const stored = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot }
   // No coordinator yet: nothing is sent and nothing recorded.
   await run(`memory append dot ${'a'.repeat(70)}`)
-  assert.equal(stored().memoryConsolidation, undefined)
+  assert.equal((await stored()).memoryConsolidation, undefined)
   assert.equal((await run('memory set dot - one fact')).kind, 'success')
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const hub = registered[0][0]
@@ -1347,7 +1480,7 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   await append.execute({ text: 'b'.repeat(50), source: 'owner' })
   await wait(10)
   const length = readFileSync(index, 'utf8').trim().length
-  assert.equal(stored().memoryConsolidation, 'asked')
+  assert.equal((await stored()).memoryConsolidation, 'asked')
   assert.equal(live.get(hub).followups.length, 1)
   assert.equal(live.get(hub).followups[0].source.kind, 'sensencajo-memory')
   assert.equal(live.get(hub).followups[0].content[0].text, `Project memory is ${length} of 100 characters. Consolidate it: read it with sensencajo_memory_read, then replace it with sensencajo_memory_rewrite: merge repeated facts, drop facts that later lines replace, and move detail into topics, keeping one dated line per durable fact.`)
@@ -1356,7 +1489,7 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   assert.equal(live.get(hub).followups.length, 1, 'asked once')
   const asked = readFileSync(index, 'utf8')
   await run('memory set dot - one fact')
-  assert.equal(stored().memoryConsolidation, undefined, 'memory set below the threshold clears the request')
+  assert.equal((await stored()).memoryConsolidation, undefined, 'memory set below the threshold clears the request')
   writeFileSync(index, asked)
   await append.execute({ text: 'again', source: 'owner' })
   await wait(10)
@@ -1396,11 +1529,11 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   const retiredLog = join(memoryDir, 'archive', 'retired.md')
   assert.match(reply, new RegExp(`^memory rewritten: ${before.trim().length} → 22 characters; the previous version is at [^;]+; ${current.length} lines retired, logged in ${retiredLog}$`))
   assert.deepEqual(readFileSync(retiredLog, 'utf8').split('\n').slice(0, -1).map((line) => line.replace(/^- \d{4}-\d{2}-\d{2}: /, '')), current.map((line) => `${line} — merged into one fact`))
-  assert.deepEqual([stored().stats.memoryRewrites, stored().stats.linesRetired], [1, current.length], 'a refused rewrite counts nothing (0022 row 16)')
+  assert.deepEqual([(await stored()).stats.memoryRewrites, (await stored()).stats.linesRetired], [1, current.length], 'a refused rewrite counts nothing (0022 row 16)')
   assert.match(archive, new RegExp(`^${memoryDir}/archive/MEMORY-\\d{8}T\\d{6}Z\\.md$`))
   assert.equal(readFileSync(archive, 'utf8'), before)
   assert.equal(readFileSync(index, 'utf8'), '- 2026-12-17: one fact\n')
-  assert.equal(stored().memoryConsolidation, undefined)
+  assert.equal((await stored()).memoryConsolidation, undefined)
   await run(`memory set dot ${'d'.repeat(80)}`)
   await wait(10)
   assert.equal(live.get(hub).followups.length, 1, 'memory set never asks')
@@ -1438,7 +1571,7 @@ test('memory consolidation: one request at 75% of memoryMaxChars, a rewrite that
   archived.push(hub)
   await append.execute({ text: 'f'.repeat(70), source: 'owner' })
   await wait(10)
-  assert.equal(stored().memoryConsolidation, undefined)
+  assert.equal((await stored()).memoryConsolidation, undefined)
   assert.equal(live.get(hub).followups.length, 1)
   ctx.dispose()
 })

@@ -1,0 +1,18 @@
+# telltale: the log of spec 0046 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 46
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:33Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 1 as it was: it runs no Git command and does not touch a project folder.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="before each new thread" test/checkout.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

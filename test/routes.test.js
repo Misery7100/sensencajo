@@ -192,7 +192,7 @@ test('settings routes: catalog and presets for the dropdowns; an owner-only JSON
   assert.equal(status, 200, body.error)
   assert.match(body.text, /coordinator now runs p\/flash/)
   assert.deepEqual(selected, [{ provider: 'p', model: 'flash' }])
-  ctx.dispose()
+  await wait(300)
   const stored = JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects.dot
   assert.deepEqual(stored.dirs, [repo, other], 'canonical, duplicates dropped')
   assert.deepEqual(stored.coordinatorDefaults, { preset: 'plan', provider: 'p', model: 'flash', reasoningEffort: '' }, 'the preset stays')

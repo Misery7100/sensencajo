@@ -171,6 +171,15 @@ test('openStore coalesces saves and writes format 1 atomically', async () => {
   await wait(300)
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).projects, { a: { id: 'a' } })
   assert.deepEqual(openStore(root).data.projects, { a: { id: 'a' } })
+  // Closing writes what is pending; a save after it writes nothing, since the file is the next copy's (0035 p2#8).
+  store.data.projects.b = { id: 'b' }
+  store.save()
+  store.close()
+  store.data.projects.c = { id: 'c' }
+  store.save()
+  store.flush()
+  await wait(300)
+  assert.deepEqual(Object.keys(openStore(root).data.projects), ['a', 'b'])
   writeFileSync(join(root, 'store.json'), '{"format":2}')
   assert.throws(() => openStore(root), /format 2/)
 })

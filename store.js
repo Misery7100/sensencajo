@@ -48,6 +48,7 @@ export function openStore(root) {
     if (error?.code !== 'ENOENT') throw error
   }
   let timer
+  let closed = false
   const write = () => {
     clearTimeout(timer)
     timer = undefined
@@ -57,11 +58,16 @@ export function openStore(root) {
     data,
     /** Schedule one write; calls within 250 ms share it. */
     save() {
-      timer ??= setTimeout(write, SAVE_DELAY_MS)
+      if (!closed) timer ??= setTimeout(write, SAVE_DELAY_MS)
     },
     /** Write now if a write is pending. */
     flush() {
       if (timer !== undefined) write()
+    },
+    /** Write now if a write is pending, and nothing after: the copy a reload starts owns the file (0035 p2#8). */
+    close() {
+      this.flush()
+      closed = true
     },
   }
 }

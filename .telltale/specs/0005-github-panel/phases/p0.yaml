@@ -353,3 +353,36 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="before each new thread|a merge brings" test/checkout.test.js` ℹ pass 2 ℹ fail 0
   action: decided
+- n: 42
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:24Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 1 as it was: it pushes nothing and merges nothing; a round only runs the compact command before its message, as it was meant to.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 43
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:25Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 2 as it was: the command line is the fixed text /compact, with no text from a model, and no tool parameter was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="compact" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 44
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:26:56Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), as the code stands at its end, left row 2 as it was: the command line is the fixed text /compact, and no tool parameter was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="compaction between rounds" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

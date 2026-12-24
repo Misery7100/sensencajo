@@ -1033,3 +1033,69 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 116
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:22Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 1 as it was: no message was added and none changed its receiver.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="message tool: the coordinator steers its own threads" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 117
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:29:23Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2) left row 2 as it was: the wake and lastReportedTurn were not touched; a compaction is no turn.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 118
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:45:43Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), with the message it keeps for a reload, left row 1 as it was: the one message added goes from sensencajo to the thread it was already meant for, and carries only what its own coordinator wrote.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="waited behind a summary" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 119
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:45:43Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), with the message it keeps for a reload, left row 2 as it was: the wake and lastReportedTurn were not touched; the message sent again starts a turn of the thread, which reports once as any other.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 120
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:26:52Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), as the code stands at its end, left row 1 as it was: the message sent again after a reload goes to the thread it was meant for and carries only what its own coordinator wrote. An earlier close-out cites this test under a name it no longer has.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="no thread read before" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 121
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:26:53Z"
+  attempt: 1
+  claim: |-
+    Compacting through DSH's own command (0035 phase 2), as the code stands at its end, left row 2 as it was: the wake and lastReportedTurn were not touched; the message sent again starts a turn of the thread, which reports once as any other.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
