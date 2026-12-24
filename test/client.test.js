@@ -402,7 +402,7 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
       { ...thread('dot-2', 'quiet task', 'idle'), check: { at: 1, passed: true, exitCode: 0 }, reviewOwed: false, review: { turn: 1, held: ['A1'], broken: ['A2', 'A3'], unproven: [], missing: [], departures: 0 }, usage: { total: 999600, cachedShare: 0, cost: 0.004 } }, thread('dot-3', 'idle too', 'idle'), thread('dot-4', 'old task', 'resolved'),
     ],
   }
-  const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '', threadCompactTokens: 120000 }
+  const defaults = { defaultThreadModel: { provider: '', model: '' }, defaultCoordinatorModel: { provider: 'p', model: 'm1' }, defaultPreset: '', threadCompactTokens: 120000, coordinatorHiddenTools: ['Artifact', 'workflow'] }
   let modelsDown = false
   let subagentModels = null
   const posted = []
@@ -513,6 +513,19 @@ test('Settings › Sensencajo saves only the defaults that changed', async () =>
       assert.deepEqual(posted, [{ changes: { runawayUsd: sent } }])
       tree = runtime.render(Section, { t })
     }
+    // The tools a coordinator does without (0048 row 4): one per line, sent as a list only when it changed.
+    const hidden = () => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === 'hiddenToolsLabel')
+    assert.deepEqual([hidden().props.value, hidden().props.rows, hidden().props.spellCheck], ['Artifact\nworkflow', 6, false])
+    // The names count, not the text.
+    hidden().props.onChange({ target: { value: ' Artifact,\nworkflow\n\n' } })
+    tree = runtime.render(Section, { t })
+    assert.equal(save().props.disabled, true)
+    hidden().props.onChange({ target: { value: 'Artifact\n b , c\n\n' } })
+    tree = runtime.render(Section, { t })
+    posted.length = 0
+    await save().props.onClick()
+    assert.deepEqual(posted, [{ changes: { coordinatorHiddenTools: ['Artifact', 'b', 'c'] } }])
+    tree = runtime.render(Section, { t })
     // Roll over at (0027 row 2) and steps per turn (0026 row 9): in the Alerts group, prefilled with the default, sent the same way.
     const rollover = () => nodes(tree).find((n) => n.type === 'input' && n.props['aria-label'] === 'rolloverLabel')
     assert.equal(rollover().props.value, '150000')

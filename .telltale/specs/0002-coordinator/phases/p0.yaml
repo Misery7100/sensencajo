@@ -1143,3 +1143,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="reviews a done thread itself|woken once per thread turn" test/coordinator.test.js` ℹ pass 2 ℹ fail 0
   action: decided
+- n: 126
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:35Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 1 as it was: it takes tools away and adds no message path.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="message tool: the coordinator steers its own threads" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 127
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:36Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 2 as it was: the wake was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

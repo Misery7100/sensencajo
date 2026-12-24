@@ -104,6 +104,13 @@ model, else on the one in Settings, else on DSH's default subagent model.
 - A report owes no new review when the last one held every criterion and nothing changed
   since, or only files your Skip review list names.
 
+## The coordinator's tools
+
+Every tool a session has is described in each request it makes. A coordinator starts
+without the ones its job never needs, such as DSH's artifact, workflow and daemon tools and
+the GitHub tools that write to a repository. The list is in Settings, under the coordinator
+model: take a name off it and new coordinators have that tool again, or empty it for the default list.
+
 ## Your checkout
 
 sensencajo keeps each project folder's own checkout level with its remote branch, so

@@ -1,0 +1,65 @@
+# telltale: the log of phase 1 of spec 0048: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 48
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T23:39:02Z"
+  plan: |-
+    index.js: COORDINATOR_HIDDEN_TOOLS beside the other tool lists (row 2), hiddenTools() read from the store or the default (row 1), setDefaults' checks (row 3), the state route's defaults, and the deny in equip()'s coordinator branch (row 1). client.js: the textarea in the Defaults group, its strings, its text form and list on save (row 4). README.md: The coordinator's tools. Tests: the deny list in test/coordinator.test.js, the setting in test/routes.test.js, the field in test/client.test.js. LOCKED rows by file: those over index.js and client.js. Unsettled: nothing load-bearing; the default list stays out of the store until the owner saves one, so a later version's default reaches everyone.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T23:45:18Z"
+  attempt: 1
+  claim: |-
+    DSH refuses to hide some names: restrict() throws on its reserved run_code, inside agent/created, so one such line in Settings stopped every coordinator from starting and sensencajo from loading.
+  evidence: index.js:2266-2270
+  action: departed
+  proposal: |-
+    ASSUMED: When DSH refuses the list, the coordinator starts with every tool and 'sensencajo: no tool hidden from coordinator <id>: <error>' is logged.
+  options:
+  - "start without hiding: tokens, never a coordinator"
+  - "refuse the name when it is saved: only the names known today"
+  lean: "start without hiding: tokens, never a coordinator"
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T23:45:18Z"
+  attempt: 1
+  claim: |-
+    Once the owner had saved a list there was no way back to the default, and an empty field hid nothing, unlike the other empty fields of the page.
+  evidence: index.js:505-511
+  action: departed
+  proposal: |-
+    ASSUMED: An empty list is not stored: it brings the default list back. The hint ends 'Empty: the default list.' Whoever wants nothing hidden leaves one name that no tool has. The rest of row 1 stands.
+  options:
+  - "empty is the default: as the fields around it"
+  - "empty hides nothing: the default can then not be reached again"
+  lean: "empty is the default: as the fields around it"
+- n: 4
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T23:45:18Z"
+  attempt: 1
+  claim: |-
+    The coordinator's rules let the owner ask it for the workflow tool, which the default list took away.
+  evidence: index.js:157
+  action: departed
+  proposal: |-
+    ASSUMED: The default list leaves workflow out, so it holds 55 names; the rest of row 2 stands.
+  options:
+  - "keep the tool: 3,500 characters in each request"
+  - "change the rule: the owner can no longer ask for it"
+  lean: "keep the tool: 3,500 characters in each request"
+- n: 5
+  at: "2026-12-24T23:47:07Z"
+  note: |-
+    After the review (5 findings and one rule): run_code by p1#2, the way back to the default by p1#3, workflow by p1#4; the names are compared, not the text; the field has its own height, 6 to 12 lines; the test now looks at what a coordinator is denied. On DSH's own tool service the 56 names of the first list took workflow and todo_write out of the request and left an unlisted tool in it. 10 deliberate breaks fail a test. The field was not looked at in a browser after its height changed.
+- n: 6
+  at: "2026-12-24T23:47:07Z"
+  review: "6 findings: 6 fixed, 3 of them logged with proposals (p1#2-4)"

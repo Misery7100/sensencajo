@@ -56,6 +56,21 @@ export const GITHUB_WRITE_TOOLS = Object.freeze([
   'pull_request_review_write', 'push_files', 'sub_issue_write', 'update_issue_comment', 'update_issue_status', 'update_pull_request',
   'update_pull_request_branch',
 ].map((name) => `mcp__github__${name}`))
+// What a coordinator does not get unless the owner says otherwise (0048 row 2): tools its rules forbid or its job never
+// needs. Each is described in every request it makes.
+export const COORDINATOR_HIDDEN_TOOLS = Object.freeze([
+  'Artifact', 'ArtifactComments', 'ArtifactData', 'plugin_manager',
+  ...['install', 'logs', 'reinstall', 'restart', 'start', 'status', 'stop', 'uninstall', 'update'].map((name) => `dsh_daemon_${name}`),
+  'cordis_inspect', 'enter_worktree', 'exit_worktree', 'subagent_fork', 'summon_experts', 'create_goal', 'get_goal', 'update_goal',
+  'todo_write', 'present', 'read_image', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+  ...[
+    'actions_run_trigger', 'add_comment_to_pending_review', 'create_branch', 'create_or_update_file', 'create_repository', 'delete_file',
+    'fork_repository', 'get_label', 'get_latest_release', 'get_me', 'get_release_by_tag', 'get_tag', 'get_team_members', 'get_teams',
+    'list_branches', 'list_issue_fields', 'list_issue_types', 'list_releases', 'list_repository_collaborators', 'list_tags',
+    'merge_pull_request', 'push_files', 'search_repositories', 'search_users', 'sub_issue_write', 'ui_get', 'update_issue_status',
+    'update_pull_request_branch',
+  ].map((name) => `mcp__github__${name}`),
+])
 const THREAD_DENIED_TOOLS = Object.freeze(['session_send_message', 'rtk_run', ...GITHUB_WRITE_TOOLS])
 // A coordinator's subagent reads and reports (0024 row 2): no file writes, no other sessions, no delegation, no host
 // changes, and no shell outside DSH's sandbox.
@@ -427,6 +442,9 @@ export function apply(ctx, config) {
     }
   }
 
+  /** The tools a coordinator does without: the owner's list, else the default, which stays out of the store (0048 row 1). */
+  const hiddenTools = () => store.data.defaults.coordinatorHiddenTools ?? COORDINATOR_HIDDEN_TOOLS
+
   /** The ladder as stored, each rung checked against the catalog; refusals name the rung from 1 (0020 row 4). */
   async function checkLadder(value) {
     const isRung = (r) => typeof r === 'object' && r !== null && typeof r.provider === 'string' && r.provider !== ''
@@ -482,6 +500,15 @@ export function apply(ctx, config) {
       if (key === 'maxStepsPerTurn' || key === 'rolloverTokens' || key === 'threadCompactTokens') {
         if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a whole number >= 0, 0 for off`)
         next[key] = value
+        continue
+      }
+      if (key === 'coordinatorHiddenTools') {
+        if (!Array.isArray(value) || value.some((name) => typeof name !== 'string')) throw new Error('coordinatorHiddenTools must be a list of tool names')
+        next[key] = [...new Set(value.map((name) => name.trim()).filter((name) => name !== ''))]
+        const own = next[key].find((name) => name.startsWith('sensencajo_'))
+        if (own !== undefined) throw new Error(`${own} is one the coordinator needs`)
+        // Empty is the default list again, as the other empty fields are (0048 p1#3).
+        if (next[key].length === 0) delete next[key]
         continue
       }
       if (key === 'defaultPreset' || key === 'defaultCoordinatorPreset') {
@@ -2241,6 +2268,13 @@ export function apply(ctx, config) {
     const project = coordinatedProject(agent.id)
     if (project !== undefined) {
       toolDisposers.set(agent.id, agent.ctx.effect(() => {
+        let hidden = () => {}
+        try {
+          hidden = agent.ctx.tools.restrict({ deny: [...hiddenTools()] })
+        } catch (error) {
+          // DSH refuses some names outright; a coordinator that starts matters more than its tokens (0048 p1#2).
+          ctx.logger?.warn?.(`sensencajo: no tool hidden from coordinator ${agent.id}: ${error?.message ?? error}`)
+        }
         // Registered at once from the cached roster, so the first turn has the tool; swapped if a fresh read differs.
         const built = JSON.stringify(roster)
         let spawn = agent.ctx.tools.register(spawnTool(project, roster))
@@ -2273,6 +2307,7 @@ export function apply(ctx, config) {
           watch()
           propose()
           prompt()
+          hidden()
         }
       }, 'sensencajo: coordinator tools'))
     } else if (store.data.threads[agent.id] !== undefined) {
@@ -4243,7 +4278,7 @@ export function apply(ctx, config) {
       contextHistory: p.contextHistory ?? [],
     }))
     // Left out of the JSON when undefined.
-    return { refreshMs: cfg.refreshMs, defaults: globalDefaults(), forge: ctx.get('forge') !== undefined, subagentModels: subagentModels(), projects }
+    return { refreshMs: cfg.refreshMs, defaults: { ...globalDefaults(), coordinatorHiddenTools: hiddenTools() }, forge: ctx.get('forge') !== undefined, subagentModels: subagentModels(), projects }
   }
 
   /**

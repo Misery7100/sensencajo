@@ -124,3 +124,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 16
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:47:00Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 1 as it was: project.checkFiles was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

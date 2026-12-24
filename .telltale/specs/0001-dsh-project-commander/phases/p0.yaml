@@ -1518,3 +1518,36 @@ entries:
   evidence: |-
     `git diff 7a5f18e -- index.js client.js | grep '^+' | grep -cE 'require\('` 0
   action: decided
+- n: 165
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:35Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 2 as it was: it appends no event. No test covers this row, so the diff is the proof.
+  evidence: |-
+    `git diff fa3b03f -- index.js client.js | grep '^+' | grep -cE '\.emit\(|\.append\(|surfaceOp'` 0
+  action: decided
+- n: 166
+  decision: 5
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:35Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 5 as it was: the client module still requires react alone.
+  evidence: |-
+    `git diff fa3b03f -- index.js client.js | grep '^+' | grep -cE 'require\('` 0
+  action: decided
+- n: 167
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:35Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 7 as it was: it names tools, no model or provider.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

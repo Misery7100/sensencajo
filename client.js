@@ -105,6 +105,8 @@ window.__ModuleLoader__.load({
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
       dirsLabel: 'Directories',
       alertsTitle: 'Alerts',
+      hiddenToolsLabel: 'Tools the coordinator does without',
+      hiddenToolsHint: 'One name per line. Each tool costs tokens in every request. New coordinators follow this list. Empty: the default list.',
       reviewsTitle: 'Reviews',
       reviewerModel: 'Reviewer model',
       reviewerHint: "The model sensencajo reviews finished threads on, for projects that set none of their own. Empty: DSH's default subagent model.",
@@ -548,6 +550,7 @@ textarea.sensencajo-input { width: 100%; height: auto; min-height: 96px; padding
 .sensencajo-folder-path { margin: 0; padding: 16px 0 0; font-weight: 400; font-family: var(--dsw-font-mono, monospace); font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 textarea.sensencajo-input[data-code] { min-height: auto; font-family: var(--dsw-font-mono, monospace); font-size: 13px; line-height: 20px; field-sizing: content; }
 textarea.sensencajo-input[data-code='command'] { min-height: calc(3lh + 17px); max-height: calc(12lh + 17px); }
+textarea.sensencajo-input[data-code='names'] { min-height: calc(6lh + 17px); max-height: calc(12lh + 17px); }
 textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max-height: calc(8lh + 17px); }
 @keyframes sensencajo-enter { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sensencajo-modal { animation: none; } }
@@ -1307,10 +1310,11 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
           (data) => {
             // The Prices group saves on its own (0006 row 7): the page's form leaves the list out. The runaway amount
             // edits as text (0019 row 8).
-            const { prices, ladder, runawayUsd, maxStepsPerTurn, rolloverTokens, threadCompactTokens, ...rest } = data.defaults
+            const { prices, ladder, runawayUsd, maxStepsPerTurn, rolloverTokens, threadCompactTokens, coordinatorHiddenTools, ...rest } = data.defaults
             const defaults = {
               ...rest, runawayUsd: String(runawayUsd ?? 1), maxStepsPerTurn: String(maxStepsPerTurn ?? 100),
               rolloverTokens: String(rolloverTokens ?? 150000), threadCompactTokens: String(threadCompactTokens ?? 150000),
+              coordinatorHiddenTools: (coordinatorHiddenTools ?? []).join('\n'),
             }
             setLoaded({ defaults, prices: prices ?? [], ladder: ladder ?? [], subagentModels: data.subagentModels })
             setForm(defaults)
@@ -1319,6 +1323,9 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       }, [])
       const set = (patch) => setForm((previous) => ({ ...previous, ...patch }))
       const changes = form === undefined ? {} : defaultChanges(loaded.defaults, form)
+      // The names count, not the text: a stray blank line must not store today's default for good (0048 row 4).
+      const names = (text) => (text ?? '').split(/[\n,]/).map((name) => name.trim()).filter(Boolean)
+      if (changes.coordinatorHiddenTools !== undefined && names(changes.coordinatorHiddenTools).join() === names(loaded.defaults.coordinatorHiddenTools).join()) delete changes.coordinatorHiddenTools
       const dirty = Object.keys(changes).length > 0
       const onSave = async () => {
         const saved = form
@@ -1326,6 +1333,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         const number = (text) => text !== '' && Number.isFinite(Number(text)) ? Number(text) : text
         const body = { ...changes }
         for (const key of ['runawayUsd', 'maxStepsPerTurn', 'rolloverTokens', 'threadCompactTokens']) if (changes[key] !== undefined) body[key] = number(changes[key].trim())
+        if (body.coordinatorHiddenTools !== undefined) body.coordinatorHiddenTools = names(body.coordinatorHiddenTools)
         if (await save({ changes: body }) !== undefined) setLoaded((previous) => ({ ...previous, defaults: saved }))
       }
       return h('div', { className: 'sensencajo-section' },
@@ -1336,6 +1344,15 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         form !== undefined && h(Group, { title: t('defaults'), hint: t('defaultsHint') },
           h(ModelField, { label: t('threadModel'), value: form.defaultThreadModel, models, effort: true, onChange: (defaultThreadModel) => set({ defaultThreadModel }), t }),
           h(ModelField, { label: t('coordinatorModel'), value: form.defaultCoordinatorModel, models, effort: true, onChange: (defaultCoordinatorModel) => set({ defaultCoordinatorModel }), t }),
+          h('div', { className: 'sensencajo-srow', 'data-column': '' },
+            h('div', { className: 'sensencajo-srow-text' },
+              h('div', { className: 'sensencajo-srow-title' }, t('hiddenToolsLabel')),
+              h('p', { className: 'sensencajo-srow-desc' }, t('hiddenToolsHint'))),
+            h('textarea', {
+              className: 'sensencajo-input', 'data-code': 'names', rows: 6, 'aria-label': t('hiddenToolsLabel'),
+              spellCheck: false, autoCorrect: 'off', autoCapitalize: 'off',
+              value: form.coordinatorHiddenTools, onChange: (event) => set({ coordinatorHiddenTools: event.target.value }),
+            })),
           h(PresetField, { label: t('presetLabel'), value: form.defaultPreset, presets, onChange: (defaultPreset) => set({ defaultPreset }), t }),
           h(PresetField, {
             label: t('coordinatorPresetLabel'), value: form.defaultCoordinatorPreset ?? '', presets,

@@ -803,3 +803,47 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="settings|defaults" test/client.test.js` ℹ pass 2 ℹ fail 0
   action: decided
+- n: 76
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:59Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 1 as it was: one field was added to Settings, none to the panel's views.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="saves only the defaults" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 77
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:59Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 2 as it was: one field was added to Settings, none to the panel's views.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="saves only the defaults" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 78
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:47:00Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 3 as it was: one field was added to Settings, none to the panel's views.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="saves only the defaults" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 79
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:47:00Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 13 as it was: one field was added to Settings, none to the panel's views.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="saves only the defaults" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

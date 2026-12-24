@@ -538,3 +538,14 @@ entries:
   evidence: |-
     `git diff 7a5f18e -- index.js | grep '^+' | grep -cE 'quiet\(|execFile|'git'|worktrees'` 0
   action: decided
+- n: 68
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:46:59Z"
+  attempt: 1
+  claim: |-
+    Hiding unused tools from the coordinator (0048 phase 1) left row 1 as it was: it runs no Git command.
+  evidence: |-
+    `git diff fa3b03f -- index.js client.js | grep '^+' | grep -cE 'quiet\(|execFile|worktrees\.'` 0
+  action: decided

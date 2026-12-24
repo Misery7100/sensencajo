@@ -623,7 +623,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   // A roster that changes by the next load swaps the tool; without a registry there is no preset to name.
   services.agentPresets = undefined
   await ctx.listeners['agent/disposed']({ agent: { id: hub } })
-  const agent = { id: hub, session: { id: hub, header: {} }, ctx: { effect: (fn) => fn(), tools: { register: (t) => { registered.push([hub, t]); return () => { t.gone = true } } } } }
+  const agent = { id: hub, session: { id: hub, header: {} }, ctx: { effect: (fn) => fn(), tools: { restrict: () => () => {}, register: (t) => { registered.push([hub, t]); return () => { t.gone = true } } } } }
   presetIds = ['plan']
   services.agentPresets = { list: async () => [{ id: 'plan' }], resolve: async (id) => ({ id }), mount: async () => {} }
   const mark = registered.length

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { apply } from '../index.js'
+import { COORDINATOR_HIDDEN_TOOLS, apply } from '../index.js'
 import { localDay } from '../store.js'
 import { tmp, wait, fakeCtx } from './helpers.js'
 
@@ -238,7 +238,7 @@ test('global defaults: checked like a project, copied into new projects only, ne
   }
   const state = async () => (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()
   assert.equal(routes['/sensencajo/defaults'].auth, 'required')
-  assert.deepEqual((await state()).defaults,
+  assert.deepEqual((({ coordinatorHiddenTools, ...rest }) => rest)((await state()).defaults),
     { defaultThreadModel: { provider: '', model: '', effort: '' }, defaultCoordinatorModel: { provider: '', model: '', effort: '' }, reviewerModel: { provider: '', model: '', effort: '' }, defaultPreset: '', defaultCoordinatorPreset: '', prices: [], runawayUsd: 1, maxStepsPerTurn: 100, rolloverTokens: 150000, threadCompactTokens: 150000, ladder: [] })
   // Prices and peak hours (0006 row 7): each refusal names what is wrong, and leaves the store alone.
   const price = { provider: 'p', model: 'flash', hit: 0.003, miss: 0.15, output: 0.6 }
@@ -263,6 +263,20 @@ test('global defaults: checked like a project, copied into new projects only, ne
   assert.equal((await post({ runawayUsd: 0.5 }))[0], 200, 'the runaway alert amount (0019 row 8)')
   assert.equal((await post({ threadCompactTokens: 200000 }))[0], 200, 'compact a thread at (0035 row 1)')
   assert.equal((await post({ threadCompactTokens: 150000 }))[0], 200)
+  // The tools a coordinator does without (0048 row 3): the default until the owner says otherwise, and never frozen into the store.
+  const hidden = async () => (await state()).defaults.coordinatorHiddenTools
+  assert.deepEqual(await hidden(), [...COORDINATOR_HIDDEN_TOOLS])
+  await wait(300)
+  assert.equal(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).defaults.coordinatorHiddenTools, undefined)
+  for (const [value, message] of [
+    ['workflow', /^coordinatorHiddenTools must be a list of tool names$/], [['a', 1], /^coordinatorHiddenTools must be a list of tool names$/],
+    [['a', ' sensencajo_spawn_thread '], /^sensencajo_spawn_thread is one the coordinator needs$/],
+  ]) assert.match((await post({ coordinatorHiddenTools: value }))[1].error, message)
+  assert.equal((await post({ coordinatorHiddenTools: [' b ', 'a', '', 'b'] }))[0], 200)
+  assert.deepEqual(await hidden(), ['b', 'a'])
+  // Empty is the default list again, and nothing of it is stored (p1#3).
+  assert.equal((await post({ coordinatorHiddenTools: [' '] }))[0], 200)
+  assert.deepEqual(await hidden(), [...COORDINATOR_HIDDEN_TOOLS])
   // The escalation ladder (0020 row 4): a whole list, each rung checked against the catalog.
   const rung = (model, effort = '') => ({ provider: 'p', model, effort })
   for (const [ladder, message] of [

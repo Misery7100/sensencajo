@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
-import { GITHUB_WRITE_TOOLS, apply } from '../index.js'
+import { COORDINATOR_HIDDEN_TOOLS, GITHUB_WRITE_TOOLS, apply } from '../index.js'
 import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
 // Threads lose session_send_message and rtk_run (0023 row 1) and GitHub's MCP write tools (0005 row 2).
 const THREAD_DENY = ['session_send_message', 'rtk_run', ...GITHUB_WRITE_TOOLS]
@@ -278,7 +278,14 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // Coordinator and threads read memory, by their records (0011 row 3).
   assert.deepEqual(reads.map(([id]) => id).sort(), [lone, coordinator.sessionId, follow.sessionId].sort())
   // 0002 row 1 and 0023 row 1: threads, and only threads, lose session_send_message and tersio's rtk_run.
-  assert.deepEqual(denied, [[lone, THREAD_DENY], [follow.sessionId, THREAD_DENY]], 'threads, and only threads, lose session_send_message and rtk_run')
+  assert.deepEqual(denied.filter(([id]) => id !== coordinator.sessionId), [[lone, THREAD_DENY], [follow.sessionId, THREAD_DENY]], 'threads, and only threads, lose session_send_message and rtk_run')
+  // The coordinator does without its own list, which leaves it every tool it has used (0048 rows 1-2).
+  assert.deepEqual(denied.filter(([id]) => id === coordinator.sessionId), [[coordinator.sessionId, [...COORDINATOR_HIDDEN_TOOLS]]])
+  assert.equal(new Set(COORDINATOR_HIDDEN_TOOLS).size, 55)
+  for (const name of ['bash', 'read', 'edit', 'write', 'apply_patch', 'grep', 'glob', 'skill', 'subagent', 'send_message', 'ask_user_question', 'rtk_run', 'summon_expert', 'workflow', 'web_search', 'web_fetch',
+    ...['pull_request_read', 'get_commit', 'actions_get', 'actions_list', 'get_job_logs', 'issue_write', 'issue_read', 'list_issues', 'search_code', 'add_issue_comment', 'create_pull_request'].map((n) => `mcp__github__${n}`)]) {
+    assert.ok(!COORDINATOR_HIDDEN_TOOLS.includes(name), name)
+  }
   // A thread's subagents, at any depth, lose it too (0002 row 12, 0023 row 1).
   const appended = []
   const subagent = (id, parentSession) => Object.assign(newAgent(id), {
@@ -287,7 +294,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   for (const agent of [subagent('sub-1', follow.sessionId), subagent('sub-2', 'sub-1')]) {
     await ctx.listeners['agent/created']({ agent, source: 'subagent' })
   }
-  assert.deepEqual(denied.slice(2), [['sub-1', THREAD_DENY], ['sub-2', THREAD_DENY]])
+  assert.deepEqual(denied.slice(3), [['sub-1', THREAD_DENY], ['sub-2', THREAD_DENY]])
   // 0024 rows 1-3: a coordinator's subagents, at any depth, are read-only: the deny, and one sandbox/mode event unless
   // their override already reads read-only; without a sandbox policy, a warning and the deny alone.
   const readOnlyDeny = [
@@ -317,7 +324,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   await ctx.listeners['agent/disposed']({ agent: { id: 'sub-c' } })
   await ctx.listeners['agent/created']({ agent: live.get('sub-c'), source: 'subagent' })
   assert.deepEqual(appended, [['sub-c', 'sandbox/mode', { mode: 'read-only' }], ['sub-c3', 'sandbox/mode', { mode: 'read-only' }]])
-  assert.deepEqual(denied.slice(4).map(([id]) => id), ['sub-c', 'sub-c2', 'sub-c3', 'sub-c'])
+  assert.deepEqual(denied.slice(5).map(([id]) => id), ['sub-c', 'sub-c2', 'sub-c3', 'sub-c'])
   denied.pop()
   // A session it cannot append to, with a sandbox policy (0024 p1#2), or no sandbox policy at all: a warning and the deny alone.
   const warned = []
@@ -333,17 +340,17 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.deepEqual(warned, [['sub-c4', 'its session takes no events'], ['sub-c6', 'session is read-only'], ['sub-c5', 'DSH has no sandbox policy']]
     .map(([id, reason]) => `sensencajo: subagent ${id} of a coordinator has no read-only sandbox: ${reason}`))
   assert.equal(appended.length, 2)
-  assert.deepEqual(denied.slice(4), ['sub-c', 'sub-c2', 'sub-c3', 'sub-c4', 'sub-c6', 'sub-c5'].map((id) => [id, readOnlyDeny]))
-  // The coordinator itself, and an agent no chain links to a thread or a coordinator, are denied nothing.
+  assert.deepEqual(denied.slice(5), ['sub-c', 'sub-c2', 'sub-c3', 'sub-c4', 'sub-c6', 'sub-c5'].map((id) => [id, readOnlyDeny]))
+  // An agent no chain links to a thread or a coordinator is denied nothing.
   await ctx.listeners['agent/created']({ agent: subagent('stray', 'user'), source: 'subagent' })
-  assert.equal(denied.length, 10)
+  assert.equal(denied.length, 11)
   // After a reload, every live agent DSH lists is equipped again: a coordinator's subagent gets the deny (0024 p1#4).
   await wait(300)
   const reloaded = fakeCtx({ tools: {}, agents: { list: () => [subagent('sub-r', coordinator.sessionId)], get: (id) => live.get(id) } })
   apply(reloaded, { root, wakeSummaryChars: 50 })
   assert.deepEqual(denied.at(-1), ['sub-r', readOnlyDeny])
   reloaded.dispose()
-  assert.equal(denied.some(([id]) => id === coordinator.sessionId), false)
+  assert.ok(denied.filter(([id]) => id === coordinator.sessionId).every(([, deny]) => deny.length === COORDINATOR_HIDDEN_TOOLS.length), 'never a thread or subagent list')
   assert.deepEqual(sections.at(-1).slice(0, 1), [follow.sessionId])
   assert.match(sections.at(-1)[1].text(), /on branch sensencajo\/shop-2 /)
 
@@ -3843,3 +3850,36 @@ test('a review that is overtaken, or whose thread, project or coordinator goes, 
   assert.deepEqual(bare.reports(id).map(bare.reviewOf), ['Review: not run, DSH offers no subagents.'])
   bare.ctx.dispose()
 })
+
+test("a coordinator does without the owner's list of tools, at a start and at a reload, and starts even when DSH refuses the list (0048 row 1)", async () => {
+  const root = tmp()
+  const repo = tmp()
+  const denied = []
+  const shown = []
+  const warned = []
+  const agent = (id) => ({
+    id, status: 'idle', session: { id, header: {} }, followup() {},
+    ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: ({ deny }) => {
+      if (deny.includes('run_code')) throw new Error('run_code is reserved')
+      denied.push([id, deny])
+      return () => shown.push(id)
+    } } },
+  })
+  const project = { id: 'dot', name: 'Dot', dirs: [repo], coordinatorSessionId: 'hub' }
+  for (const [list, expected] of [[undefined, [...COORDINATOR_HIDDEN_TOOLS]], [['only'], ['only']], [['run_code', 'x'], undefined]]) {
+    denied.length = shown.length = warned.length = 0
+    writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, usageCursors: {}, threads: {}, projects: { dot: project }, defaults: list === undefined ? {} : { coordinatorHiddenTools: list } }))
+    const hub = agent('hub')
+    const ctx = fakeCtx({ commands: { register: () => () => {} }, tools: {}, agents: { get: (id) => (id === 'hub' ? hub : undefined), list: () => [hub] } })
+    ctx.logger.warn = (line) => warned.push(line)
+    // A coordinator live when sensencajo loads, then one that starts.
+    apply(ctx, { root })
+    await ctx.listeners['agent/disposed']({ agent: hub })
+    await ctx.listeners['agent/created']({ agent: hub, source: 'startup' })
+    assert.deepEqual(denied, expected === undefined ? [] : [['hub', expected], ['hub', expected]])
+    assert.deepEqual(warned.filter((line) => line.includes('hidden')), expected === undefined ? Array(2).fill('sensencajo: no tool hidden from coordinator hub: run_code is reserved') : [])
+    ctx.dispose()
+    assert.equal(shown.length, expected === undefined ? 0 : 1, 'unloading gives the tools back')
+  }
+})
+
