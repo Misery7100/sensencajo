@@ -989,3 +989,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 112
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T04:12:31Z"
+  attempt: 1
+  claim: |-
+    Refusing an untitled start (0045 phase 3) left row 1 as it was: the refusal answers the coordinator's own tool call; no message path was added.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="message tool: the coordinator steers its own threads" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 113
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T04:12:31Z"
+  attempt: 1
+  claim: |-
+    Refusing an untitled start (0045 phase 3) left row 2 as it was: the wake and lastReportedTurn were not touched, and a refused start makes no session.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

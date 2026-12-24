@@ -309,3 +309,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 38
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T04:12:32Z"
+  attempt: 1
+  claim: |-
+    Refusing an untitled start (0045 phase 3) left row 1 as it was: no pull request code was touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 39
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T04:12:33Z"
+  attempt: 1
+  claim: |-
+    Refusing an untitled start (0045 phase 3) left row 2 as it was: no gh or git call was touched; the title still reaches gh only as the value of --title=.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

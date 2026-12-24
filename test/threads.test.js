@@ -547,7 +547,7 @@ test('worker routing: the spawn tool takes a preset and a model per thread, chec
   assert.deepEqual(tool().parameters.required, ['title', 'task'])
   await assert.rejects(tool().execute({ task: 'x', criteria: CRITERIA }, { agent: { id: hub } }), /^Error: dir must be one of: /, 'dir is needed unless escalating')
   assert.match(tool().description, /\nPresets a thread can run on:\n- implement — implement work\n- review-loop — review-loop work$/, 'one line per preset, from the registry')
-  const spawn = (args) => tool().execute({ dir: repo, task: 'x', criteria: CRITERIA, ...args }, { agent: { id: hub } })
+  const spawn = (args) => tool().execute({ dir: repo, title: 'x', task: 'x', criteria: CRITERIA, ...args }, { agent: { id: hub } })
 
   // No routing argument: the project's preset and the default model, as before.
   await spawn({})
@@ -980,7 +980,7 @@ test('open-thread cap: a spawn past it is refused on every path before any sessi
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
   const afterHub = created.length
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'six', criteria: CRITERIA }, {}), new RegExp(`^Error: ${full}$`))
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), title: 'six', task: 'six', criteria: CRITERIA }, {}), new RegExp(`^Error: ${full}$`))
   assert.equal(created.length, afterHub)
   assert.equal((await run('thread two other')).kind, 'success', 'the cap is per project')
 
@@ -1066,7 +1066,7 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
   const tool = () => registered.filter(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread').at(-1)[1]
   assert.deepEqual(tool().parameters.required, ['title', 'task'], 'dir may be left out when escalating')
   assert.equal(tool().parameters.properties.escalates.type, 'string')
-  const spawn = (args) => tool().execute({ task: 'fix it', ...(args.escalates ? {} : { criteria: CRITERIA }), ...args }, { agent: { id: hub } })
+  const spawn = (args) => tool().execute({ title: 'fix it', task: 'fix it', ...(args.escalates ? {} : { criteria: CRITERIA }), ...args }, { agent: { id: hub } })
   const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
   // 0021 p1#4: the handoff first, so the task's criteria stay last; the escalation keeps the failed thread's contract (0022 row 3).
   const handoff = (branch, ran, report) => `Escalated from thread ${branch}, which ran on ${ran} and did not finish. Your worktree starts at its last commit; anything it left uncommitted is not here. Its last report:\n${report}\n\nfix it\n\nAcceptance criteria (name each under Verified):\nA1: it works; check: npm test`
@@ -1154,6 +1154,7 @@ test("a session's title: a coordinator goes by its project, a thread by one line
   const registered = []
   const log = []
   const warns = []
+  let made = 0
   let refuse = false
   writeFileSync(join(root, 'store.json'), JSON.stringify({ format: 1, defaults: { ladder: [{ provider: 'p', model: 'cheap', effort: 'high' }] } }))
   const services = {
@@ -1162,6 +1163,7 @@ test("a session's title: a coordinator goes by its project, a thread by one line
     agents: {
       create: async (options) => {
         const session = { id: options.sessionId, header: {} }
+        made++
         hub ??= session.id
         const agent = {
           id: session.id, session, inject: () => {}, followup: (m) => log.push(['message', session, m.content[0].text.split('\n')[0]]), model: { select: () => {} },
@@ -1196,13 +1198,21 @@ test("a session's title: a coordinator goes by its project, a thread by one line
   const [first, record] = await last()
   assert.equal(record.title, 'Keep errors (#1233)')
   assert.deepEqual(log.map(([kind, session, text]) => [kind, session?.id, text]), [['worktree', undefined, undefined], ['title', first, 'Keep errors (#1233)'], ['message', first, 'Long task']])
-  // No title, a blank one, or a thread the owner starts: DSH's own title stays.
+  // No title or a blank one is refused before any session exists; the owner's own thread keeps DSH's title.
   log.length = 0
-  await spawn({})
-  await spawn({ title: ' \n ' })
+  const before = made
+  const untold = /^Error: title is required: name the thread in at most 60 characters, what changes, with the issue or pull request number if there is one$/
+  for (const args of [{}, { title: '' }, { title: ' \n ' }, { title: ' ', escalates: '' }]) await assert.rejects(spawn(args), untold)
+  assert.deepEqual([log, made, (await last())[0]], [[], before, first])
   await run('thread dot by hand')
+  assert.deepEqual(log.map(([kind]) => kind), ['worktree', 'message'])
+  const [byHandId, byHand] = await last()
+  assert.ok(!('title' in byHand))
+  // An escalation may leave its title out, or blank; one that replaces an untitled thread stays untitled.
+  await spawn({ title: ' ', escalates: byHand.branch })
+  const [, replaced] = await last()
+  assert.deepEqual([replaced.escalatedFrom, 'title' in replaced], [byHandId, false])
   assert.ok(log.every(([kind]) => kind !== 'title'))
-  assert.ok(!('title' in (await last())[1]))
   for (const title of [7, null]) await assert.rejects(spawn({ title }), /^Error: title must be a string$/)
   // An escalation goes by the failed thread's title unless it is given its own.
   await spawn({ escalates: 'sensencajo/dot-1' })
@@ -1273,7 +1283,7 @@ test('contract: the spawn tool takes it as fields, refuses a bad one before any 
   const keywords = (node) => Object.entries(node).flatMap(([k, v]) => [k, ...(v && typeof v === 'object' ? keywords(v) : [])])
   assert.ok(!keywords(tool.parameters).some((k) => ['minItems', 'maxItems', 'minLength', 'pattern'].includes(k)))
   assert.match(tool.parameters.properties.criteria.description, /1 to 30 of them/)
-  const spawn = (args) => tool.execute({ dir: repo, task: 'Add the parser. Context: src/parse.js', ...args }, { agent: { id: hub } })
+  const spawn = (args) => tool.execute({ dir: repo, title: 'Add the parser', task: 'Add the parser. Context: src/parse.js', ...args }, { agent: { id: hub } })
   const threads = async () => { await wait(300); return JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads }
 
   // Refused before any session exists.

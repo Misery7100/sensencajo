@@ -1657,6 +1657,8 @@ export function apply(ctx, config) {
         }
         // Checked before any session exists (0009 row 1); an empty string is unset.
         if (Boolean(args.provider) !== Boolean(args.model)) throw new Error(`provider and model go together; ${args.provider ? 'model' : 'provider'} is missing`)
+        // DSH does not check required fields, and a coordinator copies its earlier untitled calls (0045 row 1).
+        if (prTitle(args.title) === '' && !args.escalates) throw new Error('title is required: name the thread in at most 60 characters, what changes, with the issue or pull request number if there is one')
         return startThread(exec.agent ?? { id: project.coordinatorSessionId }, {
           projectId: project.id, dir: args.dir, title: prTitle(args.title) || undefined, task: args.task.trim(),
           preset: args.preset || undefined, provider: args.provider || undefined, model: args.model || undefined, effort: args.effort || undefined, escalates: args.escalates || undefined, contract, via: SPAWN_TOOL,

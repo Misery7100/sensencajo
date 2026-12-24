@@ -1,0 +1,58 @@
+# telltale: the log of phase 3 of spec 0045: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 45
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-24T04:03:43Z"
+  plan: |-
+    index.js: spawnTool's execute refuses a call whose prTitle(title) is empty when escalates is unset, with row 1's message, after the type checks and before startThread, so no session, worktree or queued start exists (row 1). The slash command and the panel call startThread themselves and are untouched. No other source file. Tests: the title test in test/threads.test.js expects the refusal for no title and a blank one, now or cheap, and that an escalation still starts without one; every other test that starts a thread through the tool gives a title. LOCKED rows touched by file only. Unsettled: which error comes first when several fields are missing: the title is checked last, so the messages before it stay as they are.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T04:25:12Z"
+  attempt: 1
+  claim: |-
+    Row 1 does not say which error a start with several faults gets: the build checks the title after the tool's other fields and before start, the pause, the cap, the budget, the dir and the model, so an untitled start past its cap or budget is refused twice.
+  evidence: index.js:1661
+  action: decided
+  proposal: |-
+    ASSUMED: sensencajo_spawn_thread checks the title after task, the contract, criteria, dir, the field types and the provider and model pair, and before start, the project's pause, its cap and budget, and the dir, preset and model themselves. A start without a title that is also past its cap or budget is told of the title first.
+  options:
+  - |-
+    last of the tool's own checks: every earlier message stays as it was; a start past its cap or budget is sent twice
+  - |-
+    after the cap and budget: one refusal there, but the check moves into the code the command and the panel share, which need no title
+  lean: |-
+    last of the tool's own checks: every earlier message stays as it was; a start past its cap or budget is sent twice
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T04:25:13Z"
+  attempt: 1
+  claim: |-
+    Row 1 lets a call with escalates set leave the title out, and does not say what a blank title beside it, or an empty escalates, means.
+  evidence: index.js:1661
+  action: decided
+  proposal: |-
+    ASSUMED: Beside a set escalates a blank title counts as left out, so the thread takes the title of the thread it replaces, or none if that has none. An empty escalates counts as unset, so the start needs a title.
+  options:
+  - "blank means unset, as for the tool's other optional fields"
+  - |-
+    refuse a blank title beside escalates: a repeated call where the failed thread's title would do
+  lean: "blank means unset, as for the tool's other optional fields"
+- n: 4
+  at: "2026-12-24T04:25:13Z"
+  note: |-
+    A start queued without a title before this phase would still start, untitled: the check is only in the tool. The live store holds no queued start, so nothing was built for it. The plan's 'the title is checked last' means last of the tool's own checks (p3#2).
+- n: 5
+  at: "2026-12-24T04:25:13Z"
+  note: |-
+    Every deliberate break of the new check failed a test, the reviewer's three included, once their gaps were covered: a refusal only after the session exists, one only when a queued start is due, and a refused escalation of an untitled thread. The unbroken copy passed.
+- n: 6
+  at: "2026-12-24T04:25:18Z"
+  review: |-
+    6 findings: 3 fixed (test gaps: no session made, no queued start kept, an escalation of an untitled thread), 2 logged with proposals (p3#2 the order of refusals, p3#3 blank title and empty escalates), 1 logged as a note (p3#4, starts queued before this phase)

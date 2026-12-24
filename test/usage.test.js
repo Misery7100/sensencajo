@@ -74,11 +74,11 @@ test('budgets: spend per local day, the coordinator refused at a budget, the own
   // The coordinator's spawn is refused at a reached budget, before any session (row 5).
   const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
   const before = created.length
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one', criteria: CRITERIA }, {}),
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), title: 'one', task: 'one', criteria: CRITERIA }, {}),
     /^Error: project dot has spent \$3\.00 of its \$3\.00 weekly budget; new threads wait until Monday or until the owner raises it$/)
   assert.equal((await budget({ daily: 2, weekly: null }))[0], 200)
   assert.deepEqual((await state()).budget, { daily: 2 }, 'null removes a budget')
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'one', criteria: CRITERIA }, {}),
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), title: 'one', task: 'one', criteria: CRITERIA }, {}),
     /^Error: project dot has spent \$3\.00 of its \$2\.00 daily budget; new threads wait until tomorrow or until the owner raises it$/)
   assert.equal(created.length, before)
 
@@ -96,7 +96,7 @@ test('budgets: spend per local day, the coordinator refused at a budget, the own
   assert.equal((await post('/sensencajo/defaults', { changes: { prices: [] } }))[0], 200)
   await wait(20)
   assert.deepEqual((await state()).spend.today, { cost: 0, unpriced: ['ds/pro'] })
-  await spawn.execute({ dir: realpathSync(repo), task: 'four', criteria: CRITERIA }, {})
+  await spawn.execute({ dir: realpathSync(repo), title: 'four', task: 'four', criteria: CRITERIA }, {})
   assert.equal(created.length, before + 3, 'nothing priced, nothing reached')
   ctx.dispose()
   await wait(50)
@@ -502,7 +502,7 @@ test('caps: pause at budget pauses without a live coordinator, threads per day r
   await run('project coordinator dot')
   const spawn = tools.find((tool) => tool.name === 'sensencajo_spawn_thread')
   const before = created.length
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'two', criteria: CRITERIA }, {}),
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), title: 'two', task: 'two', criteria: CRITERIA }, {}),
     /^Error: project dot has started 1 threads today, its cap of 1; new threads wait until tomorrow or until the owner raises it$/)
   assert.equal(created.length, before)
   const [status, reply] = await post('/sensencajo/thread', { projectId: 'dot', task: 'two' })
@@ -511,10 +511,10 @@ test('caps: pause at budget pauses without a live coordinator, threads per day r
   // At the cap is not past it: the owner's fourth thread under a cap of 4 gets no warning.
   assert.equal((await edit({ maxThreadsPerDay: 4 }))[0], 200)
   assert.equal((await post('/sensencajo/thread', { projectId: 'dot', task: 'four' }))[1].warning, undefined)
-  await assert.rejects(spawn.execute({ dir: realpathSync(repo), task: 'five', criteria: CRITERIA }, {}), /has started 4 threads today, its cap of 4;/)
+  await assert.rejects(spawn.execute({ dir: realpathSync(repo), title: 'five', task: 'five', criteria: CRITERIA }, {}), /has started 4 threads today, its cap of 4;/)
   assert.equal((await edit({ maxThreadsPerDay: null }))[0], 200)
   assert.equal((await state()).maxThreadsPerDay, undefined, 'null removes it')
-  await spawn.execute({ dir: realpathSync(repo), task: 'five', criteria: CRITERIA }, {})
+  await spawn.execute({ dir: realpathSync(repo), title: 'five', task: 'five', criteria: CRITERIA }, {})
   // With a coordinator, the budget message at the cap says the project is paused, not that running threads go on (p2#9).
   told.length = 0
   assert.equal((await edit({ budget: { daily: 2 }, pauseAtBudget: true }))[0], 200)

@@ -268,7 +268,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // The tool spawns a follow-up thread in another dir, parented to the coordinator; that thread gets no tool.
   const tool = registered[0][1]
   assert.deepEqual(tool.parameters.properties.dir.enum, [api, web])
-  const spawned = await tool.execute({ dir: web, task: 'wire the UI', criteria: CRITERIA }, { agent: live.get(coordinator.sessionId) })
+  const spawned = await tool.execute({ dir: web, title: 'wire the UI', task: 'wire the UI', criteria: CRITERIA }, { agent: live.get(coordinator.sessionId) })
   assert.match(spawned, /started on sensencajo\/shop-2/)
   const follow = created.at(-1)
   assert.deepEqual(follow.meta, { cwd: shopHome, parentSession: coordinator.sessionId, agentPreset: 'implement' })
@@ -1075,7 +1075,7 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   const spawnTool = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
   const statsBefore = (await state()).stats
   const grew = async () => Object.fromEntries(Object.entries((await state()).stats).map(([k, v]) => [k, v - (statsBefore[k] ?? 0)]).filter(([, v]) => v !== 0))
-  const contracted = (await spawnTool.execute({ dir: repoA, task: 'build it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const contracted = (await spawnTool.execute({ dir: repoA, title: 'build it', task: 'build it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
   const sayTo = (text) => ctx.listeners['session/event']({ id: contracted }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
   const stopAt = (turn) => ctx.listeners['agent/turn-stopping']({ agent: live.get(contracted), turn, signal: new AbortController().signal })
   const endAt = async (turn) => { await ctx.listeners['session/event']({ id: contracted }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } }); await wait(0) }
@@ -1102,7 +1102,7 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
   assert.equal((await run(`thread resolve ${contracted}`)).kind, 'success')
   assert.equal(await owed(), false)
   // The coordinator may discard owed work: archive is never refused for a review.
-  const discarded = (await spawnTool.execute({ dir: repoA, task: 'try it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const discarded = (await spawnTool.execute({ dir: repoA, title: 'try it', task: 'try it', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
   results.push(out(0))
   await ctx.listeners['session/event']({ id: discarded }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done' }] } } })
   await ctx.listeners['agent/turn-stopping']({ agent: live.get(discarded), turn: 1, signal: new AbortController().signal })
@@ -1490,7 +1490,7 @@ test('scope: a done report names the files a thread changed outside its scope, t
   const hub = live.get([...live.keys()][0])
   const spawn = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
   const report = async (turn, scope, text = 'Status: done\nVerified: A1 passed') => {
-    const thread = (await spawn.execute({ dir: repo, task: 'edit src', criteria: CRITERIA, ...(scope === undefined ? {} : { scope }) }, { agent: hub })).split(' ')[1]
+    const thread = (await spawn.execute({ dir: repo, title: 'edit src', task: 'edit src', criteria: CRITERIA, ...(scope === undefined ? {} : { scope }) }, { agent: hub })).split(' ')[1]
     await ctx.listeners['session/event']({ id: thread }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
     await ctx.listeners['session/event']({ id: thread }, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
     await wait(100)
@@ -1614,7 +1614,7 @@ test('check files: the owner names them per folder; a done thread that changed o
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const hub = live.get([...live.keys()][0])
   const spawn = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
-  const start = async (scope) => (await spawn.execute({ dir: repo, task: 'edit src', criteria: CRITERIA, ...(scope === undefined ? {} : { scope }) }, { agent: hub })).split(' ')[1]
+  const start = async (scope) => (await spawn.execute({ dir: repo, title: 'edit src', task: 'edit src', criteria: CRITERIA, ...(scope === undefined ? {} : { scope }) }, { agent: hub })).split(' ')[1]
   const done = async (thread, turn, signal = new AbortController().signal) => {
     await ctx.listeners['session/event']({ id: thread }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done\nVerified: A1 passed' }] } } })
     await ctx.listeners['agent/turn-stopping']({ agent: live.get(thread), turn, signal })
@@ -1752,7 +1752,7 @@ test('one run of the suite: the gate records the commit it tested, the protocols
   const rules = () => sections.find(([id]) => id === hub.id)[1].text()
   const spawn = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_spawn_thread')[1]
   const brief = tools.find(([id, t]) => id === hub.id && t.name === 'sensencajo_review_brief')[1]
-  const start = async () => (await spawn.execute({ dir: repo, task: 'edit a', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const start = async () => (await spawn.execute({ dir: repo, title: 'edit a', task: 'edit a', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
   const protocol = (id) => sections.find(([sid]) => sid === id)[1].text()
   let turn = 0
   const done = async (id) => {
@@ -1880,7 +1880,7 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
     assert.equal((await post('/sensencajo/defaults', { changes: { prices: [{ provider: 'p', model: 'm', ...price, hours: 'Mon-Fri 01:00-04:00, 06:00-10:00', peakFactor: 2 }] } })).ok, true)
     const spawn = tools.find(([id, t]) => id === hubId && t.name === 'sensencajo_spawn_thread')[1]
     const queued = () => JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).queued ?? {}
-    const give = (fields) => spawn.execute({ dir: repo, task: 'sweep deps', criteria: CRITERIA, ...fields }, { agent: live.get(hubId) })
+    const give = (fields) => spawn.execute({ dir: repo, title: 'sweep deps', task: 'sweep deps', criteria: CRITERIA, ...fields }, { agent: live.get(hubId) })
 
     // Row 2: start is now or cheap; an escalation starts now. Row 3: what does not depend on time is checked at once.
     await assert.rejects(give({ start: 'later' }), /^Error: start must be now or cheap$/)
@@ -1890,6 +1890,8 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
 
     // Monday 03:00 is inside the ×2 hours: the spawn waits for 04:00, and no session exists yet.
     const sessions = live.size
+    // Without a title it is refused now, not kept and refused when due (0045 row 1).
+    await assert.rejects(give({ start: 'cheap', title: undefined }), /^Error: title is required: /)
     const reply = await give({ start: 'cheap', title: 'Sweep' })
     assert.match(reply, /^queued queued-[0-9a-f]{8}: starts at 2026-12-21 04:00 UTC, when p\/m costs 1× \(Mon-Fri 01:00-04:00, 06:00-10:00\); now 2×$/)
     const first = reply.split(' ')[1].slice(0, -1)
@@ -1905,9 +1907,9 @@ test('queued starts: a cheap spawn waits for its model\'s lowest price, starts o
 
     // Row 9: the panel's state lists each queued start with its next start, model and factor (p2#2: kept on the entry,
     // rewritten by the minute check when the prices move it); the owner's route cancels one.
-    const viaPanel = (await give({ start: 'cheap', task: 'by panel' })).split(' ')[1].slice(0, -1)
+    const viaPanel = (await give({ start: 'cheap', title: 'By panel', task: 'by panel' })).split(' ')[1].slice(0, -1)
     const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
-    const shown = (startsAt) => [[first, { task: 'Sweep', fullTask: 'sweep deps' }], [viaPanel, { task: 'by panel' }]].map(([id, task]) => ({ id, ...task, startsAt, model: 'p/m', factor: 1 }))
+    const shown = (startsAt) => [[first, { task: 'Sweep', fullTask: 'sweep deps' }], [viaPanel, { task: 'By panel', fullTask: 'by panel' }]].map(([id, task]) => ({ id, ...task, startsAt, model: 'p/m', factor: 1 }))
     assert.deepEqual((await state()).queued, shown('2026-12-21T04:00:00.000Z'))
     const priced = (hours) => post('/sensencajo/defaults', { changes: { prices: [{ provider: 'p', model: 'm', ...price, hours, peakFactor: 2 }] } })
     await priced('Mon-Fri 01:00-04:30, 06:00-10:00')
@@ -2057,7 +2059,7 @@ test('pause: stops the project\'s running turns, holds every message that would 
   await run('project coordinator dot')
   hubId = [...live.keys()][0]
   const spawn = tools.find(([id, t]) => id === hubId && t.name === 'sensencajo_spawn_thread')[1]
-  const give = (task) => spawn.execute({ dir: repo, task, criteria: CRITERIA }, { agent: live.get(hubId) })
+  const give = (task) => spawn.execute({ dir: repo, title: task, task, criteria: CRITERIA }, { agent: live.get(hubId) })
   const [busy, quiet] = [(await give('busy')).split(' ')[1], (await give('quiet')).split(' ')[1]]
   const sub = newAgent('sub-1', { origin: 'subagent', parentSession: busy })
   const stranger = newAgent('stranger')
@@ -2253,7 +2255,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     const hub = [...live.keys()][0]
     assert.equal((await post('/sensencajo/project', { id: 'dot', changes: { budget: { daily: 5 } } })).ok, true)
     const spawn = tools.find(([id, t]) => id === hub && t.name === 'sensencajo_spawn_thread')[1]
-    const busy = (await spawn.execute({ dir: repo, task: 'busy', criteria: CRITERIA }, { agent: live.get(hub) })).split(' ')[1]
+    const busy = (await spawn.execute({ dir: repo, title: 'Busy', task: 'busy', criteria: CRITERIA }, { agent: live.get(hub) })).split(' ')[1]
     await event(busy, 'assistant/message', said('Did it.\nStatus: done'))
     await event(busy, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
     logs[hub] = [call(1, 139400)]
@@ -2306,11 +2308,11 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     await event(hub, 'turn/end', { turn: 2, reason: { kind: 'completed' } })
     await wait(50)
     const next = [...live.keys()].find((id) => ![hub, busy].includes(id))
-    assert.deepEqual(titles, [[hub, 'Dot coordinator', 0], [next, 'Dot coordinator', 0]], '0045 row 7')
+    assert.deepEqual(titles, [[hub, 'Dot coordinator', 0], [busy, 'Busy', 0], [next, 'Dot coordinator', 0]], '0045 row 7')
     assert.deepEqual(live.get(next).followups.map((m) => m.content[0].text), [
       `You take over as coordinator of the sensencajo project Dot (id dot) from session ${hub}, which grew to 139K tokens and was archived; the owner can still read it.\n\n`
       + 'Its handoff:\nOwner wants X.\n\n'
-      + `Project state now:\n- sensencajo/dot-1 (${busy}): idle, last report done on turn 1, review owed\n- Today $0.00 of $5.00\n\n`
+      + `Project state now:\n- sensencajo/dot-1 (${busy}) "Busy": idle, last report done on turn 1, review owed\n- Today $0.00 of $5.00\n\n`
       + 'Propose with sensencajo_propose_rule each rule the handoff lists as worth proposing; then reply in one line that you are ready, and wait for the owner or a report.',
       'a report', 'from the owner', 'mid-turn',
     ])
@@ -2405,7 +2407,8 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     ctx.dispose()
     await wait(300)
     const disk = stored()
-    Object.assign(disk.threads[busy], { state: 'resolved', title: 'Sweep the deps', check: { at: 1, passed: false, exitCode: 1 } })
+    // A thread the owner started has no title (0045 row 5).
+    Object.assign(disk.threads[busy], { state: 'resolved', title: undefined, check: { at: 1, passed: false, exitCode: 1 } })
     disk.queued = {
       'queued-1': { projectId: 'dot', args: { task: 'later\n  job' }, by: 'command', startsAt: '2026-12-21T22:00:00.000Z', model: 'p/m', factor: 0.5 },
       'queued-2': { projectId: 'dot', args: { title: 'Unchecked start', task: 'unchecked' }, by: 'command' },
@@ -2419,7 +2422,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     await minutes(1)
     const fifth = [...live.keys()].at(-1)
     assert.equal(live.get(fifth).followups[0].content[0].text.split('\n\n').slice(1, 3).join('\n\n'),
-      `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}) "Sweep the deps": resolved, last report done on turn 1, check failed\n`
+      `Its handoff:\n(the previous coordinator wrote no handoff)\n\nProject state now:\n- sensencajo/dot-1 (${busy}): resolved, last report done on turn 1, check failed\n`
       + '- Watching https://x/pull/1 since 22:40 UTC; sensencajo tells you of each change once it settles, and when it merges or closes\n- Watching https://x/pull/2 since 23:05 UTC; sensencajo tells you of each change once it settles, and when it merges or closes\n'
       + "- 2 of the previous coordinator's subagents still run; their answers come to you\n"
       + '- Queued: later job — starts 22:00 UTC, p/m at 0.5×\n- Queued: Unchecked start — start not checked yet\n- Today $0.00 of $5.00')
@@ -3104,7 +3107,7 @@ test('carried reviews: a done report owes no new review when nothing changed sin
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const hub = live.get([...live.keys()][0])
   const toolOf = (name) => tools.find(([id, t]) => id === hub.id && t.name === name)[1]
-  const id = (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, task: 'edit a', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const id = (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, title: 'edit a', task: 'edit a', criteria: CRITERIA }, { agent: hub })).split(' ')[1]
   const briefPath = join(realpathSync(join(root, 'projects', 'dot')), 'reviews', `${id}.md`)
   const brief = async () => { await toolOf('sensencajo_review_brief').execute({ thread: id }); return readFileSync(briefPath, 'utf8') }
   const record = (reply) => toolOf('sensencajo_review_record').execute({ thread: id, reply })
@@ -3198,7 +3201,7 @@ test('carried reviews: a done report owes no new review when nothing changed sin
   assert.match(await toolOf('sensencajo_close_thread').execute({ thread: id, action: 'resolve' }), /resolved/)
   // 0043 rows 1, 5, 7: a criterion CI settles never keeps a review from carrying, nor counts; the panel reads who settles it.
   const before = (await stored()).projects.dot.stats
-  const ci = (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, task: 'edit b', criteria: [...CRITERIA, { id: 'A2', text: 'is covered', check: 'codecov/patch', by: 'ci' }] }, { agent: hub })).split(' ')[1]
+  const ci = (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, title: 'edit b', task: 'edit b', criteria: [...CRITERIA, { id: 'A2', text: 'is covered', check: 'codecov/patch', by: 'ci' }] }, { agent: hub })).split(' ')[1]
   const say = async (n) => {
     await ctx.listeners['session/event']({ id: ci }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Status: done\nVerified: A1 passed' }] } } })
     await ctx.listeners['session/event']({ id: ci }, { type: 'turn/end', data: { turn: n, reason: { kind: 'completed' } } })
@@ -3272,9 +3275,10 @@ test('proposed rules: the coordinator proposes from two threads, only the owner 
   assert.equal((await run('project coordinator dot')).kind, 'success')
   const hub = live.get([...live.keys()][0])
   const toolOf = (name) => tools.find(([id, t]) => id === hub.id && t.name === name)?.[1]
-  const spawn = async (task) => (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, task, criteria: CRITERIA }, { agent: hub })).split(' ')[1]
+  const spawn = async (task) => (await toolOf('sensencajo_spawn_thread').execute({ dir: repo, title: task, task, criteria: CRITERIA }, { agent: hub })).split(' ')[1]
   const a = await spawn('fix the parser')
-  const b = await spawn(`tidy ${'the very long module name '.repeat(4)}`)
+  // Started by the owner: untitled, so the whole task names it.
+  const b = (await run(`thread dot tidy ${'the very long module name '.repeat(4)}`)).text.split(' ')[1]
   // Row 2: coordinators only.
   assert.equal(tools.filter(([, t]) => t.name === 'sensencajo_propose_rule').map(([id]) => id).join(), hub.id)
   const propose = (args) => toolOf('sensencajo_propose_rule').execute(args)
@@ -3285,7 +3289,7 @@ test('proposed rules: the coordinator proposes from two threads, only the owner 
   assert.equal((await run(`project add Other ${other}`)).kind, 'success')
   assert.equal((await run('project coordinator other')).kind, 'success')
   const otherHub = [...live.values()].find((agent) => ![hub.id, a, b].includes(agent.id))
-  const foreign = (await tools.find(([id, t]) => id === otherHub.id && t.name === 'sensencajo_spawn_thread')[1].execute({ dir: other, task: 'elsewhere', criteria: CRITERIA }, { agent: otherHub })).split(' ')[1]
+  const foreign = (await tools.find(([id, t]) => id === otherHub.id && t.name === 'sensencajo_spawn_thread')[1].execute({ dir: other, title: 'elsewhere', task: 'elsewhere', criteria: CRITERIA }, { agent: otherHub })).split(' ')[1]
   await assert.rejects(propose({ rule, why, threads: [a, foreign] }), new RegExp(`^Error: ${foreign} is not a thread of project Dot$`))
   await assert.rejects(propose({ rule, why, threads: [a, 'nope'] }), /^Error: nope is not a thread of project Dot$/)
   await assert.rejects(propose({ rule, why, threads: [a, a] }), /^Error: a rule needs two or more threads that show it$/)
