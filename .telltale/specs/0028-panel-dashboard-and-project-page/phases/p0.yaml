@@ -847,3 +847,47 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="saves only the defaults" test/client.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 80
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:32Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 1 as it was: the card and Settings keep their places.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="roposed rules" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 81
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:32Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 2 as it was: nothing new opens in place.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="roposed rules" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 82
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:32Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 3 as it was: the dashboard was not touched.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="roposed rules" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 83
+  decision: 13
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:32Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 13 as it was: no id, branch or path was added to the panel.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="roposed rules" test/client.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

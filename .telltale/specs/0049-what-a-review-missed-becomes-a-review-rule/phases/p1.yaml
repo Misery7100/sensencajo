@@ -1,0 +1,61 @@
+# telltale: the log of phase 1 of spec 0049: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 49
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T23:55:15Z"
+  plan: |-
+    store.js: reviewBrief takes the review rules and puts them before its instructions, with and without a contract (row 4). index.js: the propose tool's for and its refusals (row 2), answerRule's second list (rows 1, 3), the project edit's reviewRules (rows 1, 3), the state route, the protocol line (row 5), and the brief's call (row 4). client.js: the card's mark and caption, the Settings field (row 6). README.md: a sentence under Reviews. Tests: one new test in test/coordinator.test.js on the review bench, the card and the field in test/client.test.js, the rule's line. LOCKED rows by file: 0049 1, 0040 1 and those over index.js and client.js. Unsettled: nothing.
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:23Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 1 as it was: only the owner's two routes write project.reviewRules; the tool stores a proposal and changes no brief.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="what a review missed" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 3
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-25T00:01:40Z"
+  attempt: 1
+  claim: |-
+    Row 2 splits only 'already say this' by kind; the waiting and dismissed lists were one, so a rule dismissed for threads could never be proposed for reviews.
+  evidence: index.js:2183-2189
+  action: departed
+  proposal: |-
+    ASSUMED: The refusals 'this rule is already proposed' and 'the owner dismissed this rule' look only at rules for the same reader: the same words may be proposed once for threads and once for reviews.
+  options:
+  - "one list per reader: a prefix on the dismissed words"
+  - "one shared list: a rule proposed for the wrong reader is lost for good"
+  lean: "one list per reader: a prefix on the dismissed words"
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-25T00:01:40Z"
+  attempt: 1
+  claim: |-
+    The coordinator is told to propose nothing the review rules already ask, but nothing showed it those rules; and the handoff prompt still asked only for rules two threads support.
+  evidence: index.js:2196-2199
+  action: departed
+  proposal: |-
+    ASSUMED: The reply to a proposed review rule ends 'Once added, every review brief carries it.' and, when there are any, 'The review rules so far:' with the list. The handoff prompt asks for 'rules worth proposing that you have not proposed, one line each with the threads: a standing rule two or more threads' reports support, or a review rule for a defect a review missed.'
+  options:
+  - "the list in the reply: up to 1,000 tokens, only when a rule is proposed"
+  - "the list in the coordinator's rules: up to 1,000 tokens in every request"
+  lean: "the list in the reply: up to 1,000 tokens, only when a rule is proposed"
+- n: 5
+  at: "2026-12-25T00:06:27Z"
+  note: |-
+    After the review (10 findings): 1 by p1#3, 2 has its test, 3, 4 and 7 by p1#4, 5 has its tests. Left: 6, store.json is a file too, as for every setting only the owner writes: a model's edit to it is overwritten by the next save, and lives only when the plugin reloads with nothing to save; 8, a thread named for a review rule is not checked for a review; 9, for is checked first and null counts as threads; 10, the counters do not tell the two kinds apart. 24 deliberate breaks fail a test.
+- n: 6
+  at: "2026-12-25T00:06:27Z"
+  review: |-
+    10 findings, none against the LOCKED row: 6 fixed in the code, the prompt or the tests, 2 decisions logged with proposals (p1#3, p1#4), 4 left with the reason in the note

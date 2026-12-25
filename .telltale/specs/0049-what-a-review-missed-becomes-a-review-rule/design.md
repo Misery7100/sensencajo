@@ -1,6 +1,6 @@
 # Spec 0049 — What a review missed becomes a review rule
 
-- **Status:** 📝 Draft
+- **Status:** 🚧 In progress — phase 1 built 2026-12-25: the coordinator proposes a review rule when a bot, CI or the owner finds what a review missed; once the owner adds it, every review brief of the project carries it. Next: a live check on forze after a DSH restart.
 - **Scope:** the coordinator can propose a rule for reviewers when a bot, CI or
   the owner finds a defect in a change whose review held; the owner adds or
   dismisses it as they do a standing rule, and every review brief of the

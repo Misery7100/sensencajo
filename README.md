@@ -101,6 +101,9 @@ model, else on the one in Settings, else on DSH's default subagent model.
   resolve the thread without one.
 - No review runs while the project is paused, or for the rounds in which a thread answers
   its own pull request.
+- When a bot, CI or you find a defect a review missed, the coordinator proposes a review
+  rule: a question every later review of the project asks. It counts once you add it on the
+  project page; the project's Settings hold the list.
 - A report owes no new review when the last one held every criterion and nothing changed
   since, or only files your Skip review list names.
 

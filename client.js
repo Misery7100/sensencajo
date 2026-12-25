@@ -100,6 +100,8 @@ window.__ModuleLoader__.load({
       memoryPath: 'Memory file',
       rulesLabel: 'Standing rules',
       rulesHint: 'Every new session in this project receives these before its memory. Only you write them; leave empty for none.',
+      reviewRulesLabel: 'Review rules',
+      reviewRulesHint: 'Every review brief in this project carries these. Only you write them; leave empty for none.',
       projectFolder: 'Project folder',
       projectFolderHint: 'Its DSH workspace holds the project\'s coordinator and threads.',
       memoryHint: 'A relative path is kept in this project\'s sensencajo data folder.',
@@ -309,7 +311,9 @@ window.__ModuleLoader__.load({
       projRules: '{n} rules proposed',
       projRulesOne: '{n} rule proposed',
       rulesTitle: 'Proposed rules',
-      rulesCaption: 'The coordinator saw these in two or more threads. Added rules reach every new session.',
+      rulesCaption: 'The coordinator learned these from your threads. Added rules reach every new session, or every review.',
+      ruleForThreads: 'For threads',
+      ruleForReviews: 'For reviews',
       ruleWhy: 'Why: {why}',
       ruleSeenIn: 'Seen in:',
       ruleAdd: 'Add to rules',
@@ -883,6 +887,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       if (form.coordinatorPreset !== (project.coordinatorPreset ?? '')) changes.coordinatorPreset = form.coordinatorPreset
       if (form.memory.trim() !== project.memory) changes.memory = form.memory.trim()
       if (form.rules.trim() !== (project.rules ?? '')) changes.rules = form.rules.trim()
+      if (form.reviewRules.trim() !== (project.reviewRules ?? '')) changes.reviewRules = form.reviewRules.trim()
       if (form.dirs.join('\n') !== project.dirs.join('\n')) changes.dirs = form.dirs
       // Only the checks that changed, of folders the save keeps (0016 row 7).
       const checks = Object.fromEntries(Object.entries(form.checks ?? {}).map(([dir, command]) => [dir, command.trim()])
@@ -1157,7 +1162,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       const { models, presets } = useChoices()
       const [form, setForm] = React.useState(() => ({
         threadModel: project.threadModel, coordinatorModel: project.coordinatorModel, reviewerModel: project.reviewerModel ?? { provider: '', model: '', effort: '' }, preset: project.preset, coordinatorPreset: project.coordinatorPreset ?? '',
-        memory: project.memory, rules: project.rules ?? '', dirs: project.dirs, checks: project.checks ?? {},
+        memory: project.memory, rules: project.rules ?? '', reviewRules: project.reviewRules ?? '', dirs: project.dirs, checks: project.checks ?? {},
         checkFiles: Object.fromEntries(Object.entries(project.checkFiles ?? {}).map(([dir, globs]) => [dir, globs.join('\n')])),
         reviewSkip: Object.fromEntries(Object.entries(project.reviewSkip ?? {}).map(([dir, globs]) => [dir, globs.join('\n')])),
         budget: Object.fromEntries(['daily', 'weekly'].map((period) => [period, String(project.budget?.[period] ?? '')])),
@@ -1210,6 +1215,9 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
         h(Group, { title: t('rulesLabel'), hint: t('rulesHint') },
           h('div', { className: 'sensencajo-srow', 'data-column': '' },
             h('textarea', { className: 'sensencajo-input', rows: 6, 'aria-label': t('rulesLabel'), value: form.rules, onChange: (event) => set({ rules: event.target.value }) }))),
+        h(Group, { title: t('reviewRulesLabel'), hint: t('reviewRulesHint') },
+          h('div', { className: 'sensencajo-srow', 'data-column': '' },
+            h('textarea', { className: 'sensencajo-input', rows: 4, 'aria-label': t('reviewRulesLabel'), value: form.reviewRules, onChange: (event) => set({ reviewRules: event.target.value }) }))),
         h(DirsGroup, { dirs: form.dirs, min: 1, onChange: (dirs) => set({ dirs }), t }),
         h(Group, { title: t('budgetLabel'), hint: t('budgetHint') },
           [['daily', 'budgetDaily'], ['weekly', 'budgetWeekly']].map(([period, label]) => h(Row, { key: period, title: t(label) },
@@ -2258,6 +2266,7 @@ textarea.sensencajo-input[data-code='globs'] { min-height: calc(2lh + 17px); max
       const [state, save] = useSave('/sensencajo/rule')
       const answer = async (action) => { if (await save({ projectId: project.id, id: proposal.id, action }) !== undefined) reload() }
       return h('div', { className: 'sensencajo-rule' },
+        h('p', { className: 'sensencajo-caption' }, t(proposal.for === 'reviews' ? 'ruleForReviews' : 'ruleForThreads')),
         h('p', { className: 'sensencajo-rule-text' }, proposal.rule),
         h('p', { className: 'sensencajo-caption' }, fill(t('ruleWhy'), { why: proposal.why })),
         h('p', { className: 'sensencajo-caption' }, `${t('ruleSeenIn')} ${proposal.tasks.map((task) => (task.length > 60 ? `${task.slice(0, 59)}…` : task)).join('; ')}`),

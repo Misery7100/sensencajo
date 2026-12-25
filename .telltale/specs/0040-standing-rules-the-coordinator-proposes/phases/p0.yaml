@@ -144,3 +144,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="proposed rules: the coordinator proposes" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 17
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:27Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 1 as it was: a review rule never reaches rules.md, and a standing rule still only through the owner's Add.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="proposed rules: the coordinator proposes|what a review missed" test/coordinator.test.js` ℹ pass 2 ℹ fail 0
+  action: decided

@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { DEFAULT_PEAK_HOURS, normalizeRule, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, reviewLines, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
+import { DEFAULT_PEAK_HOURS, normalizeRule, ruleKey, cheapestStart, priceFactor, checkPrices, foldUsage, usageCost, pricedCost, prBody, prReplies, prTitle, REPLY_PREFIX, roundText, unanswered, localDay, periodDays, isPeak, parsePeakHours, reportStatus, catalogRejects, checkContract, contractText, criteriaNamed, reviewBrief, reviewLines, parseReview, failurePacket, checkTopic, cutMemory, newestMemory, datedLine, memoryPath, nextThreadName, openStore, parseCommand, projectForCwd, projectHome, reportText, slugify, usageSummary, writeAtomic } from './store.js'
 
 // A locally linked bundle may not resolve DSH packages; apply() applies the same defaults without the schema.
 let z
@@ -89,6 +89,8 @@ const REVIEW_BRIEF_TOOL = 'sensencajo_review_brief'
 const REVIEW_RECORD_TOOL = 'sensencajo_review_record'
 const WATCH_TOOL = 'sensencajo_watch_pull_request'
 const PROPOSE_RULE_TOOL = 'sensencajo_propose_rule'
+/** Longest a project's review rules get: a long list dilutes every review (0049 row 3). */
+const REVIEW_RULES_MAX = 4000
 const STRING_OUTPUT = Object.freeze({ schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] })
 
 /** A new coordinator's first message: its role, its tools, and a one-line reply (0010 row 18). */
@@ -159,6 +161,7 @@ Never
 ${pulls ? '\nIn this project, resolving a thread opens its pull request from the thread\'s branch. sensencajo sends failed checks and review comments back to the thread itself.\n' : ''}
 Record lasting facts that neither a spec nor the code holds with ${MEMORY_TOOL}, not progress.
 - When the reports of two or more threads show the same setup step, trap or fix that a standing rule would have saved them, call ${PROPOSE_RULE_TOOL}: the rule in one or two sentences a thread can follow, the threads, and what happened. Propose only what every later thread in this project needs. Never propose a rule that skips, weakens or works around a check, a review or the owner's rules, and never edit rules.md yourself.
+- When a bot, CI or the owner finds a defect in a change whose review held every criterion, call ${PROPOSE_RULE_TOOL} with for set to reviews: one question a reviewer should ask of any change, not this case, with the thread and what was missed. Propose nothing the review rules or a criterion already ask.
 - If your handoff lists rules worth proposing, propose each.`
 }
 
@@ -624,11 +627,14 @@ export function apply(ctx, config) {
     if (options.coordinatorPreset !== undefined && project.coordinatorSessionId !== undefined) {
       throw new Error(`project ${id} already has a coordinator; its preset is set when it starts`)
     }
+    const reviewRules = options.reviewRules?.trim()
+    if (reviewRules?.length > REVIEW_RULES_MAX) throw new Error(`the review rules are at most ${REVIEW_RULES_MAX} characters`)
     // Last of the checks and first of the writes: a refused edit writes no rules.
     const rulesNote = options.rules === undefined ? undefined : setRules(project, options.rules)
     if (thread !== undefined) project.threadDefaults = thread
     if (coordinator !== undefined) project.coordinatorDefaults = { preset: coordinatorBefore?.preset ?? '', ...coordinator }
     if (reviewer !== undefined) project.reviewerDefaults = reviewer
+    if (reviewRules !== undefined) project.reviewRules = reviewRules || undefined
     if (options.coordinatorPreset !== undefined) {
       project.coordinatorDefaults = { provider: '', model: '', reasoningEffort: '', ...project.coordinatorDefaults, preset: options.coordinatorPreset }
     }
@@ -1027,7 +1033,7 @@ export function apply(ctx, config) {
     store.flush()
     const request = `sensencajo is moving project ${project.name} to a fresh coordinator session: this one has grown to ${kTokens(contextOf(project))} tokens. Write a handoff for your successor and end your turn; call no tools.\n`
       + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next; '
-      + "rules worth proposing that two or more threads' reports support and you have not proposed, one line each with the threads.\n"
+      + "rules worth proposing that you have not proposed, one line each with the threads: a standing rule two or more threads' reports support, or a review rule for a defect a review missed.\n"
       + 'Leave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.'
     try {
       await followupTo(from, userMessage(request, 'sensencajo-rollover'))
@@ -1781,7 +1787,7 @@ export function apply(ctx, config) {
     store.save()
     // A later review reads what changed since the last one first (0037 rows 6, 8); a first review reads it all.
     const last = reviewOwed(thread) && thread.review?.head !== undefined && await isAncestor(thread.worktree, thread.review.head) ? thread.review : undefined
-    writeAtomic(path, `${reviewBrief(thread, ran, last)}\n`)
+    writeAtomic(path, `${reviewBrief(thread, ran, last, projectOf(project.id).reviewRules)}\n`)
     return path
   }
 
@@ -2140,16 +2146,17 @@ export function apply(ctx, config) {
     }
   }
 
-  /** A standing rule the coordinator proposes; only the owner's Add writes it into rules.md (0040 rows 1-5). */
+  /** A rule the coordinator proposes, for every thread or for every review; only the owner's Add makes it one (0040 rows 1-5, 0049 rows 1-2). */
   function proposeRuleTool(project) {
     return {
       name: PROPOSE_RULE_TOOL,
-      description: `Propose a standing rule for every later session of project ${project.name}, when the reports of two or more threads show the same setup step, trap or fix. The owner adds or dismisses it in the panel; nothing reaches the rules until they add it.`,
+      description: `Propose a rule for project ${project.name}: a standing rule for every later session, when the reports of two or more threads show the same setup step, trap or fix; or, with for set to reviews, a question for every later review, when a review missed a defect. The owner adds or dismisses it in the panel; nothing reaches the rules until they add it.`,
       parameters: {
         type: 'object',
         properties: {
-          rule: { type: 'string', description: 'The rule as a thread should read it, in one or two sentences; at most 600 characters.' },
-          threads: { type: 'array', items: { type: 'string' }, description: 'The session ids of 2 to 10 of this project\'s threads whose reports show it.' },
+          rule: { type: 'string', description: 'The rule as a thread, or a reviewer, should read it, in one or two sentences; at most 600 characters.' },
+          for: { type: 'string', enum: ['threads', 'reviews'], description: 'Who reads it: threads (the default), or reviews.' },
+          threads: { type: 'array', items: { type: 'string' }, description: 'The session ids of 2 to 10 of this project\'s threads whose reports show it; for a review rule, of 1 to 10 whose review missed it.' },
           why: { type: 'string', description: 'What happened in those threads; at most 1000 characters.' },
         },
         required: ['rule', 'threads', 'why'],
@@ -2158,6 +2165,8 @@ export function apply(ctx, config) {
       output: STRING_OUTPUT,
       async execute(args) {
         const stored = projectOf(project.id)
+        const reader = args?.for ?? 'threads'
+        if (reader !== 'threads' && reader !== 'reviews') throw new Error('for must be threads or reviews')
         const rule = typeof args?.rule === 'string' ? args.rule.trim() : ''
         const why = typeof args?.why === 'string' ? args.why.trim() : ''
         if (rule === '' || rule.length > 600) throw new Error('rule must be 1 to 600 characters')
@@ -2168,20 +2177,24 @@ export function apply(ctx, config) {
           // A removed project's threads stay in the store; they are not this project's (0040 p1#7).
           if (thread?.projectId !== project.id || thread.removedAt !== undefined) throw new Error(`${id} is not a thread of project ${stored.name}`)
         }
-        if (threads.length < 2) throw new Error('a rule needs two or more threads that show it')
+        if (reader === 'reviews' && threads.length === 0) throw new Error('a review rule needs a thread whose review missed it')
+        if (reader === 'threads' && threads.length < 2) throw new Error('a rule needs two or more threads that show it')
         if (threads.length > 10) throw new Error('name at most 10 threads')
         const text = normalizeRule(rule)
-        if (normalizeRule(readRules(stored)).includes(text)) throw new Error('the standing rules already say this')
+        const key = ruleKey({ rule, for: reader })
+        if (normalizeRule(reader === 'reviews' ? stored.reviewRules : readRules(stored)).includes(text)) throw new Error(`the ${reader === 'reviews' ? 'review' : 'standing'} rules already say this`)
         const pending = stored.ruleProposals ?? []
-        if (pending.some((p) => normalizeRule(p.rule) === text)) throw new Error('this rule is already proposed')
-        if ((stored.ruleDismissed ?? []).includes(text)) throw new Error('the owner dismissed this rule')
+        if (pending.some((p) => ruleKey(p) === key)) throw new Error('this rule is already proposed')
+        if ((stored.ruleDismissed ?? []).includes(key)) throw new Error('the owner dismissed this rule')
         if (pending.length >= 5) throw new Error('5 rules already wait for the owner')
         const id = (stored.ruleNext ?? 1)
         stored.ruleNext = id + 1
-        stored.ruleProposals = [...pending, { id, rule, why, threads, at: Date.now(), by: stored.coordinatorSessionId }]
+        stored.ruleProposals = [...pending, { id, rule, why, threads, at: Date.now(), by: stored.coordinatorSessionId, ...(reader === 'reviews' ? { for: reader } : {}) }]
         count(stored, 'rulesProposed')
         store.save()
-        return `Proposed rule ${id}; the owner adds or dismisses it in the panel. Until then, keep giving threads what they need in their tasks.`
+        const next = reader === 'threads' ? 'Until then, keep giving threads what they need in their tasks.'
+          : `Once added, every review brief carries it.${stored.reviewRules === undefined ? '' : ` The review rules so far:\n${stored.reviewRules}`}`
+        return `Proposed rule ${id}; the owner adds or dismisses it in the panel. ${next}`
       },
     }
   }
@@ -2191,20 +2204,26 @@ export function apply(ctx, config) {
     const project = projectOf(projectIdRequest(body))
     const proposal = (project.ruleProposals ?? []).find((p) => p.id === body?.id)
     if (proposal === undefined) throw new Error(`no proposed rule ${body?.id}`)
-    if (body.action === 'add') {
+    const forReviews = proposal.for === 'reviews'
+    if (body.action === 'add' && forReviews) {
+      const next = [project.reviewRules, proposal.rule].filter(Boolean).join('\n\n')
+      if (next.length > REVIEW_RULES_MAX) throw new Error(`the review rules would pass ${REVIEW_RULES_MAX} characters; shorten them in Settings first`)
+      project.reviewRules = next
+      count(project, 'rulesAdded')
+    } else if (body.action === 'add') {
       const rules = readRules(project)
       const next = rules === '' ? proposal.rule : `${rules}\n\n${proposal.rule}`
       if (next.length > cfg.rulesMaxChars) throw new Error(`the standing rules would pass ${cfg.rulesMaxChars} characters; shorten them in Settings first`)
       setRules(project, next)
       count(project, 'rulesAdded')
     } else if (body.action === 'dismiss') {
-      project.ruleDismissed = [...(project.ruleDismissed ?? []), normalizeRule(proposal.rule)].slice(-100)
+      project.ruleDismissed = [...(project.ruleDismissed ?? []), ruleKey(proposal)].slice(-100)
       count(project, 'rulesDismissed')
     } else throw new Error('action must be add or dismiss')
     project.ruleProposals = project.ruleProposals.filter((p) => p !== proposal)
     if (project.ruleProposals.length === 0) delete project.ruleProposals
     store.save()
-    return `rule ${proposal.id} ${body.action === 'add' ? 'added to the standing rules' : 'dismissed'}`
+    return `rule ${proposal.id} ${body.action === 'add' ? `added to the ${forReviews ? 'review' : 'standing'} rules` : 'dismissed'}`
   }
 
   function closeTool(project) {
@@ -4285,11 +4304,12 @@ export function apply(ctx, config) {
       // How many pull requests sensencajo watches for the coordinator (0041 row 6).
       prWaits: Object.keys(p.prWaits ?? {}).length,
       // Each named thread as its task, never its session id (0040 row 11).
-      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads }) => ({ id, rule: named(rule), why: named(why), at, tasks: threads.map((t) => named(nameOf(store.data.threads[t]))).filter((task) => task) })),
+      ruleProposals: (p.ruleProposals ?? []).map(({ id, rule, why, at, threads, for: reader }) => ({ id, rule: named(rule), why: named(why), at, ...(reader === undefined ? {} : { for: reader }), tasks: threads.map((t) => named(nameOf(store.data.threads[t]))).filter((task) => task) })),
       preset: p.preset,
       model: label(p.threadDefaults),
       memory: p.memory,
       rules: polledRules(p),
+      reviewRules: p.reviewRules ?? '',
       home: homeOf(p),
       ...(p.archivedAt === undefined ? {} : { archivedAt: p.archivedAt }),
       ...(p.pausedAt === undefined ? {} : { pausedAt: p.pausedAt, pauseReason: p.pauseReason }),
@@ -4419,7 +4439,7 @@ export function apply(ctx, config) {
     provider: 'string', model: 'string', effort: 'string',
     coordinatorProvider: 'string', coordinatorModel: 'string', coordinatorEffort: 'string', coordinatorPreset: 'string',
     reviewerProvider: 'string', reviewerModel: 'string', reviewerEffort: 'string',
-    checks: 'object', checkFiles: 'globs', reviewSkip: 'globs', budget: 'budget', rules: 'string',
+    checks: 'object', checkFiles: 'globs', reviewSkip: 'globs', budget: 'budget', rules: 'string', reviewRules: 'string',
     // Checked by editProject, which names the values each takes.
     maxThreadsPerDay: 'any', pauseAtBudget: 'any', pullRequests: 'any',
   }

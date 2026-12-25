@@ -1,0 +1,46 @@
+# telltale: the graded decision rows of spec 0051. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 51
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    The brief of a thread carries, after its 'Read the change with' line, 'The change, source first:' and the output of git diff -U8 <base> in the worktree, file by file: source, then documents, then tests, then files project.reviewSkip names; whole files while the part stays within 36,000 characters. Files left out are named: 'These did not fit; read them with git -C <worktree> diff <base> -- <path>: <paths>.' Then 'Do not read the rest again with git.' A later review (0037 row 6) carries the diff since the last review's commit, under 'What changed since the last review, source first:'.
+  paths:
+  - index.js
+  - changemap.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    changeMap({ dir, base, skip, max }) in changemap.js works out from git and names alone what a change touches: for each changed source file the definitions around its changed lines, innermost only; for each name where other source files use it (6 places), which documents mention it (3) and which tests (2), leaving out a name used in more than 15 other source files; and files elsewhere with the same file name, not changed, that define the same names (12). 7,000 characters at most, files that do not fit counted. The brief carries it after the diff under 'What the change edits and who else uses it, worked out by a program; a name used all over is left out:', followed by 'For each like-named file and each use listed, decide whether the change had to reach it too, and name each one it missed.'
+  paths:
+  - changemap.js
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The brief asks, after the line on weakened tests: 'Also one line for each defect the change has or leaves in the code it edits, whether or not a criterion names it: defect: what goes wrong and when, path:line.', the last part in quotes as in the lines before it. parseReview counts defect lines as departures, and 0047's Review part shows them.
+  paths:
+  - store.js
+  history:
+  - at: "2026-12-24T23:58:23Z"
+    field: text
+    was: |-
+      The brief asks, after the line on weakened tests: "Also one line for each defect the change has or leaves in the code it edits, whether or not a criterion names it: 'defect: what goes wrong and when, path:line'." parseReview counts defect lines as departures, and 0047's Review part shows them.
+    why: Quotes from the shell.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The brief and threadProtocol each gain a line: 'Ask for every file and search you need next in one step.' (the brief), '- Ask for every file and search you need next in one step, not one at a time.' (the rules, after the line on running shell commands).
+  paths:
+  - store.js
+  - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    A git command that fails, or a map that throws, leaves its part out of the brief and is logged as 'sensencajo: the brief of <id> lacks <the diff|the map>: <error>'; the brief is written all the same. Each git command has 20 seconds and runs without the repository's fsmonitor and external diff tools.
+  paths:
+  - index.js
+  - changemap.js

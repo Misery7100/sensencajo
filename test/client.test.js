@@ -328,6 +328,11 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     assert.equal(rulesField().props.value, 'Never push.')
     rulesField().props.onChange({ target: { value: 'Never push.\nRun tests first.\n' } })
     tree = runtime.render(Page, { t })
+    // Review rules under them (0049 row 6).
+    const reviewRules = () => nodes(tree).find((n) => n.type === 'textarea' && n.props['aria-label'] === 'reviewRulesLabel')
+    assert.equal(reviewRules().props.value, '')
+    reviewRules().props.onChange({ target: { value: ' Cancelled where?\n' } })
+    tree = runtime.render(Page, { t })
     // 0039 rows 1-3: a wide dialog; one card per folder, headed by its path, holding command, check files and skip review.
     assert.equal(nodes(tree).find((n) => n.props.role === 'dialog').props['data-wide'], '')
     const cards = nodes(tree).filter((n) => n.props.className === 'sensencajo-card sensencajo-folder')
@@ -364,7 +369,7 @@ test('settings modal: gear opens it prefilled, dropdowns from the catalog, text 
     tree = runtime.render(Page, { t })
     assert.equal(checkInput('/r'), undefined, 'a folder dropped in this save loses its check row')
     await nodes(nodes(tree).find((n) => n.props.role === 'dialog')).find((n) => n.props['data-variant'] === 'primary').props.onClick()
-    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check\nmake lint' }, checkFiles: { '/s': 'Makefile, test/baseline/**' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.' } }
+    const change = { id: 'dot', changes: { coordinatorProvider: 'p', coordinatorModel: 'flash', coordinatorEffort: 'max', reviewerProvider: 'p', reviewerModel: 'flash', reviewerEffort: 'high', coordinatorPreset: 'review', dirs: ['/s'], checks: { '/s': 'make check\nmake lint' }, checkFiles: { '/s': 'Makefile, test/baseline/**' }, budget: { daily: 7.5, weekly: null }, maxThreadsPerDay: 2, pauseAtBudget: true, pullRequests: true, rules: 'Never push.\nRun tests first.', reviewRules: 'Cancelled where?' } }
     assert.deepEqual(posted, [change])
     tree = runtime.render(Page, { t })
     assert.ok(nodes(tree).find((n) => n.props.role === 'dialog'), 'a save the coordinator did not take stays open')
@@ -1745,7 +1750,7 @@ test('proposed rules: a card on the project page with Add to rules and Dismiss, 
   const proposal = (id, rule) => ({ id, rule, why: 'Both threads hit it.', at: now, tasks: ['fix the parser', 'x'.repeat(80)] })
   const projects = [
     base('aaa', 'Aaa'),
-    base('dot', 'Dot', { ruleProposals: [proposal(1, 'Unset every proxy variable\nbefore tests.'), proposal(2, 'Copy _version.py.')] }),
+    base('dot', 'Dot', { ruleProposals: [proposal(1, 'Unset every proxy variable\nbefore tests.'), { ...proposal(2, 'Copy _version.py.'), for: 'reviews' }] }),
     base('one', 'One', { ruleProposals: [proposal(1, 'One rule.')] }),
   ]
   const page = await mountPage({ projects }, { t: 'en' })
@@ -1761,6 +1766,8 @@ test('proposed rules: a card on the project page with Add to rules and Dismiss, 
     const rules = page.all((n) => n.props.className === 'sensencajo-rule')
     assert.deepEqual(rules.map((r) => textOf(nodes(r).find((n) => n.props.className === 'sensencajo-rule-text'))), ['Unset every proxy variable\nbefore tests.', 'Copy _version.py.'])
     assert.ok(text(rules[0]).includes(`Why: Both threads hit it. Seen in: fix the parser; ${'x'.repeat(59)}…`), text(rules[0]))
+    // Who each is for (0049 row 6).
+    assert.deepEqual(rules.map((r) => text(r).trim().split(' ').slice(0, 2).join(' ')), ['For threads', 'For reviews'])
     // Each button has an icon and its text, and posts its action.
     const button = (rule, label) => nodes(rule).find((n) => n.type === 'button' && textOf(n).trim() === label)
     assert.ok(nodes(button(rules[0], 'Add to rules')).some((n) => n.type === 'svg'))

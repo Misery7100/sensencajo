@@ -77,6 +77,8 @@ export const DEFAULT_PEAK_HOURS = 'Mon-Fri 01:00-04:00, 06:00-10:00'
 
 /** A standing rule's text as compared: lower case, every run of whitespace one space, trimmed (0040 row 4). */
 export const normalizeRule = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+/** A proposed rule's words together with who reads it, so the same words may wait once for threads and once for reviews (0049 p1). */
+export const ruleKey = (proposal) => `${proposal.for === 'reviews' ? 'reviews\n' : ''}${normalizeRule(proposal.rule)}`
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 /**
@@ -526,8 +528,9 @@ export function reportText(report, summary, max) {
  * @param {{ worktree: string, baseCommit: string, contract: { spec?: string, decisions?: readonly object[], scope?: readonly string[], criteria: readonly object[] } }} thread
  * @param {{ command: string, head: string }} [ran] sensencajo's passing check on the commit under review
  * @param {{ head: string, held?: readonly string[], broken?: readonly string[] }} [last] the earlier review, when its commit is an ancestor of HEAD
+ * @param {string} [rules] the project's review rules, which only the owner writes (0049 row 4)
  */
-export function reviewBrief(thread, ran, last) {
+export function reviewBrief(thread, ran, last, rules = '') {
   const { worktree, baseCommit, contract, task } = thread
   // A later review reads what changed since the last one first; only a review with criteria has verdicts to carry (0037 row 6).
   const verdict = (id) => (last.held?.includes(id) ? 'held' : last.broken?.includes(id) ? 'broken' : 'unproven')
@@ -537,6 +540,7 @@ export function reviewBrief(thread, ran, last) {
   ]
   // One full run of the suite per reviewer at most (0036 row 6).
   const targeted = 'Run the tests nearest the change first, and the whole suite at most once.'
+  const missed = rules === '' ? [] : ['Look for these in the changed code, one by one; earlier reviews in this project missed them:', rules, '']
   // A thread with no contract is reviewed against its task alone (0030 row 13).
   const against = contract === undefined
     ? ['Review one change against its task. You are read-only: change nothing.']
@@ -550,11 +554,12 @@ export function reviewBrief(thread, ran, last) {
     // sensencajo's own passing run of the check on this commit (0036 row 5); never the thread's claim (0022 row 6).
     ...(ran === undefined ? [] : [`sensencajo ran the project's check on this commit (${ran.head.slice(0, 7)}) after the thread's last turn, and it passed: ${ran.command}. Do not run it again; a criterion whose check is the project check is held by that run.`]),
     ...(contract === undefined
-      ? [`Task:\n${task}`, targeted, '']
+      ? [`Task:\n${task}`, targeted, '', ...missed]
       : [
           ...(contract.spec ? [`Spec: ${contract.spec}`] : []),
           contractText({ ...contract, spec: undefined }),
           '',
+          ...missed,
           `Treat each criterion as failing until evidence shows otherwise; run its check when your tools allow it. ${targeted}`,
           "Answer one line per criterion: 'A1: held | broken | unproven — evidence'. A broken line cites a failing check, an input that fails, or the spec line and the code line that disagree; a broken line without one does not count.",
           ...(contract.criteria.some((c) => c.by !== undefined) ? ['Give no verdict on a criterion settled by CI or the owner, unless you can show it broken.'] : []),

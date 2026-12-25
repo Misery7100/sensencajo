@@ -452,3 +452,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="a start names the open work" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 51
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:29Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 1 as it was: it pushes and merges nothing.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="resolve pushes the branch" test/pulls.test.js` ℹ pass 1 ℹ fail 0
+  action: decided
+- n: 52
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T23:57:31Z"
+  attempt: 1
+  claim: |-
+    Turning what a review missed into a review rule (0049 phase 1) left row 2 as it was: the tool's new parameter for takes one of two words and reaches neither git nor gh.
+  evidence: |-
+    `node --test --test-timeout=200000 --test-name-pattern="what a review missed" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
+  action: decided

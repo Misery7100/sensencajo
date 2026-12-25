@@ -205,6 +205,8 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   // 0040 rows 6-7: the proposal lines follow the memory line and end the rules.
   assert.ok(sections[1][1].text().endsWith('\nRecord lasting facts that neither a spec nor the code holds with sensencajo_memory_append, not progress.\n'
     + "- When the reports of two or more threads show the same setup step, trap or fix that a standing rule would have saved them, call sensencajo_propose_rule: the rule in one or two sentences a thread can follow, the threads, and what happened. Propose only what every later thread in this project needs. Never propose a rule that skips, weakens or works around a check, a review or the owner's rules, and never edit rules.md yourself.\n"
+    // 0049 row 5.
+    + '- When a bot, CI or the owner finds a defect in a change whose review held every criterion, call sensencajo_propose_rule with for set to reviews: one question a reviewer should ask of any change, not this case, with the thread and what was missed. Propose nothing the review rules or a criterion already ask.\n'
     + '- If your handoff lists rules worth proposing, propose each.'))
   // 0030 rows 3-6: no waiting and no long output in the coordinator's own context, right after the subagent line; a push only as the owner's grant.
   const coordinatorText = sections[1][1].text()
@@ -2429,7 +2431,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     assert.equal(request.content[0].text, 'sensencajo is moving project Dot to a fresh coordinator session: this one has grown to 139K tokens. Write a handoff for your successor and end your turn; call no tools.\n'
       + 'In under 400 words: what the owner decided or asked that no spec, memory line or thread task holds yet; what you are waiting on, and from whom; what you meant to do next; '
       // 0040 row 7.
-      + "rules worth proposing that two or more threads' reports support and you have not proposed, one line each with the threads.\n"
+      + "rules worth proposing that you have not proposed, one line each with the threads: a standing rule two or more threads' reports support, or a review rule for a defect a review missed.\n"
       + 'Leave out what the project state shows: threads, their reports, reviews owed, queued starts, budget.')
     assert.equal(await run('project rollover dot'), 'sensencajo: project dot is already rolling over')
     assert.equal(await run('project pause dot'), 'sensencajo: project dot is rolling over; pause it when that is done')
@@ -3622,10 +3624,13 @@ async function reviewBench(more = {}) {
   const post = async (path, body) => {
     const req = { method: 'POST', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } }
     let status
-    await routes[path].handler(req, { setHeader() {}, writeHead(code) { status = code }, end() {} }, { principal: { kind: 'owner' } })
-    assert.equal(status, 200, path)
+    let answer
+    await routes[path].handler(req, { setHeader() {}, writeHead(code) { status = code }, end(text) { answer = JSON.parse(text) } }, { principal: { kind: 'owner' } })
+    if (status !== 200) throw new Error(answer.error)
+    return answer
   }
-  return Object.assign(bench, { tools, post, remove: () => post('/sensencajo/project/delete', { projectId: 'dot' }), root, repo, live, hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store })
+  const state = async () => (await (await routes['/sensencajo/state'].resource(new Request('http://x/sensencajo/state'))).json()).projects[0]
+  return Object.assign(bench, { state, tools, post, remove: () => post('/sensencajo/project/delete', { projectId: 'dot' }), root, repo, live, hub, starts, services, ctx, run, toolOf, spawn, event, end, reports, reviewOf, store })
 }
 
 test('sensencajo reviews a done thread itself and sends its report once, with the verdict (0047 P1)', async () => {
@@ -4012,3 +4017,69 @@ test('a start names the open work whose scope shares files, and a pull request t
   assert.equal(warned.filter((text) => /^sensencajo: scope of .* not compared: /.test(text)).length, 1)
   again.dispose()
 })
+
+test('what a review missed becomes a review rule: proposed from one thread, added by the owner alone, carried by every brief (0049 P1)', async () => {
+  const bench = await reviewBench()
+  const { root, hub, run, toolOf, spawn, end, starts, store, ctx } = bench
+  const one = await spawn()
+  const two = await spawn()
+  const propose = (args) => toolOf('sensencajo_propose_rule').execute({ rule: 'For every await: what is left when it is cancelled there?', threads: [one], why: 'A bot found it.', for: 'reviews', ...args })
+  const answer = (id, action = 'add') => bench.post('/sensencajo/rule', { projectId: 'dot', id, action })
+  const said = (sent) => sent.then((body) => body.text, (error) => error.message)
+  const edit = (changes) => bench.post('/sensencajo/project', { id: 'dot', changes })
+  const project = async () => (await store()).projects.dot
+  const briefOf = (id) => readFileSync(join(realpathSync(join(root, 'projects', 'dot')), 'reviews', `${id}.md`), 'utf8')
+
+  // Row 2: who it is for, and how many threads show it.
+  await assert.rejects(propose({ for: 'all' }), /^Error: for must be threads or reviews$/)
+  await assert.rejects(propose({ threads: [] }), /^Error: a review rule needs a thread whose review missed it$/)
+  await assert.rejects(propose({ for: undefined }), /^Error: a rule needs two or more threads that show it$/)
+  assert.equal(await propose(), 'Proposed rule 1; the owner adds or dismisses it in the panel. Once added, every review brief carries it.')
+  await assert.rejects(propose(), /^Error: this rule is already proposed$/)
+  // The same words may be a standing rule of their own.
+  assert.equal(await propose({ for: 'threads', threads: [one, two] }), 'Proposed rule 2; the owner adds or dismisses it in the panel. Until then, keep giving threads what they need in their tasks.')
+  await assert.rejects(propose({ for: 'threads', threads: [one, two] }), /^Error: this rule is already proposed$/)
+  await answer(2, 'dismiss')
+  await assert.rejects(propose({ for: 'threads', threads: [one, two] }), /^Error: the owner dismissed this rule$/)
+  await assert.rejects(propose(), /^Error: this rule is already proposed$/, 'dismissed for threads, still waiting for reviews')
+  assert.match(await propose({ for: 'threads', rule: 'Unset the proxies.', threads: [one, two] }), /Until then, keep giving threads what they need in their tasks\.$/)
+  assert.deepEqual((await project()).ruleProposals.map((p) => p.for), ['reviews', undefined])
+  assert.deepEqual((await bench.state()).ruleProposals.map((p) => p.for), ['reviews', undefined])
+
+  // Row 1: nothing reaches a brief before the owner adds it; row 4: then every brief carries it, before the criteria's instructions.
+  await end(one, 1)
+  assert.ok(!briefOf(one).includes('Look for these'))
+  starts[0].end('A1: held\nA2: held')
+  assert.equal(await said(answer(1)), 'rule 1 added to the review rules')
+  assert.equal((await project()).reviewRules, 'For every await: what is left when it is cancelled there?')
+  assert.equal(existsSync(join(root, 'projects', 'dot', 'rules.md')), false, 'never a standing rule')
+  assert.equal((await bench.state()).reviewRules, 'For every await: what is left when it is cancelled there?')
+  await end(two, 1)
+  assert.ok(briefOf(two).includes('\n\nLook for these in the changed code, one by one; earlier reviews in this project missed them:\nFor every await: what is left when it is cancelled there?\n\nTreat each criterion as failing'), briefOf(two))
+  starts[1].end('A1: held\nA2: held')
+  await assert.rejects(propose({ rule: 'for every AWAIT:  what is left when it is cancelled there?' }), /^Error: the review rules already say this$/)
+  // A thread with no contract is reviewed against its task, with the same rules.
+  const bare = (await run('thread dot plain work')).text.split(' ')[1]
+  await toolOf('sensencajo_review_brief').execute({ thread: bare })
+  assert.match(briefOf(bare), /at most once\.\n\nLook for these in the changed code[^\n]*\nFor every await[^\n]*\n\nAnswer one line for each departure/)
+
+  // Row 3: at most 4000 characters, added or edited; a second rule goes after a blank line.
+  assert.equal(await propose({ rule: 'Second?' }), 'Proposed rule 4; the owner adds or dismisses it in the panel. Once added, every review brief carries it. The review rules so far:\nFor every await: what is left when it is cancelled there?')
+  await edit({ reviewRules: 'x'.repeat(3993) })
+  assert.equal(await said(answer(4)), 'the review rules would pass 4000 characters; shorten them in Settings first')
+  await edit({ reviewRules: ' first \n' })
+  await answer(4)
+  assert.equal((await project()).reviewRules, 'first\n\nSecond?')
+  assert.equal(await said(edit({ reviewRules: 'x'.repeat(4001) })), 'the review rules are at most 4000 characters')
+  await edit({ reviewRules: ' ' })
+  assert.equal((await project()).reviewRules, undefined)
+  // The standing rule still goes to rules.md.
+  await answer(3)
+  assert.equal(readFileSync(join(root, 'projects', 'dot', 'rules.md'), 'utf8'), 'Unset the proxies.\n')
+  // Dismissed for good, whoever it is for.
+  await propose({ rule: 'Third?' })
+  await answer(5, 'dismiss')
+  await assert.rejects(propose({ rule: 'third?' }), /^Error: the owner dismissed this rule$/)
+  ctx.dispose()
+})
+
