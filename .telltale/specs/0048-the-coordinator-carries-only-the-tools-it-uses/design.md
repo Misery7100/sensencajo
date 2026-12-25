@@ -1,6 +1,6 @@
 # Spec 0048 — The coordinator carries only the tools it uses
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-25: a coordinator starts without 55 tools its job never needs, about 13,000 tokens less in each request on forze; the list is in Settings under the coordinator model, and empty means the default. Next: the owner's look at the field, and a coordinator that starts with it on forze.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-25: a coordinator starts without 55 tools its job never needs, about 13,000 tokens less in each request on forze; the list is in Settings under the coordinator model, and empty means the default. Seen live on forze 2026-12-25: 59 tools instead of 114, about 22,000 tokens less at the start; the field checked by the owner.
 - **Scope:** a global setting lists tools a coordinator does not get, with a
   default for tools that do not fit its job. It touches `index.js`,
   `client.js`, `README.md` and tests. Contract changes: coordinators lose the
