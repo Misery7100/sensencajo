@@ -1209,3 +1209,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="woken once per thread turn" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 132
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T15:00:33Z"
+  attempt: 1
+  claim: |-
+    Spec 0052 p1 changed only three sentences of the thread's and the coordinator's prompts in index.js; they add no message path between threads.
+  evidence: |-
+    `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
+  action: decided
+- n: 133
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T15:00:33Z"
+  attempt: 1
+  claim: |-
+    Spec 0052 p1 changed only three sentences of the thread's and the coordinator's prompts in index.js; the code that wakes the coordinator is untouched.
+  evidence: |-
+    `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
+  action: decided

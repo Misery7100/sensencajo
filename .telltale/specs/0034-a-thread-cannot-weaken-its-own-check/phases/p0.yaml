@@ -157,3 +157,14 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="check files: the owner names them" test/coordinator.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 19
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T15:00:34Z"
+  attempt: 1
+  claim: |-
+    Spec 0052 p1 changed only three sentences of the thread's and the coordinator's prompts in index.js; check files still come only from project.checkFiles.
+  evidence: |-
+    `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
+  action: decided

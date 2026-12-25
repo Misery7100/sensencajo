@@ -25,3 +25,14 @@ entries:
     Naming overlapping work and an idle project (0050 phase 1) left row 1 as it was: no review rules exist yet.
   evidence: "`git diff dbde5bb -- index.js | grep '^+' | grep -cE 'reviewRules'` 0"
   action: decided
+- n: 3
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T15:00:34Z"
+  attempt: 1
+  claim: |-
+    Spec 0052 p1 changed only three sentences of the thread's and the coordinator's prompts in index.js; no tool writes review rules.
+  evidence: |-
+    `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
+  action: decided

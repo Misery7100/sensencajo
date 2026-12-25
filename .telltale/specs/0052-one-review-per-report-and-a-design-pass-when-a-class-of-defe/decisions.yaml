@@ -1,0 +1,24 @@
+# telltale: the graded decision rows of spec 0052. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 52
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    threadProtocol's line on subagents reads: '- You may use subagents for read-only lookups: spawn them, never fork. Start none to review your change: sensencajo sees to its review when you report done. Only when a tool your task has you use refuses to finish without a review, as telltale does at the end of a phase, start the one it asks for.' It replaces '- You may use subagents for read-only lookups: spawn them, never fork.'
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's done line under Reports (0047 row 7) ends: 'You cannot resolve a thread that reported done until its review is recorded. Never ask a thread to review its change or to have it reviewed, in a task or in rework.'
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    coordinatorProtocol's Reports line on a rule broken a second time reads: "- When a kind of defect comes back with a new case in work a thread already fixed for it, whether a review, a bot, CI or the owner found it, stop the patching: send no fix for that case, and do not escalate yet. Have one read-only subagent work out the whole kind: every place, state and order of events it can occur in, and the one mechanism that settles them all. Write that into the spec, ask the owner first when it goes beyond the task's scope or a LOCKED decision, and send it to the thread as one round, with a criterion 'for every X, Y' and a check as A thread's task says. If the kind comes back once more after that, ask the owner how to go on. A finding of another kind is a round of its own." Supersedes the Reports line of 0043 rows 15 and 18.
+  paths:
+  - index.js

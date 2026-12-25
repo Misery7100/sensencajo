@@ -1,0 +1,64 @@
+# telltale: the log of phase 1 of spec 0052: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 52
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-25T14:59:17Z"
+  plan: |-
+    index.js: threadProtocol's subagent line (row 1), coordinatorProtocol's done line (row 2) and its second-time line (row 3). test/coordinator.test.js: the expected texts, same rows. README.md: read whether it describes rework or thread subagents, change it only if it now says something false. Unsettled by the spec: nothing load-bearing.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-25T15:01:58Z"
+  attempt: 1
+  claim: |-
+    The coordinator often cannot see that a kind of defect came back: threads read pull request comments themselves, and a feedback round that ends done wakes nobody
+  evidence: index.js:2788-2790
+  action: decided
+  proposal: |-
+    ASSUMED: threadProtocol gains, after the line on fixing the whole class of inputs: '- When a review, a bot or CI finds a new case of a kind of defect you already fixed, do not patch it: stop with Status: blocked and name the kind, the case you fixed and the new one. Your coordinator has the whole kind worked out and sends you the design; then fix it as that says.' A blocked end of a pull request round reaches the coordinator already.
+  options:
+  - "the thread stops with blocked: one more prompt line"
+  - |-
+    the coordinator reads every bot comment: undoes 0031, which cut that cost
+  lean: "the thread stops with blocked: one more prompt line"
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-25T15:01:58Z"
+  attempt: 1
+  claim: |-
+    Row 3 says to write the design into the spec, but a .telltale/ spec changes only through telltale, and some tasks have no spec
+  evidence: index.js:150
+  action: departed
+  proposal: |-
+    ASSUMED: In row 3's line, 'Write that into the spec' reads 'Write that into the spec, or into your message when there is none or it is a .telltale/ spec'.
+  options:
+  - put it in the message in those cases
+  - "ask the owner each time: one more wait"
+  lean: put it in the message in those cases
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-25T15:01:58Z"
+  attempt: 1
+  claim: |-
+    Row 1 tells every thread that sensencajo sees to its review, but only threads with acceptance criteria get one, and pull request rounds get none
+  evidence: index.js:2859
+  action: departed
+  proposal: |-
+    ASSUMED: In row 1's line, 'sensencajo sees to its review when you report done' reads 'whether it needs one is decided when you report done, and sensencajo sees to it'.
+  options:
+  - say who decides, without a promise
+  - |-
+    print the line only for threads with criteria: more code for the same effect
+  lean: say who decides, without a promise
+- n: 5
+  at: "2026-12-25T15:03:20Z"
+  review: |-
+    4 findings: 4 fixed, 3 entries logged with proposals (p1#2-4); one entry covers two findings

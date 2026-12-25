@@ -1606,3 +1606,25 @@ entries:
   evidence: |-
     `node --test --test-timeout=200000 --test-name-pattern="a model override is validated" test/threads.test.js` ℹ pass 1 ℹ fail 0
   action: decided
+- n: 173
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T15:00:33Z"
+  attempt: 1
+  claim: |-
+    Spec 0052 p1 changed only three sentences of the thread's and the coordinator's prompts in index.js; no session event type was added.
+  evidence: |-
+    `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
+  action: decided
+- n: 174
+  decision: 7
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T15:00:33Z"
+  attempt: 1
+  claim: |-
+    Spec 0052 p1 changed only three sentences of the thread's and the coordinator's prompts in index.js; no model or provider is named or chosen in them.
+  evidence: |-
+    `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
+  action: decided
