@@ -1,6 +1,6 @@
 # Spec 0047 — Sensencajo runs the fresh review itself
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-25: when a thread with criteria reports done, sensencajo has a fresh reviewer read the change on the owner's reviewer model and sends the coordinator one report with the verdict in it; when no review can run, the report says why. Next: a live check on forze after a DSH restart.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-25: when a thread with criteria reports done, sensencajo has a fresh reviewer read the change on the owner's reviewer model and sends the coordinator one report with the verdict in it; when no review can run, the report says why. Seen live on forze the same day, in the reports of forze-66 to forze-70.
 - **Scope:** when a thread with a contract reports done and owes a review,
   sensencajo writes the brief, starts the reviewer, records its verdict and
   only then sends the coordinator the report, with the verdict in it. It
