@@ -55,3 +55,17 @@ decisions:
   paths:
   - client.js
   - index.js
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The refusals 'this rule is already proposed' and 'the owner dismissed this rule' look only at rules for the same reader: the same words may be proposed once for threads and once for reviews.
+  paths:
+  - index.js
+  from: p1#3
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The reply to a proposed review rule ends 'Once added, every review brief carries it.' and, when there are any, 'The review rules so far:' with the list. The handoff prompt asks for 'rules worth proposing that you have not proposed, one line each with the threads: a standing rule two or more threads' reports support, or a review rule for a defect a review missed.'
+  paths:
+  - index.js
+  from: p1#4
