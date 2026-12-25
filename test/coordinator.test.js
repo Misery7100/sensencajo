@@ -420,6 +420,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
   assert.ok(loneBrief.includes('\nTask:\nscaffold\nRun the tests nearest the change first, and the whole suite at most once.\n\nAnswer one line for each departure from the task: '))
   assert.ok(!/criterion|Acceptance/.test(loneBrief.split('Answer one line')[0]), 'no criteria or decisions')
   assert.ok(loneBrief.includes("\nAlso one line for each change that weakens a test or check: "), '0034 row 5: the task-only brief asks too')
+  assert.ok(loneBrief.includes('\nAlso one line for each defect the change has or leaves in the code it edits'), '0051 row 3: and for defects')
   assert.equal(await record.execute({ thread: lone, reply: 'weakens: deletes a test, test/x.test.js:1' }), 'review of sensencajo/shop-1 recorded: 1 departures')
   assert.equal(await record.execute({ thread: lone, reply: 'adds: a log line nobody asked for, src/x.js:3' }), 'review of sensencajo/shop-1 recorded: 1 departures')
   assert.equal(await record.execute({ thread: lone, reply: 'Nothing departs.' }), 'review of sensencajo/shop-1 recorded: no departures')

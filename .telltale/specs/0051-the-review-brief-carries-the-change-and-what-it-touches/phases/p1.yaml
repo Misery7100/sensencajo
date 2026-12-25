@@ -1,0 +1,31 @@
+# telltale: the log of phase 1 of spec 0051: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 51
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-25T02:31:32Z"
+  plan: |-
+    store.js: reviewBrief gains the defect line after the line on weakened tests, for a contract and a task-only brief (row 3); DEPARTURE_LINE takes defect (row 3) and does not match when the text after the colon starts with none, unless it is 'none of' (row 6). Rows 1, 2, 4, 5: nothing built. Tests: test/store.test.js, the brief's exact text, parseReview and reviewLines; test/coordinator.test.js, the task-only brief. README only if it names the kinds of departure. No decision the spec leaves open.
+- n: 2
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-25T02:40:02Z"
+  attempt: 1
+  claim: |-
+    Dropping every line whose text starts with none also drops real defects about Python's None, such as 'defect: `None` is passed to parse(), a.py:3', and 'omits: none handled when empty'.
+  evidence: store.js:579
+  action: departed
+  proposal: |-
+    ASSUMED: A departure line is no departure only when its whole text is 'none' or 'none found', in any case, with Markdown, a full stop or a semicolon around it: it is neither counted nor shown in the Review part. Any other text after the colon counts, 'None is passed ...', 'none of ...' and 'none — no test deleted' among it.
+  options:
+  - |-
+    drop every text that starts with none: catches 4 more of the replay's 40 such lines, and loses a real defect that starts with None
+  - "drop only the whole text none or none found: 4 of 40 are still counted"
+  lean: drop only the whole text none or none found
+- n: 3
+  at: "2026-12-25T02:40:58Z"
+  review: |-
+    5 findings: 4 fixed by p1#2 (a real defect that starts with None was dropped; Markdown and spacing before 'of'; the word boundary; the prose and the row said different things), 1 fixed in the test of the Review part

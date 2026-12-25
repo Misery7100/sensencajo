@@ -337,6 +337,8 @@ test('review: the brief from the stored contract, the reply read per criterion (
     "A criterion that says 'for every' is not held by the listed cases alone: try inputs beyond them. When an input breaks a criterion, name the whole class it belongs to, not only that input.",
     "Then one line for each departure no criterion covers: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.",
     "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
+    // 0051 row 3.
+    "Also one line for each defect the change has or leaves in the code it edits, whether or not a criterion names it: 'defect: what goes wrong and when, path:line'.",
     'Finding nothing is a valid answer. Skip style.',
   ].join('\n'))
   assert.ok(!reviewBrief({ worktree: '/w/t', baseCommit: 'b0', contract: { ...contract, spec: undefined } }).includes('Spec:'), 'no spec, no Spec line')
@@ -381,6 +383,11 @@ test('review: the brief from the stored contract, the reply read per criterion (
   // 0034 row 5: a weakens line is a departure.
   assert.deepEqual(parseReview(reply, contract.criteria), { held: ['A1'], broken: ['A2'], unproven: [], missing: ['A3'], departures: 3 })
   assert.equal(parseReview('Looks good to me.', contract.criteria), undefined)
+  // 0051 row 3 and p1#2: a defect is a departure, and a line whose whole text is none is not.
+  const departures = (reply) => parseReview(`A1: held\n${reply}`, contract.criteria).departures
+  assert.equal(departures('- **defect:** loses the last row when empty, a.js:3\nDefect: none of the handlers closes the file, a.js:9'), 2)
+  assert.equal(departures('defect: `None` is passed to parse(), a.py:3\nomits: None check on x, a.py:4\ndefect: none handled when empty, a.js:3\nadds: nonexistent flag, a.js:1'), 4)
+  assert.equal(departures('defect: none\nweakens: none.\n**weakens:** None found.\n- **omits**: `none`;\n**settles: none**\nadds: none  \r'), 0)
   // 0043 row 5: of what CI or the owner settles, only a broken verdict counts, and silence is no gap.
   assert.deepEqual(parseReview('A1: held\nA2: unproven — CI only\nA3: held', split.criteria), { held: ['A1'], broken: [], unproven: [], missing: [], departures: 0 })
   assert.deepEqual(parseReview('A1: held\nA2: held\nA2: broken — coverage fell', split.criteria).broken, ['A2'], 'a held on it hides no later broken')
@@ -475,8 +482,8 @@ test('the Review part counts verdicts and keeps only the lines that need an answ
   const criteria = [{ id: 'A1' }, { id: 'A2' }, { id: 'A3' }, { id: 'A.4' }]
   const part = (reply) => reviewLines(reply, parseReview(reply, criteria), criteria, '/r.md')
   assert.equal(part('A1: held\nA2: held\nA3: held\nA.4: held — ok'), 'Review: 4 held (A1, A2, A3, A.4).\nFull reply: /r.md')
-  assert.equal(part('  > 1. **A1**: unproven — no way to run it\nAx4: broken\nsettles: a name, a.js:1\nadds: b, b.js:2\nweakens: none'),
-    'Review: 1 unproven, 3 departures, not named: A2, A3, A.4.\n> 1. **A1**: unproven — no way to run it\nsettles: a name, a.js:1\nadds: b, b.js:2\nweakens: none\nFull reply: /r.md')
+  assert.equal(part('  > 1. **A1**: unproven — no way to run it\nAx4: broken\nsettles: a name, a.js:1\nadds: b, b.js:2\ndefect: none of c closes, c.js:3\nweakens: none'),
+    'Review: 1 unproven, 3 departures, not named: A2, A3, A.4.\n> 1. **A1**: unproven — no way to run it\nsettles: a name, a.js:1\nadds: b, b.js:2\ndefect: none of c closes, c.js:3\nFull reply: /r.md')
   const long = part(`A1: held\nA2: broken — ${'x'.repeat(5000)}`)
   assert.equal(long.length, 'Review: 1 held (A1), 1 broken, not named: A3, A.4.'.length + 1 + 4000 + ' […]'.length + '\nFull reply: /r.md'.length)
 })

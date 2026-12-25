@@ -567,13 +567,16 @@ export function reviewBrief(thread, ran, last, rules = '') {
         ]),
     `${contract === undefined ? 'Answer one line for each departure from the task' : 'Then one line for each departure no criterion covers'}: 'contradicts | omits | adds | settles: what, path:line'. contradicts: the change goes against a decision. omits: it leaves out what the task or the spec requires. adds: it does what nothing asked for. settles: it decides an OPEN decision, or a choice no decision covers, without saying so.`,
     "Also one line for each change that weakens a test or check: a test deleted, skipped or loosened, or a test script, check configuration or baseline changed: 'weakens: what, path:line'.",
+    // In a replay of twelve reviews this line raised the known defects found from 9% to 29% at the same cost (0051 row 3).
+    "Also one line for each defect the change has or leaves in the code it edits, whether or not a criterion names it: 'defect: what goes wrong and when, path:line'.",
     'Finding nothing is a valid answer. Skip style.',
   ].join('\n')
 }
 
 // A line's first word with the Markdown a reviewer may put around it: indent, quote, bullet or number, emphasis, code.
 const LEAD = String.raw`^[\s>]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?[*_\x60]*`
-const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|settles|weakens)[*_\x60]*[ \t]*:`, 'i')
+// 'defect: none' reports nothing, but 'defect: None is passed ...' does: only the whole text counts as none (0051 p1#2).
+const DEPARTURE_LINE = new RegExp(String.raw`${LEAD}(contradicts|omits|adds|settles|weakens|defect)[*_\x60]*[ \t]*:(?![\s*_\x60]*none(?: found)?[\s.;*_\x60]*$)`, 'i')
 /** A line that gives one of these criteria its verdict: the id, then the verdict. */
 const verdictLine = (criteria) => {
   // Built from the contract's own ids, which may hold any character but whitespace (0022 row 1).
