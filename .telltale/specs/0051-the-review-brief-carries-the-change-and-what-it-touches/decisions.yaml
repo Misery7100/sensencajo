@@ -7,10 +7,17 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    The brief of a thread carries, after its 'Read the change with' line, 'The change, source first:' and the output of git diff -U8 <base> in the worktree, file by file: source, then documents, then tests, then files project.reviewSkip names; whole files while the part stays within 36,000 characters. Files left out are named: 'These did not fit; read them with git -C <worktree> diff <base> -- <path>: <paths>.' Then 'Do not read the rest again with git.' A later review (0037 row 6) carries the diff since the last review's commit, under 'What changed since the last review, source first:'.
+    The brief of a thread carries, after its 'Read the change with' line, a later review's lines and the line on sensencajo's own check run, 'The change, source first:' and the output of git diff -U8 <base> in the worktree, file by file: source, then documents, then tests, then files project.reviewSkip names; whole files while the part stays within 36,000 characters. Up to 40 files left out are named, the others counted: 'These did not fit; read them with git -C <worktree> diff <base> -- <path>: <paths>.' Then 'Do not read what stands here again with git.' A later review (0037 row 6) carries the diff since the last review's commit, under 'What changed since the last review, source first:'.
   paths:
   - index.js
   - changemap.js
+  history:
+  - at: "2026-12-25T00:12:51Z"
+    field: text
+    was: |-
+      The brief of a thread carries, after its 'Read the change with' line, 'The change, source first:' and the output of git diff -U8 <base> in the worktree, file by file: source, then documents, then tests, then files project.reviewSkip names; whole files while the part stays within 36,000 characters. Files left out are named: 'These did not fit; read them with git -C <worktree> diff <base> -- <path>: <paths>.' Then 'Do not read the rest again with git.' A later review (0037 row 6) carries the diff since the last review's commit, under 'What changed since the last review, source first:'.
+    why: |-
+      The scratch draft: 0036 row 5 keeps its line's place; 'the rest' read as the files left out; a wide change could name hundreds of files.
 - id: 2
   grade: ASSUMED
   text: |-
@@ -40,7 +47,14 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    A git command that fails, or a map that throws, leaves its part out of the brief and is logged as 'sensencajo: the brief of <id> lacks <the diff|the map>: <error>'; the brief is written all the same. Each git command has 20 seconds and runs without the repository's fsmonitor and external diff tools.
+    A git command that fails, or a map that throws, leaves its part out of the brief and is logged as 'sensencajo: the brief of <id> lacks the <diff|map>: <error>'; the brief is written all the same. Each git command has 20 seconds, all names are searched in one git grep, and none runs the repository's fsmonitor or external diff tools or follows the owner's own diff and grep settings.
   paths:
   - index.js
   - changemap.js
+  history:
+  - at: "2026-12-25T00:12:51Z"
+    field: text
+    was: |-
+      A git command that fails, or a map that throws, leaves its part out of the brief and is logged as 'sensencajo: the brief of <id> lacks <the diff|the map>: <error>'; the brief is written all the same. Each git command has 20 seconds and runs without the repository's fsmonitor and external diff tools.
+    why: |-
+      The scratch draft: one search per name could take minutes in a large repository.
