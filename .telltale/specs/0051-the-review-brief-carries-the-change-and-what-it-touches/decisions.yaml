@@ -85,6 +85,14 @@ decisions:
 - id: 6
   grade: ASSUMED
   text: |-
-    A line such as 'defect: none' or 'weakens: none found' is no departure: when the text after the colon starts with 'none', DEPARTURE_LINE does not match, so the line is neither counted nor shown in the Review part. 'none of ...' is still a departure.
+    A departure line is no departure only when its whole text is 'none' or 'none found', in any case, with Markdown, a full stop or a semicolon around it: it is neither counted nor shown in the Review part. Any other text after the colon counts, 'None is passed ...', 'none of ...' and 'none — no test deleted' among it.
   paths:
   - store.js
+  history:
+  - at: "2026-12-25T15:37:36Z"
+    field: text
+    was: |-
+      A line such as 'defect: none' or 'weakens: none found' is no departure: when the text after the colon starts with 'none', DEPARTURE_LINE does not match, so the line is neither counted nor shown in the Review part. 'none of ...' is still a departure.
+    why: |-
+      Dropping every line that starts with none also drops real defects about Python's None.
+    from: p1#2

@@ -34,3 +34,17 @@ decisions:
     README.md says in 'Your checkout' or beside it, in two sentences, that the coordinator is told of overlapping scopes and goes on while a merge waits.
   paths:
   - README.md
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The sentence of row 3 begins 'No thread is running.' It is said only when every thread of the project has started, has reported its newest turn, has nothing in flight (0041 row 1) and is not under review, no start is queued and the project is not paused; and only for a pull request that is no draft.
+  paths:
+  - index.js
+  from: p1#2
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A resolved thread also counts while its own pull request (thread.pr) is open. One whose watched pull request has not been polled yet, about a minute, is not named. The listing and the matching never fail a start, and git runs without the repository's fsmonitor.
+  paths:
+  - index.js
+  from: p1#3

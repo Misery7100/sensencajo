@@ -1,6 +1,6 @@
 # Spec 0051 — The review brief carries the change and what it touches
 
-- **Status:** 🚧 In progress — phase 1 built 2026-12-25: the review brief also asks for defects no criterion names, and a line that says only `none` is no departure. The diff and the code map of the first draft are not built, since the replay showed no gain. Next: the owner's live check on forze after a DSH restart.
+- **Status:** ✅ Implemented — phase 1 built 2026-12-25: the review brief also asks for defects no criterion names, and a line that says only `none` is no departure. The diff and the code map first planned are not built, since the replay showed no gain. Seen live on forze 2026-12-25: reviews named three real defects, and one said `defect: none`.
 - **Scope:** the review brief also asks for defects no criterion names, a
   `defect:` line counts as a departure, and a line that says `none` does not.
   It touches `store.js` and tests. Contract changes: one more line in the
