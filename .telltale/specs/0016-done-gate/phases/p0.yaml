@@ -531,3 +531,13 @@ entries:
   evidence: |-
     `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
   action: decided
+- n: 63
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-26T01:13:30Z"
+  attempt: 1
+  claim: |-
+    0053 p1 changed only how two messages to the coordinator are sent (joinTurn, deliverReport, the pull request watch); check commands still come only from project.checks.
+  evidence: "`node --test test/` pass 91 fail 0"
+  action: decided

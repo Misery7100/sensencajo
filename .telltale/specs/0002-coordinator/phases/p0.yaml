@@ -1231,3 +1231,25 @@ entries:
   evidence: |-
     `git diff --stat -- index.js` 1 file changed, 3 insertions(+), 3 deletions(-); `node --test --test-timeout=60000 --test-force-exit test/` tests 90, pass 90, fail 0
   action: decided
+- n: 134
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-26T01:13:30Z"
+  attempt: 1
+  claim: |-
+    0053 changes how a thread's report is queued at its project's coordinator; it still goes to that coordinator alone.
+  evidence: |-
+    `node --test --test-name-pattern='woken once per thread turn' test/coordinator.test.js` pass 1 fail 0
+  action: decided
+- n: 135
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-26T01:13:30Z"
+  attempt: 1
+  claim: |-
+    0053 changes how the wake is sent, not when: the turn check and the recording of lastReportedTurn before it are untouched, and one report is sent per turn.
+  evidence: |-
+    `node --test --test-name-pattern='woken once per thread turn' test/coordinator.test.js` pass 1 fail 0
+  action: decided

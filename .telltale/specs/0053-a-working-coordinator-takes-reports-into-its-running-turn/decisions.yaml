@@ -1,0 +1,24 @@
+# telltale: the graded decision rows of spec 0053. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 53
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    A thread's report (deliverReport, also when sent again after a restart) and a followed pull request's message reach the coordinator with agent.steer(): a running turn takes them at its next step, an idle coordinator starts a turn. Supersedes 0015 row 11, 0002 row 4 for reports, and the followupTo of 0038 row 3.
+  paths:
+  - index.js
+- id: 2
+  grade: ASSUMED
+  text: |-
+    While project.rollover is set, both are sent with agent.followup() as before, so none joins the turn that writes the handoff.
+  paths:
+  - index.js
+- id: 3
+  grade: ASSUMED
+  text: |-
+    No message is held back to wait for others, and every other message to the coordinator (pause, rollover, budget, memory, queued start, notice) keeps agent.followup().
+  paths:
+  - index.js

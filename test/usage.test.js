@@ -152,7 +152,7 @@ test('budget alerts: the coordinator told once at 80% and at the cap, and once o
     },
     sessionController: {
       events: async ({ address }) => ({ records: logs[address.sessionId ?? address.childSessionId] ?? [], hasMore: false, cursor: 0 }),
-      resolveAgent: async () => ({ agent: { followup: (m) => messages.push(m.content[0].text) } }),
+      resolveAgent: async () => ({ agent: { followup: (m) => messages.push(m.content[0].text), steer(m) { this.followup(m) } } }),
     },
     workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }) },
     worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
@@ -291,7 +291,7 @@ test('usage ledger: each call counted once per model and period, subagents into 
     webServer: { register: (r) => { routes[r.path] = r; if (r.path === '/sensencajo/state') route = r; return () => {} } },
     agents: { get: () => undefined },
     sessionController: {
-      resolveAgent: async () => ({ agent: { followup: (m) => reports.push(/^Usage since the last report: .*$/m.exec(m.content[0].text)?.[0]) } }),
+      resolveAgent: async () => ({ agent: { followup: (m) => reports.push(/^Usage since the last report: .*$/m.exec(m.content[0].text)?.[0]), steer(m) { this.followup(m) } } }),
       // Two records a page, read backward from the end, so paging and the stop at the cursor are exercised.
       events: async ({ address, beforeSeq }) => {
         addresses.push(address)
@@ -448,7 +448,7 @@ test('caps: pause at budget pauses without a live coordinator, threads per day r
       get: () => undefined,
       list: () => [],
     },
-    sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }), resolveAgent: async () => ({ agent: { followup: (m) => told.push(m.content[0].text) } }) },
+    sessionController: { events: async ({ address }) => ({ records: logs[address.sessionId] ?? [], hasMore: false, cursor: 0 }), resolveAgent: async () => ({ agent: { followup: (m) => told.push(m.content[0].text), steer(m) { this.followup(m) } } }) },
     workspaceRegistry: { archivedSessionIds: [], create: async () => ({ attachSession: async () => {} }) },
     worktrees: { create: async (_a, { name }) => ({ path: `/w/${name}`, branch: name, baseCommit: 'e'.repeat(40), repositoryRoot: repo }) },
   })

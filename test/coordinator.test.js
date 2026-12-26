@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { join } from 'node:path'
 import { mock, test } from 'node:test'
 import { COORDINATOR_HIDDEN_TOOLS, GITHUB_WRITE_TOOLS, apply } from '../index.js'
-import { CRITERIA, tmp, wait, fakeCtx } from './helpers.js'
+import { CRITERIA, isNews, tmp, wait, fakeCtx } from './helpers.js'
 // Threads lose session_send_message and rtk_run (0023 row 1) and GitHub's MCP write tools (0005 row 2).
 const THREAD_DENY = ['session_send_message', 'rtk_run', ...GITHUB_WRITE_TOOLS]
 
@@ -31,6 +31,7 @@ test('coordinator: created per project, spawns threads by tool, woken once per t
       model: { current: () => undefined, select: (selection) => { agent.recorded = selection } },
       followups: [],
       storedAtWake: [],
+      steer(m) { this.followup(m) },
       followup(m) {
         this.followups.push(m)
         try { this.storedAtWake.push(JSON.parse(readFileSync(join(root, 'store.json'), 'utf8')).threads) } catch {}
@@ -897,7 +898,7 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [],
-      followup(m) { this.followups.push(m); (log.get(sessionId) ?? log.set(sessionId, []).get(sessionId)).push(record(0, Date.now(), m)) },
+      followup(m) { this.followups.push(m); (log.get(sessionId) ?? log.set(sessionId, []).get(sessionId)).push(record(0, Date.now(), m)) }, steered: [], steer(m) { this.steered.push(m.id); this.followup(m) },
       ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -1012,6 +1013,7 @@ test('report discipline: mid-task turns are held; a report a crash left pending 
   await wait(0)
   await wait(0)
   assert.deepEqual(live.get(hubId)?.followups.map((m) => [m.id, m.content[0].text, m.source.kind]), [[lost.id, lost.text, 'sensencajo-report']], 'sent once, with its own id')
+  assert.deepEqual(live.get(hubId).steered, [lost.id], '0053 row 1: sent again the same way')
   assert.deepEqual(reads, [[hubId, undefined]], 'one page: its records predate the report')
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).threads[thread].pendingReport, undefined)
 
@@ -1079,7 +1081,7 @@ test('done gate: the owner\'s check runs in the worktree when a thread reports d
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
       followup(m) { this.followups.push(m) },
-      steer(m) { this.steers.push(m) },
+      steer(m) { (isNews(m) ? this.followups : this.steers).push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -1295,7 +1297,7 @@ test('a re-send at start leaves alone a report a live wake is still sending', as
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) },
+      followup(m) { this.followups.push(m) }, steer(m) { this.followup(m) },
       ctx: { effect: (fn) => fn(), tools: { register: () => () => {}, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -1613,7 +1615,7 @@ test('scope: a done report names the files a thread changed outside its scope, t
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) }, steer() {},
+      followup(m) { this.followups.push(m) }, steer(m) { if (isNews(m)) this.followups.push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -1716,7 +1718,7 @@ test('check files: the owner names them per folder; a done thread that changed o
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      followup(m) { this.followups.push(m) }, steer(m) { (isNews(m) ? this.followups : this.steers).push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -1861,7 +1863,7 @@ test('one run of the suite: the gate records the commit it tested, the protocols
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      followup(m) { this.followups.push(m) }, steer(m) { (isNews(m) ? this.followups : this.steers).push(m) },
       ctx: {
         effect: (fn) => fn(),
         tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} },
@@ -2167,7 +2169,7 @@ test('pause: stops the project\'s running turns, holds every message that would 
   const newAgent = (sessionId, header = {}) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header }, followups: [], cancels: [], model: { current: () => undefined, select: () => {} },
-      followup(m) { this.followups.push(m); sent.push([sessionId, m]) },
+      followup(m) { this.followups.push(m); sent.push([sessionId, m]) }, steer(m) { this.followup(m) },
       cancel(...args) { this.cancels.push(args) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
@@ -2341,7 +2343,7 @@ test('rollover: the old coordinator writes a handoff while its messages are held
     const newAgent = (sessionId, header = {}) => {
       const agent = {
         id: sessionId, status: 'idle', children: 0, session: { id: sessionId, header }, followups: [], model: { current: () => undefined, select: () => {} },
-        followup(m) { this.followups.push(m) },
+        followup(m) { this.followups.push(m) }, steers: [], steer(m) { this.steers.push(m) },
         ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
       }
       live.set(sessionId, agent)
@@ -2885,7 +2887,7 @@ test('pull request waits: the coordinator hears once when a pull request settles
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
-      followup(m) { if (this.refuse) throw new Error('send refused'); this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      followup(m) { if (this.refuse) throw new Error('send refused'); this.followups.push(m) }, steer(m) { if (isNews(m)) this.followup(m); else this.steers.push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -3224,7 +3226,7 @@ test('carried reviews: a done report owes no new review when nothing changed sin
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      followup(m) { this.followups.push(m) }, steer(m) { (isNews(m) ? this.followups : this.steers).push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -3392,7 +3394,7 @@ test('proposed rules: the coordinator proposes from two threads, only the owner 
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], steers: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) }, steer(m) { this.steers.push(m) },
+      followup(m) { this.followups.push(m) }, steer(m) { (isNews(m) ? this.followups : this.steers).push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -3567,7 +3569,7 @@ async function reviewBench(more = {}) {
   const newAgent = (sessionId) => {
     const agent = {
       id: sessionId, status: 'idle', session: { id: sessionId, header: {} }, followups: [], model: { current: () => undefined },
-      followup(m) { this.followups.push(m) }, steer() {},
+      followup(m) { this.followups.push(m) }, steered: [], steer(m) { this.steered.push(m); if (isNews(m)) this.followups.push(m) },
       ctx: { effect: (fn) => fn(), tools: { register: (tool) => { tools.push([sessionId, tool]); return () => {} }, restrict: () => () => {} } },
     }
     live.set(sessionId, agent)
@@ -4088,3 +4090,32 @@ test('what a review missed becomes a review rule: proposed from one thread, adde
   ctx.dispose()
 })
 
+test('a report and a pull request message join the coordinator\'s running turn, and queue while it rolls over (0053 P1)', async () => {
+  let poll
+  const forge = {
+    changeRequestFromUrl: () => ({ repository: { forge: 'github', host: 'github.com', owner: 'o', name: 'r' }, number: 1 }),
+    watch: (_ref, listener) => { poll = listener; return () => {} },
+    fetchChecks: async () => ({ checks: [] }), latest: () => undefined,
+  }
+  const { hub, ctx, run, spawn, end, toolOf } = await reviewBench({ forge })
+  const ask = 'Status: question\nQuestions: which one?'
+  const settle = async (headSha) => {
+    poll({ snapshot: { state: 'open', checksRollup: 'success', checks: [], updatedAt: new Date(Date.now() - 6 * 60_000).toISOString(), unresolvedThreads: 0, reviewDecision: 'approved', mergeability: 'mergeable', headBranch: 'x', headSha } })
+    await wait(30)
+  }
+  const id = await spawn()
+  await toolOf('sensencajo_watch_pull_request').execute({ url: 'https://github.com/o/r/pull/1' })
+  await end(id, 1, ask)
+  await settle('a1')
+  // Row 1: both are steered, the report under its own id.
+  assert.deepEqual(hub.steered.map((m) => [m.source.kind, m.id.startsWith('sensencajo-report-') ? m.id : undefined]),
+    [['sensencajo-report', `sensencajo-report-${id}-1`], ['sensencajo-pr-wait', undefined]])
+
+  // Rows 2-3: from the rollover's request on they queue, as the request itself does.
+  assert.equal((await run('project rollover dot')).kind, 'success')
+  await end(id, 2, ask)
+  await settle('a2')
+  assert.equal(hub.steered.length, 2)
+  assert.deepEqual(hub.followups.slice(-3).map((m) => m.source.kind), ['sensencajo-rollover', 'sensencajo-report', 'sensencajo-pr-wait'])
+  ctx.dispose()
+})

@@ -1,0 +1,32 @@
+# telltale: the log of phase 1 of spec 0053: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 53
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-26T01:09:45Z"
+  plan: |-
+    index.js: a helper reportTo(project, message) that steers the project's coordinator, or queues with followup while project.rollover is set (rows 1, 2); deliverReport and the pull request watch use it; nothing else changes (row 3). test/: agents in coordinator.test.js, checkout.test.js get steer where reports or pull request messages reach them; a new test that both are steered with their ids and queue during a rollover. Unsettled: none.
+- n: 2
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-26T01:15:22Z"
+  attempt: 1
+  claim: |-
+    Neither row says how a report or pull request message goes on after a pause or a rollover held it; the unchanged code sends held messages with followup, one turn each.
+  evidence: index.js:937-943
+  action: departed
+  proposal: |-
+    ASSUMED: A report or pull request message that a pause or a rollover held, or that an old coordinator's gate passes on, is sent with agent.followup() like everything held, so held messages arrive in their order.
+  options:
+  - |-
+    followup: keeps their order after the resume note or the brief, one turn each
+  - |-
+    steer: joins them into one turn, but they would overtake the note or brief queued before them
+  lean: followup
+- n: 3
+  at: "2026-12-26T01:15:22Z"
+  review: |-
+    3 findings: 1 fixed (the re-send after a restart is now tested), 1 logged (p1#2), 1 not part of the phase (untracked reports and notes, kept out of the commit)

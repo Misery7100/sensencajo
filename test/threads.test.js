@@ -1040,7 +1040,7 @@ test('escalation: a failed thread restarts on the next rung from its branch, wit
     },
     agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'cheap' }) },
     modelController: { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'cheap', reasoning: { efforts: [{ id: 'high' }, { id: 'max' }] } }, { id: 'strong', reasoning: { efforts: [{ id: 'deep' }], defaultEffort: 'deep' } }] }] }) },
-    sessionController: { events: async () => ({ records: [], hasMore: false, cursor: 0 }), resolveAgent: async () => ({ agent: { followup: (m) => told.push(m.content[0].text) } }) },
+    sessionController: { events: async () => ({ records: [], hasMore: false, cursor: 0 }), resolveAgent: async () => ({ agent: { followup: (m) => told.push(m.content[0].text), steer(m) { this.followup(m) } } }) },
     workspaceRegistry: { archivedSessionIds: archived, create: async () => ({ attachSession: async () => {} }) },
     worktrees: {
       create: async (_a, request) => {

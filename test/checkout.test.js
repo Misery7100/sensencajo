@@ -51,6 +51,7 @@ async function project(dirs, { root = tmp(), ...more } = {}) {
         const agent = {
           id: options.sessionId, session: { id: options.sessionId, header: {} }, inject: () => {}, model: { select: () => {} },
           followup: (m) => said.push([options.sessionId, m.source.kind, m.content[0].text]),
+          steer(m) { this.followup(m) },
           ctx: { effect: (fn) => fn(), systemPrompt: { section: () => () => {} }, tools: { register: (tool) => { tools.push([options.sessionId, tool]); return () => {} }, restrict: () => () => {} } },
         }
         services.live.set(agent.id, agent)

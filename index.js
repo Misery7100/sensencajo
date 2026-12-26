@@ -2969,13 +2969,22 @@ export function apply(ctx, config) {
     }
   }
 
+  /**
+   * Hand a message to the coordinator: a running turn takes it at its next step, an idle coordinator starts one (0053
+   * row 1). While it rolls over the message queues instead, so that none joins the turn that writes the handoff (row 2).
+   */
+  function joinTurn(project, agent, message) {
+    if (project.rollover === undefined) agent.steer(message)
+    else agent.followup(message)
+  }
+
   /** Wake the coordinator with one stored report, under the report's own message id. */
   async function deliverReport(project, report) {
     const resolver = ctx.get('sessionController')
     if (resolver === undefined) throw new Error('the sessionController service is unavailable to wake the coordinator')
     const resolved = await resolver.resolveAgent(project.coordinatorSessionId)
     if (resolved.error !== undefined) throw resolved.error
-    resolved.agent.followup(userMessage(report.text, 'sensencajo-report', report.id))
+    joinTurn(project, resolved.agent, userMessage(report.text, 'sensencajo-report', report.id))
   }
 
   /**
@@ -4159,7 +4168,9 @@ export function apply(ctx, config) {
       dropWait(projectId, url)
       return wait.end()
     }
-    await followupTo(project.coordinatorSessionId, userMessage(text, 'sensencajo-pr-wait'))
+    const resolved = await ctx.get('sessionController')?.resolveAgent(project.coordinatorSessionId)
+    if (resolved?.agent === undefined) throw resolved?.error ?? new Error('it could not be resolved')
+    joinTurn(project, resolved.agent, userMessage(text, 'sensencajo-pr-wait'))
     // An ended wait's store is an old copy: writing it could undo the next instance's (0042 p1#7).
     if (wait.done) return
     if (over) {
