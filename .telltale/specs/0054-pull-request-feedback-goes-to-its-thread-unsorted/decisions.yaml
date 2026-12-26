@@ -13,9 +13,17 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    Supersedes 0031 row 1. The coordinator's pull request line under 'A thread's task' reads: '- When a pull request you follow has failed checks, a conflict or unresolved review threads, pass it to its thread in that same turn with sensencajo_message_thread: the pull request's URL and what the message to you says is open. Do not read, sort or judge the findings first, and start no subagent for them: the thread reads them itself and checks each against the code. Hold a round back only for a reason you already have, such as a redesign under way.'
+    Supersedes 0031 row 1. The coordinator's pull request line under 'A thread's task' reads: '- When a pull request you follow has failed checks, a conflict or unresolved review threads, pass it to its thread in that same turn with sensencajo_message_thread: the pull request's URL and what the message to you says is open. Do not read, sort or judge the findings first, and start no subagent for them: the thread reads them itself and checks each against the code. Hold a round back only for a reason you already have, such as a redesign under way or a kind of defect that came back (Reports).'
   paths:
   - index.js
+  history:
+  - at: "2026-12-26T02:07:40Z"
+    field: text
+    was: |-
+      Supersedes 0031 row 1. The coordinator's pull request line under 'A thread's task' reads: '- When a pull request you follow has failed checks, a conflict or unresolved review threads, pass it to its thread in that same turn with sensencajo_message_thread: the pull request's URL and what the message to you says is open. Do not read, sort or judge the findings first, and start no subagent for them: the thread reads them itself and checks each against the code. Hold a round back only for a reason you already have, such as a redesign under way.'
+    why: |-
+      The owner chose to name a returning kind of defect as a reason to hold, so this rule and 0052 agree.
+    from: p1#3
 - id: 3
   grade: ASSUMED
   text: |-
@@ -28,3 +36,10 @@ decisions:
     Extends 0031 row 2. The thread's pull request line gains at its end: 'Fix what is right and within your task. Under Deviations, name each finding you left and why: wrong, already fixed, outside your task, or for the owner to decide.'
   paths:
   - index.js
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Row 1's sentence is left out when the project's pull requests are on and the pull request is the thread's own (thread.pr.url), since 0005's rounds bring it the same work.
+  paths:
+  - index.js
+  from: p1#2
