@@ -1,0 +1,49 @@
+# telltale: the log of phase 1 of spec 0054: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 54
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-26T01:18:29Z"
+  plan: |-
+    index.js: the two coordinator lines and the thread line (rows 2-4); threadOfBranch split so the settled message can name the thread with row 1's sentence; the merge text stays. test/coordinator.test.js: the three asserted lines, and a test of row 1's sentence for each trigger and each case without it. Unsettled: none.
+- n: 2
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-26T01:23:52Z"
+  attempt: 1
+  claim: |-
+    With pull requests on, sensencajo already sends its own round to the thread of a pull request it opened, for the same three triggers; row 1's sentence would have the coordinator send the same work again.
+  evidence: index.js:3834-3860
+  action: departed
+  proposal: |-
+    ASSUMED: Row 1's sentence is left out when the project's pull requests are on and the pull request is the thread's own (thread.pr.url), since 0005's rounds bring it the same work.
+  options:
+  - "leave it out there: one round per finding"
+  - "keep it: the thread may get the work twice"
+  lean: leave it out there
+- n: 3
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-26T01:23:52Z"
+  attempt: 1
+  claim: |-
+    Row 2 has every round passed on unjudged, while the Reports line has no fix sent for a kind of defect that came back; the rules do not say which wins.
+  evidence: index.js:139-149
+  action: departed
+  proposal: |-
+    ASSUMED: Row 2's last sentence ends: 'such as a redesign under way or a kind of defect that came back (Reports).'
+  options:
+  - "name it as a reason to hold: the two lines agree"
+  - "leave it to the thread, which stops with Status: blocked: one more turn"
+  lean: name it as a reason to hold
+- n: 4
+  at: "2026-12-26T01:23:52Z"
+  note: |-
+    Row 1's sentence follows 0042 row 4's 'Still watching: …', which so no longer ends the message; 0050 row 3 already added one there. Both older texts stand unchanged.
+- n: 5
+  at: "2026-12-26T01:25:16Z"
+  review: "3 findings: 2 fixed and logged (p1#2, p1#3), 1 noted (p1#4)"

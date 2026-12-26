@@ -22,3 +22,10 @@ decisions:
     No message is held back to wait for others, and every other message to the coordinator (pause, rollover, budget, memory, queued start, notice) keeps agent.followup().
   paths:
   - index.js
+- id: 4
+  grade: ASSUMED
+  text: |-
+    A report or pull request message that a pause or a rollover held, or that an old coordinator's gate passes on, is sent with agent.followup() like everything held, so held messages arrive in their order.
+  paths:
+  - index.js
+  from: p1#2
